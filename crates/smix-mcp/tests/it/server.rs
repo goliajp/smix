@@ -58,6 +58,15 @@ impl Server {
 
     pub(super) fn call_wire(&mut self, req: Value) -> (Value, String) {
         self.notify(req);
+        self.answer_wire()
+    }
+
+    /// The next line the server prints.
+    pub(super) fn answer(&mut self) -> Value {
+        self.answer_wire().0
+    }
+
+    fn answer_wire(&mut self) -> (Value, String) {
         let mut line = String::new();
         self.stdout.read_line(&mut line).expect("read");
         let reply =

@@ -4161,6 +4161,8 @@ no longer be read, after an earlier flow of the same command (one that lacks
 it from the start has no attempt: nothing of the command ran),
 `REGISTRY_UNREADABLE` for a device the registry could no longer be read for
 and that is neither an `emulator-*` serial nor a UDID `simctl` lists,
+`NOT_REGISTERED` for a phone that is not registered, or not any more (these
+two also with exit 3, when a flow was under way),
 `SIMCTL_UNANSWERED` for a device `simctl` had to be asked about and did not
 answer for, `RUNNER_REFUSED` for the runner. The other classes are `EXPECTATION_FAILURE`
 (exit 3, a step ran and failed), `PREPARE_FAILED` (the device could not be
@@ -4297,6 +4299,10 @@ codes of its own.
 - With `--fail-fast`, in every format, stderr has one line for the flows
   that were not run: `smix run: N flows not run, skipped and not failed:
   --fail-fast stopped the run at <path>`.
+- When a phone's registration is removed during a run, or the registry can no
+  longer be read, the flows after that one are not run, with or without
+  `--fail-fast`, and are reported the same way; the line on stderr says `a
+  device that may not be reached any more stopped the run at <path>`.
 - Without either, stdout has the summary line
   `{"ok":true,"steps":N,"warnings":N,"skipped":N,"expandedSubflows":N}` on
   success and nothing on failure.
@@ -5123,6 +5129,7 @@ Things worth knowing before you rely on them:
   real phone yet. `--app` matches the app's uid, so it isolates an installed app but not a system app that shares
   uid 1000. `--since` takes a span back from now (`90s`, `10m`, `2h`) or a time
   today (`14:05`); `--follow` needs `--timeout-ms` and exits 0 when it runs out.
+  It exits 1 when the phone's registration is removed meanwhile.
 - **`split` puts two apps side by side on an emulator** (Android 12L or
   later, a large screen, both apps resizable), the primary on the left, or on
   top when the screen is upright. Without `--secondary` the app in front takes
@@ -5749,6 +5756,19 @@ configure anything:
   allow-destructive --device <ALIAS>` first). smix never removes the
   installed runner by itself. A build that stops on a signing error
   names the prefix setting too.
+- **A phone that is not registered any more is reached no more.** A
+  registration can be removed while a command runs. `smix run` asks the
+  registry before each step and every second in between, `runner forward` at
+  each new connection and every second while one is open, `runner supervise`
+  before each probe and each restart, and `sim log --follow` every second.
+  Each then ends with the refusal: a flow fails (exit 3), is not retried, and
+  the flows after it are not run; the forward closes its port and every
+  connection through it; the supervisor restarts nothing. The last three exit
+  1. Nothing more is sent to the phone, not even to clean up, so the message
+  says what is still there: the runner, and the animations and settings a run
+  had changed. The phone's owner can end that on the phone, or register it
+  again, after which `smix runner down --device <ALIAS>` ends the runner. A
+  registry that cannot be read ends them the same way.
 - **A port forward opens first.** The runner listens on the *device's*
   loopback, so smix runs a forwarder that makes `127.0.0.1:<port>` reach
   it. It is a separate process (`smix runner forward`, visible in `ps`)
@@ -9712,6 +9732,15 @@ while it cannot be read. Every tool that drives a device is then refused.
 nothing: they unbind it, give the session's lease back so that nobody is kept
 off by it, and leave the runner running. Set `SMIX_LEASE_HOLDER=<you>` in the
 server's `env` to drive the devices of a scope you hold.
+
+A phone is asked about in the registry before every tool and before every
+request a tool sends its runner, not only when it is bound. Once its owner has removed it (`smix sim unregister`), or while the
+registry cannot be read, every tool that drives it is refused with nothing
+sent, one that is waiting for an element ends with that refusal, and
+`smix_release` and the idle release unbind it as above. The runner stays on the
+phone. To stop it with smix the phone has to be registered again, which is for
+its owner to decide: an agent asks them first. After that,
+`smix runner down --device <device>` stops it.
 
 ## On another machine
 

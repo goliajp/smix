@@ -21,6 +21,14 @@ impl HttpRunnerClient {
         self
     }
 
+    /// Ask `check` before every request, each try of one that is sent again
+    /// included, and send none it answers with an error.
+    #[must_use]
+    pub fn with_reach_check(mut self, check: ReachCheck) -> Self {
+        self.may_reach = MayReach(Some(check));
+        self
+    }
+
     /// Construct with an explicit base URL (test / non-localhost cases).
     pub fn with_base<S: Into<String>>(base: S) -> Self {
         // No pooled connections. The iOS runner's server keeps an HTTP/1.1
@@ -46,6 +54,7 @@ impl HttpRunnerClient {
             expected_device: None,
             owner_probe: None,
             port_verdict: tokio::sync::OnceCell::new(),
+            may_reach: MayReach(None),
             aim_checks: Arc::new(std::sync::atomic::AtomicU8::new(0)),
             liveness: Arc::new(std::sync::Mutex::new(None)),
             sim_health: None,

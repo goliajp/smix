@@ -18,6 +18,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         step: &Step,
         warnings: &mut Vec<String>,
     ) -> Result<RunStepReport, RunError> {
+        self.phone.go_on().await;
         refuse_what_this_verb_cannot_read(step)?;
         match step {
             Step::TapOn(..)

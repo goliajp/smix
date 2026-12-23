@@ -1,4 +1,5 @@
 use super::*;
+use crate::phone_gate::PhoneGate;
 
 mod sources;
 use sources::*;
@@ -14,8 +15,8 @@ pub(super) async fn run_flow_inner(args: FlowArgs, outcome: &mut FlowOutcome) ->
         let s = Stopped::new(Cause::Flow, 2, format!("error: metro log allowlist: {e}"));
         return stopped_before_a_step(&args, &s, StoppedAt::ReadingTheFlow, outcome);
     }
-    let seen = match know_the_device(&args) {
-        Ok(seen) => seen,
+    let (seen, gate) = match know_the_device(&args) {
+        Ok((seen, gate)) => (seen, std::sync::Arc::new(gate)),
         Err((s, at)) => return stopped_before_a_step(&args, &s, at, outcome),
     };
     let (app, bundle_id) = match connect_runner(&args, seen, bundle_id).await {
@@ -26,10 +27,14 @@ pub(super) async fn run_flow_inner(args: FlowArgs, outcome: &mut FlowOutcome) ->
         Ok(v) => v,
         Err(s) => return stopped_before_a_step(&args, &s, StoppedAt::OpeningTheSession, outcome),
     };
+    if let Err(why) = gate.ask() {
+        let s = Stopped::unregistered(&why, left_on(&args, false, &[]));
+        return stopped_before_a_step(&args, &s, at(&why), outcome);
+    }
     let holds_animations = match prepare_device(&args, &holder, seen, &bundle_id).await {
         Ok(v) => v,
         Err((s, holds_animations)) => {
-            close_down(holder, holds_animations).await;
+            outcome.unregistered = close_down(holder, holds_animations, &gate).await;
             return stopped_before_a_step(&args, &s, StoppedAt::PreparingTheDevice, outcome);
         }
     };
@@ -63,6 +68,7 @@ pub(super) async fn run_flow_inner(args: FlowArgs, outcome: &mut FlowOutcome) ->
     if let Some(device) = args.udid.as_deref() {
         adapter = adapter.with_device_id(device);
     }
+    adapter = adapter.with_phone_gate(std::sync::Arc::clone(&gate));
     if let Some(dir) = args.debug_output.clone() {
         adapter = adapter.with_debug_output(dir);
     }
@@ -107,50 +113,13 @@ pub(super) async fn run_flow_inner(args: FlowArgs, outcome: &mut FlowOutcome) ->
         .filter(|_| !from_stdin)
         .and_then(|url| metro_source(url, tail.clone()));
 
-    // Race the flow
-    // execution against SIGINT / SIGTERM. On signal we abandon the
-    // in-flight flow (its next .await point drops out), run the
-    // session-close cascade below, and exit with the POSIX-conventional
-    // 130 (SIGINT) or 143 (SIGTERM). Without this handler, ctrl-C
-    // would drop the tokio runtime and orphan the runner-side session
-    // until its idle-close timer fired.
-    let mut interrupted_by: Option<&'static str> = None;
     let setup_ms = run_began.elapsed().as_millis() as u64;
-    let result = {
-        let flow_task = adapter.run(&flow);
-        tokio::pin!(flow_task);
-        let mut sigterm =
-            tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).ok();
-        let sigterm_fut = async {
-            if let Some(s) = sigterm.as_mut() {
-                s.recv().await;
-            } else {
-                std::future::pending::<Option<()>>().await;
-            }
-        };
-        tokio::pin!(sigterm_fut);
-        tokio::select! {
-            r = &mut flow_task => r,
-            _ = tokio::signal::ctrl_c() => {
-                interrupted_by = Some("SIGINT");
-                eprintln!("interrupted (SIGINT) — running session-close cascade");
-                Err(crate::RunError::Sdk(ExpectationFailure::new(FailureInit {
-                    code: Some(FailureCode::DriverError),
-                    message: "smix run interrupted by SIGINT".to_string(),
-                    ..FailureInit::caused_by(smix_sdk::Cause::Host)
-                })))
-            },
-            _ = &mut sigterm_fut => {
-                interrupted_by = Some("SIGTERM");
-                eprintln!("interrupted (SIGTERM) — running session-close cascade");
-                Err(crate::RunError::Sdk(ExpectationFailure::new(FailureInit {
-                    code: Some(FailureCode::DriverError),
-                    message: "smix run interrupted by SIGTERM".to_string(),
-                    ..FailureInit::caused_by(smix_sdk::Cause::Host)
-                })))
-            },
-        }
-    };
+    let (mut result, interrupted_by) = raced(&mut adapter, &flow, &gate).await;
+    if let Err(why) = gate.ask() {
+        let left = left_on(&args, holds_animations, &adapter.settings_changed());
+        let said = format!("{why}\n{left}");
+        result = Err(ended_by(why.cause(), said));
+    }
     // Snapshot per-step trace records BEFORE dropping
     // the adapter, so a failed run still surfaces its partial trace
     // in run-summary.json.
@@ -164,7 +133,7 @@ pub(super) async fn run_flow_inner(args: FlowArgs, outcome: &mut FlowOutcome) ->
     let steps_ended = std::time::Instant::now();
     drop(adapter);
     stop_sources(sources).await;
-    close_down(holder, holds_animations).await;
+    outcome.unregistered = close_down(holder, holds_animations, &gate).await;
     let timing = crate::RunTiming {
         total_ms: run_began.elapsed().as_millis() as u64,
         setup_ms,
@@ -208,7 +177,70 @@ fn metro_source(
     }
 }
 
-async fn close_down(holder: AppHolder, holds_animations: bool) {
+/// Run the flow until it ends, a signal ends it, or its phone may not be
+/// reached any more; with the signal's name.
+///
+/// On a signal the in-flight flow is abandoned (its next .await point drops
+/// out), the caller closes the session, and the exit code is the
+/// POSIX-conventional 130 (SIGINT) or 143 (SIGTERM). Without this, ctrl-C
+/// would drop the tokio runtime and orphan the runner-side session until its
+/// idle-close timer fired.
+async fn raced(
+    adapter: &mut Adapter<'_, App>,
+    flow: &crate::Flow,
+    gate: &PhoneGate,
+) -> (Result<RunReport, RunError>, Option<&'static str>) {
+    let mut sigterm =
+        tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).ok();
+    let sigterm = async {
+        match sigterm.as_mut() {
+            Some(s) => s.recv().await,
+            None => std::future::pending().await,
+        }
+    };
+    let signal = tokio::select! {
+        ran = adapter.run(flow) => return (ran, None),
+        why = gate.refused() => return (Err(ended_by(why.cause(), why.to_string())), None),
+        _ = tokio::signal::ctrl_c() => "SIGINT",
+        _ = sigterm => "SIGTERM",
+    };
+    eprintln!("interrupted ({signal}) — running session-close cascade");
+    let said = format!("smix run interrupted by {signal}");
+    (Err(ended_by(smix_sdk::Cause::Host, said)), Some(signal))
+}
+
+/// The failure of a run something other than its steps ended.
+fn ended_by(cause: smix_sdk::Cause, message: String) -> RunError {
+    RunError::Sdk(ExpectationFailure::new(FailureInit {
+        code: Some(FailureCode::DriverError),
+        message,
+        ..FailureInit::caused_by(cause)
+    }))
+}
+
+/// What a run that stops reaching its phone leaves on it.
+fn left_on(args: &FlowArgs, animations: bool, settings: &[String]) -> String {
+    let mut more = Vec::new();
+    if animations {
+        more.push("the animations this run turned off".to_string());
+    }
+    if !settings.is_empty() {
+        more.push(format!("the settings it changed ({})", settings.join(", ")));
+    }
+    let device = args.udid.as_deref().unwrap_or_default();
+    smix_target::registration::left_on(device, args.runner_port, &more)
+}
+
+/// Put back what the run changed and close its session, unless its phone may
+/// not be reached any more: then nothing is sent, and why is answered.
+async fn close_down(
+    holder: AppHolder,
+    holds_animations: bool,
+    gate: &PhoneGate,
+) -> Option<smix_target::Unregistered> {
+    if let Err(why) = gate.ask() {
+        return Some(why);
+    }
     if holds_animations {
         crate::animations::put_back(holder.app()).await;
     }
@@ -232,6 +264,7 @@ async fn close_down(holder: AppHolder, holds_animations: bool) {
             ),
         }
     }
+    None
 }
 
 fn exit_code_of(

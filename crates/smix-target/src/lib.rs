@@ -13,12 +13,14 @@ pub mod environment;
 mod host;
 mod port;
 pub mod port_owner;
+pub mod registration;
 mod unanswering;
 
 pub use address::{Addressed, PortReadError, TargetError};
 pub use env_port::{BadEnvPort, RUNNER_PORT_ENV, env_port, env_port_here};
 pub use host::{Host, ScopeNames, Sources, SystemSources};
 pub use port::{Ask, NoPlatform, Platform, PortFrom, Target};
+pub use registration::{Phone, Unregistered};
 pub use smix_adb::{AdbError, EmulatorProcess, ListedDevice};
 
 #[cfg(test)]

@@ -77,8 +77,10 @@ fn watch(
         },
         port: runner.state.port,
         launcher: runner.proc,
+        phone: smix_target::Phone::known(&runner.state.udid),
         log,
     };
+    watched.may_reach()?;
     loop {
         std::thread::sleep(std::time::Duration::from_millis(500));
         watched.poll(&mut state, &mut RealBringUp)?;
@@ -154,9 +156,26 @@ struct Watched<'a> {
     /// The process its row named when this began, or after its own hard restart.
     launcher: ProcIdentity,
     log: PathBuf,
+    /// The device, when it is a phone.
+    phone: Option<smix_target::Phone>,
 }
 
 impl Watched<'_> {
+    /// Whether the phone is registered still: one that is not is neither
+    /// probed nor given another runner.
+    fn may_reach(&self) -> Result<(), SuperviseError> {
+        let Some(phone) = &self.phone else {
+            return Ok(());
+        };
+        phone
+            .still_registered()
+            .map_err(|why| SuperviseError::Unregistered {
+                udid: phone.id().to_string(),
+                port: self.port,
+                why,
+            })
+    }
+
     /// One turn of the loop: the port when it is due, then the log.
     fn poll(
         &mut self,
@@ -187,6 +206,7 @@ impl Watched<'_> {
     }
 
     fn answers(&self) -> Result<bool, SuperviseError> {
+        self.may_reach()?;
         if let Some(udid) = self.device {
             self.own_runner(udid)?;
         }
@@ -199,6 +219,7 @@ impl Watched<'_> {
         context: &[String],
         attempter: &mut dyn BringUpAttempter,
     ) -> Result<(), SuperviseError> {
+        self.may_reach()?;
         let own = self.device.map(|udid| self.own_runner(udid)).transpose()?;
         // a cycle is refused over an unread ledger too, and then none is told
         if let Some(RecordedRunner { state: st, .. }) = &own

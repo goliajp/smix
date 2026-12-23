@@ -1,11 +1,7 @@
 //! Whether a session may still reach the device it is bound to, asked before
 //! every tool: what let it bind the device can be taken back meanwhile.
 
-use smix_lease::NotAddressable;
-use smix_simctl::registry::{DeviceKind, SimRegistry};
-use smix_target::TargetError;
-
-use super::target::unaddressed;
+use smix_simctl::registry::DeviceKind;
 
 /// What keeps a session off the device it is bound to, with what a tool is
 /// refused with.
@@ -52,32 +48,11 @@ impl KeptOff {
 pub fn may_reach(kind: DeviceKind, udid: &str) -> Result<(), KeptOff> {
     in_nobody_s_scope(udid).map_err(KeptOff::Scope)?;
     if kind.is_physical() {
-        still_registered(udid).map_err(KeptOff::Registration)?;
+        smix_target::Phone::of(udid)
+            .still_registered()
+            .map_err(|why| KeptOff::Registration(why.to_string()))?;
     }
     Ok(())
-}
-
-/// Whether the registry, read by this call, has the phone `udid`. One that
-/// could not be read does not say so.
-fn still_registered(udid: &str) -> Result<(), String> {
-    let cwd = std::env::current_dir().unwrap_or_else(|_| ".".into());
-    let view = SimRegistry::open_all(&cwd);
-    if let Some((book, why)) = view.unread() {
-        return Err(smix_sdk::consent::unread_registry(book, udid, why));
-    }
-    if view
-        .registry
-        .lookup(udid)
-        .is_some_and(|row| row.kind.is_physical())
-    {
-        return Ok(());
-    }
-    let device = udid.to_string();
-    let refusal = unaddressed(TargetError::NotAddressable(NotAddressable { device }));
-    Err(format!(
-        "{udid} was registered when this session was bound to it and is not any more; nothing \
-         was sent to it. {refusal}"
-    ))
 }
 
 /// Whether `udid` is outside every scope somebody else holds

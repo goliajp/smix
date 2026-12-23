@@ -272,6 +272,8 @@ pub struct Adapter<'a, A: AppLike + ?Sized> {
     chains_walked: Vec<(usize, smix_driver::chain::Ended)>,
     /// How long a `fallback:` chain is walked.
     chain_bound: Duration,
+    /// Stops the run on a phone that is not registered any more.
+    phone: std::sync::Arc<crate::phone_gate::PhoneGate>,
 }
 
 // Helper parsers

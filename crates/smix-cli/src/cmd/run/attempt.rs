@@ -1,11 +1,22 @@
 //! The names a flow attempt is recorded under, for `smix diagnostic dump`.
 
 use smix_adapter_maestro::StoppedAt;
+use smix_target::Unregistered;
 
 /// The status and the error class of an attempt that exited with `code`,
-/// and stopped at `stopped` when it never reached a step.
-pub(super) fn status(code: u8, stopped: Option<StoppedAt>) -> (String, Option<String>) {
+/// stopped at `stopped` when it never reached a step, and was ended by
+/// `unregistered` when its phone was taken away under it.
+pub(super) fn status(
+    code: u8,
+    stopped: Option<StoppedAt>,
+    unregistered: Option<&Unregistered>,
+) -> (String, Option<String>) {
     let class = match code {
+        3 if let Some(why) = unregistered => match why {
+            Unregistered::Absent { .. } => NOT_REGISTERED,
+            Unregistered::Unread { .. } => REGISTRY_UNREADABLE,
+        }
+        .to_string(),
         0 => return ("ok".to_string(), None),
         1 => class_of_exit_1(stopped).to_string(),
         3 => class_of_exit_3(stopped).to_string(),
@@ -15,6 +26,21 @@ pub(super) fn status(code: u8, stopped: Option<StoppedAt>) -> (String, Option<St
         n => format!("EXIT_{n}"),
     };
     ("error".to_string(), Some(class))
+}
+
+/// No phone of that identifier is in the registry.
+const NOT_REGISTERED: &str = "NOT_REGISTERED";
+/// The registry said nothing of the device.
+const REGISTRY_UNREADABLE: &str = "REGISTRY_UNREADABLE";
+
+/// Whether no other flow, and no retry, can run on the device either: a
+/// phone that is not registered, or a registry that does not say.
+pub(super) fn ends_the_batch(outcome: &smix_adapter_maestro::FlowOutcome) -> bool {
+    outcome.unregistered.is_some()
+        || matches!(
+            outcome.stopped,
+            Some(StoppedAt::AskingForTheRegistration | StoppedAt::ReadingTheRegistry)
+        )
 }
 
 /// What a run stopped preparing the device is recorded as, whichever code
@@ -30,6 +56,7 @@ fn class_of_exit_3(stopped: Option<StoppedAt>) -> &'static str {
         Some(
             StoppedAt::ReadingTheFlow
             | StoppedAt::ReadingTheRegistry
+            | StoppedAt::AskingForTheRegistration
             | StoppedAt::AskingSimctl
             | StoppedAt::AskingForTheOptIn
             | StoppedAt::ReachingTheRunner
@@ -48,7 +75,8 @@ fn class_of_exit_1(stopped: Option<StoppedAt>) -> &'static str {
         // the flow file, or a file a step names once the steps run
         Some(StoppedAt::ReadingTheFlow) | None => "FLOW_IO_ERROR",
         // the registry, or simctl, said nothing of what the device is
-        Some(StoppedAt::ReadingTheRegistry) => "REGISTRY_UNREADABLE",
+        Some(StoppedAt::ReadingTheRegistry) => REGISTRY_UNREADABLE,
+        Some(StoppedAt::AskingForTheRegistration) => NOT_REGISTERED,
         Some(StoppedAt::AskingSimctl) => "SIMCTL_UNANSWERED",
         Some(StoppedAt::AskingForTheOptIn) => "OPT_IN_REFUSED",
         // the port reaches another device, or the runner opened no session
@@ -62,7 +90,7 @@ mod tests {
     use super::*;
 
     fn class(code: u8, stopped: Option<StoppedAt>) -> Option<String> {
-        status(code, stopped).1
+        status(code, stopped, None).1
     }
 
     #[test]

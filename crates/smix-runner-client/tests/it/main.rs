@@ -1,5 +1,6 @@
 mod a_body_cut_short_is_a_failed_fetch;
 mod a_connection_the_runner_closes_is_not_reused;
+mod a_device_that_may_not_be_reached_is_sent_nothing;
 mod a_health_body_cut_short_is_a_failed_read;
 mod a_launch_asked_about_another_app_names_it;
 mod a_node_that_cannot_be_touched;

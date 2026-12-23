@@ -28,6 +28,7 @@ impl HttpRunnerClient {
         // Preflight: if liveness is enabled and previously observed the
         // runner died, short-circuit until the caller resets it (via a
         // successful direct `/health`).
+        self.may_reach()?;
         if let Some(err) = self.preflight_port_owner().await {
             return Err(err);
         }
@@ -127,6 +128,7 @@ impl HttpRunnerClient {
                         otherwise = Some(e);
                     }
                     tokio::time::sleep(Duration::from_millis(TRANSPORT_BACKOFF_MS)).await;
+                    self.may_reach()?;
                 }
             }
         }
@@ -319,6 +321,9 @@ impl HttpRunnerClient {
 
     /// `GET /health` — bare alive probe (no memoization). Returns true on 2xx.
     pub async fn health(&self) -> bool {
+        if self.may_reach().is_err() {
+            return false;
+        }
         let url = self.url("/health", None);
         let ok = match self.client.get(&url).send().await {
             Ok(res) => res.status().is_success(),
@@ -341,6 +346,7 @@ impl HttpRunnerClient {
     pub async fn health_detail(
         &self,
     ) -> Result<smix_runner_wire::HealthResponse, RunnerTransportError> {
+        self.may_reach()?;
         let url = self.url("/health", None);
         let res = self.client.get(&url).send().await.map_err(|source| {
             if let Some(monitor) = &self.sim_health {

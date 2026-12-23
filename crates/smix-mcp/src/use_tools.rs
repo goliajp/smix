@@ -56,6 +56,10 @@ impl SmixMcpService {
         // between would stop the runner this brings up.
         let mut slot = self.app.lock().await;
 
+        // after the wait for the lock, which another tool can hold for long
+        smix_mcp::may_reach(target.kind, &udid)
+            .map_err(|kept| McpError::invalid_params(kept.why().to_string(), None))?;
+
         // Already here: bringing the runner up again would restart the app
         // and drop whatever state the conversation had built up.
         let platform = Platform::of(target.kind);

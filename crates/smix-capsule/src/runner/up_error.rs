@@ -196,6 +196,17 @@ pub enum SuperviseError {
         /// The process its ledger records now, in the same words.
         recorded: String,
     },
+    /// The runner is on a phone that is not registered any more, or whose
+    /// registry could not be read. It was not probed and not cycled.
+    #[error("supervise: {why}\n{}", smix_target::registration::left_on(.udid, *.port, &[]))]
+    Unregistered {
+        /// The phone.
+        udid: String,
+        /// The port of its runner.
+        port: u16,
+        /// Why it may not be reached.
+        why: smix_target::Unregistered,
+    },
     /// The runner's row names no log to watch; the sentence.
     #[error("{0}")]
     NoLog(String),

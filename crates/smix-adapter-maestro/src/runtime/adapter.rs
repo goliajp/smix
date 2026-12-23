@@ -55,7 +55,18 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             warn: std::sync::Arc::new(|w| eprintln!("WARN: {w}")),
             chains_walked: Vec::new(),
             chain_bound: smix_driver::chain::usual(),
+            phone: Default::default(),
         }
+    }
+
+    /// Stop at `gate`'s refusal, before a step and after a failed one. The
+    /// run does not return then: race it against the gate.
+    pub(crate) fn with_phone_gate(
+        mut self,
+        gate: std::sync::Arc<crate::phone_gate::PhoneGate>,
+    ) -> Self {
+        self.phone = gate;
+        self
     }
 
     /// How long a `fallback:` chain is walked. For tests; a run uses the
@@ -122,6 +133,11 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         self.read_failed = None;
         let started = std::time::Instant::now();
         let (result, phases) = smix_driver::phases::record(self.run_step(step, warnings)).await;
+        if result.is_err() {
+            // a failed step is looked at on the device, unless it is a phone
+            // that was taken away
+            self.phone.go_on().await;
+        }
         let result = match result {
             Err(RunError::Sdk(e)) => Err(RunError::Sdk(self.without_secrets(e))),
             other => other,

@@ -1,8 +1,8 @@
 //! An iPhone registered only in a checkout's book is not taken for a
 //! simulator once that book can no longer be read: a book that does not open
 //! is passed over, so the iPhone reads as registered nowhere, and on iOS only
-//! simctl's list makes a device a simulator. A flow that would clear its app
-//! asks for the opt-in, which nobody gave, and nothing reaches the iPhone.
+//! simctl's list makes a device a simulator. A flow on it is refused as on
+//! any phone that is not registered, and nothing reaches the iPhone.
 //!
 //! Its own test binary with one test: it sets `SMIX_MACHINE_DIR`, `PATH` and
 //! the working directory, which other tests in a shared binary would read.
@@ -72,7 +72,7 @@ fn calls(log: &Path) -> Vec<String> {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn an_iphone_in_a_torn_checkout_book_is_asked_for_the_opt_in() {
+async fn an_iphone_in_a_torn_checkout_book_is_not_driven() {
     let machine = tempfile::tempdir().expect("machine dir");
     let checkout = tempfile::tempdir().expect("a checkout");
     let book = checkout.path().join(".smix");
@@ -114,7 +114,7 @@ async fn an_iphone_in_a_torn_checkout_book_is_asked_for_the_opt_in() {
 
     assert_eq!(
         outcome.stopped,
-        Some(StoppedAt::AskingForTheOptIn),
+        Some(StoppedAt::AskingForTheRegistration),
         "{:?}",
         calls(&log)
     );

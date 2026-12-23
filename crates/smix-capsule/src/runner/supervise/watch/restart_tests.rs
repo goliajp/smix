@@ -268,6 +268,7 @@ impl Machine {
         let (runner, log) = attach(&self.leases, by, None).expect("a runner is recorded");
         std::fs::write(&log, MARKER).expect("write the marker");
         let mut watched = Watched {
+            phone: None,
             leases: &self.leases,
             root: &root,
             runner_project: None,

@@ -239,7 +239,7 @@ crates/smix-mcp/src/device_hold.rs	.and_then(|leases| smix_lease::store::read(&l
 crates/smix-mcp/src/main.rs	.ok()	optional	the resolve error is printed to stderr by inspect_err just above; the server then starts unbound, as documented
 crates/smix-mcp/src/main.rs	let bound = std::env::var("SMIX_UDID").ok().and_then(|name| {	optional	SMIX_UDID is optional; unset leaves the session unbound until smix_use
 crates/smix-mcp/src/main.rs	let idle = smix_mcp::idle::limit_from(std::env::var(smix_mcp::idle::IDLE_ENV).ok().as_deref())?;	optional	the idle limit variable is optional; a set value that is not valid is refused by limit_from's error
-crates/smix-mcp/src/session.rs	.ok()	optional	SMIX_LEASE_HOLDER is unset for processes outside a scope; the refusal check then treats this process as no holder
+crates/smix-mcp/src/session/reach.rs	.ok()	optional	SMIX_LEASE_HOLDER is unset for processes outside a scope; the refusal check then treats this process as no holder
 crates/smix-metro-log/src/process.rs	let _ = child.start_kill();	best-effort	the output could not be read, so the program is ended; the read error said right after is what matters, and the wait that follows reaps it
 crates/smix-metro-log/src/process.rs	let _ = child.wait().await;	reaped	reaps the program after its output could not be read; a wait error here is not said, since the program was being ended
 crates/smix-metro-log/src/process.rs	let _ = child.start_kill();	best-effort	the program could not be waited for, which is said right after; the kill is the last thing tried before the handle is dropped, whose kill_on_drop tries again
@@ -340,6 +340,11 @@ crates/smix-cli/src/cmd/host_read_back.rs	let leases = smix_capsule::runner::mac
 crates/smix-cli/src/cmd/host_read_back/runner/cycle.rs	let process = now.as_ref().ok().cloned().flatten().map(|(_, p)| p);	optional	the pid and start time are copied for after; the failed read is kept in now and becomes the reason of verified: false in serving
 crates/smix-timing/src/lib.rs	let _ = std::io::stderr().lock().write_all(text.as_bytes());	fmt	writes the SMIX_TIMING report to stderr
 crates/smix-usbmux/src/forward.rs	let _ = TcpStream::connect(("127.0.0.1", self.local_port));	best-effort	connects once only to wake the accept loop; if nothing is listening the loop is already gone, and the stop flag stays set
+crates/smix-usbmux/src/forward.rs	let _ = client.shutdown(std::net::Shutdown::Both);	best-effort	cuts the client's side once the phone may not be reached; it fails only when that side is already gone
+crates/smix-usbmux/src/forward.rs	let _ = client.shutdown(std::net::Shutdown::Both);	best-effort	closes the local socket of a connection made as the phone was refused; the client sees the connection close
+crates/smix-usbmux/src/forward.rs	let _ = client.shutdown(std::net::Shutdown::Both);	best-effort	closes the local socket of a connection the phone may not be reached for any more; the client sees the connection close
+crates/smix-usbmux/src/forward.rs	let _ = device.shutdown_both();	best-effort	cuts the phone's side once it may not be reached; it fails only when that side is already gone
+crates/smix-usbmux/src/forward.rs	let _ = device.shutdown_both();	best-effort	cuts a connection opened as the phone was refused; it fails only when that side is already gone
 crates/smix-usbmux/src/forward.rs	let _ = client.shutdown(std::net::Shutdown::Both);	best-effort	closes the local socket when the device side could not be opened; the client sees the connection close
 crates/smix-usbmux/src/forward.rs	let _ = client.shutdown(std::net::Shutdown::Both);	best-effort	closes the local socket when the device stream could not be cloned; the client sees the connection close
 crates/smix-usbmux/src/forward.rs	let _ = client_write.shutdown(std::net::Shutdown::Write);	best-effort	half-closes the client side after the device closed; the client sees EOF either way when the socket drops

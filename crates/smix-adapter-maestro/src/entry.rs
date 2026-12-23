@@ -217,6 +217,11 @@ pub struct FlowOutcome {
     /// Whether the run printed its JSON object: with the JSON format
     /// every run does, one stopped before its first step included.
     pub reported_json: bool,
+    /// Why the device, a phone, may not be reached any more, when that ended
+    /// a run that had begun, or was so by its end: the phone is not
+    /// registered now, or the registry could not be read. A run it kept from
+    /// beginning says so in `stopped`.
+    pub unregistered: Option<smix_target::Unregistered>,
     /// Where the run stopped, when it stopped before its first step.
     pub stopped: Option<StoppedAt>,
 }

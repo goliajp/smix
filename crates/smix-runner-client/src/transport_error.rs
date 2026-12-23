@@ -74,7 +74,7 @@ pub enum RunnerTransportError {
     #[error("runner {endpoint} unreachable: {message}")]
     Unreachable { endpoint: String, message: String },
     /// The injected preflight check refused the request before dispatch.
-    #[error("refusing to drive this port: {source}")]
+    #[error("not sent to the runner: {source}")]
     Preflight {
         #[source]
         source: Arc<dyn std::error::Error + Send + Sync>,

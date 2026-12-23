@@ -196,6 +196,7 @@ impl HttpRunnerClient {
             result: serde_json::Value,
             error: String,
         }
+        self.may_reach()?;
         let url = webview_bridge_url(self.webview_bridge_port);
         let resp = reqwest::Client::new()
             .post(url)

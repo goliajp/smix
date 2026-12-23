@@ -237,6 +237,7 @@ pub(crate) async fn run_batch(
             .unwrap_or_else(|| flow_path.display().to_string());
         let mut final_code: u8 = 1;
         let mut final_suite: Option<String> = None;
+        let mut ends_the_batch = false;
         for attempt_index in 0..max_attempts {
             if attempt_index > 0 {
                 eprintln!("smix run: retry #{attempt_index} for flow {flow_name}");
@@ -280,12 +281,14 @@ pub(crate) async fn run_batch(
                 crate::outcome::answered();
             }
             let code = outcome.code;
+            ends_the_batch = super::attempt::ends_the_batch(&outcome);
             final_suite = outcome.junit;
             let wall_ms = started.elapsed().as_millis() as u64;
             let ips_after = ips_snapshot(attribution_bundle.as_deref());
             let new_ips: Option<String> =
                 ips_after.iter().find(|p| !ips_before.contains(*p)).cloned();
-            let (status, error_class) = super::attempt::status(code, outcome.stopped);
+            let (status, error_class) =
+                super::attempt::status(code, outcome.stopped, outcome.unregistered.as_ref());
             let mut a = smix_runner_wire::FlowAttempt::default();
             a.attempt_index = attempt_index;
             a.status = status;
@@ -294,18 +297,30 @@ pub(crate) async fn run_batch(
             a.wall_ms = wall_ms;
             attempts.push(a);
             final_code = code;
-            if code == 0 {
+            if code == 0 || ends_the_batch {
                 break;
             }
         }
         record_attempts(flow_name, &attempts);
         worst_exit = worst_exit.max(final_code);
         junit_suites.extend(final_suite);
+        if ends_the_batch {
+            let rest = &flows[idx + 1..];
+            if !rest.is_empty() {
+                // the flow before may have passed; the command did not do its work
+                worst_exit = worst_exit.max(1);
+            }
+            let why = super::not_run::Because::TheDevice;
+            super::not_run::answer(rest, flow_path, why, out_fmt, &mut junit_suites);
+            break;
+        }
         if fail_fast && final_code != 0 {
             eprintln!(
                 "smix run: --fail-fast — aborting batch on first failure (exit={final_code})"
             );
-            super::not_run::answer(&flows[idx + 1..], flow_path, out_fmt, &mut junit_suites);
+            let rest = &flows[idx + 1..];
+            let why = super::not_run::Because::FailFast;
+            super::not_run::answer(rest, flow_path, why, out_fmt, &mut junit_suites);
             break;
         }
     }

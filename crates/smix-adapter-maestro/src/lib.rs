@@ -31,6 +31,7 @@ mod mouse;
 mod opt_in;
 mod output;
 mod parser;
+mod phone_gate;
 mod pinch;
 mod placed;
 mod popup_tap;

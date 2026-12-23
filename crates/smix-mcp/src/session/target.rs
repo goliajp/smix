@@ -43,7 +43,20 @@ pub fn resolve_use_on<S: smix_target::Sources>(
     port: Option<u16>,
     env_port: Option<u16>,
 ) -> Result<Target, String> {
-    let device = host.address(name).map_err(unaddressed)?;
+    let device = host
+        .address(name)
+        .map_err(|e| match host.registry().unread() {
+            // a registry that was not read holds nothing, which is not an answer
+            Some((book, why))
+                if matches!(
+                    e,
+                    TargetError::Unknown { .. } | TargetError::NotAddressable(_)
+                ) =>
+            {
+                smix_sdk::consent::unread_registry(book, name, why)
+            }
+            _ => unaddressed(e),
+        })?;
     drives(device.kind, name)?;
     let (port, _) = host
         .port(&smix_target::Ask {
@@ -78,16 +91,16 @@ pub fn drives(kind: DeviceKind, name: &str) -> Result<(), String> {
 }
 
 /// Why a name reached no device, for a caller of `smix_use`.
-pub(super) fn unaddressed(e: TargetError) -> String {
+fn unaddressed(e: TargetError) -> String {
     match e {
         TargetError::Emulator { alias, address, .. } => emulator_away(&alias, &address),
         // the text ends in the command that registers a phone, and its reader
         // can run commands
         TargetError::Unknown { ref device, .. }
-        | TargetError::NotAddressable(NotAddressable { ref device }) => format!(
-            "Whether a phone is registered is for the phone's owner to decide: ask them first, and \
-             do not register {device} on your own.\n{e}"
-        ),
+        | TargetError::NotAddressable(NotAddressable { ref device }) => {
+            let owner = smix_target::registration::owner_decides(device);
+            format!("{owner}\n{e}")
+        }
         TargetError::MissingPort { .. }
         | TargetError::PortOwner { .. }
         | TargetError::PortUnreadable { .. }

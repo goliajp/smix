@@ -52,6 +52,13 @@ pub fn transport_cause(e: &RunnerTransportError) -> Cause {
             }
         }
         RunnerTransportError::RefusedNaming { .. } => Cause::Unknown,
+        // the port's owner says no cause of its own; a phone's registry does
+        RunnerTransportError::Preflight { source } => {
+            source.downcast_ref::<smix_target::Unregistered>().map_or(
+                FailureCode::DriverError.usual_cause(),
+                smix_target::Unregistered::cause,
+            )
+        }
         // a refusal that says what it read is the device reporting another
         // state than the one asked for, the orientation of a turn
         RunnerTransportError::Refused { saw: Some(_), .. } => Cause::Device,
@@ -63,7 +70,6 @@ pub fn transport_cause(e: &RunnerTransportError) -> Cause {
         RunnerTransportError::NonSuccessStatus { .. }
         | RunnerTransportError::NonJsonBody { .. }
         | RunnerTransportError::MalformedBody { .. }
-        | RunnerTransportError::Preflight { .. }
         | RunnerTransportError::Refused { saw: None, .. }
         | RunnerTransportError::RunnerDegraded { .. } => FailureCode::DriverError.usual_cause(),
         // a variant added after this match was written: smix not

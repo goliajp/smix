@@ -70,7 +70,7 @@ impl IosDriver {
                         match self.confirm_on_screen(&matched, include).await {
                             Ok(true) => return Ok(node.clone()),
                             Ok(false) => tree_hit_offscreen = true,
-                            Err(Refused::NoRoute(e)) => return Err(e),
+                            Err(Refused::Lasting(e)) => return Err(e),
                             Err(Refused::Otherwise(e)) => {
                                 if start.elapsed() >= timeout {
                                     return Err(e);
@@ -112,7 +112,7 @@ impl IosDriver {
                     }
                     last_transport_err = None;
                 }
-                Err(Refused::NoRoute(e)) => return Err(e),
+                Err(Refused::Lasting(e)) => return Err(e),
                 Err(Refused::Otherwise(e)) => {
                     if in_background.gives_up(&e) {
                         return Err(e);

@@ -295,6 +295,7 @@ fn a_supervisor_overtaken_after_its_restart_ends_and_leaves_the_other_s_rows() {
 fn looked_at(m: &Machine, started: Option<&ProcIdentity>) -> Result<(), SuperviseError> {
     let root = std::env::current_dir().expect("cwd");
     let mut watched = Watched {
+        phone: None,
         leases: &m.leases,
         root: &root,
         runner_project: None,

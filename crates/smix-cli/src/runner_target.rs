@@ -338,7 +338,11 @@ pub(crate) fn runner_client(port: u16) -> smix_runner_client::HttpRunnerClient {
     let client = smix_runner_client::HttpRunnerClient::new(port);
     match NAMED_DEVICE.get() {
         Some((device, probe)) => {
-            client.with_port_owner_check(Some(device.clone()), probe.checker())
+            let client = client.with_port_owner_check(Some(device.clone()), probe.checker());
+            match smix_target::Phone::known(device) {
+                Some(phone) => client.with_reach_check(phone.check()),
+                None => client,
+            }
         }
         None => client,
     }

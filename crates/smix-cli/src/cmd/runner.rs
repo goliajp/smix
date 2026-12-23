@@ -14,6 +14,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 mod built_as;
+mod forwarded;
 mod install;
 mod signed_as;
 mod up;
@@ -70,19 +71,14 @@ pub(crate) async fn runner(root: PathBuf, action: RunnerAction) -> Result<ExitCo
                     ),
                 ));
             };
-            let forward = smix_usbmux::forward(found.device_id, port, port)
-                .map_err(|e| CliError::host(format!("bind 127.0.0.1:{port}: {e}")))?;
-            println!(
-                "forwarding 127.0.0.1:{} -> {udid}:{port}",
-                forward.local_port()
-            );
-            // Hold it open. The forwarder lives for as long as
-            // this process does, which is the whole reason this
-            // subcommand exists — a listener in the `runner up`
-            // process would die with it.
-            loop {
-                std::thread::sleep(std::time::Duration::from_secs(3600));
-            }
+            let connector = smix_usbmux::forward::UsbmuxConnector {
+                device_id: found.device_id,
+                device_port: port,
+            };
+            let connector = std::sync::Arc::new(connector);
+            match forwarded::until_unregistered(connector, &udid, port, |local| {
+                println!("forwarding 127.0.0.1:{local} -> {udid}:{port}");
+            })? {}
         }
         RunnerAction::Uninstall { platform, device } => {
             let platform = said_or_registered(platform, Some(&device), RunPlatform::Android)

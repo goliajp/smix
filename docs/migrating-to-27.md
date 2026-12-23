@@ -642,6 +642,17 @@ also when the device is given by a name that registry would hold. Simulators
 and emulators are not asked about. Nodes of `smix run --nodes` each need 27: an
 older smix on a node does not ask.
 
+### A phone's registration can be removed during a run
+
+26 asked whether a phone is registered when a command began. In 27 `smix run`,
+`runner forward`, `runner supervise` and `sim log --follow` ask while they run,
+and the MCP server asks before each request. If you `smix sim unregister` a
+phone meanwhile, they end with a non-zero exit and send it nothing more, also
+nothing to clean up: its runner stays, with whatever the run had changed. Run
+`smix runner down --device <device>` before you remove a registration. `smix
+run` of an iPhone that nobody registered exits 1 before its first request; it
+was driven when a runner answered on the port.
+
 ### A change that could not be read back exits 0
 
 In 26 a command that changed a device and then read something else back

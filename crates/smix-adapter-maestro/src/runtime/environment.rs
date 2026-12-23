@@ -300,6 +300,15 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
     /// ledger; one line for each setting that could not be put back. The
     /// commands that put a value back run on this machine, and so does the
     /// ledger: a line of theirs is the host's.
+    /// The settings changed and not put back yet, by name.
+    pub(crate) fn settings_changed(&self) -> Vec<String> {
+        self.environment
+            .changed
+            .iter()
+            .map(|c| c.setting.clone())
+            .collect()
+    }
+
     pub(super) async fn restore_environment(&mut self) -> Vec<Refusal> {
         let (Some(device), false) = (
             self.environment.device.clone(),

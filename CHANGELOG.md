@@ -772,6 +772,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `SIMCTL_UNANSWERED` is new: `simctl` had to say whether the device is a
   simulator and could not be asked (`StoppedAt::AskingSimctl`); the message
   names `simctl`, and the registry too when it could not be read either.
+  `NOT_REGISTERED` is new: the phone is not registered, or was not any more
+  (`StoppedAt::AskingForTheRegistration`, `FlowOutcome::unregistered`).
   Both are exit 1 with `cause: host`. A simulator or an emulator is driven
   whatever the registry says. Rust API: `smix_adapter_maestro::registered_device`
   returns `Registration` (`Registered(kind, opted_in)`, `NotRegistered`,
@@ -2160,9 +2162,11 @@ All notable changes to the `smix` workspace are documented here. The format foll
   before. A phone that is not registered is refused with whose decision that
   is before the command: an agent asks the phone's owner and does not register
   it on its own. The registry is asked
-  again before every tool: once the phone is unregistered, or while the
-  registry cannot be read, a session already bound to it is refused with
-  nothing sent, and `smix_release` only unbinds it and leaves its runner.
+  again before every tool and before each request one sends the runner: once
+  the phone is unregistered, or while the registry cannot be read, a session
+  already bound to it is refused with nothing more sent, a tool that is
+  waiting ends so too, and `smix_release` only unbinds the phone and leaves
+  its runner.
 - **`smix_clear_app_data` empties an app's data and starts the app again.** On
   an iOS simulator the app's folders are read before it starts, and `verified`
   is true when nothing was in them. On a phone it is refused until the phone is
@@ -2562,6 +2566,19 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Fixed
 
+- **A command that is running reaches no phone whose registration was
+  removed.** `smix run`, `runner forward`, `runner supervise` and `sim log
+  --follow` asked the registry once, when they began. They now ask while they
+  run and end by name with a non-zero exit: a flow fails and is not retried,
+  the flows after it are not run, the forward closes its port and what runs
+  through it, the supervisor restarts nothing. Nothing more is sent to the
+  phone, not even to clean up, and the message says what is left there. `smix
+  run` drove an iPhone nobody had registered when a runner answered on its
+  port; it is refused. A registry that cannot be read ends them the same way.
+  Rust API: `smix_target::Phone`; `HttpRunnerClient::with_reach_check` asks
+  before each request; `smix_usbmux::forward` and `forward_with` take what
+  says whether the device may be reached, and `ReadWrite` gained
+  `shutdown_both`; `SuperviseError` gained `Unregistered`.
 - **The help of `--ocr-locale` says what is read without it.** It said the
   recogniser works out the language itself. iOS reads the text as English, and
   Android reads Latin script whatever is named.

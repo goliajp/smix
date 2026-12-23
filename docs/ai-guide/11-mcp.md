@@ -111,12 +111,14 @@ nothing: they unbind it, give the session's lease back so that nobody is kept
 off by it, and leave the runner running. Set `SMIX_LEASE_HOLDER=<you>` in the
 server's `env` to drive the devices of a scope you hold.
 
-A phone is asked about in the registry before every tool, not only when it is
-bound. Once its owner has removed it (`smix sim unregister`), or while the
+A phone is asked about in the registry before every tool and before every
+request a tool sends its runner, not only when it is bound. Once its owner has removed it (`smix sim unregister`), or while the
 registry cannot be read, every tool that drives it is refused with nothing
-sent, and `smix_release` and the idle release unbind it as above. The runner
-stays on the phone: register the phone again and run `smix runner down` to stop
-it.
+sent, one that is waiting for an element ends with that refusal, and
+`smix_release` and the idle release unbind it as above. The runner stays on the
+phone. To stop it with smix the phone has to be registered again, which is for
+its owner to decide: an agent asks them first. After that,
+`smix runner down --device <device>` stops it.
 
 ## On another machine
 
