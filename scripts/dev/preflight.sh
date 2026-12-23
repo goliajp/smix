@@ -450,6 +450,8 @@ python3 scripts/dev/read-back-measure-once.test.py
 python3 scripts/dev/read-back-measure-boot.test.py
 python3 scripts/dev/read-back-measure-made.test.py
 python3 scripts/dev/read-back-measure-turn.test.py
+# The cleared-preferences measurement tells a missing plist from one it did not read, and counts nothing without its control.
+python3 scripts/dev/read-back-measure-clear-data.test.py
 # A turn series stops cleanly on load, time or an unanswered runner or console.
 python3 scripts/dev/read-back-measure-turn-stop.test.py
 # The device check's capitals field passes only on the settled answer, the checks that accept an unverified answer say which kind, and the smoke chain keeps each link's answer.
