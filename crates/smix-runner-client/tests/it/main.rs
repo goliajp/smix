@@ -19,6 +19,7 @@ mod a_window_list_is_read_as_listed;
 mod an_action_is_sent_once;
 mod an_ask_for_key_events_is_one_request_long;
 mod an_older_host_reads_the_new_bodies;
+mod closed_port;
 mod coordinate_space_is_optional;
 mod plain_runner;
 mod screenshot_route;

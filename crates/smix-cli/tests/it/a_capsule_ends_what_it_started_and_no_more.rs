@@ -10,6 +10,7 @@ use super::a_runner_or_a_capsule_changed_is_read_back::{
 use super::a_scope_is_taken_in_turn::text;
 use super::a_simulator_change_is_read_back::{SIMULATOR, simulator};
 use super::every_command_answers_in_json::executable;
+use super::nobody_listens::{NobodyListens, nobody_listens};
 use super::plain_runner::stand_in::serving;
 use super::plain_runner::{Answer, runner_that};
 use super::runner_cycle_restarts_a_runner_that_cannot_soft_cycle::{
@@ -28,15 +29,15 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 struct Runner {
     launcher: StandIn,
     port: u16,
+    _nobody: Option<NobodyListens>,
 }
 
 impl Runner {
     fn recorded(host: &Host) -> Self {
-        let port = std::net::TcpListener::bind("127.0.0.1:0")
-            .and_then(|l| l.local_addr())
-            .expect("a port")
-            .port();
-        Self::recorded_on(host, port)
+        let nobody = nobody_listens();
+        let mut runner = Self::recorded_on(host, nobody.port());
+        runner._nobody = Some(nobody);
+        runner
     }
 
     fn recorded_on(host: &Host, port: u16) -> Self {
@@ -51,7 +52,11 @@ impl Runner {
         add_resource(&leases, SIMULATOR, row).expect("record it");
         // the command that brought it up has exited
         set_holder(&leases, SIMULATOR, before(&launcher.proc)).expect("its holder");
-        Runner { launcher, port }
+        Runner {
+            launcher,
+            port,
+            _nobody: None,
+        }
     }
 }
 

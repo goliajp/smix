@@ -6,6 +6,7 @@
 
 use smix_runner_client::{HttpRunnerClient, NEVER_ANSWERED, RunnerTransportError};
 
+use super::closed_port::a_closed_port;
 use super::plain_runner::{Answer, runner};
 
 #[tokio::test]
@@ -56,10 +57,7 @@ async fn the_body_it_answered_is_kept_to_its_start() {
 
 #[tokio::test]
 async fn a_port_nothing_listens_on_never_answered() {
-    let port = {
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
-        listener.local_addr().expect("addr").port()
-    };
+    let (port, _held) = a_closed_port();
     let said = HttpRunnerClient::new(port)
         .ensure_reachable()
         .await
