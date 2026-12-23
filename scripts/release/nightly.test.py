@@ -67,6 +67,21 @@ case $n in mcp-android-device-ready.sh) printf on > "$HOME/device-sim-smix-andro
 '''
 
 
+# what it answers for a lockfile is in bun-<what the file says>: an exit code, then what it prints.
+# Like the real one it takes the lockfile above for that of a workspace's member
+BUN = r'''#!/bin/sh
+echo "bun $*" >> "$HOME/bun-asked"
+[ -f "$4/package.json" ] || { echo "error: no package.json" >&2; exit 1; }
+lock="$4/bun.lock"; [ ! -f "$4/../bun.lock" ] || lock="$4/../bun.lock"
+at="$HOME/bun-$(cat "$lock")"
+[ -f "$at" ] || { echo "{}"; exit 0; }
+case $(head -1 "$at") in 7) echo "error: POST http://registry - ConnectionRefused" >&2; exit 1 ;; esac
+tail -n +2 "$at"; exit "$(head -1 "$at")"
+'''
+FOUND = json.dumps({"left-pad": [{"url": "https://github.com/advisories/GHSA-aaaa"}, {"url": "https://github.com/advisories/GHSA-bbbb"}],
+                    "semver": [{"url": "https://github.com/advisories/GHSA-cccc"}]})
+
+
 def put(root, path, text, mode=0o644):
     path = os.path.join(root, path)
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -81,6 +96,11 @@ def world(t, files, lanes):
     put(home, "bin/cargo", f'#!/bin/sh\necho cargo >> "$HOME/asked"\n[ ! -f "$HOME/no-build" ] || exit 101\n'
                            f'mkdir -p target/debug && cp "{home}/fake-smix" target/debug/smix\n', 0o755)
     put(home, "fake-smix", SMIX, 0o755)
+    put(home, "bin/bun", BUN, 0o755)
+    for at in () if "no-locks" in files else ("", "web/"):
+        put(origin, f"{at}bun.lock", at.strip("/") or "root")
+        if at.strip("/") != files.get("no-package"):
+            put(origin, f"{at}package.json", "{}")
     put(home, ".cargo/bin/smix", "installed")
     with open(os.path.join(HERE, "nightly.py"), encoding="utf-8") as fh:
         put(origin, "scripts/release/nightly.py", fh.read())
@@ -172,6 +192,22 @@ def main() -> int:
              never=["cargo", "e2e.sh"]),
         at_once(case, "a run nobody asked to use devices", 0, "green; the device scripts were left out, --devices was not given",
                 devices=False, never=["cargo", "e2e.sh", "ready", "smix"]),
+        at_once(case, "an advisory for an npm package", 1,
+                "RED: npm advisories in web/bun.lock (left-pad GHSA-aaaa GHSA-bbbb, semver GHSA-cccc)",
+                files={"bun-web": f"1\n{FOUND}"}, asked=["mac-side\ncargo", "both-e2e.sh"]),
+        at_once(case, "a registry that does not answer", 2, "NOT JUDGED: npm advisories in web/bun.lock not read: error: POST http://registry",
+                files={"bun-web": "7"}, asked=["mac-side\ncargo"]),
+        at_once(case, "an advisory in one and no answer for the other", 1, "RED: npm advisories in web/bun.lock (left-pad",
+                "NOT JUDGED: npm advisories in bun.lock not read", files={"bun-web": f"1\n{FOUND}", "bun-root": "7"}),
+        at_once(case, "an audit that fails and names nothing", 2, "NOT JUDGED: npm advisories in web/bun.lock not read", files={"bun-web": "1\n{}"}),
+        at_once(case, "an audit that says something else", 2, "NOT JUDGED: npm advisories in web/bun.lock not read", files={"bun-web": "0\n[]"}),
+        at_once(case, "an audit that answers an error in JSON", 2, "NOT JUDGED: npm advisories in web/bun.lock not read",
+                files={"bun-web": '1\n{"error": "unavailable"}'}, asked=["mac-side\ncargo"]),
+        at_once(case, "a lockfile without its package.json", 2, "NOT JUDGED: npm advisories in web/bun.lock not read",
+                files={"no-package": "web"}, asked=["mac-side\ncargo"]),
+        at_once(case, "a machine without bun", 2, "npm advisories in bun.lock not read",
+                edit=[('["bun", "audit"', '["no-such-bun", "audit"')], asked=["mac-side\ncargo"]),
+        at_once(case, "no lockfile to ask about", 2, "NOT JUDGED: npm advisories, because no bun.lock is tracked", files={"no-locks": ""}),
         at_once(case, "a red macOS step", 1, "RED: mac-side.py (swift test)", asked=["short-a-e2e.sh", "both-e2e.sh"],
              files={"mac": json.dumps([1, {"cargo test": 0, "swift test": 1, "never ran": 0}])}),
         at_once(case, "a macOS side that could not run", 2, "NOT JUDGED: mac-side.py", files={"mac": "[2, {}]"}),

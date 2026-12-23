@@ -13,8 +13,12 @@
    they were not asked for, or the commit's e2e-lanes.py has no `--others`,
    none runs and the last line says so.
 
-It needs nothing but this file, git and python3, so a copy of it can start
-the first run; the checkout's own copy then does the work. Whoever starts it
+Before them it asks the npm registry what is known about the packages of every
+tracked bun.lock (`bun audit`). An advisory is red by package and number; a
+registry that did not answer is "not read", never clean.
+
+It needs nothing but this file, git and python3 to begin, so a copy of it can
+start the first run; the checkout's own copy then does the work. Whoever starts it
 holds the machine's turn for simulators for the whole run: at most
 MINUTES_IN_ALL, and what is not done by then is red.
 
@@ -40,6 +44,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 import traceback
 
@@ -276,6 +281,39 @@ def mac_side(tree: str, step: Step, red: list[str], unjudged: list[str]) -> None
         red[-1] += f" ({', '.join(named) or 'see its log'})"
 
 
+def npm_advisories(tree: str, env: dict[str, str], red: list[str], unjudged: list[str]) -> None:
+    """Known holes in what the lockfiles name, as the registry lists them now."""
+    locks = git(tree, "ls-files", "--", ":(glob)**/bun.lock").splitlines()
+    if not locks:
+        unjudged.append("npm advisories, because no bun.lock is tracked")
+    for lock in locks:
+        try:
+            named = advisories(os.path.join(tree, os.path.dirname(lock)), env)
+        except Exception as e:  # whatever it was, the rest of the night is still to be run
+            unjudged.append(f"npm advisories in {lock} not read: {e}")
+        else:
+            if named:
+                red.append(f"npm advisories in {lock} ({', '.join(named)})")
+
+
+def advisories(folder: str, env: dict[str, str]) -> list[str]:
+    """Each package with its advisories."""
+    # by itself: inside a workspace bun reads the lockfile of the root instead
+    with tempfile.TemporaryDirectory(prefix="smix-nightly-advisories-") as alone:
+        for name in ("bun.lock", "package.json"):
+            shutil.copy(os.path.join(folder, name), alone)
+        p = ask(["bun", "audit", "--json", "--cwd", alone], env)
+    # it exits 1 for a finding and for a registry it could not ask
+    try:
+        found = json.loads(p.stdout)
+        named = [" ".join([name, *(a["url"].rsplit("/", 1)[-1] for a in each)]) for name, each in found.items()]
+    except (ValueError, TypeError, AttributeError, KeyError):
+        named = None
+    if named is None or p.returncode != (1 if named else 0):
+        raise CannotRun((p.stderr.strip().splitlines() or [f"exit {p.returncode}, {p.stdout.strip()[:80]!r}"])[0])
+    return named
+
+
 def others(tree: str) -> list[tuple[str, str]] | None:
     """What a release leaves out, or None for a commit that cannot say."""
     tool = os.path.join(tree, "scripts", "dev", "e2e-lanes.py")
@@ -302,6 +340,7 @@ def judge(tree: str, logs: str, end: float, use_devices: bool) -> int:
     before = installed()
     # whatever goes wrong, the last line keeps what was found until then
     try:
+        npm_advisories(tree, env, red, unjudged)  # this line alone takes it out
         mac_side(tree, step, red, unjudged)
         listed = others(tree) if use_devices else None
         if not use_devices:
