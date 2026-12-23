@@ -83,7 +83,7 @@ pub enum AdmissionError {
     NotSettled {
         /// The device.
         device_id: String,
-        /// What failed, one per line.
+        /// What settling said, a line for each close; one or more failed.
         details: String,
     },
     /// The ledger itself could not be read or written.

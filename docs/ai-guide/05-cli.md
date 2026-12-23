@@ -3237,9 +3237,9 @@ kept, not only those two. `reason` is one of:
 
 Settings recorded for an emulator that has quit are not put on an emulator
 of another AVD that has its port by then. The command says what they were
-before the run, on stderr, and drops the row; so do `smix run`, `lease
-reconcile`, `down` and `sim boot` when they come to it first. The same AVD
-started again has its settings put back.
+before the run and drops the row; so do `smix run`, `lease reconcile`,
+`down` and `sim boot` when they come to it first. The same AVD started again
+has its settings put back.
 
 A row kept for a reason that does not fail the command is also a `left
 <id>'s settings as they are: …` line; one that fails it is a `could not

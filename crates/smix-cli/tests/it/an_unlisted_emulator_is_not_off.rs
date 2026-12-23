@@ -279,6 +279,17 @@ fn a_setting_changed_on_the_one_that_took_the_port_is_that_one_s() {
     let now = smix_target::environment::another_avd(&away.serial, &leases);
     assert_eq!(now, Ok(None));
     assert_eq!(named(&away.serial), Ok(None));
+
+    // a ledger that names no AVD gets the one that is there
+    smix_lease::store::remove(&leases, &away.serial).expect("no ledger");
+    assert_eq!(named(&away.serial), Ok(None));
+    let lease = smix_lease::store::read(&leases, &away.serial).expect("read");
+    let lease = lease.expect("a ledger");
+    let avd = lease.known_resources().find_map(|r| match r {
+        smix_lease::Resource::Emulator { avd, .. } => Some(avd.as_str()),
+        _ => None,
+    });
+    assert_eq!(avd, Some(away.avd.as_str()));
 }
 
 /// Its settings are on its disk, so they are put back on the AVD that was

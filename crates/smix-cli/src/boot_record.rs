@@ -52,23 +52,37 @@ pub(crate) fn record_emulator_boot(
     let Ok(leases) = smix_capsule::runner::machine_leases() else {
         return;
     };
-    let (identity, said) = if claim == BootClaim::ClaimAsOurs {
-        // it was off, so what the ledger names there is over
-        the_recorded_one_quit(&leases, udid, identity)
-    } else {
-        of_the_one_there(&leases, udid, identity)
-    };
-    if let Some(said) = said {
+    for said in record_in(&leases, udid, claim, identity) {
         eprintln!("warning: {said}");
     }
-    if let Err(e) = smix_lease::store::record_boot(&leases, udid, claim == BootClaim::ClaimAsOurs) {
-        eprintln!("warning: boot not recorded in the device ledger: {e}");
+}
+
+/// [`record_emulator_boot`] in the ledgers of `leases`; what to warn of.
+fn record_in(
+    leases: &smix_lease::store::LeaseDir,
+    udid: &str,
+    claim: BootClaim,
+    identity: Option<smix_lease::Resource>,
+) -> Vec<String> {
+    let ours = claim == BootClaim::ClaimAsOurs;
+    let (identity, said) = if ours {
+        // it was off, so what the ledger names there is over
+        the_recorded_one_quit(leases, udid, identity)
+    } else {
+        of_the_one_there(leases, udid, identity)
+    };
+    let mut warnings: Vec<String> = said.into_iter().collect();
+    if let Err(e) = smix_lease::store::record_boot(leases, udid, ours) {
+        warnings.push(format!("boot not recorded in the device ledger: {e}"));
     }
     if let Some(row) = identity
-        && let Err(e) = smix_lease::store::add_resource(&leases, udid, row)
+        && let Err(e) = smix_lease::store::add_resource(leases, udid, row)
     {
-        eprintln!("warning: which AVD {udid} is was not recorded in the device ledger: {e}");
+        warnings.push(format!(
+            "which AVD {udid} is was not recorded in the device ledger: {e}"
+        ));
     }
+    warnings
 }
 
 /// An emulator was found running on `udid`, `found` when the ledger does not
@@ -318,6 +332,7 @@ mod tests {
     fn a_boot_is_not_kept_for_another_emulator_on_its_port() {
         use smix_lease::Resource;
         use smix_lease::store::{LeaseDir, add_resource, identify_self, read, record_boot};
+        use smix_lease::{Lease, Row};
         const SERIAL: &str = "emulator-6690";
         let dir = tempfile::tempdir().expect("a directory");
         let leases = LeaseDir::at(dir.path());
@@ -368,6 +383,11 @@ mod tests {
             app: None,
         };
         let changed = || smix_lease::environment::recorded(&leases, SERIAL).expect("read");
+        let row = |avd: &str| Resource::Emulator {
+            avd: avd.into(),
+            console_log: None,
+            proc: None,
+        };
         for (there, keeps, says) in [
             (Some("phone"), 1, ""),
             (None, 1, ""),
@@ -378,11 +398,6 @@ mod tests {
             ),
         ] {
             smix_lease::environment::record(&leases, SERIAL, change("appearance")).expect("record");
-            let row = |avd: &str| Resource::Emulator {
-                avd: avd.into(),
-                console_log: None,
-                proc: None,
-            };
             add_resource(&leases, SERIAL, row("phone")).expect("a row");
             let (write, said) = super::the_recorded_one_quit(&leases, SERIAL, there.map(row));
             assert_eq!(write.is_some(), there.is_some(), "{there:?}");
@@ -390,6 +405,27 @@ mod tests {
             let said = said.unwrap_or_default();
             assert_eq!(said.is_empty(), says.is_empty(), "{said}");
             assert!(said.contains(says), "{said}");
+        }
+
+        // a boot by smix keeps or tells them the same way
+        for (avd, keeps) in [("phone", 1), ("tablet", 0)] {
+            let left = Lease {
+                device_id: SERIAL.into(),
+                holder: quit.clone(),
+                acquired_at: "2026-01-01T00:00:00Z".into(),
+                heartbeat_at: "2026-01-01T00:00:00Z".into(),
+                resources: vec![
+                    Row::Known(row("phone")),
+                    Row::Known(Resource::Environment {
+                        changes: vec![change("appearance")],
+                    }),
+                ],
+            };
+            smix_lease::store::write(&leases, &left).expect("a ledger");
+            let ours = super::BootClaim::ClaimAsOurs;
+            let said = super::record_in(&leases, SERIAL, ours, Some(row(avd)));
+            assert_eq!(changed().len(), keeps, "{avd}: {said:?}");
+            assert_eq!(said.len(), 1 - keeps, "{avd}: {said:?}");
         }
     }
 

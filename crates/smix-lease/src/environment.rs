@@ -30,10 +30,7 @@ pub struct EnvChange {
 #[must_use]
 pub fn with_change(changes: &[EnvChange], change: EnvChange) -> Vec<EnvChange> {
     let mut out = changes.to_vec();
-    if !out
-        .iter()
-        .any(|c| c.setting == change.setting && c.app == change.app)
-    {
+    if !out.iter().any(|c| same_setting(c, &change)) {
         out.push(change);
     }
     out
@@ -69,16 +66,42 @@ pub fn recorded(dir: &LeaseDir, device_id: &str) -> Result<Vec<EnvChange>, Lease
 }
 
 /// Write `change` into `device_id`'s ledger before the setting is changed.
+/// The change that is kept: an earlier run's, when one left this setting
+/// changed.
 ///
 /// # Errors
 ///
 /// The ledger could not be read or written.
-pub fn record(dir: &LeaseDir, device_id: &str, change: EnvChange) -> Result<(), LeaseError> {
-    let changes = with_change(&recorded(dir, device_id)?, change);
+pub fn record(dir: &LeaseDir, device_id: &str, change: EnvChange) -> Result<EnvChange, LeaseError> {
+    let changes = with_change(&recorded(dir, device_id)?, change.clone());
+    let kept = changes.iter().find(|c| same_setting(c, &change)).cloned();
+    store::add_resource(dir, device_id, Resource::Environment { changes })?;
+    Ok(kept.unwrap_or(change))
+}
+
+fn same_setting(a: &EnvChange, b: &EnvChange) -> bool {
+    a.setting == b.setting && a.app == b.app
+}
+
+/// Forget `those` once they are put back, and keep what another run changed.
+///
+/// # Errors
+///
+/// The ledger could not be read or written.
+pub fn forget_those(
+    dir: &LeaseDir,
+    device_id: &str,
+    those: &[EnvChange],
+) -> Result<(), LeaseError> {
+    let mut changes = recorded(dir, device_id)?;
+    changes.retain(|c| !those.iter().any(|gone| same_setting(c, gone)));
+    if changes.is_empty() {
+        return forget(dir, device_id);
+    }
     store::add_resource(dir, device_id, Resource::Environment { changes })
 }
 
-/// Forget the changes once they are put back.
+/// Forget every change once they are put back.
 ///
 /// # Errors
 ///

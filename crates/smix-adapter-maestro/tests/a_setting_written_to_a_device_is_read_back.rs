@@ -377,3 +377,29 @@ async fn a_setting_is_recorded_for_the_emulator_that_is_there() {
         "{rows:?}"
     );
 }
+
+/// A run puts back what it changed: to the value from before an earlier run
+/// that left the setting changed, and what else that one left stays recorded.
+#[tokio::test]
+async fn a_run_keeps_what_an_earlier_one_left_to_put_back() {
+    use smix_lease::environment::{EnvChange, record, recorded};
+    let machine = isolated_ledger();
+    let leases = smix_lease::store::LeaseDir::at(machine.path().join("leases"));
+    let serial = "emulator-6574";
+    let left = |setting: &str, before: &str| EnvChange {
+        setting: setting.into(),
+        before: before.into(),
+        app: None,
+    };
+    record(&leases, serial, left("appearance", "light")).expect("an earlier change");
+    read_back_of_extra_large(serial, "echo 1.15 > value", "cat value").await;
+    let kept = recorded(&leases, serial).expect("read");
+    assert_eq!(kept, [left("appearance", "light")]);
+
+    // the scale reads 1.3 when the run begins, and was 1.0 before the first
+    record(&leases, serial, left("textSize", "1.0")).expect("an earlier change");
+    let on_get = "[ -e later ] && cat value || { touch later; echo 1.3; }";
+    read_back_of_extra_large(serial, "echo 1.15 > value", on_get).await;
+    let kept = recorded(&leases, serial).expect("read");
+    assert_eq!(kept, [left("appearance", "light")]);
+}

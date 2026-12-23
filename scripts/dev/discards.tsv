@@ -264,6 +264,7 @@ crates/smix-target/src/port_owner/host.rs	.filter_map(|l| l.trim().parse::<u32>(
 crates/smix-target/src/port_owner.rs	.ok()?	optional	documented None when the runner does not answer in time; the caller then asks lsof instead
 crates/smix-target/src/port_owner.rs	.ok()?;	optional	documented None when /health fails; the caller then asks lsof instead
 crates/smix-target/src/port_owner.rs	let udid = res.headers().get("X-Smix-Device")?.to_str().ok()?;	optional	documented None when the runner names no device (older runner, phone); the caller then asks lsof instead
+crates/smix-target/src/environment/whose.rs	.and_then(|p| p.parse().ok());	optional	a serial whose suffix is no port has no console to ask, and that is the sentence of the error beside it
 crates/smix-runner-client/src/response_body.rs	let parsed: Option<Unavailable> = serde_json::from_str(body).ok();	optional	an unavailable body that is not JSON comes from an older runner; the body is then reported as free text
 crates/smix-runner-client/src/response_headers.rs	.and_then(|v| v.to_str().ok())	optional	X-Smix-Aim is absent on older runners and must be ASCII; a missing or non-ASCII value means no checks are claimed
 crates/smix-runner-client/src/response_headers.rs	.filter_map(|(n, ms)| Some((n, ms.parse().ok()?)))	optional	a stage pair whose ms is not a number is left out of the timing report, as documented

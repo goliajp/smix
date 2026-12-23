@@ -255,7 +255,8 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
             if let Some(said) = of_one_that_quit.await.map_err(fail)? {
                 eprintln!("setEnvironment: {device}: {said}");
             }
-            ledger_environment::record(&dir, device, change.clone())
+            // the value from before an earlier run that did not put it back
+            let change = ledger_environment::record(&dir, device, change)
                 .map_err(|e| fail(host(e.to_string())))?;
             self.environment.changed =
                 ledger_environment::with_change(&self.environment.changed, change);
@@ -322,6 +323,7 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
         ) else {
             return Vec::new();
         };
+        let own = self.environment.changed.clone();
         let mut failed: Vec<Refusal> = Vec::new();
         // one at a time, and off the list only once it is back: a run that is
         // ended in the middle says which settings are still changed
@@ -346,10 +348,9 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
             failed.extend(said);
         }
         if failed.is_empty()
-            && let Err(e) = self
-                .environment
-                .ledger()
-                .and_then(|l| ledger_environment::forget(&l, &device).map_err(|e| e.to_string()))
+            && let Err(e) = self.environment.ledger().and_then(|l| {
+                ledger_environment::forget_those(&l, &device, &own).map_err(|e| e.to_string())
+            })
         {
             return vec![(
                 Cause::Host,
