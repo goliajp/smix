@@ -110,7 +110,7 @@ fn an_emulator_that_took_the_port_of_one_that_quit_is_left_alone() {
     let listed = |_: &Host, serial: &str| {
         format!("devices*) echo 'List of devices attached'; echo '{serial}\tdevice'; exit 0;;")
     };
-    let mut away = Away::new("port-taken", 6134, listed);
+    let mut away = Away::new("port-taken", 6146, listed);
     let mut quit = away.process();
     quit.started_at = "Thu Jan  1 00:00:00 2026".into();
     away.booted_by_smix(Some(quit));
@@ -131,6 +131,58 @@ fn an_emulator_that_took_the_port_of_one_that_quit_is_left_alone() {
     let out = away.run(&["lease", "clear", "--device", &away.serial]);
     assert_eq!(out.status.code(), Some(0), "{}", text(&out));
     assert!(!away.says_smix_booted_it());
+    assert!(away.emulator_runs());
+    let asked = away.host.asked();
+    assert!(!asked.iter().any(|l| l.contains("emu kill")), "{asked:?}");
+}
+
+/// What a run changed on the emulator there now is kept: its record is the
+/// only one of how to put it back.
+#[test]
+fn a_clear_keeps_what_a_run_left_on_the_emulator_that_took_the_port() {
+    let listed = |_: &Host, serial: &str| {
+        format!("devices*) echo 'List of devices attached'; echo '{serial}\tdevice'; exit 0;;")
+    };
+    let away = Away::new("port-taken-route", 6148, listed);
+    let mut quit = away.process();
+    quit.started_at = "Thu Jan  1 00:00:00 2026".into();
+    away.booted_by_smix(Some(quit));
+    let leases = smix_lease::store::LeaseDir::at(away.host.machine.join("leases"));
+    smix_lease::store::record_reverse(&leases, &away.serial, &away.serial, 28_099, 28_099)
+        .expect("a route");
+    let out = away.run(&["lease", "clear", "--device", &away.serial]);
+    let said = text(&out);
+    assert_eq!(out.status.code(), Some(1), "{said}");
+    assert!(said.contains("left its port 28099"), "{said}");
+    assert!(said.contains("has quit and this is another"), "{said}");
+    assert!(away.says_smix_booted_it(), "{said}");
+}
+
+/// A boot that finds another emulator on the port of one that quit does not
+/// call it smix's, and `down` leaves it on.
+#[test]
+fn a_boot_and_a_down_leave_an_emulator_that_took_the_port_as_it_is() {
+    let listed = |_: &Host, serial: &str| {
+        format!(
+            "devices*) echo 'List of devices attached'; echo '{serial}\tdevice'; exit 0;;\n\
+             *getprop\\ sys.boot_completed*) echo 1; exit 0;;"
+        )
+    };
+    let mut away = Away::new("port-taken-boot", 6150, listed);
+    let mut quit = away.process();
+    quit.started_at = "Thu Jan  1 00:00:00 2026".into();
+    away.booted_by_smix(Some(quit.clone()));
+    let out = away.run(&["down"]);
+    let said = text(&out);
+    assert!(said.contains("is another, which was left alone"), "{said}");
+    assert!(said.contains("=== 6. residue report ==="), "{said}");
+    assert!(
+        away.emulator_runs() && !away.says_smix_booted_it(),
+        "{said}"
+    );
+    away.booted_by_smix(Some(quit));
+    let out = away.run(&["sim", "boot", "--device", &away.serial]);
+    assert!(!away.says_smix_booted_it(), "{}", text(&out));
     assert!(away.emulator_runs());
     let asked = away.host.asked();
     assert!(!asked.iter().any(|l| l.contains("emu kill")), "{asked:?}");

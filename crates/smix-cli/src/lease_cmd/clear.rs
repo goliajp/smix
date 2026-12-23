@@ -108,8 +108,22 @@ async fn may_go(leases: &LeaseDir, id: &str, lease: &Lease) -> Result<(), Stays>
             who_ends(&rows, kind, &at)
         )));
     }
-    if kind == Some(DeviceKind::Emulator) && of_one_that_quit(leases, id) {
-        return Ok(());
+    if kind == Some(DeviceKind::Emulator) && booted_one_that_quit(leases, id) {
+        // a run may have written its rows since, on the one there now
+        let mut rest = lease.clone();
+        rest.resources
+            .retain(|row| row.known() != Some(&Resource::Booted { by_us: true }));
+        return about_a_running_device(id, &rest, kind, &running, &at).map_err(
+            |Stays(code, why)| {
+                Stays(
+                    code,
+                    format!(
+                        "{why}. The emulator smix started on {id} has quit and this is another: \
+                         what was recorded for the first can be cleared once this one is off"
+                    ),
+                )
+            },
+        );
     }
     about_a_running_device(id, lease, kind, &running, &at)
 }
@@ -263,9 +277,9 @@ fn kept_while_on(lease: &Lease, answers: bool, at: &str) -> Option<String> {
     ))
 }
 
-/// The emulator the record is of has quit and another is on its port: what the
-/// record says of the device is of the one that is gone.
-fn of_one_that_quit(leases: &LeaseDir, id: &str) -> bool {
+/// The emulator smix booted has quit, so an emulator on its port now is
+/// another, which that boot says nothing of.
+fn booted_one_that_quit(leases: &LeaseDir, id: &str) -> bool {
     use smix_capsule::emulator_process::{NotOurs, may_be_the_recorded};
     matches!(may_be_the_recorded(id, leases), Err(NotOurs::Another(_)))
 }

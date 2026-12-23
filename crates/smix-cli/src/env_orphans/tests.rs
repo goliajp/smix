@@ -30,9 +30,11 @@ fn an_unlisted_emulator_is_said_to_be_off_only_when_its_process_is_gone() {
     let dir = tempfile::tempdir().expect("a directory");
     let leases = LeaseDir::at(dir.path());
     smix_lease::store::record_boot(&leases, SERIAL, true).expect("a ledger");
-    let lease = smix_lease::store::read(&leases, SERIAL)
+    let mut lease = smix_lease::store::read(&leases, SERIAL)
         .expect("read")
         .expect("a ledger");
+    // the run that changed them has ended
+    lease.holder.started_at = "Thu Jan  1 00:00:00 1970".into();
     let kept = |process_on: fn(&str) -> Result<Option<smix_adb::EmulatorProcess>, String>| {
         let running = Running::nothing_listed(process_on);
         put_back(&running, &leases, &lease, SERIAL, Vec::new(), true).expect("it is kept")

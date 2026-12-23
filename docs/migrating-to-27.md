@@ -1011,7 +1011,9 @@ was not read.
 - An emulator on the port of one smix started, once that one has quit, is
   not smix's: `sim shutdown` refuses it, exit 1, and `lease reconcile`,
   `cleanup` and `down` leave it on. `smix lease clear --device
-  emulator-<port>` takes the old record away.
+  emulator-<port>` takes the old record away. An emulator 26 booted has only
+  its AVD on record, so one of the same AVD that was started by hand on that
+  port since is still taken for it.
 
 ### An `adb devices` that gives no list is not "no devices"
 
