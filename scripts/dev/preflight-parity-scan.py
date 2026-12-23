@@ -231,6 +231,8 @@ NOT_LOCAL = {
     "what each repository answered (after a red only)": "runs only after a step of the android job is red on a hosted runner, to print what that runner's network was answered; it checks nothing",
     "SmixRunner UITest build": "xcodebuild build-for-testing is minutes, not seconds, and preflight runs dozens of times a day",
     "install (workspace)": "bun install is CI setup, not a check",
+    "gradle's downloads of an earlier run": "a hosted runner starts with none; a machine of ours keeps its own",
+    "keep gradle's downloads": "same",
     "build napi addon": "prerequisite of the vitest step below, not a check itself",
     "upload the napi loader": "hands the release the loader this commit generates; locally there is no release to hand it to",
     "install cargo-fuzz": "CI setup for the fuzz job below, not a check",
