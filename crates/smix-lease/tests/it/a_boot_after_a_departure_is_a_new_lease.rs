@@ -115,3 +115,26 @@ fn a_boot_over_a_ledger_a_live_process_holds_is_written_into() {
     assert_eq!(now.holder, parent, "a live holder keeps its ledger");
     assert_eq!(now.acquired_at, "2026-09-25T13:09:04Z");
 }
+
+/// Settings are on the device's disk, so a boot takes nothing back of them.
+#[test]
+fn a_new_lease_keeps_the_settings_to_put_back() {
+    let (_t, d) = dir();
+    let mut before = earlier_life(gone());
+    let changes = vec![smix_lease::environment::EnvChange {
+        setting: "appearance".into(),
+        before: "light".into(),
+        app: None,
+    }];
+    before.resources.push(Row::Known(Resource::Environment {
+        changes: changes.clone(),
+    }));
+    store::write(&d, &before).expect("the first life's ledger");
+    store::record_boot(&d, "emulator-6558", true).expect("boot");
+    let kept = smix_lease::environment::recorded(&d, "emulator-6558").expect("read");
+    assert_eq!(kept, changes);
+    let now = store::read(&d, "emulator-6558")
+        .expect("read")
+        .expect("a ledger");
+    assert_ne!(now.holder.pid, gone().pid, "a new lease");
+}

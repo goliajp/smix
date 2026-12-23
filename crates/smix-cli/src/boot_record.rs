@@ -52,11 +52,15 @@ pub(crate) fn record_emulator_boot(
     let Ok(leases) = smix_capsule::runner::machine_leases() else {
         return;
     };
-    let identity = if claim == BootClaim::ClaimAsOurs {
-        identity
+    let (identity, said) = if claim == BootClaim::ClaimAsOurs {
+        // it was off, so what the ledger names there is over
+        the_recorded_one_quit(&leases, udid, identity)
     } else {
         of_the_one_there(&leases, udid, identity)
     };
+    if let Some(said) = said {
+        eprintln!("warning: {said}");
+    }
     if let Err(e) = smix_lease::store::record_boot(&leases, udid, claim == BootClaim::ClaimAsOurs) {
         eprintln!("warning: boot not recorded in the device ledger: {e}");
     }
@@ -69,21 +73,17 @@ pub(crate) fn record_emulator_boot(
 
 /// An emulator was found running on `udid`, `found` when the ledger does not
 /// name its AVD yet. When the one smix recorded there has quit, its boot and
-/// its row say nothing of this one and go, and the row to write is this one's.
+/// its row say nothing of this one and go. The row to write, and what to warn
+/// of.
 fn of_the_one_there(
     leases: &smix_lease::store::LeaseDir,
     udid: &str,
     found: Option<smix_lease::Resource>,
-) -> Option<smix_lease::Resource> {
+) -> (Option<smix_lease::Resource>, Option<String>) {
     let judged = may_be_the_recorded(udid, leases);
-    let (row, said) = of_the_one_judged(leases, udid, found, judged);
-    if let Some(said) = said {
-        eprintln!("warning: {said}");
-    }
-    row
+    of_the_one_judged(leases, udid, found, judged)
 }
 
-/// [`of_the_one_there`], with what to warn of.
 fn of_the_one_judged(
     leases: &smix_lease::store::LeaseDir,
     udid: &str,
@@ -162,7 +162,7 @@ fn the_recorded_one_quit(
         return (None, Some(said));
     }
     let said = another.zip(changes).map(|((quit, there), changes)| {
-        let said = smix_capsule::emulator_process::not_put_on(&quit, &there, changes);
+        let said = smix_target::environment::not_put_on(&quit, &there, changes);
         format!("{udid}: {said}")
     });
     (there, said)

@@ -30,10 +30,11 @@ pub enum Outcome {
     Closed(String),
     /// The process was already gone — nothing to close, and that is a
     /// success: the ledger outliving its resource is the ordinary case
-    /// after a hard kill.
+    /// after a hard kill. So is a setting of an AVD that has quit when
+    /// another has its port.
     AlreadyGone(String),
-    /// The pid is alive but is no longer what the ledger recorded, or the
-    /// emulator is of another AVD. Deliberately left as it is.
+    /// The pid is alive but is no longer what the ledger recorded.
+    /// Deliberately not signalled.
     Skipped(String),
     /// The close was attempted and failed. Reported, never swallowed:
     /// the next holder needs to know the device is not clean.
@@ -188,7 +189,7 @@ fn close_action(
             }
         }
         CleanupAction::RestoreEnvironment { device_id, changes } => {
-            use crate::emulator_process::{another_avd, not_put_on};
+            use smix_target::environment::{another_avd, not_put_on};
             let leases = crate::runner::machine_leases();
             let another = match leases.and_then(|leases| another_avd(device_id, &leases)) {
                 Ok(another) => another,
@@ -202,7 +203,7 @@ fn close_action(
             if let Some((quit, there)) = another {
                 let said = format!("{device_id}: {}", not_put_on(&quit, &there, changes));
                 return match forget_the_settings(device_id) {
-                    Ok(()) => Outcome::Skipped(said),
+                    Ok(()) => Outcome::AlreadyGone(said),
                     Err(error) => Outcome::Failed(CloseFailure::SettingsStillListed {
                         device_id: device_id.clone(),
                         error: format!("{said}; {error}"),

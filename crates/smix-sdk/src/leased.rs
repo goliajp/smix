@@ -236,15 +236,12 @@ impl<'a> Leased<'a> {
             }
             Admission::Reclaimable { cleanup, .. } => {
                 let reports = executor.execute(device_id, &cleanup);
-                let failures: Vec<&str> = reports
-                    .iter()
-                    .filter(|r| !r.clean)
-                    .map(|r| r.line.as_str())
-                    .collect();
-                if !failures.is_empty() {
+                if reports.iter().any(|r| !r.clean) {
+                    // a close that did happen can say what no ledger does any more
+                    let said: Vec<&str> = reports.iter().map(|r| r.line.as_str()).collect();
                     return Err(AdmissionError::NotSettled {
                         device_id: device_id.to_string(),
-                        details: failures.join("\n"),
+                        details: said.join("\n"),
                     });
                 }
                 store::remove(lease_dir, device_id)?;

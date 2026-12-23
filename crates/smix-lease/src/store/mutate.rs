@@ -52,12 +52,20 @@ pub fn add_resource(dir: &LeaseDir, device_id: &str, resource: Resource) -> Resu
 /// device's previous life; writing into it handed the new life a dead
 /// holder and an old `acquired_at`, and its departure was then never kept
 /// (2026-09-25). A ledger a live process holds is written into as before.
+/// Settings a run changed are on the device's disk, so their row is carried
+/// into the new lease.
 pub fn record_boot(dir: &LeaseDir, device_id: &str, by_us: bool) -> Result<(), LeaseError> {
     // A live holder — this process among them — keeps its ledger.
     if by_us && let Some(previous) = read(dir, device_id)? {
         let held = checked_probe(&previous.holder)?;
         if !(held.pid_exists && held.identity_matches) {
             remove(dir, device_id)?;
+            let changed = previous
+                .known_resources()
+                .find(|r| matches!(r, Resource::Environment { .. }));
+            if let Some(changed) = changed {
+                add_resource(dir, device_id, changed.clone())?;
+            }
         }
     }
     let already = read(dir, device_id)?.is_some_and(|l| {

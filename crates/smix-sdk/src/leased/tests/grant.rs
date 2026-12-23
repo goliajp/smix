@@ -259,3 +259,34 @@ fn adoption_inherits_rows_and_release_keeps_them() {
         "release kept the inherited runner row"
     );
 }
+
+/// A close that happened may have said what no ledger holds any more.
+#[test]
+fn a_settle_that_failed_says_also_what_was_closed() {
+    struct OneOfTwo;
+    impl CleanupExecutor for OneOfTwo {
+        fn execute(&self, _: &str, actions: &[CleanupAction]) -> Vec<CleanupReport> {
+            assert_eq!(actions.len(), 2);
+            vec![
+                CleanupReport {
+                    line: "a value from before".into(),
+                    clean: true,
+                },
+                CleanupReport {
+                    line: "a stop that failed".into(),
+                    clean: false,
+                },
+            ]
+        }
+    }
+    let tmp = tempfile::tempdir().expect("tmpdir");
+    let leases = LeaseDir::at(tmp.path());
+    store::write(&leases, &dead_holder_lease("UDID-HALF")).expect("write");
+    let refused = Leased::acquire(&NeverCalled, &leases, "UDID-HALF", &OneOfTwo)
+        .err()
+        .expect("refused")
+        .to_string();
+    for said in ["a value from before", "a stop that failed"] {
+        assert!(refused.contains(said), "{refused}");
+    }
+}

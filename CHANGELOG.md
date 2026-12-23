@@ -2662,8 +2662,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
   the port of one smix started, once that one had quit, is left alone: `sim
   shutdown` refuses and names `smix lease clear`, which takes the old record
   away, and `sim boot` that finds it running does not call its boot smix's.
-  Settings a run changed on the first are not put on the second when it is of
-  another AVD: what they were before is said and their row goes.
+  Settings recorded for the first are not put on the second when it is of
+  another AVD: what they were before is said and their row goes. The record of
+  changed settings outlives a boot by smix, which dropped it unsaid, so
+  `cleanup --orphans` still puts them back.
   Rust API: `smix_capsule::emulator_process`, `smix_adb::process_on` and
   `process_of_avd`, `smix_adb::shutdown::listed`, `smix_lease::holder::end`.
 - **`smix runner down --runner-port` ends no runner of a phone that was

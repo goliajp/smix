@@ -322,3 +322,58 @@ async fn a_step_the_app_driver_has_no_way_to_carry_out_is_the_flows_failure() {
     );
     assert_eq!(failure.cause, smix_sdk::Cause::Flow, "{}", failure.message);
 }
+
+/// The ledger names an emulator that has quit: the change is written down for
+/// the one that has its port now.
+#[tokio::test]
+async fn a_setting_is_recorded_for_the_emulator_that_is_there() {
+    use smix_lease::{Resource, store};
+    use std::os::unix::process::CommandExt;
+    let machine = isolated_ledger();
+    let leases = store::LeaseDir::at(machine.path().join("leases"));
+    let serial = "emulator-6572";
+    let row = Resource::Emulator {
+        avd: "one-that-quit".into(),
+        console_log: None,
+        proc: None,
+    };
+    store::record_boot(&leases, serial, true).expect("a boot of smix's");
+    store::add_resource(&leases, serial, row).expect("its emulator");
+
+    // the shell under the name of an emulator is one to the process table
+    let dir = tempfile::tempdir().expect("tempdir");
+    let stand_in = dir.path().join("qemu-system-stand-in");
+    std::fs::write(&stand_in, "while :; do sleep 1; done\n").expect("the stand-in");
+    let avd = format!("setting-there-{}", std::process::id());
+    let mut emulator = std::process::Command::new("/bin/sh")
+        .arg0(&stand_in)
+        .arg(&stand_in)
+        .args(["-avd", &avd, "-port", "6572"])
+        .spawn()
+        .expect("sh runs");
+    // the ledger as it is when the setting is written
+    let then = dir.path().join("then");
+    let on_set = format!(
+        "cp -R '{}' '{}'; echo 1.15 > value",
+        machine.path().join("leases").display(),
+        then.display()
+    );
+    let entry = read_back_of_extra_large(serial, &on_set, "cat value").await;
+    emulator.kill().expect("the stand-in runs");
+    emulator.wait().expect("it ends");
+
+    assert_eq!(entry["verified"], true, "{entry}");
+    let lease = store::read(&store::LeaseDir::at(then), serial)
+        .expect("read")
+        .expect("a ledger");
+    let rows: Vec<&Resource> = lease.known_resources().collect();
+    assert!(
+        rows.iter()
+            .any(|r| matches!(r, Resource::Emulator { avd: of, .. } if *of == avd)),
+        "{rows:?}"
+    );
+    assert!(
+        !rows.iter().any(|r| matches!(r, Resource::Booted { .. })),
+        "{rows:?}"
+    );
+}

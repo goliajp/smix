@@ -113,7 +113,7 @@ async fn may_go(leases: &LeaseDir, id: &str, lease: &Lease) -> Result<(), Stays>
         let mut rest = lease.clone();
         rest.resources
             .retain(|row| row.known() != Some(&Resource::Booted { by_us: true }));
-        let another = smix_capsule::emulator_process::another_avd(id, leases).map_err(|why| {
+        let another = smix_target::environment::another_avd(id, leases).map_err(|why| {
             Stays(
                 1,
                 format!("which emulator {id} is was not read: {why}; nothing was cleared"),

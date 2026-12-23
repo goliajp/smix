@@ -273,7 +273,7 @@ fn put_back(
         }
         Err(Stopped::Lease(why)) => return Some((Kept::PutBackFailed, why, Some(Cause::Host))),
         Ok(None) => {
-            use smix_capsule::emulator_process::{another_avd, not_put_on};
+            use smix_target::environment::{another_avd, not_put_on};
             let why = match another_avd(id, leases) {
                 Ok(None) => {
                     println!("would put back {what}");
@@ -294,7 +294,7 @@ fn put_back(
             None
         }
         // they were of another emulator, and the row went with this sentence
-        Some(smix_capsule::reconcile::Outcome::Skipped(line)) => {
+        Some(smix_capsule::reconcile::Outcome::AlreadyGone(line)) => {
             eprintln!("{line}");
             None
         }

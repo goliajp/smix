@@ -249,6 +249,12 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
                 app: app.clone(),
             };
             let dir = self.environment.ledger().map_err(host).map_err(fail)?;
+            let (d, leases) = (device.to_owned(), dir.clone());
+            let of_one_that_quit =
+                blocking(move || environment::name_the_one_there(&d, &leases).map_err(host));
+            if let Some(said) = of_one_that_quit.await.map_err(fail)? {
+                eprintln!("setEnvironment: {device}: {said}");
+            }
             ledger_environment::record(&dir, device, change.clone())
                 .map_err(|e| fail(host(e.to_string())))?;
             self.environment.changed =

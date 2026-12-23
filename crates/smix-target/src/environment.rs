@@ -9,8 +9,10 @@ use smix_runner_wire::{ReadOutcome, ReadValue};
 pub mod commands;
 mod failure;
 pub mod tag;
+mod whose;
 use commands::{Command, Tool};
 pub use failure::{NotPutBack, PutFailure, ReadFailure, StepFailure, Unparsed};
+pub use whose::{another_avd, name_the_one_there, not_put_on};
 
 /// Makes the `adb` command a step runs, the device not yet named.
 pub type Adb<'a> = &'a dyn Fn() -> Result<std::process::Command, String>;

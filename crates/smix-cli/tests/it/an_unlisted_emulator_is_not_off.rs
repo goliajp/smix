@@ -9,6 +9,7 @@ use super::a_device_change_is_read_back::{Host, result};
 use super::a_json_answer_is_one_object::object;
 use super::a_scope_is_taken_in_turn::text;
 use super::an_emulator_adb_does_not_list::{Away, launcher, nothing_listed};
+use super::every_command_answers_in_json::executable;
 use std::time::Duration;
 
 /// adb lists the serial until `emu kill`, which its emulator does not heed.
@@ -184,6 +185,10 @@ fn after_a_changed_setting(tag: &str, port: u16) -> (Away, smix_lease::store::Le
         )
     };
     let away = Away::new(tag, port, listed);
+    // `smix down` names the runners of the tests beside this one
+    let bin = away.host.dir.path().join("bin");
+    std::fs::create_dir_all(&bin).expect("the temp dir is writable");
+    executable(&bin.join("pgrep"), "#!/bin/sh\nexit 1\n");
     let leases = smix_lease::store::LeaseDir::at(away.host.machine.join("leases"));
     let change = smix_lease::environment::EnvChange {
         setting: "appearance".into(),
@@ -199,6 +204,14 @@ fn after_a_changed_setting(tag: &str, port: u16) -> (Away, smix_lease::store::Le
         .expect("a ledger");
     lease.heartbeat_at = "2026-01-01T00:00:00Z".into();
     smix_lease::store::write(&leases, &lease).expect("the ledger is writable");
+    smix_lease::owners::note(
+        &leases,
+        &away.serial,
+        "environment",
+        "task-a",
+        "2026-01-01T00:00:00Z",
+    )
+    .expect("an owner");
     (away, leases)
 }
 
@@ -219,6 +232,7 @@ fn a_setting_of_one_that_quit_is_not_put_on_the_emulator_that_took_the_port() {
         ),
         (&["cleanup", "--orphans", "--dry-run"], 0, was, 1),
         (&["cleanup", "--orphans"], 0, was, 0),
+        (&["cleanup", "--owner", "task-a"], 0, was, 0),
         (&["lease", "reconcile", "--device"], 0, was, 0),
         (&["down"], 0, was, 0),
     ] {
@@ -247,14 +261,31 @@ fn a_setting_of_one_that_quit_is_not_put_on_the_emulator_that_took_the_port() {
             "{line:?}: {asked:?}"
         );
     }
-    assert_eq!(port, 6164);
+    assert_eq!(port, 6166);
+}
+
+/// A run that changes a setting on the emulator that took the port writes it
+/// down for that one, and no command takes the emulator for smix's after it.
+#[test]
+fn a_setting_changed_on_the_one_that_took_the_port_is_that_one_s() {
+    let (away, leases) = after_a_changed_setting("setting-named", 6170);
+    of_another_avd(&away, &leases);
+    let named = |serial: &str| smix_target::environment::name_the_one_there(serial, &leases);
+    let said = named(&away.serial).expect("both are read");
+    let said = said.expect("the one that quit had a setting");
+    assert!(said.contains("appearance was \"no\""), "{said}");
+    let left = smix_lease::environment::recorded(&leases, &away.serial).expect("read");
+    assert!(left.is_empty() && !away.says_smix_booted_it(), "{left:?}");
+    let now = smix_target::environment::another_avd(&away.serial, &leases);
+    assert_eq!(now, Ok(None));
+    assert_eq!(named(&away.serial), Ok(None));
 }
 
 /// Its settings are on its disk, so they are put back on the AVD that was
 /// started again.
 #[test]
 fn a_setting_is_put_back_on_the_same_avd_started_again() {
-    let (mut away, leases) = after_a_changed_setting("setting-same", 6164);
+    let (mut away, leases) = after_a_changed_setting("setting-same", 6168);
     let out = away.run(&["cleanup", "--orphans"]);
     let said = text(&out);
     assert_eq!(out.status.code(), Some(0), "{said}");
