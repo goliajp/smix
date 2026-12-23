@@ -2618,15 +2618,17 @@ string would swallow the refusal. Absent is reported as absent; a refusal
 stays an error.
 
 `smix runner cycle --device <SERIAL>` stops the instrumentation and starts it
-again on the same port, in a new process, with the app left as it is. One that
-could not be stopped is not started again, and a device a live session holds is
-refused, naming the holder. `smix runner supervise --device <SERIAL>` stays in
+again on the same port, in a new process, and the app the runner was brought up
+for comes to the front without being relaunched. One that could not be stopped
+is not started again. A device a live session holds is refused, naming the
+holder, and so is a port another device's running runner is recorded on. `smix runner supervise --device <SERIAL>` stays in
 the foreground, asks the port every 10 s and does that cycle after three
 failed probes in a row, also while a run of yours holds the device: a runner
-that stopped answering serves nobody. It reads no log, since the
-instrumentation writes none on this machine. On a phone it ends when the
+that stopped answering serves nobody. It does not read the instrumentation's
+log (`.smix/runner/runner-<SERIAL>.log`). It ends when another device's running
+runner is recorded on the port. On a phone it ends when the
 phone's registration is removed. Neither takes `--runner-project`, which names
-an Xcode project.
+an Xcode project; a `SMIX_RUNNER_PROJECT` in the environment is left alone.
 
 Bringing the Android runner up by hand, if you need to:
 

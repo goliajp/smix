@@ -2181,8 +2181,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
 ### Added
 
 - **`smix runner cycle` works on Android**, on an emulator and on a registered
-  phone. The instrumentation is stopped and started again on the same port and
-  the app is left as it is; when it could not be stopped nothing is started.
+  phone. The instrumentation is stopped and started again on the same port, and
+  the app it was brought up for comes to the front without being relaunched.
+  Nothing is started when it could not be stopped, and nothing is done while
+  another device's running runner is recorded on the port.
 - **`smix runner supervise` works on Android.** After three probes of the
   runner's port in a row that fail it restarts the runner, and it ends when the
   registration of the phone it watches is removed.

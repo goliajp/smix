@@ -240,6 +240,30 @@ fn a_simulator_s_runner_is_removed_app_by_app_and_read_back() {
     assert_eq!(read, 4);
 }
 
+/// The apps are not taken from under a runner another live process holds.
+#[test]
+fn a_held_simulator_runner_is_not_uninstalled() {
+    let host = Host::new("runner-uninstall-held");
+    std::fs::create_dir_all(host.dir.path().join(".smix")).expect("the temp dir is writable");
+    host.xcrun(&simulator(&host));
+    let me = smix_lease::store::identify_self();
+    let row = smix_lease::Resource::Runner {
+        port: 22_996,
+        proc: me.clone(),
+        bundle: None,
+        log: None,
+    };
+    let leases = smix_lease::store::LeaseDir::at(host.machine.join("leases"));
+    smix_lease::store::add_resource(&leases, SIMULATOR, row).expect("record it");
+    smix_lease::store::set_holder(&leases, SIMULATOR, me.clone()).expect("its holder");
+    let out = host.run(&["runner", "uninstall", "--device", SIMULATOR]);
+    let said = super::a_scope_is_taken_in_turn::text(&out);
+    assert_eq!(out.status.code(), Some(1), "{said}");
+    assert!(said.contains(&format!("pid {}", me.pid)), "{said}");
+    let asked = host.asked_xcrun();
+    assert!(!asked.iter().any(|l| l.contains("uninstall")), "{asked:?}");
+}
+
 /// A capsule recorded for the simulator, its runner on `port`, written
 /// the way `capsule up` writes it.
 pub(super) fn a_capsule(host: &Host, port: u16) {

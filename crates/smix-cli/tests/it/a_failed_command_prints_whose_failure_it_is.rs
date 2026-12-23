@@ -123,7 +123,7 @@ fn a_failure_its_type_names() {
             code: "DRIVER_ERROR",
         })
         .collect();
-    assert_eq!(cases.len(), 24);
+    assert_eq!(cases.len(), 25);
     cases.push(Case {
         line: vec![
             "sim",

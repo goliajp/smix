@@ -10,7 +10,8 @@ use super::{
 use crate::left::Left;
 use crate::runner_android::UpOptions as AndroidUpOptions;
 use crate::runner_rows::{
-    Beside, live_on_port_except, pid_and_start, record_this_supervisor, same_process,
+    Beside, OnPort, any_live_on_port_except, live_on_port_except, pid_and_start,
+    record_this_supervisor, same_process,
 };
 use crate::runner_state::{Lookup, RecordedRunner, find_android, find_recorded};
 use crate::runner_stop::stop_guarded;
@@ -100,7 +101,8 @@ fn watch(
 
 /// Restarts an Android runner: [`crate::runner_android::cycle`], or a
 /// stand-in for it.
-type RestartAndroid = fn(&Path, &str, u16, &AndroidUpOptions) -> Result<(), CycleError>;
+type RestartAndroid =
+    fn(&Path, &str, u16, Option<&ProcIdentity>, &AndroidUpOptions) -> Result<(), CycleError>;
 
 /// What a supervisor has of its runner beside the port, by how it runs.
 enum Watches {
@@ -259,7 +261,7 @@ impl Watched<'_> {
         let own = self.device.map(|udid| self.own_runner(udid)).transpose()?;
         // a cycle is refused over an unread ledger too, and then none is told
         if let Some(RecordedRunner { state: st, .. }) = &own
-            && let Some(beside) = live_on_port_except(self.leases, st.port, &st.udid).first()
+            && let Some(beside) = self.on_port_beside(&st.udid).first()
         {
             return Err(self.shared(&beside, &st.udid));
         }
@@ -281,7 +283,8 @@ impl Watched<'_> {
                 app: runner.state.bundle,
                 relaunch: false,
             };
-            restart(root, &udid, self.port, &opts).map_err(SuperviseError::Cycle)?;
+            let was = Some(&self.launcher);
+            restart(root, &udid, self.port, was, &opts).map_err(SuperviseError::Cycle)?;
             return self.go_on_with_the_new_android(&udid, &holder);
         }
         let asked_by = AskedBy::Supervisor;
@@ -379,10 +382,18 @@ impl Watched<'_> {
         if (proc.pid, &proc.started_at) != (self.launcher.pid, &self.launcher.started_at) {
             return Err(replaced(udid, &self.launcher, proc));
         }
-        if let Some(other) = live_on_port_except(self.leases, port, udid).row() {
+        if let Some(other) = self.on_port_beside(udid).row() {
             return Err(self.shared(&Beside::Row(other.clone()), udid));
         }
         Ok(runner)
+    }
+
+    /// Whose runner else is recorded on the port this one is watched by.
+    fn on_port_beside(&self, udid: &str) -> OnPort {
+        match self.watches {
+            Watches::Xcodebuild(_) => live_on_port_except(self.leases, self.port, udid),
+            Watches::Instrumentation(_) => any_live_on_port_except(self.leases, self.port, udid),
+        }
     }
 
     fn shared(&self, beside: &Beside, udid: &str) -> SuperviseError {

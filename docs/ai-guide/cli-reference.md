@@ -1044,7 +1044,7 @@ smix guard lifecycle [OPTIONS]
 
 Restart the runner on the same device, port and bundle. A runner that answers restarts in place and keeps its process and supervisor; otherwise it is stopped and started again through xcodebuild, with a new supervisor when it had one, from the derived data of the device, in ~3 s. Errors if the device ledger records no runner on the port — use `runner up` for a cold start.
 
-On Android the instrumentation is stopped and started again in a new process, and the app is left as it is; one that was not stopped is not started again.
+On Android the instrumentation is stopped and started again in a new process, and the app it was brought up for comes to the front without being relaunched. A runner that was not stopped is not started again, and none is while another device's running runner is recorded on the port.
 
 ```text
 smix runner cycle [OPTIONS]
@@ -1119,7 +1119,7 @@ smix runner supervise [OPTIONS]
 
 | Argument | Default | Environment | What it does |
 |---|---|---|---|
-| `--device <DEVICE>` | — | — | The device whose runner to watch, as its own ledger records it. The supervisor looks before each probe (every 10 s) and each cycle, and ends without asking the port anything once that runner is gone from the ledger, replaced or on another port, its ledger cannot be read, or another iOS device's running runner or forward is recorded on its port; before a cycle, also when another device's ledger cannot be read |
+| `--device <DEVICE>` | — | — | The device whose runner to watch, as its own ledger records it. The supervisor looks before each probe (every 10 s) and each cycle, and ends without asking the port anything once that runner is gone from the ledger, replaced or on another port, its ledger cannot be read, or another device's running runner or forward is recorded on its port; before a cycle, also when another device's ledger cannot be read |
 | `--runner-project <RUNNER_PROJECT>` | — | `SMIX_RUNNER_PROJECT` | Explicit path to `SmixRunner.xcodeproj` for the cycle operation. Same cascade as `runner up` |
 | `--runner-port <RUNNER_PORT>` | — | `SMIX_RUNNER_PORT` | The runner to watch, by its port, when no `--device` names it. Beside `--device` it has to be the port that device's runner is recorded on |
 

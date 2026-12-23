@@ -24,11 +24,13 @@ fn restarted(
     _root: &Path,
     serial: &str,
     port: u16,
+    was: Option<&ProcIdentity>,
     opts: &AndroidUpOptions,
 ) -> Result<(), CycleError> {
     ASKED.fetch_add(1, Ordering::SeqCst);
     assert_eq!(opts.app.as_deref(), Some("dev.fixture"));
     assert!(opts.take_over && !opts.relaunch);
+    assert!(was.is_some(), "the runner to stop is named");
     let leases = machine_leases().expect("a machine directory");
     let up = COMES_UP
         .lock()
@@ -124,6 +126,34 @@ fn a_runner_that_stops_answering_is_restarted_once_and_watched_on() {
                 walked += 1;
             }
             assert_eq!(walked, 2);
+        },
+    );
+}
+
+/// adb gives a port to one device at a time: another Android device's runner
+/// that answers there says nothing of this one, and is not cycled over.
+#[test]
+fn an_android_runner_whose_port_another_device_took_is_not_asked_or_restarted() {
+    in_a_process_of_its_own(
+        "by_health::an_android_runner_whose_port_another_device_took_is_not_asked_or_restarted",
+        || {
+            let root = std::env::current_dir().expect("cwd");
+            let m = Machine::hard(None);
+            store::retain_resources(&m.leases, SIMULATOR, |_| false).expect("it goes");
+            let was = ended();
+            add_resource(&m.leases, PHONE, android_row(m.port, was.clone())).expect("a runner");
+            let other = StandIn::called("am-instrument-other");
+            add_resource(
+                &m.leases,
+                "emulator-6682",
+                android_row(m.port, other.proc.clone()),
+            )
+            .expect("another one's");
+            let watches = Watches::Instrumentation(restarted);
+            let w = watched(&m, &root, PHONE, watches, was);
+            let why = w.answers().expect_err("the port is another's").to_string();
+            assert!(why.contains("emulator-6682"), "{why}");
+            assert_eq!(ASKED.load(Ordering::SeqCst), 0);
         },
     );
 }

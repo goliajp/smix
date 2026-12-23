@@ -196,8 +196,10 @@ pub(crate) enum RunnerAction {
     /// the port — use `runner up` for a cold start.
     ///
     /// On Android the instrumentation is stopped and started again in a new
-    /// process, and the app is left as it is; one that was not stopped is not
-    /// started again.
+    /// process, and the app it was brought up for comes to the front without
+    /// being relaunched. A runner that was not stopped is not started again,
+    /// and none is while another device's running runner is recorded on the
+    /// port.
     Cycle {
         /// Which platform, for a device nothing says it of; one that is not
         /// the device's is a usage error, and so is `android` with no device.
@@ -232,7 +234,7 @@ pub(crate) enum RunnerAction {
         /// The supervisor looks before each probe (every 10 s) and each
         /// cycle, and ends without asking the port anything once that
         /// runner is gone from the ledger, replaced or on another port, its
-        /// ledger cannot be read, or another iOS device's running runner or
+        /// ledger cannot be read, or another device's running runner or
         /// forward is recorded on its port; before a cycle, also when another
         /// device's ledger cannot be read.
         #[arg(long)]

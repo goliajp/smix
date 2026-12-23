@@ -73,6 +73,11 @@ fn only_another_device_s_running_row_on_the_port_is_named() {
             "{own}"
         );
     }
+    // an Android runner is named only where it is asked about
+    let any = any_live_on_port_except(&leases, PORT, "ON-PORT-OWN");
+    assert_eq!(named(&any), [("emulator-5998", RowKind::Runner)]);
+    let own = any_live_on_port_except(&leases, PORT, "emulator-5998");
+    assert_eq!(named(&own), [("ON-PORT-OWN", RowKind::Runner)]);
     add_resource(&leases, "ON-PORT-PHONE", forward(PORT, this_process())).expect("a forward");
     let on = live_on_port_except(&leases, PORT, "SOMEBODY-ELSE");
     assert_eq!(

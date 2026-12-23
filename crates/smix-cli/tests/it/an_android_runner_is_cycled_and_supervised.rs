@@ -50,6 +50,8 @@ fn a_runner_that_was_not_stopped_is_not_started_again() {
     recorded(&host, EMULATOR, 22_991);
     let out = host.run(&["runner", "cycle", "--device", EMULATOR]);
     assert_eq!(out.status.code(), Some(1), "{}", text(&out));
+    let said = text(&out);
+    assert!(said.contains("was not stopped (am force-stop"), "{said}");
     let acts = acts(&host);
     assert!(acts.iter().any(|l| l.contains("force-stop")), "{acts:?}");
     assert!(
@@ -79,6 +81,62 @@ fn an_xcode_project_is_no_part_of_an_android_runner() {
         );
         assert_eq!(acts(&host), [""; 0], "runner {verb}");
     }
+}
+
+/// The variable names the iOS runner's project for every command: it is no
+/// flag typed for this one, which goes on to stop the runner.
+#[test]
+fn an_exported_xcode_project_does_not_refuse_an_android_runner() {
+    let host = Host::with_adb(
+        "android-project-env",
+        &format!(
+            "devices*) echo 'List of devices attached'; echo '{EMULATOR}\tdevice'; exit 0;;\n\
+             *force-stop*) echo 'error: closed' >&2; exit 1;;"
+        ),
+    );
+    std::fs::create_dir_all(host.dir.path().join(".smix")).expect("a workspace");
+    recorded(&host, EMULATOR, 22_993);
+    let mut command = host.command(&["runner", "cycle", "--device", EMULATOR]);
+    command.env("SMIX_RUNNER_PROJECT", "/made-up/SmixRunner.xcodeproj");
+    let said = text(&command.output().expect("smix runs"));
+    assert!(said.contains("was not stopped (am force-stop"), "{said}");
+}
+
+/// Two emulators that share the default port: the one whose runner died is
+/// not cycled over the other's.
+#[test]
+fn a_port_another_android_device_s_runner_is_on_is_not_cycled() {
+    let host = Host::with_adb(
+        "android-port-shared",
+        &format!("devices*) echo 'List of devices attached'; echo '{EMULATOR}\tdevice'; exit 0;;"),
+    );
+    std::fs::create_dir_all(host.dir.path().join(".smix")).expect("a workspace");
+    recorded(&host, EMULATOR, 22_994);
+    let mut other = std::process::Command::new("sleep")
+        .arg("300")
+        .spawn()
+        .expect("sleep runs");
+    let proc = smix_lease::holder::identify_checked(other.id())
+        .expect("the process table answers")
+        .expect("it runs");
+    let row = Resource::AndroidRunner {
+        port: 22_994,
+        serial: "emulator-6602".into(),
+        proc,
+        bundle: None,
+    };
+    let leases = LeaseDir::at(host.machine.join("leases"));
+    add_resource(&leases, "emulator-6602", row).expect("record another's");
+    let out = host.run(&["runner", "cycle", "--device", EMULATOR]);
+    other.kill().expect("this test's");
+    other.wait().expect("reap");
+    assert_eq!(out.status.code(), Some(1), "{}", text(&out));
+    assert!(
+        text(&out).contains("emulator-6602's runner"),
+        "{}",
+        text(&out)
+    );
+    assert_eq!(acts(&host), [""; 0]);
 }
 
 fn a_supervised_phone(tag: &str) -> Host {

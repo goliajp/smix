@@ -42,13 +42,21 @@ pub(super) fn known(device: &str) -> Option<DeviceKind> {
     crate::running_devices::kind_known(&crate::load_registry().registry, device)
 }
 
+/// `given` unless it is what `SMIX_RUNNER_PROJECT` says: a variable set for
+/// the iOS runner is no flag typed for this one.
+pub(super) fn typed_project(given: Option<&std::path::Path>) -> Option<&std::path::Path> {
+    given.filter(|path| {
+        std::env::var_os("SMIX_RUNNER_PROJECT").is_none_or(|set| set != path.as_os_str())
+    })
+}
+
 /// `--runner-project` names an Xcode project, and an Android runner is built
 /// from none.
 pub(crate) fn no_runner_project(
     command: &str,
     given: Option<&std::path::Path>,
 ) -> Result<(), CliError> {
-    given.map_or(Ok(()), |_| {
+    typed_project(given).map_or(Ok(()), |_| {
         Err(CliError::not_for_this_kind(
             Typed::RunnerProjectOfAndroid,
             format!(

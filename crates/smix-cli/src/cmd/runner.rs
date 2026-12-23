@@ -222,7 +222,8 @@ fn cycle_android(root: &std::path::Path, serial: &str, port: u16) -> Result<(), 
         app: crate::runner_target::recorded_bundle(&leases, serial).map_err(CliError::host)?,
         ..Default::default()
     };
-    smix_capsule::runner_android::cycle(root, serial, port, &opts).map_err(whose_ios::not_cycled)
+    smix_capsule::runner_android::cycle(root, serial, port, None, &opts)
+        .map_err(whose_ios::not_cycled)
 }
 
 /// Stay in the foreground beside one runner: the device's own when one is

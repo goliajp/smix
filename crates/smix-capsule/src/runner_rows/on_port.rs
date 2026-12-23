@@ -13,7 +13,7 @@ mod said;
 /// The kinds of row that claim a port of this machine.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RowKind {
-    /// An iOS runner.
+    /// A runner.
     Runner,
     /// The forward that leads to a phone's runner.
     PortForward,
@@ -89,9 +89,21 @@ impl OnPort {
 }
 
 /// The runner and port forward rows on `port` of every device but `udid`,
-/// left out when their process is gone or its pid was reused.
+/// left out when their process is gone or its pid was reused. An Android
+/// runner's is none of them: see [`any_live_on_port_except`].
 #[must_use]
 pub fn live_on_port_except(leases: &LeaseDir, port: u16, udid: &str) -> OnPort {
+    on_port(leases, port, udid, false)
+}
+
+/// [`live_on_port_except`], Android runners included: adb gives a host port
+/// to one device at a time, so another one's runner on it is what answers.
+#[must_use]
+pub fn any_live_on_port_except(leases: &LeaseDir, port: u16, udid: &str) -> OnPort {
+    on_port(leases, port, udid, true)
+}
+
+fn on_port(leases: &LeaseDir, port: u16, udid: &str, android: bool) -> OnPort {
     let mut on = OnPort::default();
     let ids = match leases.device_ids() {
         Ok(ids) => ids,
@@ -121,6 +133,9 @@ pub fn live_on_port_except(leases: &LeaseDir, port: u16, udid: &str) -> OnPort {
         for row in lease.known_resources() {
             let (what, at, proc) = match row {
                 Resource::Runner { port, proc, .. } => (RowKind::Runner, port, proc),
+                Resource::AndroidRunner { port, proc, .. } if android => {
+                    (RowKind::Runner, port, proc)
+                }
                 Resource::PortForward {
                     local_port, proc, ..
                 } => (RowKind::PortForward, local_port, proc),

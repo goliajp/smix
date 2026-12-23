@@ -29,9 +29,10 @@ pub(super) fn android_timeout_secs() -> Result<u64, CliError> {
 /// `App-Bundle-Id` header on each request, not at startup), so its help
 /// text — "Required: `runner up` refuses to start without one" — was
 /// false on this platform; `--runner-project` points at an .xcodeproj;
-/// and `--supervise` promises a sidecar that `runner supervise` has no
-/// Android path for at all, which is the worst of the three, because a
-/// user who asked for supervision and got none is told nothing.
+/// and `--supervise` promises a sidecar that an Android runner is not given
+/// (`runner supervise` watches one, in the foreground), which is the worst of
+/// the three, because a user who asked for supervision and got none is told
+/// nothing.
 ///
 /// Same species as the four defects fixed the same week — a parameter
 /// accepted and dropped — but one branch deep, where a scan for "clap
@@ -151,7 +152,8 @@ pub(crate) async fn up(
         Err(Refused::Registered(why)) => return Err(CliError::said(Cause::Flow, why)),
     };
     if platform == RunPlatform::Android {
-        reject_ios_only_up_flags(runner_project.is_some(), supervise)
+        let project = super::by_kind::typed_project(runner_project.as_deref());
+        reject_ios_only_up_flags(project.is_some(), supervise)
             .map_err(|why| CliError::not_for_this_kind(Kind::RunnerUpIosFlag, why))?;
         let port = port_flag
             .or_else(|| lookup_registered(&device).and_then(|s| s.runner_port))
