@@ -160,7 +160,7 @@ Every element-facing tool takes the same shape. Exactly one of:
 | `{ "ocrText": "Submit" }` | Read off the pixels. Slower than the tree. |
 | `{ "ocrText": "Zulassen", "locales": ["de"] }` | Which languages to read it in. |
 | `{ "fallback": [ … ] }` | Ways to name the same thing. In each pass, the first present layer wins. |
-| `{ "point": "50%,80%" }` | A place on screen for `smix_tap`, `smix_long_press` or either end of `smix_drag`. |
+| `{ "point": "50%,80%" }` | A place on screen for `smix_tap`, `smix_double_tap`, `smix_long_press` or either end of `smix_drag`. |
 
 Name `locales` whenever the text is not English. Left out, iOS reads the text
 as English; in the wrong language it does not fail, it misreads, and what you
@@ -184,8 +184,8 @@ immediately. The assertions refuse points, including point layers.
 or matching an OCR layer returns `INVALID_PARAMS` without error data.
 
 `point` is a fraction of the viewport, as in `"50%,80%"` or `"0.5,0.8"`.
-A bare point takes no wait. `smix_tap` and `smix_long_press` refuse
-`timeoutMs` on a bare point. `smix_drag` refuses it when both ends are
+A bare point takes no wait. `smix_tap`, `smix_double_tap` and
+`smix_long_press` refuse `timeoutMs` on a bare point. `smix_drag` refuses it when both ends are
 points and applies it to the element end when the other end is a point.
 
 Ids survive copy edits and translation. Text does not — a flow written against
@@ -251,7 +251,7 @@ error says why, and the device stays bound.
 ## Tools
 
 **Look** — `smix_describe` · `smix_tree` · `smix_screenshot` · `smix_find`
-**Act** — `smix_tap` · `smix_tap_then_screenshot` · `smix_fill` · `smix_press_key` · `smix_swipe` · `smix_scroll` · `smix_long_press` · `smix_drag`
+**Act** — `smix_tap` · `smix_tap_then_screenshot` · `smix_fill` · `smix_press_key` · `smix_swipe` · `smix_scroll` · `smix_long_press` · `smix_double_tap` · `smix_drag` · `smix_hide_keyboard` · `smix_open_url`
 **Lifecycle** — `smix_launch_app` · `smix_stop_app` · `smix_clear_app_data`
 **Assert** — `smix_assert_visible` · `smix_assert_not_visible`
 **Diagnose** — `smix_session_state` · `smix_diagnostic_dump`
@@ -308,6 +308,7 @@ runs it, or use another device.
 |---|---|---|---|
 | `smix_assert_not_visible` | Honours | 5 s | — |
 | `smix_assert_visible` | Honours | 5 s | — |
+| `smix_double_tap` | Honours | 5 s | — |
 | `smix_drag` | Honours | 5 s | — |
 | `smix_fill` | Honours | 5 s | — |
 | `smix_find` | Refuses | One look | `smix_assert_visible` |
@@ -316,7 +317,7 @@ runs it, or use another device.
 | `smix_tap` | Honours | 5 s | — |
 | `smix_tap_then_screenshot` | Honours | 5 s | — |
 
-Give `timeoutMs` at the root for the tap tools and the assertions, inside
+Give `timeoutMs` at the root for the tap tools, `smix_double_tap` and the assertions, inside
 `target` for fill, long press and scroll, and inside `from` or `to` for
 drag. It covers the search for the target only: once the field of a fill is
 found, emptying it, typing and reading it back have the runner's own limits.
@@ -364,7 +365,7 @@ and `smix system-popup-action` have no MCP equivalent.
 
 ### What a tool that changes something answers
 
-The twelve tools that change the device, the app or the session — every
+The tools that change the device, the app or the session — every
 tool under **Act** and **Lifecycle**, and `smix_use` and `smix_release` —
 end their text with one line, `verified: true` or `verified: false — <why>`,
 and carry the same in the structured result:
@@ -411,7 +412,9 @@ after it is read: a `verified: true` from them also carries `readOnce:
 true` in the structured result. An app that crashes a moment after it was
 listed, another app that comes in front, or something that starts the app
 again after it stopped, can undo it; on a simulator neither was seen in 20 and
-10 rounds read after the answer. The same flag on the CLI is described in
+10 rounds read after the answer. `smix_hide_keyboard` answers the same way
+at the first tree with no keyboard in it: a field that takes the focus back
+raises the keyboard again. The same flag on the CLI is described in
 [the CLI guide](05-cli.md).
 
 `verified: true` says what was read, and no more: each row below names the
@@ -433,6 +436,9 @@ and say in `after.read` where their read was made.
 | `smix_use` | the runner's port answers `/health` with a 200 | the port answers another status or gives nothing in time. A port that refuses the connection is an error |
 | `smix_release` | the runner's port refuses a connection: nothing listens there | the port was not refused and gave nothing to go on (no answer in time, another status), which does not say the runner is gone; or another device's runner is recorded on the port, or its ledger could not be read, so the port was not asked; or nothing was bound, so nothing was done and nothing read. A runner that still answers `/health` is an error |
 | `smix_long_press` | — | always: a press that missed its element fails the call, but one with nothing to be compared against returns the same as one that landed |
+| `smix_double_tap` | — | always: two taps that missed their element fail the call, but two with nothing to be compared against return the same as two that landed; at a point or an `ocrText` hit there is no element to compare them with |
+| `smix_hide_keyboard` | a tree read after the keyboard was told to go has no keyboard in it. The tree is read again until then, for up to 2 s; one that still holds a keyboard at every read is an error with `read: true` | the tree could not be read |
+| `smix_open_url` | — | always: what a URL opens is the app's or the system's choice |
 | `smix_swipe` | — | always: a swipe names no target to read back |
 | `smix_drag` | — | always: where a drop lands is the app's to decide |
 | `smix_press_key` | tab, return and shift+tab: the focused element, read again until it is another one than before the key or 3 s have passed, is another one (an iPhone or iPad whose runner reports the keyboard state); the structured result carries `lookedMs`. back, on either platform: the runner's back answered that it saw the title (`titleChanged`) or the screen (`screenChanged`) change, as `smix press-key back` reads it | tab, return or shift+tab whose focus stayed on the same element, which `why` names with `after looking until the 3 s bound`; back whose runner settled another way (`the runner did not see the screen change after the back press: it settled by <word>`) or did not say (`the runner did not say what it saw after the back press`); every other key and every combination but shift+tab at once, with no wait and no `lookedMs`, and `why` naming the kind of key (`an arrow key has no read-back: it may move a caret, a selection or nothing`, and the same sentences as `smix press-key`). The arrow, delete, space, escape and combination sentences hold where the keyboard state was read before the key; the device-button sentence holds everywhere. Nothing was read around every key but a device button and back where the runner reports no keyboard state (as on an Apple TV): `why` is the reason below |
@@ -479,8 +485,7 @@ naming that setting without it. A key press never connects a keyboard.
 
 `smix_tap` on an element every part of which that shows is under the
 keyboard touches nothing and fails with `NOT_VISIBLE`, as `smix tap`
-does: put the keyboard away first, with `smix hide-keyboard` (no tool
-does it). On iOS the
+does: put the keyboard away first, with `smix_hide_keyboard`. On iOS the
 keyboard counts as the keys and the row drawn above them; before 27 a
 tap on a button between the two pressed a suggestion and answered
 `verified: true`. A key, a suggestion and a point are touched as before.
@@ -511,6 +516,20 @@ named like `smix_tap`'s target or a point. Both drive whatever is on the
 screen, the home screen included, once `smix_launch_app` has opened a
 session.
 
+`smix_double_tap` taps an element or a `point` twice, close enough together
+to be one gesture; two calls of `smix_tap` are not. The command line has no
+double tap, and a flow writes `doubleTapOn`.
+
+`smix_hide_keyboard` takes no arguments. With no keyboard up it succeeds and
+changes nothing. On iOS a form whose only ways out are its submit key or a
+button is an error, since neither is pressed.
+
+`smix_open_url { "url": "example://settings" }` opens a web address or an
+app's own link, and the system picks the app that takes it. Look afterwards;
+when another app came in front, call `smix_launch_app` for that one first. A
+URL is not judged: an app may do anything on one of its own, emptying its data
+included, and smix does not see that and asks nobody.
+
 ## Directions
 
 `smix_scroll` and `smix_swipe` take `up` / `down` / `left` / `right` and read
@@ -527,7 +546,32 @@ ask another model about a screen the caller can already see is a detour. The
 `assertCondition` verb exists for *yaml* flows, where nothing is watching.
 
 **The rest of the SDK.** `smix-sdk` has dozens of methods. This is a driving
-surface, not a mirror.
+surface, not a mirror. What is not a tool is a `smix` command, or a step of a
+flow that `smix run` runs:
+
+| Not a tool | What does it |
+|---|---|
+| A pinch (`smix_pinch`), not yet | `smix pinch` |
+| The system popups on screen (`smix_system_popups`), not yet | `smix system-popups` |
+| A press of a system popup's button (`smix_system_popup_action`), not yet | `smix system-popup-action` |
+| Emptying a field without typing, not yet | `smix clear` |
+| A wait for an animation to end, not yet | `waitForAnimationToEnd` in a flow, run with `smix run` |
+| A launch that waits until the app takes input, not yet | `launchApp` with `waitForInteractiveMs` in a flow, run with `smix run` |
+| How long a target may move before a touch, and when a wait gives up on a still screen, not yet | `--settle-max-ms`, `--settle-frames` and `--give-up-when-still-ms` of `smix run` |
+| `below`, `above`, `inside`, `nth` and the states beside a selector, not yet | the same words in a flow, run with `smix run` |
+| Turning a watch's crown | `smix rotate-crown` |
+| A mouse pointer and what it hovers over | `smix hover` |
+| The size of an app's desktop window | `smix window-size` |
+| An app's permissions | `smix sim permission` |
+| The device's settings, light or dark appearance included | `smix sim settings` |
+| The way the device is turned | `smix sim orientation` |
+| A simulated location | `setLocation` in a flow, run with `smix run` |
+| A push, and the notifications listed or tapped | `smix sim push`, `smix sim notification list`, `smix sim notification tap` |
+| Installing and removing an app | `smix sim install`, `smix sim uninstall` |
+
+The rows marked "not yet" drive the screen and are to become tools. The others
+prepare a device or belong to one kind of it, and whoever calls these tools
+has a terminal for them.
 
 ## See also
 

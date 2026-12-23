@@ -365,7 +365,8 @@ pub async fn cmd_hide_keyboard(port: u16, platform: Platform) -> Result<(), ActE
         Some(how) => println!("keyboard hidden — {how}"),
         None => println!("keyboard hidden"),
     }
-    let (after, verified) = keyboard_left(d.as_ref(), LEAVES_WITHIN).await;
+    let (after, verified) =
+        keyboard_left(d.as_ref(), smix_driver::keyboard_left::LEAVES_WITHIN).await;
     changes::HIDE_KEYBOARD
         .done(acted_on(), verified)
         // a bare port is driven as iOS whatever is there, and either platform reads once

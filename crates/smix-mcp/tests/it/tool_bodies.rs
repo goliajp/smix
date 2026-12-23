@@ -52,11 +52,13 @@ pub(crate) fn tools() -> BTreeMap<String, String> {
     for (path, text) in super::source_tree::files(&src_dir, "rs") {
         let code = code_only(&text);
         if path.ends_with("key_report.rs") {
-            let part = code
-                .split("pub async fn press(")
-                .nth(1)
-                .expect("key_report::press");
-            handed_to.insert("key_report::press(", braced(part).to_string());
+            for (call, begins) in [
+                ("key_report::press(", "pub async fn press("),
+                ("key_report::hide_keyboard(", "pub async fn hide_keyboard("),
+            ] {
+                let part = code.split(begins).nth(1).expect(call);
+                handed_to.insert(call, braced(part).to_string());
+            }
         }
         for part in code.split("async fn smix_").skip(1) {
             let name: String = part
@@ -68,7 +70,7 @@ pub(crate) fn tools() -> BTreeMap<String, String> {
     }
     assert_eq!(
         handed_to.len(),
-        1,
+        2,
         "the library functions a tool hands its answer to"
     );
     for body in out.values_mut() {

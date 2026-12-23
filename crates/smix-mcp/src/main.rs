@@ -25,6 +25,7 @@ mod data_tools;
 mod frames;
 mod gestures;
 mod idle_release;
+mod more_tools;
 mod read_tools;
 mod stdio;
 mod use_tools;
@@ -150,7 +151,8 @@ impl SmixMcpService {
                 + Self::device_router()
                 + Self::read_router()
                 + Self::act_router()
-                + Self::data_router(),
+                + Self::data_router()
+                + Self::more_router(),
         }
     }
 
@@ -249,6 +251,7 @@ impl ServerHandler for SmixMcpService {
              text / label / role / ocrText — prefer id, which survives copy edits and \
              translation. Failures come back with near-miss suggestions and the \
              elements that were on screen; read them rather than guessing again. \
+             What is not a tool here is a `smix` command; the guide's MCP page lists which. \
              SMIX_UDID in the server config binds a device at startup instead of \
              smix_use. For either binding, SMIX_RUNNER_PORT overrides the live runner's port, \
              followed by the registered runnerPort and finally the default ({} on iOS, {} on Android).",

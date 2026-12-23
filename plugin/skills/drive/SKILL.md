@@ -53,6 +53,9 @@ A tap reports what it landed in. If it says `TAP_MISSED`, the coordinate
 was resolved from a screen that had moved by the time the touch arrived —
 sense again and retry rather than tapping harder.
 
+If it says `NOT_VISIBLE` and names the keyboard, call `smix_hide_keyboard` and
+tap again.
+
 ## Screenshots
 
 `smix_screenshot` when the tree is not telling you enough — a scrim, a

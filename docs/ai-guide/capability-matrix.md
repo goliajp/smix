@@ -29,7 +29,7 @@ means no `smix sim` command is that method alone.
 | `launch_with_args` | — | — | works | works | works | works |
 | `install` | `smix sim install` | — | works | works | works | works |
 | `uninstall` | `smix sim uninstall` | — | works | works | works | works |
-| `open_url` | `smix sim openurl` | — | works | works | works | works |
+| `open_url` | `smix sim openurl` | `smix_open_url` | works | works | works | works |
 | `terminate` | `smix sim terminate` | `smix_stop_app` | works | works | refused: `no-device-tool` | works |
 | `send_push` | `smix sim push` | — | works | works | refused: `real-push-service-only` | refused: `real-push-service-only` |
 | `screenshot` | `smix sim screenshot` | `smix_screenshot` | works | works | works | works |

@@ -2033,11 +2033,18 @@ has driven since is now only unbound, and its runner goes on: stop it with
 Eight MCP selector tools now honour a caller's `timeoutMs`.
 `smix_find` refuses it by name and tells callers to use
 `smix_assert_visible` to wait. See [the lookup table](ai-guide/11-mcp.md#target-lookup-with-timeoutms)
-for where to put the field and each default. `smix_assert_not_visible`
+for where to put the field and each default. The new `smix_double_tap`
+takes it too. `smix_assert_not_visible`
 now waits up to 5 s for the element to leave and succeeds on the first
 look if it is already absent. Use `timeoutMs: 0` for the old single
 look. A fallback-chain tap shares one 5 s default wait, and the result
 or error carries `chainHit`.
+
+Three tools are new: `smix_hide_keyboard`, `smix_double_tap` and
+`smix_open_url`. A client that ran `smix hide-keyboard` or `smix sim openurl`
+beside the server can call them instead. [The MCP
+guide](ai-guide/11-mcp.md#what-is-deliberately-absent) lists what is still a
+command.
 
 ## Rust SDK methods now take a target lookup duration
 

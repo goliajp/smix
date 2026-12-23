@@ -68,6 +68,7 @@ mod shared_name_runner;
 mod tap_hit_verdict;
 mod text_tap_fixture;
 mod the_call_a_refusal_writes_compiles;
+mod the_keyboard_is_read_until_it_left;
 mod the_language_sdks_default_from_the_table;
 mod the_runners_say_read_once_where_the_table_does;
 mod time_runs_faster;

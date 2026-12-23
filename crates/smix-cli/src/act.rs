@@ -36,7 +36,7 @@ use clear::field_named;
 pub use commands::*;
 pub use error::ActError;
 mod keyboard_left;
-use keyboard_left::{LEAVES_WITHIN, keyboard_left, keyboard_now};
+use keyboard_left::{keyboard_left, keyboard_now};
 mod keys;
 pub use keys::*;
 mod popups;

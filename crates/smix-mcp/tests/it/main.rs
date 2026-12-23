@@ -49,8 +49,10 @@ mod server;
 #[path = "../../../smix-error/tests/it/source_tree.rs"]
 mod source_tree;
 mod swipe_direction;
+mod the_new_tools_reach_the_device;
 mod the_server_builds_its_app_in_one_place;
 mod the_tools_ask_the_app_which_platform_it_drives;
 mod tool_bodies;
 mod use_asks_the_session;
 mod version_names_its_commit;
+mod what_is_absent_names_a_command;

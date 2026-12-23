@@ -29,7 +29,7 @@ fn what_a_tool_says_of_itself_matches_the_table() {
             }
         }
     }
-    assert_eq!((honours, refuses), (8, 1));
+    assert_eq!((honours, refuses), (9, 1));
 
     let find = tools
         .iter()

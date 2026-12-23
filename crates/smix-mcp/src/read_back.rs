@@ -9,6 +9,7 @@
 use crate::Released;
 use serde_json::{Map, Value, json};
 use smix_capsule::HealthRead;
+use smix_driver::keyboard_left::{self, KeyboardLeft};
 use smix_runner_wire::{ReadOutcome, ReadValue};
 use smix_sdk::looked::Unverified;
 use smix_sdk::{ActVerdict, BackPressed, Cause, ClearedApp, FailureCode, KeyPressed, TypedRead};
@@ -25,6 +26,15 @@ pub use smix_input::unread::{APP_DATA, DRAG, PRESS_KEY, SWIPE};
 pub const LONG_PRESS: &str = "where the press landed was checked and a miss would have failed \
      this call, but a press with nothing to be compared against returns the same as one that \
      landed on its target";
+
+/// Why `smix_double_tap` on a named element is not verified: as
+/// [`LONG_PRESS`], the check is made and only its failure reaches the caller.
+pub const DOUBLE_TAP: &str = "where the taps landed was checked and a miss would have failed this \
+     call, but two taps with nothing to be compared against return the same as two that landed \
+     on their target";
+
+/// Why `smix_open_url` is never verified.
+pub const OPEN_URL: &str = "what a URL opens is the app's or the system's choice";
 
 /// The keys a read-back is said under, spelled once for every surface.
 pub use smix_runner_wire::{LAST_READS, READ, READ_OUTCOME};
@@ -175,6 +185,20 @@ impl ReadBack {
                 ReadValue::of(json!({"paths": left})),
                 format!("still on disk: {}", left.join(", ")),
             ),
+        }
+    }
+
+    /// A keyboard told to go: verified when a read of the tree held none.
+    #[must_use]
+    pub fn of_keyboard(left: &KeyboardLeft) -> Self {
+        match left {
+            KeyboardLeft::Gone { .. } => Self::verified(left),
+            KeyboardLeft::Stayed { reads, over } => Self::differs(
+                Cause::Device,
+                ReadValue::flag(true),
+                keyboard_left::stayed(*reads, *over),
+            ),
+            KeyboardLeft::Unread(why) => Self::unread(why.clone()),
         }
     }
 

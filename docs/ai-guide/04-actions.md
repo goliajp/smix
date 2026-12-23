@@ -240,6 +240,7 @@ one-based `pass` and an `outcome`:
     id: "photo-1"
 ```
 
+- Over MCP it is `smix_double_tap`; the command line has none.
 - Two touches, 80ms apart on iOS, ~150ms on Android — inside every
   platform's double-tap window.
 - Resolved on the host and judged like `tapOn`: the step fails with
@@ -529,7 +530,8 @@ clear's 2 s read bound, the clear fails.
   above the keyboard — until the keyboard is gone and no field holds focus.
   An iPad popover's dismiss region counts as something that acts, so the
   touch never lands outside a card and closes it. `smix hide-keyboard`
-  says which of these put the keyboard away. A
+  says which of these put the keyboard away; over MCP it is
+  `smix_hide_keyboard`. A
   return key named for an action (Go, Search, Continue, Next) is never
   pressed: it is the field's submit. The touch lands above the bar drawn over the keys (suggestions,
   Passwords) and never on a button, field, link or other control, so it

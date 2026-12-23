@@ -134,7 +134,7 @@ fn the_flow_and_the_tools_walk_a_chain_through_one_walker() {
 #[test]
 fn each_tool_answers_a_chain_through_its_one_function() {
     let tools = tools();
-    assert_eq!(tools.len(), 22, "{:?}", tools.keys().collect::<Vec<_>>());
+    assert_eq!(tools.len(), 25, "{:?}", tools.keys().collect::<Vec<_>>());
     let tapping = ["smix_tap", "smix_tap_then_screenshot"];
     for (name, body) in &tools {
         let with_chain = usize::from(tapping.contains(&name.as_str()));

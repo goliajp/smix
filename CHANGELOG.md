@@ -2152,6 +2152,17 @@ All notable changes to the `smix` workspace are documented here. The format foll
   is true when nothing was in them. On a phone it is refused until the phone is
   opted in with `smix sim allow-destructive`, which no tool does. In the Rust
   SDK it is `App::clear_app_data_reading`, which answers a `ClearedApp`.
+- **`smix_hide_keyboard` puts the keyboard away** over MCP and reads the tree
+  until no keyboard is in it, for up to 2 s, as `smix hide-keyboard` does. One
+  still there at every read is an error. Rust: that read is
+  `smix_driver::keyboard_left`.
+- **`smix_double_tap` taps an element or a point twice as one gesture** over
+  MCP. A miss is an error; one that went is `verified: false`.
+- **`smix_open_url` opens a web address or an app's own link** over MCP. It is
+  always `verified: false`: what a URL opens is the app's or the system's
+  choice.
+- **The MCP guide lists what is not a tool**, each with the command or the
+  flow step that does it.
 - Rust API: `smix_sdk::App::lazy_for(kind, id, port)` builds an app for a
   device of any kind without probing the runner, and
   `smix_sdk::device_control::for_kind(kind, id)` is the control of a kind. A

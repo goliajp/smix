@@ -202,10 +202,10 @@ fn the_documented_target_lookup_rules_match_the_tool_table() {
         .collect();
     assert_eq!(
         documented.len(),
-        9,
-        "the guide must document nine timeout rules"
+        10,
+        "the guide must document ten timeout rules"
     );
-    assert_eq!(TABLE.len(), 9, "the code must describe nine timeout rules");
+    assert_eq!(TABLE.len(), 10, "the code must describe ten timeout rules");
 
     for (cells, row) in documented.into_iter().zip(TABLE) {
         let (tool, rule, default, instead) = match row {

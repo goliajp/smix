@@ -43,6 +43,7 @@ fn fake_simulator(machine: &Path, listed: bool) {
          'simctl spawn {UDID} launchctl list') s=; [ -e '{up}' ] && read s < '{up}'; \
          if [ \"$s\" = up ]; then app={BUNDLE}; else app=com.example.other; fi; \
          printf '%s\\n' \"123 0 UIKitApplication:$app[test]\" ;;\n\
+         'simctl openurl {UDID} '*) ;;\n\
          'simctl list devices -j') printf '%s\\n' '{{\"devices\":{{}}}}' ;;\n\
          *) printf 'unexpected xcrun: %s\\n' \"$*\" >&2; exit 1 ;;\n\
          esac\n"

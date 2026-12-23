@@ -71,12 +71,16 @@ fn a_tool_s_platform_is_its_app_s() {
             "smix_diagnostic_dump",
             "diagnostic_refused(app.driver().platform())",
         ),
+        (
+            "smix_hide_keyboard",
+            "ReadOnceAt::HideKeyboard,app.driver().platform()",
+        ),
     ] {
         let body: String = tools()[tool].split_whitespace().collect();
         assert_eq!(body.matches(call).count(), 1, "{tool}: {call}");
         asking += 1;
     }
-    assert_eq!(asking, 8);
+    assert_eq!(asking, 9);
 }
 
 /// What only iOS has, and what only Android has. A sentence that names one
@@ -120,7 +124,7 @@ fn texts(v: &Value, out: &mut Vec<String>) {
 #[test]
 fn a_description_that_names_one_platform_s_way_names_the_other_s() {
     let listed = Server::initialized().listed();
-    assert_eq!(listed.len(), 22);
+    assert_eq!(listed.len(), 25);
     let (mut naming, mut one_sided) = (0, Vec::new());
     for tool in &listed {
         let name = tool["name"].as_str().expect("a name");

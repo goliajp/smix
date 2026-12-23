@@ -65,7 +65,10 @@ one look. `smix_find` always looks once and refuses `timeoutMs`.
 | `smix_swipe` | Swipe once; `direction` is the way the finger moves. |
 | `smix_scroll` | Swipe until an element is in view, then stop. |
 | `smix_long_press` | Press and hold an element or a point. |
+| `smix_double_tap` | Tap an element or a point twice, as one gesture. |
 | `smix_drag` | Press, hold, move and lift as one touch: a home screen icon, a launcher widget. |
+| `smix_hide_keyboard` | Put the keyboard away, and read that it went. |
+| `smix_open_url` | Open a web address or an app's own link. |
 
 **Lifecycle**
 
@@ -78,7 +81,8 @@ The tools under **Act** and **Lifecycle**, and `smix_use` and
 `smix_release`, end their text with `verified: true` or `verified: false —
 <why>` and carry `ok`, `verified` and `why` in the structured result:
 whether the change was read back afterwards. `smix_swipe`, `smix_drag`,
-`smix_press_key` and `smix_long_press` are always `verified: false`, and so
+`smix_press_key`, `smix_long_press`, `smix_double_tap` and `smix_open_url` are
+always `verified: false`, and so
 is a `smix_release` with nothing bound. `smix_release` is verified only by
 the runner's port refusing a connection; a read that timed out says
 nothing either way.
@@ -138,7 +142,8 @@ That is a typo in the id, and the failure says so.
   tool that asks another model about a screen the caller can see would be a
   detour, not a capability.
 - **The whole SDK.** This is a driving surface, not a mirror of every method
-  `smix-sdk` has.
+  `smix-sdk` has. What is not a tool is a `smix` command; the MCP guide lists
+  which.
 
 ## See also
 

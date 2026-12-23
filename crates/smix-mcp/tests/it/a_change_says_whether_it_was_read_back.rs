@@ -21,11 +21,16 @@ struct Changing {
     reasons: &'static [&'static str],
 }
 
-const CHANGING: [Changing; 13] = [
+const CHANGING: [Changing; 16] = [
     Changing {
         name: "smix_clear_app_data",
         reads: &["of_cleared"],
         reasons: &[],
+    },
+    Changing {
+        name: "smix_double_tap",
+        reads: &["unread"],
+        reasons: &["DOUBLE_TAP", "NO_TARGET"],
     },
     Changing {
         name: "smix_drag",
@@ -38,6 +43,11 @@ const CHANGING: [Changing; 13] = [
         reasons: &[],
     },
     Changing {
+        name: "smix_hide_keyboard",
+        reads: &["of_keyboard"],
+        reasons: &[],
+    },
+    Changing {
         name: "smix_launch_app",
         reads: &["from_verdict"],
         reasons: &[],
@@ -46,6 +56,11 @@ const CHANGING: [Changing; 13] = [
         name: "smix_long_press",
         reads: &["unread"],
         reasons: &["LONG_PRESS", "NO_TARGET"],
+    },
+    Changing {
+        name: "smix_open_url",
+        reads: &["unread"],
+        reasons: &["OPEN_URL"],
     },
     Changing {
         name: "smix_press_key",
@@ -124,7 +139,7 @@ fn the_body_of_a_tool_ends_at_its_own_brace_and_holds_no_comment() {
 #[test]
 fn the_tools_that_change_something_answer_through_one_function() {
     let tools = super::tool_bodies::tools();
-    assert_eq!(tools.len(), 22, "{:?}", tools.keys().collect::<Vec<_>>());
+    assert_eq!(tools.len(), 25, "{:?}", tools.keys().collect::<Vec<_>>());
     let answering: Vec<&str> = tools
         .iter()
         .filter(|(_, body)| body.contains("tap_report::acted("))
@@ -181,7 +196,7 @@ fn each_tool_answers_from_the_read_that_is_its_own() {
         );
         walked += 1;
     }
-    assert_eq!(walked, 13);
+    assert_eq!(walked, 16);
 }
 
 /// In a chain the layer the tree resolved had its landing checked like any
