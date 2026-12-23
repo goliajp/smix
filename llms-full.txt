@@ -8042,7 +8042,9 @@ smix sim screenshot [OPTIONS] --device <DEVICE> <OUT>
 |---|---|---|---|
 | `--device <DEVICE>` (required) | — | — | Which device to photograph, by UDID or registry alias |
 | `<OUT>` (required) | — | — | Where to write the PNG |
-| `--runner-port <RUNNER_PORT>` | — | `SMIX_RUNNER_PORT` | The runner that photographs a phone `devicectl` cannot, by its port |
+| `--window` | — | — | Keep only the app's desktop window, its caption bar included. Android only, and its runner has to be up: it says where the window sits. Another window in front of it is in the picture too. An app that fills the display is refused, and so is a window on another display than the main one |
+| `--app <APP>` | — | — | The app whose window to keep; the app in front when left out |
+| `--runner-port <RUNNER_PORT>` | — | `SMIX_RUNNER_PORT` | The runner that photographs a phone `devicectl` cannot, or says where the window of `--window` sits, by its port |
 | `--json` | — | — | Print one JSON object, `ok` among its fields, instead of text |
 
 Works on: simulator, emulator, physical-ios, physical-android
@@ -9384,7 +9386,7 @@ verb alone.
 | `rotate_crown` | `smix rotate-crown` | — | refused: `unsupported-on-platform` | refused: `unsupported-on-platform` | refused: `unsupported-on-platform` | works | unknown |
 | `mouse` | `smix hover` | — | refused: `unsupported-on-platform` | works | refused: `unsupported-on-platform` | refused: `unsupported-on-platform` | unknown |
 | `set_window_size` | `smix window-size` | — | refused: `unsupported-on-platform` | works | refused: `unsupported-on-platform` | refused: `unsupported-on-platform` | unknown |
-| `window_bounds` | — | — | refused: `unsupported-on-platform` | works | refused: `unsupported-on-platform` | refused: `unsupported-on-platform` | unknown |
+| `window_bounds` | `smix sim screenshot --window` | — | refused: `unsupported-on-platform` | works | refused: `unsupported-on-platform` | refused: `unsupported-on-platform` | unknown |
 | `set_text` | `smix fill --set-text` | — | refused: `unsupported-on-platform` | works | refused: `unsupported-on-platform` | refused: `unsupported-on-platform` | unknown |
 | `press_key_combo` | `smix press-key` | `smix_press_key` | works on a simulator with `smix sim settings hardware-keyboard=on` | works | refused: `unsupported-on-platform` | refused: `unsupported-on-platform` | unknown |
 | `drag` | `smix drag` | `smix_drag` | works | works | refused: `unsupported-on-platform` | works | unknown |
@@ -13782,9 +13784,8 @@ it is the name being given, not the device being addressed.
 hardware profile. It is `--profile` now:
 `smix sim create --ios --profile "iPhone 16" --name x`.
 
-`SMIX_UDID` is still what `smix-mcp` and `smix-maestro` read, and what the
-SDK snippets use as an example variable of their own; only the `smix`
-command line renamed it.
+`SMIX_UDID` is still what `smix-mcp` reads, and what the SDK snippets use as
+an example variable of their own; only the `smix` command line renamed it.
 
 ### The app under test is always `--app`
 
@@ -14087,6 +14088,27 @@ could not say, with the reason in `holder.unverifiable`. A row of
   before a resumed activity has the new configuration. A flow that asserts
   on colours right after it waits for the screen itself.
 
+### `smix-maestro test` is `smix run`
+
+`smix-maestro`, the second binary that ran a flow, runs nothing in 27. It says
+what to write instead on stderr and exits 2; 28 drops it. `smix run` takes
+everything it took:
+
+| 26 | 27 |
+|---|---|
+| `smix-maestro test flow.yaml` | `smix run flow.yaml` |
+| `smix-maestro test --udid <UDID>` | `smix run --device <UDID>` |
+| `smix-maestro test --bundle-id com.example.app` | `smix run --app com.example.app` |
+| `--runner-port`, `--no-launch`, `--platform`, `--apps-config` | the same on `smix run` |
+| `SMIX_UDID` | `SMIX_DEVICE` |
+| `SMIX_BUNDLE_ID` | `smix run --app` |
+
+Without `--device`, `smix run` takes the project's default device from the
+registry, where `smix-maestro` went by the runner's port alone; name the device.
+
+The exit codes of a flow are those of `smix run`, which `smix-maestro` already
+gave. A script that treats 2 as "no app to open" sees it for every call now.
+
 ### A phone's opt-in is given on this machine, once for all its names
 
 Only `smix sim allow-destructive` turns on destructive actions on a physical
@@ -14310,7 +14332,8 @@ With `--host` and `--json`, stdout is held until ssh has ended. In 26 the
 command's output was passed on as it came, and an ssh that ended with 255
 or by a signal after the command started left whatever part of the object
 had arrived; in 27 that part goes to stderr and stdout is one failure
-object with `cause: "host"` (exit 255, or 1 for a signal, as in 26).
+object with `cause: "host"` (exit 255, or 1 when a signal stopped
+ssh, as in 26; 130 or 143 when the command was stopped here).
 
 `smix --version --json` printed the text line in 26, `smix 26.16.0`, and
 exited 0: `--json` was not read. In 27 it prints one object, `ok`,
@@ -15186,6 +15209,27 @@ under the keys. Put the keyboard away first (`hideKeyboard`, `smix
 hide-keyboard`). A key or a suggestion is touched as before, and so is a
 point (`tap point:…`, the SDK's `tap_at_coord`), wherever it falls.
 
+### An Android press under a view drawn later touches nothing
+
+In 26 the Android runner refused a tap at an element that a view of the
+same window lies wholly over, while a double tap and a long press went in
+and landed on that view. In 27 the tree carries each node's `drawingOrder`
+and `takesTouches`, and both follow the tap: the touch goes to a part of the element that shows; when
+there is none, smix aims again until the look runs out and then fails with
+`NOT_VISIBLE` (exit 1), naming the view, with nothing touched. Only a view
+that says it acts on a touch counts; one that lets touches through does
+not, and neither does a layer that is the element itself by the rule that
+judges where a press landed (the same id, else the same label, else both
+unnamed in one place). With a runner older than 27, or an app whose probe
+is, only the tap is refused, as before; the same goes for a View that
+Compose hosts (`AndroidView`) in an app with the probe. Take away what covers the element
+first, or press the view on top of it if that is what you meant.
+
+The tap a fill makes is not refused. It goes to a part of the field that
+shows, and to the field's centre, as in 26, when none does; whether the
+field then has the focus decides the fill, as before. An app may lay a
+layer over its field and pass the focus on.
+
 ### A tap by identifier waits for its element to become hittable
 
 On iOS a tap by identifier is a flow's `tapOn` with `dispatch: xcui`, the
@@ -15468,9 +15512,8 @@ exit code of a step that fails is 3 in every row.
 A misspelt name in a condition no longer stops the flow. The step says it
 instead: ``step 2, runFlow.when.true: `output.x` was never set, so it reads
 as undefined``. That line is on stderr when the step ends, for a `repeat`
-after its last pass, and in the `warnings` of `--json` for a run that passes;
-a run that fails has it on stderr only. A
-flow that counted on the stop, or on `!=` failing for a name nobody set,
+after its last pass, and in the `warnings` of `--json`, whether the run passes
+or fails. A flow that counted on the stop, or on `!=` failing for a name nobody set,
 has to look for that line. The guide says how each operator reads such a
 name, under `assertTrue`.
 
@@ -15502,6 +15545,18 @@ window is in this tree: …` line, before the other notes. The MCP
 `smix_describe` answer may carry `unread` as its first field. The Android
 runner's `/tree` root gains `unreadableApplicationWindows`.
 
+### `sim screenshot --window` cuts to the app's window
+
+In 26 only a flow could cut the picture to an app's desktop window
+(`takeScreenshot: { window: true }`). `smix sim screenshot --device
+<DEVICE> --window <out.png>` does the same from the command line, with
+`--app <package>` for an app other than the one in front. It needs the
+Android runner up; a script that photographed the display and cut the
+window out itself can drop that step. The picture is of the main display,
+cut where the window sits: a window in front of the named one is in it
+too. A window on another display is refused, here and in a flow, where 26
+cut the same place out of the main display.
+
 ## Exit codes
 
 In 27 an exit code means one thing, whichever command exits with it. A
@@ -15530,7 +15585,7 @@ script that branches on a code needs these changes:
 | a direction a step does not know | `smix run`, `smix run --check` | 2 or 4 | 4 |
 | the flow file, or a file it names, could not be read | `smix run`, `smix run --check` | 2 or 5 | 1 |
 | a file a step writes could not be written | `smix run` | 5 | 1 |
-| no runner answered on the runner port the command resolved | `tap`, `find`, `wait-for`, `fill`, `press-key`, `scroll`, `swipe`, `drag`, `long-press`, `pinch`, `hover`, `rotate-crown`, `window-size`, `hide-keyboard`, `tree`, `describe`, `system-popups`, `system-popup-action`, `sim orientation`, `sim notification tap`, `sim screenshot` of a phone, `authoring` | 1 | 6 |
+| no runner answered on the runner port the command resolved | `tap`, `find`, `wait-for`, `fill`, `press-key`, `scroll`, `swipe`, `drag`, `long-press`, `pinch`, `hover`, `rotate-crown`, `window-size`, `hide-keyboard`, `tree`, `describe`, `system-popups`, `system-popup-action`, `sim orientation`, `sim notification tap`, `sim screenshot` of a phone or of a desktop window, `authoring` | 1 | 6 |
 | a runner that had answered took the request and closed or reset the connection without answering it: it stopped mid-request | the commands in the row above; `smix run` in a step, or bringing the app to the front before the first step; `smix run` reaching the runner or opening its session | 1; 3 for `smix run` in a step or bringing the app to the front; 6 for `smix run` reaching the runner or opening its session | 6 |
 | a runner that had answered refused the connection at every try, with its `/health` not answering healthy (2xx) within a second: it is gone (`runner died mid-session`) | the commands in the no-runner row; `smix run` reaching the runner or opening its session; `smix run` in a step, or bringing the app to the front before the first step | 1; 6 for `smix run` reaching the runner or opening its session (no change); 3 for `smix run` in a step or bringing the app to the front | 6 |
 | the runner port reaches another device than the one named | `smix run` | 6 | 1 |
@@ -15559,8 +15614,9 @@ The whole set, with the codes that did not change:
 | 6 | `smix run`: no runner answered, the runner port reaches another device, or the runner could not open a session; `smix sim push`: the payload was refused | no runner answered on the runner port the command resolved, from the commands that do their work through a runner |
 | 7 | another live session holds the device | somebody else holds the device, the lease scope it is in, or a run the command would end |
 | 75 | `smix lease acquire`: the scope is held | not used |
-| 130, 143 | `smix run` ended by SIGINT, SIGTERM | unchanged |
-| 255 | `--host` or `run --nodes`: ssh could not reach the machine | unchanged |
+| 130 | `smix run` ended by SIGINT | the same, and any command under `--host` stopped by SIGINT, which gave 143, or 255 when the ssh at the same terminal ended first |
+| 143 | `smix run` ended by SIGTERM; a command under `--host` stopped by any signal | `smix run` ended by SIGTERM; a command under `--host` stopped by SIGTERM or SIGHUP |
+| 255 | `--host` or `run --nodes`: ssh could not reach the machine; also `--host` stopped with Ctrl-C when ssh ended first | `--host` or `run --nodes`: ssh could not reach the machine |
 
 `smix lease owner`, which answered in codes 0, 3 and 4, is gone: `smix
 status --device <DEVICE>` exits 0 and answers in its `owner` field (see
@@ -16180,6 +16236,12 @@ Every failure now carries `cause`, the word for whose failure it is, and
 `code.usual_cause()` is the cause a code usually has. A reader that
 deserializes failure JSON into `ExpectationFailure` needs the `cause` key
 to be there; JSON written by smix 26 does not have it.
+
+`A11yNode` has two more fields: `drawing_order: Option<u32>` and
+`takes_touches: Option<bool>`, `None` from a reader that does not say.
+Code that writes the struct out in full adds both. A `match` on
+`smix_host_coord_resolver::Covering` needs an arm for `Element(node)`, an
+element of the same window drawn over the target.
 
 ## Rust authoring errors
 
