@@ -13,13 +13,9 @@ to the table and to the answers, so a step cannot leave the session unseen.
 
 Usage:
   mcp-session-judge.py <session> <workdir> --calls N device=... port=... [name=value ...]
-  mcp-session-judge.py moves <workdir> --calls 3 --readings device=... port=... ...
 
-With `--readings` nothing is judged right or wrong: what was read is printed.
-
-Exit: 0 every step is as wanted (or, with --readings, everything was read),
-1 a step is not, 2 the screen changed between two reads that were to be the
-same (or, with --readings, something was not read).
+Exit: 0 every step is as wanted, 1 a step is not, 2 the screen changed between
+two reads that were to be the same.
 """
 
 import json
@@ -150,6 +146,27 @@ def given_back(before, _after, _reply, ctx):
     return None if before["port"]["refused"] else f"port {ctx['port']} still takes a connection"
 
 
+def let_go(before, after, device, port):
+    """What is wrong when the server was to give `device` up in this call."""
+    was, now = one(before)[device], one(after)[device]
+    server = (was["heldBy"] or {}).get("pid")
+    if was["refused"] or not server:
+        return f"the {device} device's runner was not up and held before the call, so nothing was let go"
+    if not now["refused"]:
+        return f"the {device} device's runner still takes a connection on port {port}"
+    if (now["heldBy"] or {}).get("pid") == server:
+        return f"the {device} device's lease is still held by the server, pid {server}"
+    return None
+
+
+def first_let_go(before, after, _reply, ctx):
+    return let_go(before, after, "ios", ctx["ios_port"])
+
+
+def second_let_go(before, after, _reply, ctx):
+    return let_go(before, after, "android", ctx["port"])
+
+
 def comparable(root):
     """The tree without what only the command line asks the runner for."""
     kept = {k: v for k, v in root.items() if k not in ("touchBounds", "children")}
@@ -193,7 +210,8 @@ CHECKS = {
     f.__name__: f
     for f in (
         port_let_go, keyboard_left, back_to_main, rows_moved_up, a_whole_png, another_app_in_front,
-        planted_file_gone, container_file_gone, held, given_back, same_tree, same_find,
+        planted_file_gone, container_file_gone, held, given_back, first_let_go, second_let_go,
+        same_tree, same_find,
     )
 }
 
@@ -290,38 +308,13 @@ def judge(session, work, calls, ctx):
     return right, wrong, moved
 
 
-def readings(session, work, ctx):
-    """What was read after each call, one line each, and what was not read."""
-    replies, missing = replies_of(os.path.join(work, "out.jsonl"))
-    said = []
-    for index, step in enumerate(SESSIONS[session]):
-        name = f"after {step.tool}({filled(step.args, ctx).get('udid', '')})"
-        given = replies.get(id_of(index), [])
-        wrong = "no answer" if len(given) != 1 else wrong_answer(step, given[0], ctx)
-        before, after = readings_of(os.path.join(work, "looks.jsonl"), id_of(index))
-        wrong = wrong or not_read(step, before, after)
-        if wrong:
-            missing.append(f"{name}: {wrong}")
-            continue
-        for device, read in after["both"].items():
-            holder = read["heldBy"]
-            whose = f"pid {holder['pid']}, {holder['cmd']}" if holder else "nobody"
-            runner = "gone (its port refuses)" if read["refused"] else "still answering its port"
-            said.append(f"{name}: the {device} device's runner is {runner}; its lease is held by {whose}")
-    return said, missing
-
-
 def main(argv):
     if len(argv) < 4 or argv[0] not in SESSIONS or argv[2] != "--calls":
         print(__doc__, file=sys.stderr)
         return 2
     session, work, calls = argv[0], argv[1], int(argv[3])
-    pairs = [a.partition("=") for a in argv[4:] if a != "--readings"]
+    pairs = [a.partition("=") for a in argv[4:]]
     ctx = {"work": work, **{name: value for name, _, value in pairs}}
-    if "--readings" in argv:
-        said, missing = readings(session, work, ctx)
-        print("\n".join(said + [f"NOT READ {m}" for m in missing]))
-        return 2 if missing else 0
     right, wrong, moved = judge(session, work, calls, ctx)
     for line in right:
         print(f"  ok    {line}")

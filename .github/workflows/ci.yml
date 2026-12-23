@@ -813,6 +813,8 @@ jobs:
         run: python3 scripts/dev/read-back-outcomes.test.py
       - name: the judge of an mcp session names a step that failed or was not answered
         run: python3 scripts/dev/mcp-session-judge.test.py
+      - name: the judge of the runner verbs names a step that failed or was not answered
+        run: python3 scripts/dev/runner-verbs-judge.test.py
       - name: the judge of the state words can still go red
         run: python3 scripts/dev/android-state-description-judge.test.py
       - name: the smoke chain keeps what each link answered

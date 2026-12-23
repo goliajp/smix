@@ -32,7 +32,7 @@ mcp_session() {
   [ -f "$work/looks.jsonl" ] || : >"$work/looks.jsonl"
   [ -f "$work/out.jsonl" ] || : >"$work/out.jsonl"
   python3 "$_mcp_dev/mcp-session-judge.py" "$session" "$work" --calls "$calls" \
-    ${MCP_SESSION_READINGS:+--readings} "device=$device" "port=$port" "bundle=$bundle" "$@"
+    "device=$device" "port=$port" "bundle=$bundle" "$@"
 }
 
 # mcp_session_keep <workdir> <name>: the transcript outlives the script, or a

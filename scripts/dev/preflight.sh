@@ -455,6 +455,7 @@ python3 scripts/dev/read-back-rewrites.test.py
 python3 scripts/dev/read-back-outcomes.test.py
 python3 scripts/dev/smoke-chain-e2e.test.py
 python3 scripts/dev/mcp-session-judge.test.py
+python3 scripts/dev/runner-verbs-judge.test.py
 python3 scripts/dev/android-state-description-judge.test.py
 # CI's wait for two quick answers of the simulator list in a row, against a stand-in xcrun.
 bash scripts/dev/simctl-list-answers-in-time.selftest.sh
