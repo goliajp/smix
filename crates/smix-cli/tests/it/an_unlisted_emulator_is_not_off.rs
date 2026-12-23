@@ -153,8 +153,11 @@ fn a_clear_keeps_what_a_run_left_on_the_emulator_that_took_the_port() {
     let out = away.run(&["lease", "clear", "--device", &away.serial]);
     let said = text(&out);
     assert_eq!(out.status.code(), Some(1), "{said}");
-    assert!(said.contains("left its port 28099"), "{said}");
-    assert!(said.contains("has quit and this is another"), "{said}");
+    assert!(
+        said.contains("is not the emulator recorded there"),
+        "{said}"
+    );
+    assert!(!said.contains("cleanup --orphans"), "{said}");
     assert!(away.says_smix_booted_it(), "{said}");
 }
 

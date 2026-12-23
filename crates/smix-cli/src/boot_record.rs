@@ -1,6 +1,7 @@
 //! Registry locale enforcement and emulator ledger updates.
 
 use crate::BootClaim;
+use smix_capsule::emulator_process::{NotOurs, may_be_the_recorded};
 
 /// Registry-driven locale enforcement. When the device's registry entry
 /// has a `locale`, make the simulator's first AppleLanguages entry match;
@@ -74,25 +75,44 @@ fn of_the_one_there(
     udid: &str,
     found: Option<smix_lease::Resource>,
 ) -> Option<smix_lease::Resource> {
-    use smix_capsule::emulator_process::{NotOurs, may_be_the_recorded};
+    let judged = may_be_the_recorded(udid, leases);
+    of_the_one_judged(leases, udid, found, judged)
+}
+
+fn of_the_one_judged(
+    leases: &smix_lease::store::LeaseDir,
+    udid: &str,
+    found: Option<smix_lease::Resource>,
+    judged: Result<(), NotOurs>,
+) -> Option<smix_lease::Resource> {
     use smix_lease::Resource;
-    match may_be_the_recorded(udid, leases) {
+    let named = |r: &Resource| match r {
+        Resource::Emulator { avd, .. } => Some(avd.clone()),
+        _ => None,
+    };
+    let of_another_avd = || {
+        let there = found.as_ref().and_then(named)?;
+        let lease = smix_lease::store::read(leases, udid).ok().flatten()?;
+        let recorded = lease.known_resources().find_map(named)?;
+        (recorded != there).then_some(())
+    };
+    match judged {
         Ok(()) => found,
+        // an AVD of another name is another emulator, whatever the table says
+        Err(NotOurs::Unread(_)) if of_another_avd().is_some() => {
+            forget_the_one_that_quit(leases, udid);
+            found
+        }
         Err(NotOurs::Unread(why)) => {
             eprintln!(
                 "warning: whether the boot recorded on {udid} is of the emulator there was not \
                  read: {why}"
             );
-            found
+            // the recorded process stays, which tells the two apart later
+            None
         }
         Err(NotOurs::Another(_)) => {
-            let of_the_one_that_quit =
-                |r: &Resource| matches!(r, Resource::Booted { .. } | Resource::Emulator { .. });
-            if let Err(e) =
-                smix_lease::store::retain_resources(leases, udid, |r| !of_the_one_that_quit(r))
-            {
-                eprintln!("warning: the boot recorded on {udid} is of an emulator that quit: {e}");
-            }
+            forget_the_one_that_quit(leases, udid);
             found.or_else(|| {
                 let there = smix_adb::process_on(udid).ok().flatten()?;
                 Some(Resource::Emulator {
@@ -102,6 +122,24 @@ fn of_the_one_there(
                 })
             })
         }
+    }
+}
+
+/// Drop the boot of an emulator that quit, now that another is on its port.
+fn forget_the_one_that_quit(leases: &smix_lease::store::LeaseDir, udid: &str) {
+    if let Err(e) =
+        smix_lease::store::retain_resources(leases, udid, |r| !smix_lease::of_the_boot(r))
+    {
+        eprintln!("warning: the boot recorded on {udid} is of an emulator that quit: {e}");
+    }
+    let left = smix_lease::store::read(leases, udid).ok().flatten();
+    if left.is_some_and(|lease| lease.known_resources().any(smix_lease::left_on_the_device)) {
+        eprintln!(
+            "warning: the emulator recorded on {udid} has quit and another is there. The ledger \
+             still says what a run changed, on one of the two: `smix cleanup --orphans` would \
+             put it back on this one. `smix lease clear --device {udid}` clears it once this one \
+             is off"
+        );
     }
 }
 
@@ -275,7 +313,25 @@ mod tests {
                 .map_or(0, |lease| lease.known_resources().count())
         };
         assert_eq!(kept_of(runs), 2, "the one smix started");
-        assert_eq!(kept_of(quit), 0, "one that quit");
+        assert_eq!(kept_of(quit.clone()), 0, "one that quit");
+
+        // the process table does not read: the name alone is left to go by
+        let unread = |avd: &str| {
+            let row = |avd: &str, proc| Resource::Emulator {
+                avd: avd.into(),
+                console_log: None,
+                proc,
+            };
+            record_boot(&leases, SERIAL, true).expect("a boot");
+            add_resource(&leases, SERIAL, row("phone", Some(quit.clone()))).expect("a row");
+            let judged = Err(super::NotOurs::Unread("a made-up reason".into()));
+            let write =
+                super::of_the_one_judged(&leases, SERIAL, Some(row(avd, None)), judged).is_some();
+            let kept = read(&leases, SERIAL).expect("read").is_some();
+            (write, kept)
+        };
+        assert_eq!(unread("phone"), (false, true), "its process stays recorded");
+        assert_eq!(unread("tablet"), (true, false), "another AVD");
     }
 
     /// An emulator smix just started can still be in the process table under

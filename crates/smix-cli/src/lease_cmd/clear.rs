@@ -113,19 +113,9 @@ async fn may_go(leases: &LeaseDir, id: &str, lease: &Lease) -> Result<(), Stays>
         let mut rest = lease.clone();
         rest.resources
             .retain(|row| row.known() != Some(&Resource::Booted { by_us: true }));
-        return about_a_running_device(id, &rest, kind, &running, &at).map_err(
-            |Stays(code, why)| {
-                Stays(
-                    code,
-                    format!(
-                        "{why}. The emulator smix started on {id} has quit and this is another: \
-                         what was recorded for the first can be cleared once this one is off"
-                    ),
-                )
-            },
-        );
+        return about_a_running_device(id, &rest, kind, &running, &at, true);
     }
-    about_a_running_device(id, lease, kind, &running, &at)
+    about_a_running_device(id, lease, kind, &running, &at, false)
 }
 
 /// Whether `proc` is still the process recorded. A process table that does
@@ -285,13 +275,15 @@ fn booted_one_that_quit(leases: &LeaseDir, id: &str) -> bool {
 }
 
 /// A row that names no process is about the device while that is on: a boot,
-/// a route on the device, a setting to put back. No phone is asked.
+/// a route on the device, a setting to put back. No phone is asked. `another`
+/// says that the device the ledger was begun for has quit and this is not it.
 fn about_a_running_device(
     id: &str,
     lease: &Lease,
     kind: Option<DeviceKind>,
     running: &Running,
     at: &str,
+    another: bool,
 ) -> Result<(), Stays> {
     if lease.resources.iter().all(|r| of_the_device(r).is_none()) {
         return Ok(());
@@ -337,6 +329,15 @@ fn about_a_running_device(
         return Err(Stays(1, why));
     }
     match kept_while_on(lease, answers, at) {
+        // putting a setting back would change this one to how the other was
+        Some(_) if another => Err(Stays(
+            1,
+            format!(
+                "{id} is running and is not the emulator recorded there, which has quit: whether \
+                 what a run changed was on that one or on this one is not known, so nothing was \
+                 put back or cleared. The row can be cleared once this one is off"
+            ),
+        )),
         Some(says) => Err(Stays(1, format!("{id} is running and {says}"))),
         None => Ok(()),
     }

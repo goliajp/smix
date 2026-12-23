@@ -120,6 +120,38 @@ pub fn is_process_backed(r: &Resource) -> bool {
     }
 }
 
+/// The row says that smix booted the device, or which emulator that is.
+#[must_use]
+pub fn of_the_boot(r: &Resource) -> bool {
+    match r {
+        Resource::Booted { .. } | Resource::Emulator { .. } => true,
+        Resource::Runner { .. }
+        | Resource::AndroidRunner { .. }
+        | Resource::Recording { .. }
+        | Resource::Supervisor { .. }
+        | Resource::PortForward { .. }
+        | Resource::ReversePort { .. }
+        | Resource::Claimed { .. }
+        | Resource::Environment { .. } => false,
+    }
+}
+
+/// The row says what a run changed on the device, which stays changed.
+#[must_use]
+pub fn left_on_the_device(r: &Resource) -> bool {
+    match r {
+        Resource::Environment { .. } | Resource::ReversePort { .. } => true,
+        Resource::Booted { .. }
+        | Resource::Emulator { .. }
+        | Resource::Runner { .. }
+        | Resource::AndroidRunner { .. }
+        | Resource::Recording { .. }
+        | Resource::Supervisor { .. }
+        | Resource::PortForward { .. }
+        | Resource::Claimed { .. } => false,
+    }
+}
+
 /// The process a row names, where it names one.
 #[must_use]
 pub fn process_of(r: &Resource) -> Option<&ProcIdentity> {

@@ -149,7 +149,9 @@ fn another_s_runner(host: &Host, port: u16) -> StandIn {
 fn a_runner_does_not_come_up_on_a_port_another_device_s_is_on() {
     let host = Host::with_adb(
         "android-up-port-shared",
-        &format!("devices*) echo 'List of devices attached'; echo '{EMULATOR}\tdevice'; exit 0;;"),
+        &format!(
+            "devices*) echo 'List of devices attached'; echo '{EMULATOR}\tdevice'; echo 'emulator-6602\tdevice'; exit 0;;"
+        ),
     );
     std::fs::create_dir_all(host.dir.path().join(".smix")).expect("a workspace");
     let leases = LeaseDir::at(host.machine.join("leases"));
@@ -184,7 +186,9 @@ fn a_runner_does_not_come_up_on_a_port_another_device_s_is_on() {
 fn a_port_another_android_device_s_runner_is_on_is_not_cycled() {
     let host = Host::with_adb(
         "android-port-shared",
-        &format!("devices*) echo 'List of devices attached'; echo '{EMULATOR}\tdevice'; exit 0;;"),
+        &format!(
+            "devices*) echo 'List of devices attached'; echo '{EMULATOR}\tdevice'; echo 'emulator-6602\tdevice'; exit 0;;"
+        ),
     );
     std::fs::create_dir_all(host.dir.path().join(".smix")).expect("a workspace");
     recorded(&host, EMULATOR, 22_994);
@@ -207,7 +211,7 @@ fn another_s_runner_during(host: &Host, port: u16, act: &str) -> StandIn {
     let later = host.machine.join("later.json");
     std::fs::rename(&row, &later).expect("keep its ledger back");
     host.adb(&format!(
-        "devices*) echo 'List of devices attached'; echo '{EMULATOR}\tdevice'; exit 0;;\n\
+        "devices*) echo 'List of devices attached'; echo '{EMULATOR}\tdevice'; echo 'emulator-6602\tdevice'; exit 0;;\n\
          *{act}*) mv '{}' '{}'; echo Success; exit 0;;",
         later.display(),
         row.display()
@@ -243,6 +247,36 @@ fn a_port_another_device_took_during_the_install_is_not_forwarded() {
     assert!(!acts.iter().any(|l| l.contains("forward tcp")), "{acts:?}");
 }
 
+/// The runner of another smix that answered there was stopped for this one.
+#[test]
+fn a_port_taken_after_the_old_runner_was_stopped_says_that_it_was() {
+    let host = Host::new("android-up-replaced-port-taken");
+    std::fs::create_dir_all(host.dir.path().join(".smix")).expect("a workspace");
+    let apk = host
+        .dir
+        .path()
+        .join("android-runner/app/build/outputs/apk/androidTest/debug");
+    std::fs::create_dir_all(&apk).expect("the APK's directory");
+    std::fs::write(apk.join("app-debug-androidTest.apk"), "not an apk").expect("an APK to name");
+    let leases = LeaseDir::at(host.machine.join("leases"));
+    add_resource(&leases, EMULATOR, Resource::Booted { by_us: true }).expect("record a boot");
+    let (port, _) =
+        runner_that(|_, _, _| Answer::new("200 OK", r#"{"ok":true,"runnerVersion":"1.0.0"}"#));
+    let _other = another_s_runner_during(&host, port, "\\ install\\ ");
+    let port = port.to_string();
+    let line = ["runner", "up", "--device", EMULATOR, "--app", "a.b"];
+    let out = host.run(&[&line[..], &["--runner-port", &port]].concat());
+    let said = text(&out);
+    assert_eq!(out.status.code(), Some(1), "{said}");
+    assert!(
+        said.contains("The runner that was on emulator-6600 is stopped"),
+        "{said}"
+    );
+    let acts = acts(&host);
+    assert!(acts[0].contains("force-stop"), "{acts:?}");
+    assert!(!acts.iter().any(|l| l.contains("forward tcp")), "{acts:?}");
+}
+
 /// One damaged ledger of a device that has nothing to do with this one is
 /// said, and the runner comes up.
 #[test]
@@ -265,10 +299,8 @@ fn a_ledger_that_does_not_read_does_not_stop_a_runner_of_another_device() {
     let mut command = host.command(&[&line[..], &["--runner-port", "22988"]].concat());
     command.env("SMIX_RUNNER_UP_TIMEOUT_SECS", "1");
     let said = text(&command.output().expect("smix runs"));
-    assert!(
-        said.contains("the ledger of emulator-6602 could not be read"),
-        "{said}"
-    );
+    let named = said.matches("the ledger of emulator-6602 could not be read");
+    assert_eq!(named.count(), 1, "{said}");
     let acts = acts(&host);
     assert!(acts.iter().any(|l| l.contains("forward tcp")), "{said}");
 }
@@ -285,10 +317,13 @@ fn a_cycle_refused_after_the_stop_says_the_runner_was_stopped() {
     let said = text(&out);
     assert_eq!(out.status.code(), Some(1), "{said}");
     let stopped = said
-        .find("the runner on emulator-6600 was stopped")
+        .find("the runner on emulator-6600 was stopped, and port 22987")
         .unwrap_or_else(|| panic!("{said}"));
     let why = said.find("emulator-6602's runner").expect("whose port");
     assert!(stopped < why, "{said}");
+    assert!(said.contains("it was not started again"), "{said}");
+    assert!(!said.contains("nothing was cycled"), "{said}");
+    assert!(!said.contains("smix runner down"), "{said}");
     let acts = acts(&host);
     assert_eq!(acts.len(), 1, "{acts:?}");
 }

@@ -120,6 +120,7 @@ fn bring_up(root: &Path, serial: &str, port: u16, opts: &UpOptions) -> Result<()
             running.as_deref().unwrap_or("?"),
         );
     }
+    let mut stopped = false;
     // health-decider: whether this port is already serving, and whether
     // what serves it is ours — deferred: whether the session behind it
     // still works is asked after it: of a runner already serving by
@@ -133,7 +134,6 @@ fn bring_up(root: &Path, serial: &str, port: u16, opts: &UpOptions) -> Result<()
     // It answers just as well for one another install put on the device,
     // and that is how `up` reported success while driving a 9.0.0 runner
     // from a 10.0.0 checkout. `runnerVersion` was in the body all along.
-    let mut stopped = false;
     if health_ok(port) {
         if !rebuilt && !version_drifted {
             // /health says the HTTP server answers. It cannot say the
@@ -310,7 +310,11 @@ pub(super) fn install_and_forward(
 
     // the install is long enough for another device's runner to come up there
     let leases = crate::runner::machine_leases().map_err(AndroidUpError::NoLedgers)?;
-    port_is_free_of_others(&leases, serial, port)?;
+    if let Some(other) = crate::runner_rows::any_live_on_port_except(&leases, port, serial).row() {
+        return Err(AndroidUpError::PortShared(
+            other.forward_refusal(port, serial),
+        ));
+    }
     // Host:device port forward. Re-running is harmless; adb replaces.
     //
     // The two sides are not the same number. Inside the device the

@@ -211,12 +211,7 @@ pub(crate) fn down_with_guarded(
                 not_stopped: stopped.err(),
                 forwards: receipt,
             }),
-            // it was asked before the stop too, so this one came after it
-            Ok(closed) => Err(AndroidDownError::Unfinished {
-                said: format!("the runner on {serial} was stopped ({closed}), and then: {why}"),
-                not_stopped: None,
-                forwards: receipt,
-            }),
+            Ok(_) => Err(AndroidDownError::Refused(why)),
         };
     }
     if let Err(e) = settle_android_rows(&leases, serial, &verdict) {
