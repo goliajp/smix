@@ -39,7 +39,7 @@ crates/smix-cli/src/device_resolve.rs	resolution_json	expect	serde_json::to_valu
 crates/smix-cli/src/down/residue.rs	device_named_by	index	&line[at + 3..]	the offset comes from the end of an ASCII substring found in the same string, so it is in bounds and on a char boundary
 crates/smix-cli/src/down/residue.rs	device_named_by	index	&line[at + "simctl io ".len()..]	the offset comes from the end of an ASCII substring found in the same string, so it is in bounds and on a char boundary
 crates/smix-cli/src/down/residue.rs	leading_device_id	index	(end > 0).then(|| &rest[..end])	end is a find on rest or rest.len(), and the characters before it are ASCII
-crates/smix-cli/src/emulator_away/end.rs	below	index	let parent = found[at];	the loop runs while at < found.len()
+crates/smix-lease/src/holder/end.rs	below	index	let parent = found[at];	the loop runs while at < found.len()
 crates/smix-cli/src/federation/junit.rs	suites_of	index	let len = rest[start..]	the offset comes from find/position on the same string or slice, so it is in bounds and on a char boundary
 crates/smix-cli/src/federation/junit.rs	suites_of	index	suites.push(&rest[start..end]);	the offset comes from find/position on the same string or slice, so it is in bounds and on a char boundary
 crates/smix-cli/src/federation/junit.rs	suites_of	index	rest = &rest[end..];	the offset comes from find/position on the same string or slice, so it is in bounds and on a char boundary

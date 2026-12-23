@@ -119,8 +119,8 @@ crates/smix-capsule/src/budget.rs	pressure_level: sysctl("kern.memorystatus_vm_p
 crates/smix-cli/src/capsule/capture_http.rs	.and_then(|s| s.parse().ok())	optional	the None becomes the malformed status line error on the next line, so no error is lost
 crates/smix-cli/src/cleanup_cmd.rs	.ok()	optional	a heartbeat in the future gives a negative idle time, which is never judged idle, so the device is kept
 crates/smix-cli/src/cleanup_cmd.rs	let at = |s: &str| chrono::DateTime::parse_from_rfc3339(s).ok();	optional	an unparseable timestamp is never judged idle, so cleanup keeps the device rather than reclaiming it
-crates/smix-cli/src/departures.rs	let avd = smix_adb::server::console_avd_name(port).ok()?;	optional	a console that does not answer leaves the emulator off the consoles list, so presence reads it as gone, which is what a closed console means
-crates/smix-cli/src/departures.rs	let port = id.strip_prefix("emulator-")?.parse().ok()?;	optional	a ledger id that is not an emulator serial has no console to ask; vanish::presence then judges it on adb alone
+crates/smix-cli/src/departures.rs	smix_adb::server::console_avd_name(port).ok()	optional	asked beside the process table, which says whether the emulator runs; a console that does not answer names no AVD and the process does
+crates/smix-cli/src/departures.rs	let port = id.strip_prefix("emulator-").and_then(|p| p.parse().ok());	optional	a ledger id that is not an emulator serial has no console and no process to ask; vanish::presence then judges it on adb alone
 crates/smix-cli/src/device_hub.rs	Ok(first.and_then(|p| p.parse().ok()))	optional	pgrep prints one pid per line; no first line that is a pid means no DeviceHub process was listed, and a pgrep that could not run is already an error above
 crates/smix-cli/src/doctor_cmd.rs	.and_then(|dir| smix_store::Store::open(&dir).ok())	best-effort	doctor omits the downgrade hint when the existing store will not open; the next command that opens .smix/kv reports the error
 crates/smix-cli/src/doctor_cmd.rs	.ok()	optional	with no readable working directory there is no workspace store, and doctor has no store fact to report
@@ -138,7 +138,7 @@ crates/smix-cli/src/host_remote/relay.rs	let _ = STOPPED.set(code);	optional	one
 crates/smix-cli/src/host_remote/relay.rs	let _ = writeln!(std::io::stderr(), "{line}");	fmt	forwards a remote stderr line to the local stderr
 crates/smix-cli/src/lease_cmd/upkeep.rs	.ok()	optional	with no readable working directory there is no checkout to fold, and migrate prints that none were found and how to name them with --from
 crates/smix-cli/src/device_resolve.rs	.filter_map(|(serial, _)| serial.strip_prefix("emulator-")?.parse().ok())	optional	a serial that is not emulator-<port> holds no console port; each candidate is then asked of the OS as well
-crates/smix-cli/src/emulator_away/end.rs	.filter_map(|pid| holder::identify_checked(pid).ok().flatten())	best-effort	a child whose process record could not be read is left unsignalled: a pid is signalled only with its start time in hand, and the emulator process itself is read with the error kept
+crates/smix-lease/src/holder/end.rs	.filter_map(|pid| holder::identify_checked(pid).ok().flatten())	best-effort	a child whose process record could not be read is left unsignalled: a pid is signalled only with its start time in hand, and the emulator process itself is read with the error kept
 crates/smix-cli/src/cmd/run/batch.rs	.ok()	optional	the bundle only labels crash attribution; a flow that does not parse here is reported by the run itself
 crates/smix-cli/src/cmd/sim_io.rs	.ok();	optional	a devicectl that cannot list its capabilities sends the screenshot through the runner, which reports its own failure
 crates/smix-cli/src/cmd/sim_app.rs	let after = control.frontmost_app(&udid).await.ok().flatten();	best-effort	only decides whether to print the note that the reinstall stopped the running app; the install result is already reported
@@ -377,9 +377,12 @@ crates/smix-adb/src/resumed.rs	n.parse().ok()	optional	a u or t token that is em
 crates/smix-runner-wire/src/windows.rs	let doc: Value = serde_json::from_str(&body[start..]).ok()?;	optional	a body that is not JSON is not the /windows list and yields None, as the doc comment states
 crates/smix-runner-wire/src/windows.rs	Self::try_from(doc).ok()	optional	JSON that is not the /windows shape is not the window list and yields None, as the doc comment states
 crates/smix-adapter-maestro/src/phone_gate.rs	let _ = tokio::time::timeout(ASKED_EVERY, self.told.notified()).await;	best-effort	whether it was told or the time ran out, the next turn of the loop asks the registry again
+crates/smix-adb/src/emulator_process.rs	.and_then(|port| port.parse::<u16>().ok());	optional	a serial that is not emulator-<port> has no console port, so nothing listens on it
 crates/smix-capsule/src/android_bring_back/device.rs	smix_lease::reach::allowed(self.serial).ok()?;	optional	None is a screen that was not asked about; the bring-up asks again right after and says the refusal
 crates/smix-capsule/src/runner/bring_up.rs	let _ = child.kill();	best-effort	it fails only for an xcodebuild that ended by itself, which is what the kill is for
 crates/smix-capsule/src/runner/bring_up.rs	let _ = child.wait();	best-effort	only reaps the xcodebuild ended on the line before; how it ended is not said
+crates/smix-cli/src/boot_record.rs	let there = smix_adb::process_on(udid).ok().flatten()?;	best-effort	the process was read a moment before to be another; when it does not read now no row names an AVD and the next boot asks again
+crates/smix-cli/src/cmd/capsule.rs	let root = root.ok();	optional	capsule down finds its capsule from any directory; one with no workspace holds no older record
 crates/smix-sdk/src/devicectl_device/control.rs	let _ = rec.child.kill().await; // gone already is what is wanted	best-effort	it fails only for a devicectl that ended by itself, which is what the kill is for
 crates/smix-sdk/src/devicectl_device/control.rs	let _ = tokio::fs::remove_file(&rec.complaints).await; // scratch	best-effort	a scratch file left behind costs nothing, and the refusal is what is answered
 crates/smix-mcp/src/device_hold.rs	.and_then(|leases| smix_lease::store::read(&leases, id).ok().flatten())	optional	a ledger that does not read names no holder, and the sentence then says only that this session does not hold the device

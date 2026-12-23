@@ -469,7 +469,6 @@ bash scripts/dev/perf-baseline-on-temp-devices.sh --selftest
 # Which e2e scripts the tier may run side by side.
 python3 scripts/dev/e2e-lanes.py --selftest
 # Whether the apk a device gate installs is the one this tree builds.
-# C7 spent a day measuring a probe that was not this one (open-items O1).
 python3 scripts/dev/fixture-apk-stamp.test.py
 python3 scripts/dev/fixture-apk-stamp.py --check --kind ios
 # The inline-python gate still goes red on an indented snippet.
