@@ -71,6 +71,7 @@ pub(crate) fn adb_whose(e: &AdbError) -> Option<Cause> {
         | AdbError::BinaryNotFound
         | AdbError::NoSdk
         | AdbError::CannotStart(_)
+        | AdbError::ProcessesUnread(_)
         | AdbError::TimedOut { .. } => Some(Cause::Host),
         AdbError::Refused(refused) => Some(smix_target::registration::refusal_cause(refused)),
         // adb answered and smix could not read the answer

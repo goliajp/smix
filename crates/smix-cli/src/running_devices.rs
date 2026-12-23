@@ -104,6 +104,8 @@ pub(crate) struct Running {
     emulators: Result<Vec<String>, ListUnread>,
     /// Those adb lists as anything but ready: coming up, or not answering.
     not_ready: Vec<String>,
+    /// The emulator process on a serial's port, whatever adb lists.
+    process_on: fn(&str) -> Result<Option<smix_adb::EmulatorProcess>, String>,
 }
 
 impl Running {
@@ -124,7 +126,22 @@ impl Running {
             simulators: OnceLock::new(),
             emulators,
             not_ready,
+            process_on: smix_adb::process_on,
         }
+    }
+
+    /// The process of the emulator on `serial`, which adb can stop listing
+    /// while it runs.
+    ///
+    /// # Errors
+    ///
+    /// Whether it runs was not read; the sentence, naming it.
+    pub(crate) fn process(
+        &self,
+        serial: &str,
+    ) -> Result<Option<smix_adb::EmulatorProcess>, String> {
+        (self.process_on)(serial)
+            .map_err(|why| format!("whether {serial} is running was not read: {why}"))
     }
 
     /// Whether adb lists `serial` and does not call it ready.
@@ -216,10 +233,8 @@ impl Running {
                 return Ok(listed);
             }
             // adb can stop listing one that runs
-            let process = smix_adb::process_on(id);
-            process.map(|found| found.is_some()).map_err(|why| {
-                IfRunning::Process(format!("whether {id} is running was not read: {why}"))
-            })
+            let process = self.process(id).map_err(IfRunning::Process)?;
+            Ok(process.is_some())
         };
         match would {
             Ok(None) => Ok(None),

@@ -226,3 +226,34 @@ fn a_pid_that_is_another_process_than_the_one_recorded_is_not_ended() {
         ),
     );
 }
+
+/// adb lists an emulator on the serial again: it is told to quit only when
+/// it can be the one smix started and nobody else holds it.
+#[test]
+fn an_emulator_back_on_adb_is_stopped_only_when_it_can_be_the_recorded_one() {
+    let mut here = Here::new();
+    let may = |here: &Here| {
+        crate::sim_shutdown::may_stop(&here.serial, &here.leases()).map_err(|e| e.to_string())
+    };
+    // a ledger that kept no process says nothing against it
+    here.booted_by_smix(None);
+    assert_eq!(may(&here), Ok(()));
+    let started = here.process();
+    store::drop_resource_kind(&here.leases(), &here.serial, &emulator_row(None)).expect("drop");
+    here.booted_by_smix(Some(started.clone()));
+    assert_eq!(may(&here), Ok(()));
+
+    let by = here.process();
+    store::set_holder(&here.leases(), &here.serial, by.clone()).expect("writable");
+    let held = may(&here).expect_err("somebody holds it");
+    assert!(held.contains(&format!("held by pid {}", by.pid)), "{held}");
+
+    here.booted_by_smix(Some(started));
+    here.children[0].kill().expect("this test's");
+    here.children[0].wait().expect("reap");
+    let another = may(&here).expect_err("the recorded one has quit");
+    assert!(
+        another.contains("is another, which was left alone"),
+        "{another}"
+    );
+}

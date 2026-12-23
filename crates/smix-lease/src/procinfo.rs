@@ -51,6 +51,17 @@ pub fn facts(pid: u32) -> Result<Option<PsFacts>, ProcUnreadable> {
     sys::facts(pid)
 }
 
+/// Whether `pid` is a process this user may not signal: another user's.
+#[must_use]
+pub fn is_another_users(pid: u32) -> bool {
+    let Ok(pid) = libc::pid_t::try_from(pid) else {
+        return false;
+    };
+    // SAFETY: signal 0 asks and sends nothing
+    let answer = unsafe { libc::kill(pid, 0) };
+    answer != 0 && std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
+}
+
 /// The parent of `pid`; `Ok(None)` when there is no process with that id.
 pub fn parent(pid: u32) -> Result<Option<u32>, ProcUnreadable> {
     if pid == 0 {

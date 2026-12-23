@@ -161,13 +161,7 @@ pub(crate) async fn returned_to_port(
         );
     };
     match settle(serial, RETURN_WAIT, ready, waits) {
-        Ok(Settled::Gone) => {
-            if waited {
-                crate::host::forget();
-                room().await?;
-            }
-            Ok(false)
-        }
+        Ok(Settled::Gone) => gone_from_the_port(waited, room).await.map(|()| false),
         Ok(Settled::Listed) => Ok(true),
         Ok(Settled::Runs(process)) => {
             let why = format!(
@@ -184,6 +178,20 @@ pub(crate) async fn returned_to_port(
             "whether an emulator already runs on {serial}'s port was not read: {why}"
         ))),
     }
+}
+
+/// An emulator may start on a port whose own has gone: there is `room`
+/// for it, asked again when this command `waited` since it last asked.
+async fn gone_from_the_port(
+    waited: bool,
+    room: impl AsyncFnOnce() -> Result<(), CliError>,
+) -> Result<(), CliError> {
+    if !waited {
+        return Ok(());
+    }
+    // this command's own look was taken before the wait
+    crate::host::forget();
+    room().await
 }
 
 /// An emulator ended by its process.
@@ -205,12 +213,6 @@ pub(crate) async fn shutdown(device: &str) -> Result<Option<Ended>, CliError> {
         return Ok(None);
     };
     let first = crate::emulator_alias_address(device, &sim)?;
-    if let EmulatorAddress::NotRunning { avd, .. } = &first {
-        // "not running" is only as good as the table it was read from
-        smix_adb::process_of_avd(avd).map_err(|why| {
-            CliError::host(format!("whether {device} is off was not read: {why}"))
-        })?;
-    }
     if !away(&first) {
         return Ok(None);
     }
@@ -330,6 +332,14 @@ mod tests {
             gone(7, "emulator-6556", Ok(false), Err::<bool, _>("no adb")),
             Verified::unread("adb's device list was not read: no adb")
         );
+    }
+
+    #[tokio::test]
+    async fn room_for_a_boot_is_asked_again_after_a_wait() {
+        let full = async || Err(CliError::host("no room".to_string()));
+        assert!(gone_from_the_port(false, full).await.is_ok());
+        let refused = gone_from_the_port(true, full).await;
+        assert!(refused.is_err_and(|e| e.to_string().contains("no room")));
     }
 
     #[test]

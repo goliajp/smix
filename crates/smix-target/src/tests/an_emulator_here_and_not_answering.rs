@@ -37,6 +37,19 @@ fn an_emulator_adb_lists_as_offline_is_here_and_not_answering() {
     );
 }
 
+/// A process table that was not read is no machine without this emulator.
+#[test]
+fn an_avd_is_not_called_off_when_the_process_table_was_not_read() {
+    let fake = Fake {
+        table_silent: true,
+        ..Fake::default()
+    };
+    let h = host(&fake);
+    let sim = h.registered("pixel").expect("the registered emulator");
+    let why = h.emulator_address(sim).expect_err("it was not read");
+    assert!(why.to_string().contains("no table"), "{why}");
+}
+
 #[test]
 fn an_offline_row_that_names_no_avd_is_tied_to_it_by_the_emulator_process() {
     let fake = Fake {

@@ -45,7 +45,9 @@ pub(crate) fn remove_reverse_port(
 /// lease reconcile, and `cleanup`, failed on every one smix had booted with
 /// "Invalid device".
 pub(crate) fn shutdown_emulator(serial: &str, refusal: impl Fn() -> Option<String>) -> Outcome {
-    use crate::emulator_process::{RETURN_WAIT, Settled, end_recorded, settle};
+    use crate::emulator_process::{
+        NotOurs, RETURN_WAIT, Settled, end_recorded, may_be_the_recorded, settle,
+    };
     use smix_adb::shutdown::{Stop, StopError, listed, stop_if_listed_guarded};
     let left = |why: String| {
         Outcome::Failed(CloseFailure::EmulatorProcessLeft {
@@ -58,9 +60,23 @@ pub(crate) fn shutdown_emulator(serial: &str, refusal: impl Fn() -> Option<Strin
             serial: serial.to_string(),
         }))
     };
+    let leases = match crate::runner::machine_leases() {
+        Ok(leases) => leases,
+        Err(why) => return left(why),
+    };
     let mut quit = false;
     // twice, for one that was away from adb at the first and came back
     for _ in 0..2 {
+        let ours = match listed(serial) {
+            Ok(true) => may_be_the_recorded(serial, &leases),
+            // nothing to stop, or said by the stop itself
+            Ok(false) | Err(_) => Ok(()),
+        };
+        match ours {
+            Ok(()) => {}
+            Err(NotOurs::Another(why)) => return Outcome::AlreadyGone(why),
+            Err(why @ NotOurs::Unread(_)) => return left(why.to_string()),
+        }
         match stop_if_listed_guarded(serial, &refusal) {
             Ok(Stop::Stopped) => quit = true,
             Ok(Stop::AlreadyStopped) => {}
@@ -88,10 +104,6 @@ pub(crate) fn shutdown_emulator(serial: &str, refusal: impl Fn() -> Option<Strin
                 if let Some(why) = refusal() {
                     return Outcome::Refused(why);
                 }
-                let leases = match crate::runner::machine_leases() {
-                    Ok(leases) => leases,
-                    Err(why) => return left(why),
-                };
                 return match end_recorded(serial, &process, &leases, "the shutdown") {
                     Ok((signal, _)) => Outcome::Closed(format!(
                         "emulator {serial}: process {} ended with {signal}; adb did not list it, \

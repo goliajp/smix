@@ -2635,8 +2635,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
   departure is recorded, and `cleanup --orphans` keeps its settings row as
   `not-answering` and reclaims one nobody holds. A boot that fails after 180
   seconds ends the emulator it started also when that never reached adb. A
-  process table that could not be read is said, and nothing is taken for off
-  because of it.
+  process table that could not be read is said, and no emulator is shut down,
+  started again, deleted or forgotten on the strength of it; `status` shows
+  such an emulator as off and says that it was not read. An emulator that took
+  the port of one smix started, once that one had quit, is left alone.
   Rust API: `smix_capsule::emulator_process`, `smix_adb::process_on` and
   `process_of_avd`, `smix_adb::shutdown::listed`, `smix_lease::holder::end`.
 - **`smix runner down --runner-port` ends no runner of a phone that was

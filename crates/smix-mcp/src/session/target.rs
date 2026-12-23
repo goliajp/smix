@@ -156,8 +156,10 @@ mod tests {
         ) -> Result<Vec<smix_target::ListedDevice>, smix_target::AdbError> {
             Ok(Vec::new())
         }
-        fn emulator_processes(&self) -> Vec<smix_target::EmulatorProcess> {
-            Vec::new()
+        fn emulator_processes(
+            &self,
+        ) -> Result<Vec<smix_target::EmulatorProcess>, smix_target::AdbError> {
+            Ok(Vec::new())
         }
     }
 

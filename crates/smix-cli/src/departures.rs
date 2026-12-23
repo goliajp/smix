@@ -49,7 +49,11 @@ pub async fn notice(noticed_by: &str) {
             );
         }
     }
-    for id in ids {
+    for (id, why) in &unread.emulators {
+        eprintln!("warning: could not check whether {id} is still here: {why}");
+    }
+    let told = |id: &String| !unread.emulators.iter().any(|(of, _)| of == id);
+    for id in ids.into_iter().filter(told) {
         if let Err(e) = notice_one(&leases, &id, &live, noticed_by) {
             eprintln!("warning: could not check whether {id} is still here: {e}");
         }
@@ -165,18 +169,13 @@ pub(crate) async fn ask_what_is_here(ids: &[String]) -> (LiveDevices, Unread) {
     } else {
         (None, None)
     };
-    // with one that cannot be told, adb's list says nothing has gone
-    let (adb, android, consoles) =
-        match consoles_off_adb(ids, adb.as_deref(), smix_adb::process_on, |port| {
-            smix_adb::server::console_avd_name(port).ok()
-        }) {
-            Ok(consoles) => (adb, android, consoles),
-            Err(why) => (None, Some(why), Vec::new()),
-        };
+    let off_adb = consoles_off_adb(ids, adb.as_deref(), smix_adb::process_on, |port| {
+        smix_adb::server::console_avd_name(port).ok()
+    });
     let live = LiveDevices {
         adb,
         simulators,
-        consoles,
+        consoles: off_adb.here,
     };
     let simulators = unread.map(ToString::to_string);
     (
@@ -184,6 +183,7 @@ pub(crate) async fn ask_what_is_here(ids: &[String]) -> (LiveDevices, Unread) {
         Unread {
             simulators,
             android,
+            emulators: off_adb.unread,
         },
     )
 }
@@ -192,6 +192,8 @@ pub(crate) async fn ask_what_is_here(ids: &[String]) -> (LiveDevices, Unread) {
 pub(crate) struct Unread {
     simulators: Option<String>,
     android: Option<String>,
+    /// The emulators adb did not list and that cannot be told, with why.
+    emulators: Vec<(String, String)>,
 }
 
 /// The devices adb lists, or what stopped it; neither on a machine with no
@@ -209,21 +211,26 @@ fn listed_by_adb() -> (Option<Vec<smix_adb::ListedDevice>>, Option<String>) {
     }
 }
 
-/// The AVDs of the ledgers' emulators adb did not list and that are here
-/// all the same: their process runs, or their console answers. Asked only
+/// The ledgers' emulators adb did not list.
+#[derive(Debug, PartialEq, Eq)]
+struct OffAdb {
+    /// Here all the same, with the AVD: the process runs, or the console
+    /// answers.
+    here: Vec<(String, String)>,
+    /// Whether it has gone cannot be told, and why: the process table was
+    /// not read, and its console does not answer.
+    unread: Vec<(String, String)>,
+}
+
+/// Which of the ledgers' emulators adb did not list are here. Asked only
 /// when adb could be asked: with no list there is nothing to fill in.
-///
-/// # Errors
-///
-/// Whether one of them has gone cannot be told: the process table was not
-/// read, and its console does not answer.
 fn consoles_off_adb(
     ids: &[String],
     adb: Option<&[AdbDevice]>,
     process_on: impl Fn(&str) -> Result<Option<smix_adb::EmulatorProcess>, String>,
     console_avd: impl Fn(u16) -> Option<String>,
-) -> Result<Vec<(String, String)>, String> {
-    let mut here = Vec::new();
+) -> OffAdb {
+    let (mut here, mut unread) = (Vec::new(), Vec::new());
     for id in ids {
         let port = id.strip_prefix("emulator-").and_then(|p| p.parse().ok());
         let (Some(adb), Some(port)) = (adb, port) else {
@@ -236,11 +243,14 @@ fn consoles_off_adb(
             (Ok(Some(process)), _) => process.avd,
             (Ok(None) | Err(_), Some(avd)) => avd,
             (Ok(None), None) => continue,
-            (Err(why), None) => return Err(format!("whether {id} still runs: {why}")),
+            (Err(why), None) => {
+                unread.push((id.clone(), why));
+                continue;
+            }
         };
         here.push((id.clone(), avd));
     }
-    Ok(here)
+    OffAdb { here, unread }
 }
 
 /// The last lines of a console log, or a line saying why there are none.
@@ -326,19 +336,24 @@ mod tests {
             port: Some("6700".into()),
         };
         let unread = || Err("the process table was not read".to_string());
-        let here = |avd: &str| Ok(vec![(ID.to_string(), avd.to_string())]);
+        let here = |avd: &str| OffAdb {
+            here: vec![(ID.to_string(), avd.to_string())],
+            unread: Vec::new(),
+        };
+        let gone = || OffAdb {
+            here: Vec::new(),
+            unread: Vec::new(),
+        };
+        let cannot_be_told = OffAdb {
+            here: Vec::new(),
+            unread: vec![(ID.to_string(), "the process table was not read".to_string())],
+        };
         let rows = [
             (Ok(Some(process)), None, here("phone")),
             (Ok(None), Some("tablet"), here("tablet")),
-            (Ok(None), None, Ok(Vec::new())),
+            (Ok(None), None, gone()),
             (unread(), Some("tablet"), here("tablet")),
-            (
-                unread(),
-                None,
-                Err(format!(
-                    "whether {ID} still runs: the process table was not read"
-                )),
-            ),
+            (unread(), None, cannot_be_told),
         ];
         let mut walked = 0;
         for (process, console, want) in rows {

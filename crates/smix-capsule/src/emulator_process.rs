@@ -181,6 +181,58 @@ pub fn to_end(
     Ok(recorded.clone())
 }
 
+/// Whether the emulator adb lists on `serial` can be the one smix started:
+/// the process the ledgers in `leases` recorded still runs. A serial is a
+/// port, and somebody else's emulator can take it once that one has quit. A
+/// record that names no process says nothing against it.
+///
+/// # Errors
+///
+/// The recorded process, once it has gone; or that the ledger or the process
+/// table could not be read. Both in a sentence.
+pub fn may_be_the_recorded(serial: &str, leases: &LeaseDir) -> Result<(), NotOurs> {
+    let lease = smix_lease::store::read(leases, serial)
+        .map_err(|e| NotOurs::Unread(format!("the ledger of {serial} could not be read ({e})")))?;
+    let recorded = lease.as_ref().and_then(|lease| {
+        lease.known_resources().find_map(|row| match row {
+            Resource::Emulator { proc, .. } => proc.as_ref(),
+            _ => None,
+        })
+    });
+    let Some(recorded) = recorded else {
+        return Ok(());
+    };
+    match holder::probe_checked(recorded) {
+        Ok(live) if is_the_recorded(recorded.pid, recorded, live) => Ok(()),
+        Ok(_) => Err(NotOurs::Another(format!(
+            "the emulator smix started on {serial} (pid {}, started {}) has quit, and the one \
+             adb lists there is another, which was left alone",
+            recorded.pid, recorded.started_at
+        ))),
+        Err(e) => Err(NotOurs::Unread(format!(
+            "the process table could not be read ({e})"
+        ))),
+    }
+}
+
+/// Why the emulator on a serial is not taken for the one smix started.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NotOurs {
+    /// The one smix started has quit; the sentence.
+    Another(String),
+    /// It could not be told; the sentence.
+    Unread(String),
+}
+
+impl std::fmt::Display for NotOurs {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            NotOurs::Another(why) => f.write_str(why),
+            NotOurs::Unread(why) => write!(f, "{why}, so nothing was stopped"),
+        }
+    }
+}
+
 /// What is said of an emulator that runs on `serial` once the wait is over
 /// and that was not ended.
 #[must_use]

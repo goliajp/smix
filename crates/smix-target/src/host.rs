@@ -45,7 +45,7 @@ pub trait Sources: Sync {
     fn listed_emulators(&self) -> Result<Vec<smix_adb::ListedDevice>, AdbError>;
     /// Every emulator process on this machine, asked when
     /// [`Self::listed_emulators`] is.
-    fn emulator_processes(&self) -> Vec<smix_adb::EmulatorProcess>;
+    fn emulator_processes(&self) -> Result<Vec<smix_adb::EmulatorProcess>, AdbError>;
     /// Is the recorded process still the one at its pid?
     ///
     /// # Errors
@@ -82,8 +82,8 @@ impl Sources for SystemSources {
         smix_adb::AdbClient::new().listed_emulators()
     }
 
-    fn emulator_processes(&self) -> Vec<smix_adb::EmulatorProcess> {
-        smix_adb::emulator_processes()
+    fn emulator_processes(&self) -> Result<Vec<smix_adb::EmulatorProcess>, AdbError> {
+        smix_adb::emulator_processes_read().map_err(AdbError::ProcessesUnread)
     }
 }
 
@@ -98,7 +98,7 @@ pub struct Host<S: Sources = SystemSources> {
     adb: OnceLock<Result<Vec<String>, AdbError>>,
     live: OnceLock<Result<Vec<(String, String)>, AdbError>>,
     here: OnceLock<Result<Vec<ListedDevice>, AdbError>>,
-    processes: OnceLock<Vec<EmulatorProcess>>,
+    processes: OnceLock<Result<Vec<EmulatorProcess>, AdbError>>,
 }
 
 impl Host<SystemSources> {

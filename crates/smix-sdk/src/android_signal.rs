@@ -190,6 +190,7 @@ fn never_reached(error: &AdbError) -> bool {
         AdbError::Spawn(_)
         | AdbError::Refused(_)
         | AdbError::BinaryNotFound
+        | AdbError::ProcessesUnread(_)
         | AdbError::NoSdk
         | AdbError::CannotStart(_) => true,
         AdbError::NonZeroExit { stderr, .. } => {

@@ -74,7 +74,8 @@ pub use crash::{
     CrashLoop, CrashReport, ENDED_AT_SHUTDOWN, crash_loops, crash_loops_at, crash_time,
 };
 pub use emulator_process::{
-    EmulatorProcess, emulator_process, emulator_processes, emulators_of, process_of_avd, process_on,
+    EmulatorProcess, emulator_process, emulator_processes, emulator_processes_read, emulators_of,
+    process_of_avd, process_on,
 };
 pub use emulator_start::EmulatorStartError;
 pub use launch::{LAUNCH_DRAWS_WITHIN, Launched, start_launcher_activity};
@@ -154,6 +155,10 @@ pub enum AdbError {
         /// Parser-side detail.
         detail: String,
     },
+    /// This machine's process table could not say which emulators run; the
+    /// reason is in the text.
+    #[error("which emulators run here was not read: {0}")]
+    ProcessesUnread(String),
     /// `emu kill` was accepted and adb still listed the emulator when the
     /// wait ran out. Nothing further was sent to it: an emulator killed
     /// while it quits is the one that leaves a crash dialog behind.
@@ -191,6 +196,7 @@ impl AdbError {
             | AdbError::TimedOut { .. }
             | AdbError::NonZeroExit { .. }
             | AdbError::Malformed { .. }
+            | AdbError::ProcessesUnread(_)
             | AdbError::StillListed { .. } => false,
         }
     }

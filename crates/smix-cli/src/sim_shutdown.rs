@@ -82,9 +82,23 @@ pub(crate) async fn shutdown(
     })
 }
 
-/// Tell the emulator adb lists on `serial` to quit. What is left of it once
+/// Whether the emulator adb lists on `serial` may be told to quit, asked
+/// right before it is: after a wait another session can hold it, and an
+/// emulator nobody recorded can have taken the port.
+pub(crate) fn may_stop(serial: &str, leases: &smix_lease::store::LeaseDir) -> Result<(), CliError> {
+    emulator_process::holder_allows(serial, leases, "the shutdown").map_err(CliError::host)?;
+    emulator_process::may_be_the_recorded(serial, leases)
+        .map_err(|why| CliError::host(format!("{serial} was not shut down: {why}")))
+}
+
+/// Tell the emulator adb lists on `serial` to quit, when it can be the one
+/// smix started. What is left of it once
 /// adb has stopped listing it: its process, when that did not go.
 async fn stop_listed(serial: &str) -> Result<Option<EmulatorProcess>, CliError> {
+    may_stop(
+        serial,
+        &smix_capsule::runner::machine_leases().map_err(CliError::host)?,
+    )?;
     smix_adb::AdbClient::new()
         .ensure_emulator_stopped(serial)
         .await
@@ -101,18 +115,12 @@ async fn stop_listed(serial: &str) -> Result<Option<EmulatorProcess>, CliError> 
 }
 
 /// Turn the emulator on `serial` off, whether or not adb lists it, and see
-/// its process gone. The caller has asked whether it may; who holds it is
-/// asked again here, after what can be a wait.
+/// its process gone. The caller has asked whether it may.
 pub(crate) async fn stop_emulator(serial: &str) -> Result<(), CliError> {
     let left = match settled(serial)? {
         Settled::Gone => None,
         Settled::Runs(process) => Some(process),
-        Settled::Listed => {
-            let leases = smix_capsule::runner::machine_leases().map_err(CliError::host)?;
-            emulator_process::holder_allows(serial, &leases, "the shutdown")
-                .map_err(CliError::host)?;
-            stop_listed(serial).await?
-        }
+        Settled::Listed => stop_listed(serial).await?,
     };
     left.map_or(Ok(()), |process| end_process(serial, &process).map(drop))
 }

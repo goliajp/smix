@@ -215,7 +215,7 @@ fn put_back(
     match running.has(id) {
         Ok(Runs::Yes) => {}
         Ok(Runs::No) => {
-            match smix_adb::process_on(id) {
+            match running.process(id) {
                 Ok(None) => {}
                 Ok(Some(process)) => {
                     return Some((
@@ -229,11 +229,7 @@ fn put_back(
                     ));
                 }
                 Err(why) => {
-                    return Some((
-                        Kept::RunningUnread,
-                        format!("whether {id} is running was not read: {why}"),
-                        Some(Cause::Host),
-                    ));
+                    return Some((Kept::RunningUnread, why, Some(Cause::Host)));
                 }
             }
             return Some((
