@@ -3,7 +3,7 @@
 //! read: a port nothing listens on is the machine's, a runner that answered
 //! with a status nobody named is smix not understanding its own runner.
 
-use std::net::TcpListener;
+use std::net::{TcpListener, TcpStream};
 
 use smix_sdk::{App, Cause};
 
@@ -31,12 +31,11 @@ async fn a_health_answered_500_is_smix_s() {
 
 #[tokio::test]
 async fn a_health_nothing_answered_is_the_host_s() {
-    // a port given back by the system: nothing listens there any more
-    let port = TcpListener::bind("127.0.0.1:0")
-        .expect("bind")
-        .local_addr()
-        .expect("addr")
-        .port();
+    // held by a connected socket: nobody listens there, and the system gives
+    // it to no other test's runner, as it may a port that was let go
+    let peer = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let held = TcpStream::connect(peer.local_addr().expect("addr")).expect("connect");
+    let port = held.local_addr().expect("addr").port();
     let failed = App::connect_to_runner(port, None)
         .await
         .err()
