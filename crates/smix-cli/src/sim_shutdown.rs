@@ -3,6 +3,16 @@
 use crate::CliError;
 use crate::device_ownership::{ShutdownVerdict, ownership_of, shutdown_verdict};
 use crate::outcome::Verified;
+use smix_adb::EmulatorProcess;
+use smix_capsule::emulator_process::{self, RETURN_WAIT, Settled};
+use smix_lease::ProcIdentity;
+
+/// A device that is off after `sim shutdown`.
+pub(crate) struct Off {
+    pub(crate) verified: Verified,
+    /// The process ended, for an emulator adb did not list.
+    pub(crate) ended: Option<u32>,
+}
 
 /// Shut `udid` down, if this machine's ledger says smix booted it.
 ///
@@ -13,12 +23,28 @@ pub(crate) async fn shutdown(
     simctl: &smix_simctl::SimctlClient,
     udid: &str,
     emulator: bool,
-) -> Result<Verified, CliError> {
+) -> Result<Off, CliError> {
     let udid = udid.to_string();
     if let off @ Ok(false) = is_running(simctl, &udid, emulator).await {
-        forget_the_boot(&udid);
-        println!("shutdown: {udid} was already shut down; nothing to do");
-        return Ok(Verified::read_as_asked(&off));
+        // adb not listing an emulator is not the emulator being off
+        let left = if emulator {
+            settled(&udid)?
+        } else {
+            Settled::Gone
+        };
+        match left {
+            Settled::Gone => {
+                forget_the_boot(&udid);
+                println!("shutdown: {udid} was already shut down; nothing to do");
+                let verified = Verified::read_as_asked(&off);
+                return Ok(Off {
+                    verified,
+                    ended: None,
+                });
+            }
+            Settled::Runs(process) => return ended(&udid, &process).await,
+            Settled::Listed => {}
+        }
     }
     // The boot row records who may shut a device down. It was once never
     // read: the shutdown went ahead and then cleared the row, and a device
@@ -35,10 +61,9 @@ pub(crate) async fn shutdown(
     // device in different ways, and both are only reached
     // once the ledger has said this process may.
     if emulator {
-        let adb = smix_adb::AdbClient::new();
-        adb.ensure_emulator_stopped(&udid)
-            .await
-            .map_err(|e| CliError::adb_said(&e, format!("could not stop {udid}: {e}")))?;
+        if let Some(process) = stop_listed(&udid).await? {
+            return ended(&udid, &process).await;
+        }
     } else {
         match simctl.shutdown(&udid).await {
             Ok(()) => {}
@@ -50,11 +75,82 @@ pub(crate) async fn shutdown(
     forget_the_boot(&udid);
     end_the_keeper(&udid);
     println!("shutdown: {udid}");
-    Ok(read_off(
-        is_running(simctl, &udid, emulator).await,
-        &udid,
-        emulator,
-    ))
+    let verified = read_off(is_running(simctl, &udid, emulator).await, &udid, emulator);
+    Ok(Off {
+        verified,
+        ended: None,
+    })
+}
+
+/// Tell the emulator adb lists on `serial` to quit. What is left of it once
+/// adb has stopped listing it: its process, when that did not go.
+async fn stop_listed(serial: &str) -> Result<Option<EmulatorProcess>, CliError> {
+    smix_adb::AdbClient::new()
+        .ensure_emulator_stopped(serial)
+        .await
+        .map_err(|e| CliError::adb_said(&e, format!("could not stop {serial}: {e}")))?;
+    match settled(serial)? {
+        Settled::Gone => Ok(None),
+        Settled::Runs(process) => Ok(Some(process)),
+        // told to quit and back on the list
+        Settled::Listed => Err(CliError::said(
+            smix_error::Cause::Device,
+            format!("{serial} left adb after `emu kill` and is listed again, so it is not off"),
+        )),
+    }
+}
+
+/// Turn the emulator on `serial` off, whether or not adb lists it, and see
+/// its process gone. The caller has asked whether it may.
+pub(crate) async fn stop_emulator(serial: &str) -> Result<(), CliError> {
+    let left = match settled(serial)? {
+        Settled::Gone => None,
+        Settled::Runs(process) => Some(process),
+        Settled::Listed => stop_listed(serial).await?,
+    };
+    left.map_or(Ok(()), |process| end_process(serial, &process).map(drop))
+}
+
+/// What became of the emulator on `serial`, once one that runs without adb
+/// has had its time to quit or return.
+fn settled(serial: &str) -> Result<Settled, CliError> {
+    let listed = || smix_adb::shutdown::listed(serial).map_err(|e| e.to_string());
+    let waits = |process: &EmulatorProcess| {
+        eprintln!(
+            "waiting up to {}s for the emulator on {serial} to quit or to return to adb: its \
+             process runs (pid {}, AVD `{}`) and adb lists no device for it",
+            RETURN_WAIT.as_secs(),
+            process.pid,
+            process.avd
+        );
+    };
+    // this machine's process table, or its adb
+    emulator_process::settle(serial, RETURN_WAIT, listed, waits)
+        .map_err(|why| CliError::host(format!("whether {serial} is off was not read: {why}")))
+}
+
+/// End the emulator that runs without adb, when it is the one on record.
+fn end_process(serial: &str, process: &EmulatorProcess) -> Result<ProcIdentity, CliError> {
+    let leases = smix_capsule::runner::machine_leases().map_err(CliError::host)?;
+    let (signal, recorded) =
+        emulator_process::end_recorded(serial, process, &leases, "sim shutdown")
+            .map_err(CliError::host)?;
+    let pid = recorded.pid;
+    println!(
+        "shutdown: {serial}: emulator process {pid} ended with {signal}; adb did not list \
+         it, so no snapshot was saved"
+    );
+    Ok(recorded)
+}
+
+async fn ended(serial: &str, process: &EmulatorProcess) -> Result<Off, CliError> {
+    let recorded = end_process(serial, process)?;
+    forget_the_boot(serial);
+    end_the_keeper(serial);
+    Ok(Off {
+        verified: crate::emulator_away::read_gone(&recorded, serial).await,
+        ended: Some(recorded.pid),
+    })
 }
 
 /// What a look at the device after the shutdown says about it.

@@ -78,6 +78,7 @@ pub(crate) fn party_of(why: &CloseFailure) -> Option<Cause> {
         | CloseFailure::ForwardNotSignalled { .. }
         | CloseFailure::ForwardIgnoredTerm { .. }
         | CloseFailure::NewerRow { .. }
+        | CloseFailure::EmulatorProcessLeft { .. }
         | CloseFailure::SettingsStillListed { .. }
         | CloseFailure::AndroidRunnerUnread { .. }
         | CloseFailure::AndroidRunnerNotStopped { .. } => Some(Cause::Host),

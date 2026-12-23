@@ -269,15 +269,23 @@ fn about_a_running_device(
     running: &Running,
     at: &str,
 ) -> Result<(), Stays> {
-    // an emulator that is coming up or hangs is offline to adb, or not listed
-    let (listed, process) = match kind {
-        Some(DeviceKind::Simulator) => (false, None),
-        Some(DeviceKind::Emulator) => (running.lists_as_not_ready(id), emulator_process_of(id)),
-        Some(DeviceKind::PhysicalIos | DeviceKind::PhysicalAndroid) | None => return Ok(()),
-    };
     if lease.resources.iter().all(|r| of_the_device(r).is_none()) {
         return Ok(());
     }
+    // an emulator that is coming up or hangs is offline to adb, or not listed
+    let (listed, process) = match kind {
+        Some(DeviceKind::Simulator) => (false, None),
+        Some(DeviceKind::Emulator) => (
+            running.lists_as_not_ready(id),
+            smix_adb::process_on(id).map_err(|why| {
+                Stays(
+                    1,
+                    format!("whether {id} is off was not read: {why}; nothing was cleared"),
+                )
+            })?,
+        ),
+        Some(DeviceKind::PhysicalIos | DeviceKind::PhysicalAndroid) | None => return Ok(()),
+    };
     let answers = match running.has(id) {
         Ok(runs) => runs == Runs::Yes,
         // a machine with no adb runs no emulator
@@ -287,27 +295,25 @@ fn about_a_running_device(
         Err(why) => return Err(Stays(1, format!("{why}; nothing was cleared"))),
     };
     if !(answers || listed) {
-        return match process {
-            Some(pid) => Err(Stays(
-                1,
-                format!(
-                    "{id} runs as process {pid} and adb does not list it, so no smix command \
-                     reaches it: end that process, or wait until `adb devices` lists it, then run \
-                     this again"
-                ),
-            )),
-            None => Ok(()),
+        let Some(pid) = process.map(|process| process.pid) else {
+            return Ok(());
         };
+        let why = if running.has(id).is_ok() {
+            format!(
+                "{id} runs as process {pid} and adb does not list it, so no smix command \
+                 reaches it: end that process, or wait until `adb devices` lists it, then run \
+                 this again"
+            )
+        } else {
+            format!(
+                "{id} runs as process {pid} and this machine has no adb to reach it with: end \
+                 that process, then run this again"
+            )
+        };
+        return Err(Stays(1, why));
     }
     match kept_while_on(lease, answers, at) {
         Some(says) => Err(Stays(1, format!("{id} is running and {says}"))),
         None => Ok(()),
     }
-}
-
-fn emulator_process_of(serial: &str) -> Option<u32> {
-    smix_adb::emulator_processes()
-        .iter()
-        .find(|emulator| emulator.serial().as_deref() == Some(serial))
-        .map(|emulator| emulator.pid)
 }

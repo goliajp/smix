@@ -71,9 +71,139 @@ pub fn emulator_processes() -> Vec<EmulatorProcess> {
     emulators_of(&procinfo::list(), |pid| procinfo::args(pid).ok().flatten())
 }
 
+/// The emulator whose process runs on `serial`'s port, asked of the process
+/// table: adb can stop listing an emulator that still runs, and lists none
+/// that hangs before its first answer.
+///
+/// An emulator started without `-port` names no serial. It is the one on
+/// this port when the port answers and no other such emulator runs.
+///
+/// # Errors
+///
+/// The process table was not read, or which of several emulators without
+/// `-port` holds the port cannot be told.
+pub fn process_on(serial: &str) -> Result<Option<EmulatorProcess>, String> {
+    let running = read_from_table(&procinfo::list(), std::process::id(), procinfo::args)?;
+    of_serial(running, serial, answers)
+}
+
+/// Whether an emulator process runs the AVD `name`, whatever adb lists.
+///
+/// # Errors
+///
+/// The process table was not read.
+pub fn process_of_avd(name: &str) -> Result<Option<EmulatorProcess>, String> {
+    let running = read_from_table(&procinfo::list(), std::process::id(), procinfo::args)?;
+    Ok(running.into_iter().find(|emulator| emulator.avd == name))
+}
+
+/// Something listens on the console port of `serial`.
+fn answers(serial: &str) -> bool {
+    let port = serial
+        .strip_prefix("emulator-")
+        .and_then(|port| port.parse::<u16>().ok());
+    port.is_some_and(|port| {
+        let at = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+        std::net::TcpStream::connect_timeout(&at, std::time::Duration::from_secs(1)).is_ok()
+    })
+}
+
+fn of_serial(
+    running: Vec<EmulatorProcess>,
+    serial: &str,
+    answers: impl Fn(&str) -> bool,
+) -> Result<Option<EmulatorProcess>, String> {
+    if let Some(named) = running
+        .iter()
+        .find(|emulator| emulator.serial().as_deref() == Some(serial))
+    {
+        return Ok(Some(named.clone()));
+    }
+    let mut portless = running.into_iter().filter(|e| e.port.is_none());
+    let Some(first) = portless.next().filter(|_| answers(serial)) else {
+        return Ok(None);
+    };
+    match portless.next() {
+        None => Ok(Some(first)),
+        Some(second) => Err(format!(
+            "{serial}'s port answers, and which emulator holds it cannot be told: pid {} \
+             (AVD `{}`) and pid {} (AVD `{}`) were both started without `-port`",
+            first.pid, first.avd, second.pid, second.avd
+        )),
+    }
+}
+
+/// [`emulators_of`], where a table that did not answer is not an empty one:
+/// this process, `me`, is always in it.
+fn read_from_table(
+    rows: &[ProcRow],
+    me: u32,
+    args_of: impl Fn(u32) -> Result<Option<Vec<String>>, procinfo::ProcUnreadable>,
+) -> Result<Vec<EmulatorProcess>, String> {
+    if !rows.iter().any(|row| row.pid == me) {
+        return Err("the process table was not read".into());
+    }
+    let unread = std::cell::RefCell::new(None);
+    let running = emulators_of(rows, |pid| {
+        args_of(pid).unwrap_or_else(|e| {
+            *unread.borrow_mut() = Some(format!("the arguments of pid {pid} were not read: {e}"));
+            None
+        })
+    });
+    unread.into_inner().map_or(Ok(running), Err)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn running(pid: u32, avd: &str, port: Option<&str>) -> EmulatorProcess {
+        EmulatorProcess {
+            pid,
+            avd: avd.into(),
+            port: port.map(str::to_owned),
+        }
+    }
+
+    #[test]
+    fn the_emulator_on_a_serial_is_the_one_that_names_its_port() {
+        let two = || vec![running(4, "tab", Some("6612")), running(5, "phone", None)];
+        let on = |serial, open| of_serial(two(), serial, |_| open);
+        assert_eq!(
+            on("emulator-6612", false),
+            Ok(Some(running(4, "tab", Some("6612"))))
+        );
+        // one that names no port is on it only when the port answers
+        assert_eq!(on("emulator-6610", false), Ok(None));
+        assert_eq!(
+            on("emulator-6610", true),
+            Ok(Some(running(5, "phone", None)))
+        );
+        let several = vec![running(5, "phone", None), running(6, "tab", None)];
+        let why = of_serial(several, "emulator-6610", |_| true).expect_err("either of two");
+        assert!(why.contains("pid 5") && why.contains("pid 6"), "{why}");
+    }
+
+    #[test]
+    fn a_table_that_did_not_answer_is_not_a_machine_without_emulators() {
+        let me = row(1, "smix");
+        let args = |_| Ok(Some(words(&row(40, PHONE))));
+        assert!(read_from_table(&[], 1, args).is_err());
+        assert_eq!(
+            read_from_table(std::slice::from_ref(&me), 1, args),
+            Ok(Vec::new())
+        );
+        let both = [me, row(40, PHONE)];
+        assert_eq!(read_from_table(&both, 1, args).map(|e| e.len()), Ok(1));
+        // it ended between the two reads
+        assert_eq!(read_from_table(&both, 1, |_| Ok(None)), Ok(Vec::new()));
+        let why = read_from_table(&both, 1, |_| Err(procinfo::ProcUnreadable("EIO".into())));
+        assert!(
+            why.as_ref()
+                .is_err_and(|e| e.contains("pid 40") && e.contains("EIO")),
+            "{why:?}"
+        );
+    }
 
     fn row(pid: u32, cmd: &str) -> ProcRow {
         child(pid, 1, cmd)

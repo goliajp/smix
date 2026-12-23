@@ -28,6 +28,8 @@ pub(crate) enum Kept {
     HolderRunning,
     /// The device is off.
     NotRunning,
+    /// The emulator runs and adb does not list it as ready.
+    NotAnswering,
     /// A physical device: a cleanup reaches no phone.
     Physical,
     /// Nothing says what kind of device it is.
@@ -51,6 +53,7 @@ impl Kept {
             Kept::Physical | Kept::KindUnknown => true,
             Kept::HolderRunning
             | Kept::NotRunning
+            | Kept::NotAnswering
             | Kept::RunningUnread
             | Kept::HolderUnread
             | Kept::PutBackFailed
@@ -66,6 +69,7 @@ impl Kept {
         match self {
             Kept::HolderRunning
             | Kept::NotRunning
+            | Kept::NotAnswering
             | Kept::Physical
             | Kept::KindUnknown
             | Kept::ScopeProtected
@@ -211,6 +215,17 @@ fn put_back(
     match running.has(id) {
         Ok(Runs::Yes) => {}
         Ok(Runs::No) => {
+            if let Ok(Some(process)) = smix_adb::process_on(id) {
+                return Some((
+                    Kept::NotAnswering,
+                    format!(
+                        "{id} runs as process {} and adb does not list it as ready, and a \
+                         setting is put back through adb",
+                        process.pid
+                    ),
+                    None,
+                ));
+            }
             return Some((
                 Kept::NotRunning,
                 format!("{id} is not running, and a setting is put back on a running device"),

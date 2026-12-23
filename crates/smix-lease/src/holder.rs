@@ -13,6 +13,7 @@ use crate::procinfo::{self, ProcUnreadable};
 use crate::store::{self, LeaseDir};
 
 mod caller;
+pub mod end;
 pub mod keeper;
 mod me;
 mod unread;

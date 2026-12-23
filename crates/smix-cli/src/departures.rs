@@ -202,8 +202,9 @@ fn listed_by_adb() -> (Option<Vec<smix_adb::ListedDevice>>, Option<String>) {
     }
 }
 
-/// The console answers of the ledgers' emulators adb did not list. Asked
-/// only when adb could be asked: with no list there is nothing to fill in.
+/// The AVDs of the ledgers' emulators adb did not list and that are here
+/// all the same: their process runs, or their console answers. Asked only
+/// when adb could be asked: with no list there is nothing to fill in.
 fn consoles_off_adb(ids: &[String], adb: Option<&[AdbDevice]>) -> Vec<(String, String)> {
     let Some(adb) = adb else {
         return Vec::new();
@@ -212,7 +213,10 @@ fn consoles_off_adb(ids: &[String], adb: Option<&[AdbDevice]>) -> Vec<(String, S
         .filter(|id| !adb.iter().any(|d| &d.serial == *id))
         .filter_map(|id| {
             let port = id.strip_prefix("emulator-")?.parse().ok()?;
-            let avd = smix_adb::server::console_avd_name(port).ok()?;
+            let avd = match smix_adb::process_on(id) {
+                Ok(Some(process)) => process.avd,
+                Ok(None) | Err(_) => smix_adb::server::console_avd_name(port).ok()?,
+            };
             Some((id.clone(), avd))
         })
         .collect()

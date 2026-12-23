@@ -1,0 +1,218 @@
+//! An emulator adb does not list can still be running: it hangs before its
+//! first answer, or on its way out after `emu kill`. "Off" is said of one
+//! only when its process is not there, and only the process this machine's
+//! ledger says smix started is ended.
+//!
+//! Each run here that finds the process waits the real 30 s for it.
+
+use super::a_device_change_is_read_back::{Host, result};
+use super::a_json_answer_is_one_object::object;
+use super::a_scope_is_taken_in_turn::text;
+use super::an_emulator_adb_does_not_list::{Away, launcher, nothing_listed};
+use std::time::Duration;
+
+/// adb lists the serial until `emu kill`, which its emulator does not heed.
+fn leaves_adb_and_stays(host: &Host, serial: &str) -> String {
+    let killed = host.at("killed");
+    format!(
+        "devices*) echo 'List of devices attached'; \
+         [ -e '{killed}' ] || echo '{serial}\tdevice'; exit 0;;\n\
+         *emu\\ kill*) touch '{killed}'; exit 0;;"
+    )
+}
+
+fn shutdown(away: &Away) -> std::process::Output {
+    away.run(&["sim", "shutdown", "--device", &away.serial, "--json"])
+}
+
+fn ended_by_its_process(away: &mut Away) {
+    away.booted_by_smix(Some(away.process()));
+    let pid = away.pid();
+    let out = shutdown(away);
+    assert!(
+        !away.emulator_runs(),
+        "the process is still running after a shutdown that said: {}",
+        text(&out)
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+    assert!(!away.says_smix_booted_it(), "{}", text(&out));
+    let said = result(&out, "smix sim shutdown --json");
+    assert_eq!(said["verified"], true, "{said}");
+    assert_eq!(
+        said["after"],
+        serde_json::json!({ "endedBy": "process", "pid": pid, "snapshotSaved": false }),
+        "{said}"
+    );
+}
+
+/// `out` failed, naming the process, and nothing was ended or forgotten.
+fn refused_and_kept(away: &mut Away, out: &std::process::Output) {
+    let pid = away.pid();
+    assert_eq!(out.status.code(), Some(1), "{}", text(out));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains(&format!("pid {pid}")) && stderr.contains("so nothing was ended"),
+        "{stderr}"
+    );
+    assert!(!text(out).contains("already shut down"), "{}", text(out));
+    assert!(
+        away.emulator_runs(),
+        "a process smix has no record of ended"
+    );
+    assert!(away.says_smix_booted_it(), "the boot record was dropped");
+}
+
+#[test]
+fn a_shutdown_by_serial_ends_the_recorded_process_adb_does_not_list() {
+    let mut away = Away::new("serial-ended", 5922, nothing_listed);
+    ended_by_its_process(&mut away);
+}
+
+#[test]
+fn a_shutdown_by_serial_of_an_unrecorded_process_fails_and_keeps_the_record() {
+    let mut away = Away::new("serial-kept", 5924, nothing_listed);
+    away.booted_by_smix(None);
+    let out = shutdown(&away);
+    refused_and_kept(&mut away, &out);
+    assert_eq!(object(&out, "smix sim shutdown --json")["cause"], "host");
+}
+
+#[test]
+fn a_process_that_started_at_another_time_than_the_one_recorded_is_left() {
+    let mut away = Away::new("serial-reused", 5926, nothing_listed);
+    let mut recorded = away.process();
+    recorded.started_at = "Thu Jan  1 00:00:00 2026".into();
+    away.booted_by_smix(Some(recorded));
+    let out = shutdown(&away);
+    refused_and_kept(&mut away, &out);
+}
+
+#[test]
+fn an_emulator_that_leaves_adb_and_stays_is_ended_by_its_process() {
+    let mut away = Away::new("stays-ended", 5928, leaves_adb_and_stays);
+    ended_by_its_process(&mut away);
+    let kill = format!("-s {} emu kill", away.serial);
+    assert!(away.host.asked().contains(&kill), "{:?}", away.host.asked());
+}
+
+#[test]
+fn an_emulator_that_leaves_adb_and_is_not_on_record_is_not_called_off() {
+    let mut away = Away::new("stays-kept", 5930, leaves_adb_and_stays);
+    away.booted_by_smix(None);
+    let out = shutdown(&away);
+    refused_and_kept(&mut away, &out);
+}
+
+#[test]
+fn a_boot_by_serial_does_not_start_a_second_emulator_on_the_port() {
+    let mut away = Away::new("serial-second", 5932, nothing_listed);
+    launcher(&away.host);
+    let out = away.run(&["sim", "boot", "--device", &away.serial, "--json"]);
+    assert!(
+        !std::path::Path::new(&away.host.at("started")).exists(),
+        "a second emulator was started on the port of one that runs: {}",
+        text(&out)
+    );
+    assert_eq!(out.status.code(), Some(1), "{}", text(&out));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains(&format!("pid {}", away.pid()))
+            && stderr.contains("did not start a second emulator"),
+        "{stderr}"
+    );
+    assert!(away.emulator_runs());
+}
+
+/// What a session that ended left beside the emulator, which has its ledger
+/// settled: without one the ledger is only of a device left on.
+fn a_supervisor_that_has_ended(away: &Away) {
+    let mut proc = away.process();
+    proc.started_at = "a supervisor that has ended".into();
+    let leases = smix_lease::store::LeaseDir::at(away.host.machine.join("leases"));
+    let row = smix_lease::Resource::Supervisor { proc: proc.clone() };
+    smix_lease::store::add_resource(&leases, &away.serial, row).expect("the ledger is writable");
+    smix_lease::store::set_holder(&leases, &away.serial, proc).expect("the ledger is writable");
+}
+
+#[test]
+fn a_reconcile_ends_the_recorded_process_and_clears_the_ledger() {
+    let mut away = Away::new("reconciled", 5934, nothing_listed);
+    away.booted_by_smix(Some(away.process()));
+    a_supervisor_that_has_ended(&away);
+    let out = away.run(&["lease", "reconcile", "--device", &away.serial]);
+    assert!(!away.emulator_runs(), "{}", text(&out));
+    assert!(!away.says_smix_booted_it(), "{}", text(&out));
+    assert!(text(&out).contains("ledger cleared"), "{}", text(&out));
+}
+
+#[test]
+fn a_reconcile_keeps_the_ledger_of_an_emulator_it_cannot_end() {
+    let mut away = Away::new("reconcile-kept", 5936, nothing_listed);
+    away.booted_by_smix(None);
+    a_supervisor_that_has_ended(&away);
+    let out = away.run(&["lease", "reconcile", "--device", &away.serial]);
+    assert!(away.emulator_runs(), "{}", text(&out));
+    assert!(away.says_smix_booted_it(), "{}", text(&out));
+    let pid = format!("pid {}", away.pid());
+    assert!(text(&out).contains(&pid), "{}", text(&out));
+}
+
+/// Nothing here waits: each only says whether the device is on.
+#[test]
+fn no_command_takes_an_emulator_that_runs_for_one_that_has_gone() {
+    let mut away = Away::new("still-on", 5938, nothing_listed);
+    away.booted_by_smix(None);
+    let pruned = away.run(&["lease", "prune"]);
+    assert!(away.says_smix_booted_it(), "{}", text(&pruned));
+    assert!(!text(&pruned).contains("left without"), "{}", text(&pruned));
+
+    let status = away.run(&["status", "--device", &away.serial, "--json"]);
+    let said = object(&status, "smix status --json");
+    assert_eq!(said["devices"][0]["running"], true, "{said}");
+
+    let leases = smix_lease::store::LeaseDir::at(away.host.machine.join("leases"));
+    let changes = vec![smix_lease::environment::EnvChange {
+        setting: "appearance".into(),
+        before: "light".into(),
+        app: None,
+    }];
+    let changed = smix_lease::Resource::Environment { changes };
+    smix_lease::store::add_resource(&leases, &away.serial, changed).expect("writable");
+    let cleaned = away.run(&["cleanup", "--orphans", "--json"]);
+    let said = object(&cleaned, "smix cleanup --json");
+    assert_eq!(said["settingsLeft"][0]["reason"], "not-answering", "{said}");
+
+    smix_lease::owners::created::record_created(&away.host.machine, &away.avd, "android")
+        .expect("the record is writable");
+    let deleted = away.run(&["sim", "delete", "--device", &away.alias]);
+    assert_eq!(deleted.status.code(), Some(1), "{}", text(&deleted));
+    assert!(text(&deleted).contains("running"), "{}", text(&deleted));
+    assert!(away.emulator_runs());
+}
+
+/// The process is gone when it is asked about, or goes in the wait: that is
+/// the state asked for, and is said with no process ended.
+#[test]
+fn an_emulator_whose_process_goes_in_the_wait_was_shut_down() {
+    let mut away = Away::new("goes", 5940, leaves_adb_and_stays);
+    away.booted_by_smix(None);
+    let killed = away.host.at("killed");
+    let pid = away.process();
+    let quits = std::thread::spawn(move || {
+        while !std::path::Path::new(&killed).exists() {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        std::thread::sleep(Duration::from_secs(2));
+        let pid = libc::pid_t::try_from(pid.pid).expect("a pid");
+        // SAFETY: a plain kill(2) of the stand-in this test started
+        unsafe { libc::kill(pid, libc::SIGKILL) };
+    });
+    let out = shutdown(&away);
+    quits.join().expect("the stand-in was told to quit");
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+    assert!(!away.emulator_runs());
+    assert!(!away.says_smix_booted_it());
+    let said = result(&out, "smix sim shutdown --json");
+    assert_eq!(said["verified"], true, "{said}");
+    assert_eq!(said["after"], serde_json::Value::Null, "{said}");
+}

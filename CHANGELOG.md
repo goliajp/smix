@@ -2613,6 +2613,21 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Fixed
 
+- **An Android emulator is called off only when its process is gone.** adb
+  can stop listing one that still runs, and 26 took that for off. `smix sim
+  shutdown --device emulator-<port>` said `was already shut down`, dropped the
+  boot record and exited 0; `lease reconcile`, `cleanup` and `down` cleared
+  the ledger. All of them, and a shutdown whose emulator left adb's list and
+  stayed, now wait up to 30 seconds for it to quit or return, then end the
+  process the ledger says smix started (same pid, same start time) or fail,
+  name the pid and keep the record. `sim boot` by serial starts no second
+  emulator on the port, `sim delete` does not delete the AVD of one that
+  runs, `lease prune` keeps its ledger, `status` shows it as running, no
+  departure is recorded, and `cleanup --orphans` keeps its settings row as
+  `not-answering`. A boot that fails after 180 seconds ends the emulator it
+  started also when that never reached adb.
+  Rust API: `smix_capsule::emulator_process`, `smix_adb::process_on` and
+  `process_of_avd`, `smix_adb::shutdown::listed`, `smix_lease::holder::end`.
 - **`smix runner down --runner-port` ends no runner of a phone that was
   unregistered.** The interrupt has the runner close its session on the
   phone. The command exits 1 with `cause: flow` and leaves it running.

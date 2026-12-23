@@ -1,6 +1,9 @@
 //! The emulators' half of `smix status`: which run here, and what is said
 //! when adb gave no list of them.
 
+use std::collections::BTreeMap;
+
+use super::DeviceRow;
 use smix_adb::{AdbDevice, AdbError};
 use smix_simctl::registry::{DeviceKind, is_emulator_serial};
 
@@ -22,6 +25,17 @@ pub(super) fn running(listed: Result<Vec<AdbDevice>, AdbError>) -> (Vec<String>,
                  shown as off may be running"
             )),
         ),
+    }
+}
+
+/// Mark each emulator of `rows` whose process runs as running, though adb
+/// did not list it as ready. One nobody recorded gets no row by this.
+pub(super) fn on_by_process(rows: &mut BTreeMap<String, DeviceRow>) {
+    let off = rows
+        .values_mut()
+        .filter(|row| !row.running && is_emulator_serial(&row.id));
+    for row in off {
+        row.running = matches!(smix_adb::process_on(&row.id), Ok(Some(_)));
     }
 }
 

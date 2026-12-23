@@ -7,6 +7,7 @@
 
 use super::*;
 use smix_lease::store::{self, LeaseDir};
+use smix_lease::{Resource, holder};
 use std::cell::Cell;
 use std::process::{Child, Command};
 

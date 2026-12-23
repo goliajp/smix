@@ -32,9 +32,8 @@ pub(super) fn refusal(device: &str, avd: &str, pid: u32, why: String) -> CliErro
     ))
 }
 
-/// The process to end for `device` once the wait is over: the one the
-/// ledgers in `leases` say smix started as `avd`'s emulator, still alive as
-/// `pid`, and that no other live process holds.
+/// The process to end for `device` once the wait is over, as
+/// [`smix_capsule::emulator_process::to_end`] judges it.
 pub(super) fn to_end(
     device: &str,
     avd: &str,
@@ -42,32 +41,6 @@ pub(super) fn to_end(
     serial: &str,
     leases: &smix_lease::store::LeaseDir,
 ) -> Result<ProcIdentity, CliError> {
-    let refuse = |why: String| refusal(device, avd, pid, why);
-    let lease = smix_lease::store::read(leases, serial).map_err(|e| {
-        refuse(format!(
-            "The ledger of {serial} could not be read ({e}), so nothing was ended."
-        ))
-    })?;
-    let Some(recorded) = lease.as_ref().and_then(|l| started_by_smix(l, avd)) else {
-        return Err(refuse(
-            "This machine's ledger has no record that smix started this process, so nothing \
-             was ended: whoever started it stops it."
-                .to_string(),
-        ));
-    };
-    // ending the process ends whatever runs on the device
-    holder_allows(serial, holder::foreign_holder(leases, serial)).map_err(&refuse)?;
-    let live = holder::probe_checked(recorded).map_err(|e| {
-        refuse(format!(
-            "The process table could not be read ({e}), so nothing was ended."
-        ))
-    })?;
-    if !is_the_recorded(pid, recorded, live) {
-        return Err(refuse(format!(
-            "pid {pid} is not the process smix recorded starting for `{avd}` (pid {}, started \
-             {}), so nothing was ended.",
-            recorded.pid, recorded.started_at
-        )));
-    }
-    Ok(recorded.clone())
+    smix_capsule::emulator_process::to_end(serial, avd, pid, leases, "sim shutdown")
+        .map_err(|why| refusal(device, avd, pid, why))
 }

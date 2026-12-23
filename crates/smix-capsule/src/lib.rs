@@ -30,6 +30,7 @@ pub mod bring_up;
 pub mod budget;
 mod device_build_log;
 pub mod device_fence;
+pub mod emulator_process;
 pub mod holder_gate;
 pub mod launch_crash;
 pub mod left;

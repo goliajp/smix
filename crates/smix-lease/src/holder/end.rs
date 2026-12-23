@@ -1,15 +1,20 @@
-//! Ending an emulator by its process: SIGTERM, then SIGKILL, for the one
-//! recorded process and the processes below it.
+//! Ending one recorded process and the processes below it: SIGTERM, then
+//! SIGKILL. A pid that is another process by now is never signalled.
 
-use smix_lease::ProcIdentity;
-use smix_lease::holder;
+use crate::ProcIdentity;
+use crate::holder;
 use std::time::{Duration, Instant};
 
 /// How long a process is given after SIGTERM, and again after SIGKILL.
 const TERM_WAIT: Duration = Duration::from_secs(10);
 const KILL_WAIT: Duration = Duration::from_secs(5);
 
-pub(super) fn still_there(proc: &ProcIdentity) -> Result<bool, String> {
+/// Whether `proc` is still the process recorded.
+///
+/// # Errors
+///
+/// The process table was not read, in a sentence.
+pub fn still_there(proc: &ProcIdentity) -> Result<bool, String> {
     holder::probe_checked(proc)
         .map(|p| p.pid_exists && p.identity_matches)
         .map_err(|e| format!("The process table could not be read ({e})."))
@@ -51,7 +56,7 @@ fn signal_each(procs: &[ProcIdentity], signal: libc::c_int) -> Result<(), String
 /// Every process below `pid`, read before anything is signalled: once the
 /// parent is gone they no longer name it.
 fn below(pid: u32) -> Vec<ProcIdentity> {
-    let table = smix_lease::procinfo::list();
+    let table = crate::procinfo::list();
     let mut found = vec![pid];
     let mut at = 0;
     while at < found.len() {
@@ -74,7 +79,11 @@ fn below(pid: u32) -> Vec<ProcIdentity> {
 
 /// End `proc` and the processes below it: SIGTERM, then SIGKILL for what
 /// is left. Says which signal the process itself went on.
-pub(super) fn end(proc: &ProcIdentity) -> Result<&'static str, String> {
+///
+/// # Errors
+///
+/// It is still running after both, or the process table was not read.
+pub fn end(proc: &ProcIdentity) -> Result<&'static str, String> {
     let children = below(proc.pid);
     let own = std::slice::from_ref(proc);
     signal_each(own, libc::SIGTERM)?;

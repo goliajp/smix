@@ -970,6 +970,12 @@ was not read.
   ignores the field; when it writes that ledger again the field is gone,
   and a later `sim shutdown` by 27 refuses as for any emulator without the
   record.
+- `smix sim shutdown --device emulator-<port>` in 26 said `was already shut
+  down`, dropped the boot record and exited 0 when adb did not list the
+  emulator, also while its process ran. In 27 it does as for an alias:
+  waits, ends the process smix started, or exits 1 with the pid and keeps
+  the record. `lease reconcile`, `cleanup` and `down` do the same, and `sim
+  boot --device emulator-<port>` starts no second emulator on the port.
 
 ### An `adb devices` that gives no list is not "no devices"
 

@@ -247,6 +247,15 @@ fn an_emulator_whose_process_alone_is_seen_keeps_its_row() {
     let said = refused(&host, &serial, 1);
     assert!(said.contains("nothing was cleared"), "{said}");
     assert!(!said.contains("end that process"), "{said}");
+    // no adb at all: no list was read, and `adb devices` cannot be waited for
+    let adb = host.dir.path().join("sdk/platform-tools/adb");
+    super::every_command_answers_in_json::executable(&adb, "#!/made-up/no-such-interpreter\n");
+    let said = refused(&host, &serial, 1);
+    assert!(said.contains("this machine has no adb"), "{said}");
+    assert!(
+        !said.contains("does not list it") && !said.contains("adb devices"),
+        "{said}"
+    );
     host.adb(answering);
     drop(emulator);
     cleared(&host, &serial);

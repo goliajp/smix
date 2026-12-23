@@ -156,6 +156,7 @@ pub(crate) async fn run(ask: Ask) -> Result<ExitCode, crate::CliError> {
         // a device nobody booted is still an answer: nobody answers for it
         rows.entry(id.clone()).or_default().id = id.clone();
     }
+    emulators::on_by_process(&mut rows);
     let registry = crate::load_registry();
     let memory =
         crate::footprint::of_devices(rows.values().filter(|r| r.running).map(|r| r.id.as_str()));

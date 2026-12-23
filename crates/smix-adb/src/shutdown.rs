@@ -167,7 +167,12 @@ fn kill(adb: &mut Command, serial: &str, bound: Duration) -> Result<(), StopErro
     })
 }
 
-fn listed(serial: &str) -> Result<bool, InventoryError> {
+/// Whether adb lists `serial`, in any state.
+///
+/// # Errors
+///
+/// Why `adb devices` gave no list.
+pub fn listed(serial: &str) -> Result<bool, InventoryError> {
     let out = crate::std_command()
         .map_err(|why| Unfinished::NotRun(io::Error::other(why)))
         .and_then(|mut cmd| output_within(cmd.arg("devices"), SERVER_BOUND));
