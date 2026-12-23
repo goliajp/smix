@@ -6162,8 +6162,10 @@ the scope refusal and exits 7.
 that does not parse. It sends nothing to the device and prints the row it takes
 away (`removed` with `--json`). It exits 7 and changes nothing while the holder
 or any process the row names is alive, naming each, or while a scope keeps the
-caller off the device; it exits 1 while a simulator or emulator the row says
-smix booted is on. No option gets past that. A ledger that does not parse is
+caller off the device. It exits 1 and changes nothing while a simulator or
+emulator is on that the row says smix booted, or on which a run left a route or
+a setting; when whether something still runs could not be read; and when the row
+was written again while it looked. No option gets past that. A ledger that does not parse is
 renamed to `<ID>.json.malformed-<time>` in the same directory (`setAside` with
 `--json`), whoever held it: what runs there cannot be read from it, so look with
 `smix status` first.

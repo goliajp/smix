@@ -14,7 +14,7 @@ use super::plain_runner::{Answer, Asked, runner};
 use super::server::Server;
 use serde_json::{Value, json};
 use smix_lease::Resource;
-use smix_lease::store::{LeaseDir, add_resource, read, record_boot, set_holder};
+use smix_lease::store::{LeaseDir, add_resource, read, record_boot, record_claim, set_holder};
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::path::Path;
@@ -44,8 +44,10 @@ fn adb_for_two(machine: &Path) {
          while [ ! -e serving ]; do sleep 0.05; done; fi ;;\n\
          *resolve-activity*) for app; do :; done; echo \"$app/.Main\" ;;\n\
          *'am start'*) printf 'Status: ok\\nTotalTime: 100\\nComplete\\n' ;;\n\
-         *force-stop*) if [ -e stuck ]; then echo stuck >&2; exit 1; fi; touch stopped ;;\n\
+         *force-stop*) if [ -e stuck ]; then echo stuck >&2; exit 1; fi; touch stopped\n\
+         while [ ! -e refusing ]; do sleep 0.05; done ;;\n\
          *install*) ;;\n\
+         *'am instrument'*) sleep 5 ;;\n\
          *) exit 1 ;;\n\
          esac\n",
         dir = machine.display()
@@ -127,6 +129,8 @@ fn a_runner_until_stopped(machine: &Path) -> u16 {
             answer_health(&listener);
         }
         drop(listener);
+        // a test that is over has taken the directory away
+        let _ = std::fs::write(machine.join("refusing"), "");
         while machine.exists() && !there("forwarding") {
             std::thread::sleep(Duration::from_millis(5));
         }
@@ -377,6 +381,7 @@ fn a_simulator_somebody_holds_leaves_the_first_alone() {
     two.register_the_simulator();
     let (mut server, _first) = two.bound_to_the_first();
     let session = StandIn::called("holds-the-simulator", two.path());
+    record_claim(&two.leases, SIMULATOR, "a test").expect("a ledger");
     set_holder(&two.leases, SIMULATOR, session.proc.clone()).expect("the holder");
     let reply = use_it(&mut server, 3, SIMULATOR, two.ports[1]);
     let held = format!("{SIMULATOR} is held by pid {}", session.proc.pid);
@@ -404,6 +409,44 @@ fn a_port_that_is_not_free_leaves_the_first_alone() {
         refused(&reply).contains(&format!("{OURS} stays bound")),
         "{reply}"
     );
+    assert!(!two.stopped(OURS), "{reply}");
+    assert!(bound(&mut server).contains(OURS));
+}
+
+/// The first device's port has gone to a third one since: that its own runner
+/// is about to be stopped does not free it.
+#[test]
+fn a_port_the_first_device_lost_to_a_third_leaves_the_first_alone() {
+    let two = two();
+    let (mut server, _first) = two.bound_to_the_first();
+    let port = two.ports[0];
+    let _ = std::fs::remove_file(two.path().join(format!("forwards-{OURS}")));
+    let third = format!("emulator-6604 tcp:{port} tcp:28080\n");
+    std::fs::write(two.path().join("forwards-emulator-6604"), third).expect("written");
+    let reply = use_it(&mut server, 3, NEXT, port);
+    assert!(refused(&reply).contains("reaches emulator-6604"), "{reply}");
+    assert!(!two.stopped(OURS), "{reply}");
+    assert!(bound(&mut server).contains(OURS));
+}
+
+/// The same between simulators, whose ports the ledgers tell.
+#[test]
+fn a_port_another_simulator_s_runner_has_leaves_the_first_alone() {
+    let two = two();
+    two.register_the_simulator();
+    let (mut server, _first) = two.bound_to_the_first();
+    let port = two.ports[0];
+    let serving = StandIn::called("third-simulator-runner", two.path());
+    let row = Resource::Runner {
+        port,
+        proc: serving.proc.clone(),
+        bundle: None,
+        log: None,
+    };
+    let third = "0A000000-0000-4000-8000-0000000006C3";
+    add_resource(&two.leases, third, row).expect("a runner");
+    let reply = use_it(&mut server, 3, SIMULATOR, port);
+    assert!(refused(&reply).contains(third), "{reply}");
     assert!(!two.stopped(OURS), "{reply}");
     assert!(bound(&mut server).contains(OURS));
 }

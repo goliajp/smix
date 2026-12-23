@@ -180,7 +180,9 @@ impl DownTargets<'_> {
 
     fn authorize_runner(&self, original: &RecordedRunner) -> Result<(), DownError> {
         let udid = &original.state.udid;
-        // an interrupt has the runner close its session on the phone
+        // an interrupt has the runner close its session on the phone; a caller
+        // that named a port alone has not said whose it is
+        drop(smix_target::registration::Phone::known(udid).map(|phone| phone.guarded()));
         smix_lease::reach::allowed(udid)
             .map_err(|refused| DownError::refused(Some(udid), refused.to_string()))?;
         if let Some(why) = self.scope_refusal(udid) {

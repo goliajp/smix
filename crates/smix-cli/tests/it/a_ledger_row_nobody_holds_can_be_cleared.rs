@@ -143,7 +143,24 @@ fn a_simulator_s_row_says_what_ends_it() {
     let command = format!("smix sim shutdown --device {SIMULATOR}");
     assert!(said.contains(&command), "{said}");
 
+    // a boot of nobody's, and a setting a run did not put back
+    smix_lease::store::remove(&leases, SIMULATOR).expect("the boot");
+    let changes = vec![smix_lease::environment::EnvChange {
+        setting: "appearance".into(),
+        before: "light".into(),
+        app: None,
+    }];
+    add_resource(&leases, SIMULATOR, Resource::Environment { changes }).expect("a setting");
+    set_holder(&leases, SIMULATOR, a_process_that_has_ended()).expect("an ended holder");
+    let said = refused(&host, SIMULATOR, 1);
+    let command = format!("smix lease reconcile --device {SIMULATOR}");
+    assert!(said.contains(&command), "{said}");
+
     std::fs::remove_file(host.at("on")).expect("switched off");
+    host.xcrun("*) echo 'simctl is not itself' >&2; exit 3;;");
+    let said = refused(&host, SIMULATOR, 1);
+    assert!(said.contains("nothing was cleared"), "{said}");
+    host.xcrun(&simulator(&host));
     cleared(&host, SIMULATOR);
 }
 
@@ -163,6 +180,12 @@ fn a_row_of_a_kind_this_smix_does_not_know_is_asked_about_too() {
     let said = refused(&host, PHONE, 7);
     assert!(said.contains("the process of its `later` row"), "{said}");
     drop(serving);
+    let mut newer = ledger.clone();
+    newer["resources"][0]["proc"] = serde_json::json!({ "handle": "0x2f" });
+    std::fs::write(file(&host, PHONE), newer.to_string()).expect("write");
+    let said = refused(&host, PHONE, 1);
+    assert!(said.contains("could not be read"), "{said}");
+    std::fs::write(file(&host, PHONE), ledger.to_string()).expect("write");
     assert_eq!(cleared(&host, PHONE)["removed"], ledger);
 }
 

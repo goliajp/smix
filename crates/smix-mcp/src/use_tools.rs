@@ -92,15 +92,11 @@ impl SmixMcpService {
         // brought up, and nothing is once that fails
         let mut moved = None;
         if let Some(old) = self.session.current().filter(|_| !same) {
-            // the first one's port is free once its runner is stopped
-            let freed = old.port == port
-                && smix_mcp::may_reach(old.kind, &old.udid).is_ok()
-                && self.ours(slot.as_ref(), &old);
+            let stopped =
+                smix_mcp::may_reach(old.kind, &old.udid).is_ok() && self.ours(slot.as_ref(), &old);
+            let letting_go = stopped.then_some(old.udid.as_str());
             device_hold::could_take(target.kind, &udid)
-                .and_then(|()| match freed {
-                    true => Ok(()),
-                    false => device_hold::port_is_free(target.kind, port, &udid),
-                })
+                .and_then(|()| device_hold::port_is_free(target.kind, port, &udid, letting_go))
                 .map_err(|why| {
                     McpError::invalid_params(format!("{why}; {} stays bound", old.udid), None)
                 })?;

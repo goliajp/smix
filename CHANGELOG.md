@@ -2170,7 +2170,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
 - **`smix lease clear --device <ID>` takes away a device's row that nothing
   else settles**: of a phone that is gone, or of a device nobody registered.
   It prints the row, sends the device nothing, and refuses while the holder
-  or a process the row names is alive. A ledger that does not parse is kept
+  or a process the row names is alive, or while an emulator or simulator is on
+  that the row says a run changed. A ledger that does not parse is kept
   under another name.
 - **`smix_session_state` says the bound device's `kind` and `platform`**
   beside its `udid` and `port`: `simulator` and `ios`, or `emulator` and
@@ -2590,6 +2591,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Fixed
 
+- **`smix runner down --runner-port` ends no runner of a phone that was
+  unregistered.** The interrupt has the runner close its session on the
+  phone. The command exits 1 with `cause: flow` and leaves it running.
 - **A long session notices a newer iOS runner's `/keyboard-state`.** A driver
   that once met a runner without the route never asked again, so after the
   runner was replaced its keys still went out as if no hardware keyboard

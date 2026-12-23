@@ -53,7 +53,7 @@ pub(super) async fn clear(leases: &LeaseDir, device: &str) -> Result<u8, crate::
             "{id}'s record was written again while this command looked at it; nothing was cleared"
         );
         failure::say(Cause::Host, &format!("error: {why}"));
-        return Ok(HELD);
+        return Ok(1);
     }
     smix_capsule::runner::forget_device(leases, &id).map_err(to_cli_error)?;
     println!("{id}: cleared. What was recorded:\n{removed:#}");
@@ -92,7 +92,7 @@ async fn may_go(id: &str, lease: &Lease) -> Result<(), Stays> {
     let kind = running.kind(id);
     let mut still = Vec::new();
     for row in &lease.resources {
-        let Some((what, proc)) = process_in(row) else {
+        let Some((what, proc)) = process_in(id, row)? else {
             continue;
         };
         if alive(id, &what, &proc)? {
@@ -108,7 +108,7 @@ async fn may_go(id: &str, lease: &Lease) -> Result<(), Stays> {
             who_ends(&rows, kind, &at)
         )));
     }
-    booted_here(id, lease, kind, &running, &at)
+    about_a_running_device(id, lease, kind, &running, &at)
 }
 
 /// Whether `proc` is still the process recorded. A process table that does
@@ -128,14 +128,29 @@ fn alive(id: &str, what: &str, proc: &ProcIdentity) -> Result<bool, Stays> {
         })
 }
 
-/// The process a row names and what it is, also in a row a newer smix wrote.
-fn process_in(row: &Row) -> Option<(String, ProcIdentity)> {
+/// The process a row names and what it is, also in a row a newer smix wrote:
+/// one that names its process in a way this smix does not read stays.
+fn process_in(id: &str, row: &Row) -> Result<Option<(String, ProcIdentity)>, Stays> {
     let r = match row {
         Row::Known(r) => r,
         Row::Unnamed(v) => {
-            let proc = serde_json::from_value(v.get("proc")?.clone()).ok()?;
-            let kind = row.unnamed_kind().unwrap_or_default();
-            return Some((format!("the process of its `{kind}` row"), proc));
+            let Some(proc) = v.get("proc").filter(|proc| !proc.is_null()) else {
+                return Ok(None);
+            };
+            let what = format!(
+                "the process of its `{}` row",
+                row.unnamed_kind().unwrap_or_default()
+            );
+            return match serde_json::from_value(proc.clone()) {
+                Ok(proc) => Ok(Some((what, proc))),
+                Err(e) => Err(Stays(
+                    1,
+                    format!(
+                        "whether {what} on {id} still runs could not be read: {e}; nothing was \
+                         cleared"
+                    ),
+                )),
+            };
         }
     };
     let what = match r {
@@ -149,7 +164,7 @@ fn process_in(row: &Row) -> Option<(String, ProcIdentity)> {
         // the rest name no process, which `process_of` says for them
         _ => "a process it names".into(),
     };
-    Some((what, smix_lease::process_of(r)?.clone()))
+    Ok(smix_lease::process_of(r).map(|proc| (what, proc.clone())))
 }
 
 /// The command that ends what still runs, for a device a command reaches.
@@ -175,35 +190,59 @@ fn who_ends(rows: &[&Row], kind: Option<DeviceKind>, at: &str) -> String {
     }
 }
 
-/// A boot has no process to ask about: the device being on is what the row
-/// is still about. No phone is asked.
-fn booted_here(
+/// A row that names no process is about the device while that is on: a boot,
+/// a route on the device, a setting to put back. No phone is asked.
+fn about_a_running_device(
     id: &str,
     lease: &Lease,
     kind: Option<DeviceKind>,
     running: &Running,
     at: &str,
 ) -> Result<(), Stays> {
-    let booted = lease
-        .known_resources()
-        .any(|r| matches!(r, Resource::Booted { by_us: true }));
-    let virtual_device = matches!(kind, Some(DeviceKind::Simulator | DeviceKind::Emulator));
-    if !booted || !virtual_device {
+    // a boot first: with the device off, nothing a run changed is in effect
+    let settled_by = |r: &Resource| match r {
+        Resource::Booted { by_us: true } => Some((0, "sim shutdown")),
+        Resource::ReversePort { .. } | Resource::Environment { .. } => Some((1, "lease reconcile")),
+        Resource::Booted { by_us: false }
+        | Resource::Claimed { .. }
+        | Resource::Runner { .. }
+        | Resource::AndroidRunner { .. }
+        | Resource::Supervisor { .. }
+        | Resource::Emulator { .. }
+        | Resource::PortForward { .. }
+        | Resource::Recording { .. } => None,
+        _ => None,
+    };
+    let Some((first, command)) = lease.known_resources().filter_map(settled_by).min() else {
         return Ok(());
-    }
-    match running.has(id) {
-        Ok(Runs::Yes) => Err(Stays(
-            1,
-            format!(
-                "{id} is running and this row is what says smix booted it; shut it down first: \
-                 `smix sim shutdown {at}`"
-            ),
-        )),
-        Ok(Runs::No | Runs::NotAsked(..)) => Ok(()),
+    };
+    let says = match first {
+        0 => "this row is what says smix booted it; shut it down first",
+        _ => "this row is what says what a run changed on it; put that back first",
+    };
+    let on = match kind {
+        Some(DeviceKind::Simulator) => running.has(id).map(|runs| runs == Runs::Yes),
+        // adb calls one that is coming up or hangs offline, and it runs
+        Some(DeviceKind::Emulator) if emulator_process_of(id) => Ok(true),
         // a machine with no adb runs no emulator
-        Err(_) if kind == Some(DeviceKind::Emulator) && running.emulators_unread().is_none() => {
-            Ok(())
+        Some(DeviceKind::Emulator) if running.emulators_unread().is_none() => {
+            Ok(matches!(running.has(id), Ok(Runs::Yes)))
         }
+        Some(DeviceKind::Emulator) => running.has(id).map(|runs| runs == Runs::Yes),
+        Some(DeviceKind::PhysicalIos | DeviceKind::PhysicalAndroid) | None => return Ok(()),
+    };
+    match on {
+        Ok(true) => Err(Stays(
+            1,
+            format!("{id} is running and {says}: `smix {command} {at}`"),
+        )),
+        Ok(false) => Ok(()),
         Err(why) => Err(Stays(1, format!("{why}; nothing was cleared"))),
     }
+}
+
+fn emulator_process_of(serial: &str) -> bool {
+    smix_adb::emulator_processes()
+        .iter()
+        .any(|emulator| emulator.serial().as_deref() == Some(serial))
 }

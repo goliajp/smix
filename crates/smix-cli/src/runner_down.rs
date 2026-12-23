@@ -288,9 +288,12 @@ pub(crate) async fn run(
         }
         // attempted and not finished: what is there now is still read
         Err(DownError::Failed(why)) => Err(forward.not_stopped(runner, why)),
-        // another run holds the device, whose it is did not read, or a
-        // process nothing recorded holds the port
-        Err(DownError::Refused { why, .. }) => Err(CliError::host(why)),
+        // another run holds the device, whose it is did not read, a process
+        // nothing recorded holds the port, or the phone may not be reached
+        Err(DownError::Refused { device, why }) => {
+            let cause = crate::cmd::runner::whose_ios::refused_whose(device.as_deref());
+            Err(CliError::said(cause, why))
+        }
     }
 }
 

@@ -148,6 +148,17 @@ pub(crate) fn not_attempted(e: AttemptError) -> CliError {
     CliError::said(cause, said)
 }
 
+/// Whose failure a refused teardown on `device` is: the registry's answer
+/// where the device may not be reached any more, else this machine's, where
+/// another run holds it or whose it is did not read.
+pub(crate) fn refused_whose(device: Option<&str>) -> Cause {
+    device
+        .and_then(|device| smix_lease::reach::allowed(device).err())
+        .map_or(Cause::Host, |refused| {
+            smix_target::registration::refusal_cause(&refused)
+        })
+}
+
 /// A cycle that did not bring its runner back.
 pub(crate) fn not_cycled(e: CycleError) -> CliError {
     let said = e.to_string();
@@ -163,7 +174,8 @@ pub(crate) fn not_cycled(e: CycleError) -> CliError {
         | CycleError::PortShared { .. }
         | CycleError::RunnerUnread(_)
         | CycleError::Rebuild(_)
-        | CycleError::Down(DownError::Refused { .. } | DownError::Failed(_)) => Cause::Host,
+        | CycleError::Down(DownError::Failed(_)) => Cause::Host,
+        CycleError::Down(DownError::Refused { ref device, .. }) => refused_whose(device.as_deref()),
         CycleError::Refused { refused, .. } => smix_target::registration::refusal_cause(&refused),
         CycleError::Up(up) => return not_up(up),
         // what the cycle leaves is said after it; the failure decides

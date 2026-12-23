@@ -74,19 +74,32 @@ pub fn take(app: &mut App, kind: DeviceKind, id: &str) -> Result<(), String> {
 }
 
 /// Whether `port` can be given to `id`, asked before anything is let go of.
+/// `letting_go` is a device whose runner is stopped first: what it has on the
+/// port is gone by then, and nobody else's is.
 ///
 /// # Errors
 ///
 /// Which other device it reaches.
-pub fn port_is_free(kind: DeviceKind, port: u16, id: &str) -> Result<(), String> {
+pub fn port_is_free(
+    kind: DeviceKind,
+    port: u16,
+    id: &str,
+    letting_go: Option<&str>,
+) -> Result<(), String> {
     let taken = match kind {
         DeviceKind::Emulator | DeviceKind::PhysicalAndroid => {
-            another_s_port(port, id, &ask_android(port))
+            let asked = ask_android(port);
+            another_s_port(port, id, &asked).filter(|_| {
+                letting_go.is_none_or(|old| another_s_port(port, old, &asked).is_some())
+            })
         }
         DeviceKind::Simulator | DeviceKind::PhysicalIos => {
             let leases = smix_capsule::runner::machine_leases()?;
-            smix_capsule::runner_rows::live_on_port_except(&leases, port, id)
-                .row()
+            let on = smix_capsule::runner_rows::live_on_port_except(&leases, port, id);
+            on.live
+                .iter()
+                .chain(&on.unprobed)
+                .find(|other| letting_go.is_none_or(|old| !other.device.eq_ignore_ascii_case(old)))
                 .map(|other| other.up_refusal(&leases, port, id))
         }
     };

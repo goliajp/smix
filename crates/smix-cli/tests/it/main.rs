@@ -98,6 +98,7 @@ mod a_run_failure_says_whose_it_is;
 mod a_runner_bundle_prefix_is_for_a_physical_iphone;
 mod a_runner_bundle_prefix_is_kept_in_a_file_of_its_own;
 mod a_runner_cycled_in_place_says_another_start;
+mod a_runner_down_by_port_asks_whose_phone_it_is;
 mod a_runner_failure_says_whose_it_is;
 mod a_runner_failure_says_whose_it_is_beside_a_runner;
 mod a_runner_failure_says_whose_it_is_bring_up;

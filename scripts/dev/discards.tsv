@@ -353,7 +353,6 @@ crates/smix-usbmux/src/forward.rs	let _ = device_write.shutdown_write();	best-ef
 crates/smix-usbmux/src/forward.rs	let _ = io::copy(&mut client_read, &mut device_write);	best-effort	the upstream copy ends when either side closes; the client sees the connection end
 crates/smix-usbmux/src/forward.rs	let _ = io::copy(&mut device_read, &mut client_write);	best-effort	the downstream copy ends when either side closes; the client sees the connection end
 crates/smix-usbmux/src/forward.rs	let _ = up.join();	reaped	joins the upstream thread; its only result is the end of the copy, already seen as the connection ending
-crates/smix-cli/src/lease_cmd/clear.rs	let proc = serde_json::from_value(v.get("proc")?.clone()).ok()?;	optional	a row of a kind this smix does not know, without a process it can read, names none to ask about
 crates/smix-cli/src/lease_cmd/divergence.rs	.and_then(|m| m.modified().ok())	optional	the checkout ledger's modification time is only shown beside a divergence; a time that cannot be read is left out
 crates/smix-cli/src/lease_cmd/divergence.rs	.and_then(|p| std::fs::metadata(p).ok())	optional	the checkout ledger's modification time is only shown beside a divergence; a file that cannot be stat'ed has no time shown
 crates/smix-cli/src/lease_cmd/divergence.rs	.ok()	optional	the checkout ledger's path is only used to show its modification time beside a divergence; an id with no path shows none

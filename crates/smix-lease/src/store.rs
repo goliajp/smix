@@ -46,10 +46,10 @@ pub enum LeaseError {
         detail: String,
     },
     /// A record kept beside the ledgers, or a checkout's old ledger, does not
-    /// parse: `smix lease clear` reaches neither.
+    /// parse: `smix lease clear` sets neither aside.
     #[error(
         "the record {path} is malformed: {detail}\n\
-         smix will not guess at it and will not remove it. Whether to move it \
+         smix will not guess at it. Whether to move it \
          out of the way is for the person at this machine to decide: if you \
          are acting for them, ask them first."
     )]
