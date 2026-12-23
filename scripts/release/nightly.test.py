@@ -28,7 +28,8 @@ def write(s): open(at, "w").write(s)
 if os.path.exists(os.path.join(home, "deaf-" + a[0])): time.sleep(60)
 def asked(): open(os.path.join(home, "asked"), "a").write(" ".join(["smix", *a]) + "\n")
 if a[0] == "status":
-    if now == "unknown": sys.exit("error: unknown device ref")
+    if now == "unreadable": print("smix: the registry r could not be read (x); the devices in it count as unregistered", file=sys.stderr)
+    if now in ("unknown", "unreadable"): sys.exit("error: unknown device ref \"" + d + "\" — pass an explicit UDID or one of: " + "x, " * 200)
     if now == "off" and "android" in d: sys.exit(f"error: {d} names the AVD `{d}`, which is not running.")
     kind = "physical-ios" if now == "phone" else "emulator" if "android" in d else "simulator"
     alive = {"held": True, "busy": True, "asleep": None}.get(now, False)
@@ -95,7 +96,7 @@ def world(t, files, lanes):
     return home, origin
 
 
-def start(t, home, origin, edit=()):
+def start(t, home, origin, edit=(), devices=True):
     if os.path.exists(os.path.join(home, "locks")):
         tree = os.path.join(t, "work", "tree")
         subprocess.run(["git", "init", "-q", tree], check=True)
@@ -113,7 +114,7 @@ def start(t, home, origin, edit=()):
         subprocess.run(["git", "-C", origin, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qam", "two"], check=True)
     env = {**os.environ, "HOME": home, "PATH": f"{home}/bin:{os.environ['PATH']}", "SMIX_NIGHTLY_ORIGIN": origin,
            "SMIX_E2E_PHYSICAL_IOS": "a phone"}
-    return subprocess.Popen([sys.executable, tool, "--dir", os.path.join(t, "work")], env=env, text=True,
+    return subprocess.Popen([sys.executable, tool, "--dir", os.path.join(t, "work"), *(["--devices"] if devices else [])], env=env, text=True,
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
 
 
@@ -125,10 +126,10 @@ def asked_in(home):
         return ""
 
 
-def case(label, rc, *says, files=None, lanes=LANES, asked=(), never=(), edit=(), end_after=None, twice=False):
+def case(label, rc, *says, devices=True, files=None, lanes=LANES, asked=(), never=(), edit=(), end_after=None, twice=False):
     with tempfile.TemporaryDirectory() as t:
         home, origin = world(t, files or {}, lanes)
-        p = start(t, home, origin, edit)
+        p = start(t, home, origin, edit, devices)
         if twice or end_after:
             until = time.monotonic() + 20
             while (end_after or "mac-side") not in asked_in(home) and time.monotonic() < until:
@@ -169,6 +170,8 @@ def main() -> int:
                     "shutdown --device sim-smix-android-01"]),
         at_once(case, "a commit that cannot name the others", 0, "green; no device script was run", lanes="print('ios\\tx')\n",
              never=["cargo", "e2e.sh"]),
+        at_once(case, "a run nobody asked to use devices", 0, "green; the device scripts were left out, --devices was not given",
+                devices=False, never=["cargo", "e2e.sh", "ready", "smix"]),
         at_once(case, "a red macOS step", 1, "RED: mac-side.py (swift test)", asked=["short-a-e2e.sh", "both-e2e.sh"],
              files={"mac": json.dumps([1, {"cargo test": 0, "swift test": 1, "never ran": 0}])}),
         at_once(case, "a macOS side that could not run", 2, "NOT JUDGED: mac-side.py", files={"mac": "[2, {}]"}),
@@ -184,7 +187,9 @@ def main() -> int:
         at_once(case, "a device that is on already", 2, "sim-smix-android-01 is on", files={ANDROID: "theirs"},
              never=["ready", "e2e.sh", "shutdown"]),
         at_once(case, "a name that is a phone", 2, "sim-smix-02 is unknown", files={IOS: "phone"}, never=["ready", "shutdown"]),
-        at_once(case, "a device smix does not know", 2, "sim-smix-02 is unknown", files={IOS: "unknown"}, never=["ready"]),
+        at_once(case, "a device that is not registered", 1, "RED: sim-smix-02 is not registered", files={IOS: "unknown"}, never=["ready"]),
+        at_once(case, "a registry that cannot be read", 2, "sim-smix-02 is unknown: smix: the registry r could not be read",
+                files={IOS: "unreadable"}, never=["ready"]),
         at_once(case, "an emulator that does not turn off", 1, "sim-smix-android-01 is ours at the end",
              files={"do-both-e2e.sh": f'printf stuck > "$HOME/{ANDROID}"\n'}),
         at_once(case, "a script that changes the installed smix", 1, "the installed smix changed",
@@ -204,7 +209,7 @@ def main() -> int:
              files={"do-both-e2e.sh": f'printf theirs > "$HOME/{IOS}"\n'}),
         at_once(case, "a device somebody holds at the end", 1, "sim-smix-02 is held at the end",
                 never=["shutdown --device sim-smix-02"], files={"do-both-e2e.sh": f'printf held > "$HOME/{IOS}"\n'}),
-        at_once(case, "a device smix lost sight of", 1, "sim-smix-02 is unknown at the end",
+        at_once(case, "a device smix lost sight of", 1, "sim-smix-02 is not registered at the end",
                 never=["shutdown --device sim-smix-02"], files={"do-both-e2e.sh": f'printf unknown > "$HOME/{IOS}"\n'}),
         at_once(case, "our own device while a command of ours is at it", 0, "green",
                 asked=["shutdown --device sim-smix-02"], files={"do-both-e2e.sh": f'printf busy > "$HOME/{IOS}"\n'}),

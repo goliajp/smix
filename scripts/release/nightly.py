@@ -1,22 +1,26 @@
 #!/usr/bin/env python3
 """What a push does not run, once a night, on a Mac of our own.
 
-    nightly.py [--dir DIR]   takes develop's head as it is on origin, in a
+    nightly.py [--dir DIR] [--devices]
+                             takes develop's head as it is on origin, in a
                              checkout of its own under DIR (default
                              /private/tmp/smix-nightly), and runs there
 
 1. every command of ci.yml's macOS jobs, through scripts/release/mac-side.py;
 2. the device scripts a release does not wait for, as
-   `scripts/dev/e2e-lanes.py --others` lists them. A commit whose
-   e2e-lanes.py has no `--others` runs none, and the last line says so.
+   `scripts/dev/e2e-lanes.py --others` lists them. Only with `--devices`:
+   nothing is turned on because a commit happens to have such scripts. When
+   they were not asked for, or the commit's e2e-lanes.py has no `--others`,
+   none runs and the last line says so.
 
 It needs nothing but this file, git and python3, so a copy of it can start
 the first run; the checkout's own copy then does the work. Whoever starts it
 holds the machine's turn for simulators for the whole run: at most
 MINUTES_IN_ALL, and what is not done by then is red.
 
-The devices of part 2 are smix's own, by name. Each must be off and held by
-nobody when this starts, and is off again when it ends. The smix installed on
+The devices of part 2 are smix's own, by name. One the machine does not have
+registered is red. Each must be off and held by nobody when this starts, and
+is off again when it ends. The smix installed on
 the machine is neither used nor changed, and that is checked.
 
 Exit: 0 all of it green, 1 something red, 2 nothing red and something that
@@ -158,7 +162,7 @@ def installed() -> dict[str, str]:
 
 
 def state_of(smix: str, device: str, env: dict[str, str]) -> tuple[str, str]:
-    """("off" | "ours" | "held" | "on" | "unknown", what smix said)
+    """("off" | "ours" | "held" | "on" | "not registered" | "unknown", what smix said)
 
     A device keeps the row of its last holder, so a holder counts while its
     process is alive or cannot be asked about. "ours" is one this booted.
@@ -166,8 +170,12 @@ def state_of(smix: str, device: str, env: dict[str, str]) -> tuple[str, str]:
     p = ask([smix, "status", "--device", device, "--json"], env)
     if p.returncode:
         # an emulator that is off has no serial to be asked about
-        off = "which is not running" in p.stdout + p.stderr
-        return ("off" if off else "unknown"), (p.stderr.strip().splitlines() or ["no answer"])[0]
+        if "which is not running" in p.stdout + p.stderr:
+            return "off", ""
+        # with a registry it cannot read, smix calls every device in it unknown
+        if f'unknown device ref "{device}"' in p.stderr and "could not be read" not in p.stderr:
+            return "not registered", ""
+        return "unknown", (p.stderr.strip().splitlines() or ["no answer"])[0]
     rows = json.loads(p.stdout)["devices"]
     if len(rows) != 1 or rows[0]["kind"] not in ("simulator", "emulator"):
         return "unknown", f"{len(rows)} rows, not one simulator or emulator"
@@ -196,10 +204,13 @@ class Devices:
         build = ["cargo", "build", "-p", "smix-cli", "-p", "smix-mcp"]
         if not self.note("the build for the devices", self.step("build", build, self.until)):
             return
-        busy = [f"{d} is {s}{': ' + why if why else ''}" for d in DEVICES.values()
-                for s, why in [state_of(self.smix, d, self.env)] if s != "off"]
-        if busy:
-            self.unjudged.append(f"the device scripts, because {'; '.join(busy)}")
+        now = {d: state_of(self.smix, d, self.env) for d in DEVICES.values()}
+        missing = [f"{d} is not registered" for d, (s, _) in now.items() if s == "not registered"]
+        busy = [f"{d} is {s}{': ' + why if why else ''}" for d, (s, why) in now.items()
+                if s not in ("off", "not registered")]
+        self.red += missing
+        if missing or busy:
+            self.unjudged.append(f"the device scripts, because {'; '.join(missing + busy)}")
             return
         try:
             self.scripts(listed)
@@ -278,7 +289,7 @@ def others(tree: str) -> list[tuple[str, str]] | None:
     return listed  # type: ignore[return-value]
 
 
-def judge(tree: str, logs: str, end: float) -> int:
+def judge(tree: str, logs: str, end: float, use_devices: bool) -> int:
     os.chdir(tree)
     env = {k: os.environ[k] for k in KEPT if k in os.environ}
     env |= {"SMIX_OWNER": OWNER, "SMIX_EMULATOR_NO_WINDOW": "1", "GRADLE_OPTS": "-Dorg.gradle.daemon=false",
@@ -292,8 +303,10 @@ def judge(tree: str, logs: str, end: float) -> int:
     # whatever goes wrong, the last line keeps what was found until then
     try:
         mac_side(tree, step, red, unjudged)
-        listed = others(tree)
-        if listed is None:
+        listed = others(tree) if use_devices else None
+        if not use_devices:
+            note = "; the device scripts were left out, --devices was not given"
+        elif listed is None:
             note = "; no device script was run, because this commit cannot say which a release leaves out"
         else:
             Devices(tree, step, red, unjudged, end).run(listed)
@@ -349,8 +362,10 @@ def take_develop(base: str, origin: str) -> str:
 def main(argv: list[str]) -> int:
     for sig in ENDING:
         signal.signal(sig, ended)
+    use_devices = "--devices" in argv
+    argv = [a for a in argv if a != "--devices"]
     if argv[:1] == ["judge"] and len(argv) == 4:
-        return judge(argv[1], argv[2], float(argv[3]))
+        return judge(argv[1], argv[2], float(argv[3]), use_devices)
     if argv and (argv[0] != "--dir" or len(argv) != 2):
         print(__doc__)
         return 2
@@ -368,7 +383,7 @@ def main(argv: list[str]) -> int:
     os.set_inheritable(lock.fileno(), True)
     sys.stdout.flush()
     os.execv(sys.executable, [sys.executable, os.path.join(tree, "scripts", "release", "nightly.py"),
-                              "judge", tree, logs, str(end)])
+                              "judge", tree, logs, str(end), *(["--devices"] if use_devices else [])])
 
 
 if __name__ == "__main__":
