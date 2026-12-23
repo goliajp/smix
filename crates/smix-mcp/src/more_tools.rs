@@ -26,7 +26,7 @@ impl SmixMcpService {
     }
 
     #[tool(
-        description = timeout::DOUBLE_TAP.describe("Tap an element or a point twice, close enough together to be one double tap: zoom a photo, select a word. Two calls of smix_tap are too far apart for that. Name the target like smix_tap, or give point for a place with nothing nameable; not a fallback chain. The bound covers finding the element. A double tap that missed its element fails; one that went answers verified: false, because whether its landing could be compared is not handed back. Needs smix_use, then smix_launch_app.")
+        description = timeout::DOUBLE_TAP.describe("Tap an element or a point twice, close enough together to be one double tap: zoom a photo, select a word. Two calls of smix_tap are too far apart for that. Name the target like smix_tap, or give point for a place with nothing nameable; not a fallback chain. The bound covers finding the element. A double tap that missed its element fails (unless SMIX_TAP_HIT_MISMATCH=warn accepts a miss); one that went answers verified: false, because whether its landing could be compared is not handed back. Needs smix_use, then smix_launch_app.")
     )]
     /// CLI: none — the command line has no double tap; a flow writes doubleTapOn
     async fn smix_double_tap(

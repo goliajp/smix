@@ -48,8 +48,9 @@ pub struct SelectorParams {
     /// any other: read in the wrong one the text is misread, not refused,
     /// and what comes back is "no matching text" about a dialog the word
     /// is plainly on. Android reads Latin script whatever is named, and
-    /// refuses by name a language written in another script. Only
-    /// meaningful with `ocrText`.
+    /// refuses by name Chinese, Japanese, Korean, Russian, Arabic and the
+    /// few others it knows to be in another script. Only meaningful with
+    /// `ocrText`.
     #[serde(default)]
     pub locales: Option<Vec<String>>,
     /// A place on screen rather than a thing on it: `"50%,80%"` or the same

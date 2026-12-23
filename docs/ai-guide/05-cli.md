@@ -3206,10 +3206,12 @@ read: `button`, `Button`, `text_field`, `heading`, `tab`.
 legally contain any character. Left out, iOS reads the text as English, so
 name the language of any other text: in the wrong one it is misread, not
 refused, and the command says it found no such text. Android reads Latin script
-whatever is named, and refuses a language written in another script.
+whatever is named. It refuses Chinese, Japanese, Korean, Russian, Arabic and
+the few others it knows to be in another script; any other is read as Latin
+and not found.
 
-`ocrText:` reads the screen with Apple Vision instead of the accessibility
-tree — for a canvas, an image of text, anything the tree cannot see. It
+`ocrText:` reads the screen with text recognition (Apple Vision on iOS, ML
+Kit on Android) instead of the accessibility tree — for a canvas, an image of text, anything the tree cannot see. It
 costs a vision pass, so reach for it after the others. `tap`, `find` and
 `wait-for`, `long-press`, `drag` and `scroll` take one. `fill` refuses
 it because an OCR hit describes pixels on screen and has no input field

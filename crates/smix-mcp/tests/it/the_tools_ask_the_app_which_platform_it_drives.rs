@@ -15,7 +15,7 @@ use std::path::Path;
 fn a_tool_s_platform_is_its_app_s() {
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let files = source_tree::files(&src, "rs");
-    assert_eq!(files.len(), 27, "source files read");
+    assert_eq!(files.len(), 28, "source files read");
     let mut naming = Vec::new();
     for (path, text) in &files {
         let shipping = text.split("#[cfg(test)]").next().expect("the first part");

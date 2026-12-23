@@ -11,11 +11,11 @@ use super::tool_bodies::code_only;
 
 /// Source files under `src/`, every directory of it read.
 // Includes the bounded action submodules.
-const FILES: usize = 27;
+const FILES: usize = 28;
 /// Calls of the constructor outside the file that defines it.
 const CALLS: usize = 1;
 /// Calls of it in that file, outside its tests.
-const OWN_CALLS: usize = 7;
+const OWN_CALLS: usize = 8;
 
 #[test]
 fn a_verified_answer_is_built_only_from_a_value_that_was_read() {

@@ -38,7 +38,8 @@ pub(crate) struct TapArgs {
     /// `ja`, `en`. Repeatable, best first. Left out, iOS reads the
     /// text as English; read in the wrong language it is misread, not
     /// refused. Android reads Latin script whatever is named, and refuses
-    /// a language written in another script.
+    /// Chinese, Japanese, Korean, Russian, Arabic and the few others it
+    /// knows to be in another script.
     #[arg(long = "ocr-locale")]
     pub(crate) ocr_locale: Vec<String>,
     /// Runner port; unset: SMIX_RUNNER_PORT, the runner smix brought up on --device, its registered runnerPort, 22087 (iOS) / 28080 (Android).
@@ -113,7 +114,8 @@ pub(crate) struct WaitForArgs {
     /// `ja`, `en`. Repeatable, best first. Left out, iOS reads the
     /// text as English; read in the wrong language it is misread, not
     /// refused. Android reads Latin script whatever is named, and refuses
-    /// a language written in another script.
+    /// Chinese, Japanese, Korean, Russian, Arabic and the few others it
+    /// knows to be in another script.
     #[arg(long = "ocr-locale")]
     pub(crate) ocr_locale: Vec<String>,
     /// Runner port; unset: SMIX_RUNNER_PORT, the runner smix brought up on --device, its registered runnerPort, 22087 (iOS) / 28080 (Android).
@@ -156,7 +158,8 @@ pub(crate) struct FindArgs {
     /// `ja`, `en`. Repeatable, best first. Left out, iOS reads the
     /// text as English; read in the wrong language it is misread, not
     /// refused. Android reads Latin script whatever is named, and refuses
-    /// a language written in another script.
+    /// Chinese, Japanese, Korean, Russian, Arabic and the few others it
+    /// knows to be in another script.
     #[arg(long = "ocr-locale")]
     pub(crate) ocr_locale: Vec<String>,
     /// Runner port; unset: SMIX_RUNNER_PORT, the runner smix brought up on --device, its registered runnerPort, 22087 (iOS) / 28080 (Android).

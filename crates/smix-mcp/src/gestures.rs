@@ -158,7 +158,7 @@ impl SmixMcpService {
     }
 
     #[tool(
-        description = timeout::LONG_PRESS.describe("Press and hold an element or a point. For what opens on a long press: a context menu, a home screen's edit mode, a launcher widget's resize frame. Name the target like smix_tap, or give point for a place with nothing nameable. durationMs defaults to 500. The bound covers finding the element, including aiming again if it moved. A press that missed its element fails; one that went answers verified: false, because whether its landing could be compared is not handed back. Needs smix_use, then smix_launch_app.")
+        description = timeout::LONG_PRESS.describe("Press and hold an element or a point. For what opens on a long press: a context menu, a home screen's edit mode, a launcher widget's resize frame. Name the target like smix_tap, or give point for a place with nothing nameable. durationMs defaults to 500. The bound covers finding the element, including aiming again if it moved. A press that missed its element fails (unless SMIX_TAP_HIT_MISMATCH=warn accepts a miss); one that went answers verified: false, because whether its landing could be compared is not handed back. Needs smix_use, then smix_launch_app.")
     )]
     /// CLI: smix long-press
     async fn smix_long_press(

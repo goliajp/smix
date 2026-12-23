@@ -14,7 +14,7 @@ use smix_lease::store::{LeaseDir, lease_path, set_holder};
 fn the_server_s_source_gives_no_opt_in_and_takes_no_device_over() {
     let src_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let files = super::source_tree::files(&src_dir, "rs");
-    assert_eq!(files.len(), 27, "source files read");
+    assert_eq!(files.len(), 28, "source files read");
     let code: String = files
         .iter()
         .map(|(_, text)| text.split("#[cfg(test)]").next().expect("the first part"))
@@ -49,7 +49,7 @@ fn the_server_s_source_gives_no_opt_in_and_takes_no_device_over() {
 #[test]
 fn no_tool_and_no_argument_is_for_a_person_s_consent() {
     let listed = super::server::Server::initialized().listed();
-    assert_eq!(listed.len(), 22);
+    assert_eq!(listed.len(), 25);
     let mut arguments = 0;
     for tool in &listed {
         let name = tool["name"].as_str().expect("a name");
@@ -89,6 +89,9 @@ fn a_refused_tool_names_the_session_that_holds_the_device_and_no_way_to_end_it()
             "smix_clear_app_data",
             json!({"bundleId": "com.example.app"}),
         ),
+        ("smix_hide_keyboard", json!({})),
+        ("smix_double_tap", json!({"id": "go"})),
+        ("smix_open_url", json!({"url": "https://example.com"})),
         ("smix_release", json!({})),
     ];
     let mut refused = 0;
@@ -107,7 +110,7 @@ fn a_refused_tool_names_the_session_that_holds_the_device_and_no_way_to_end_it()
         }
         refused += 1;
     }
-    assert_eq!(refused, 4);
+    assert_eq!(refused, 7);
     assert!(session.runs());
 }
 

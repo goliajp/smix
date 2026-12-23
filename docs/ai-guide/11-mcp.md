@@ -165,9 +165,10 @@ Every element-facing tool takes the same shape. Exactly one of:
 Name `locales` whenever the text is not English. Left out, iOS reads the text
 as English; in the wrong language it does not fail, it misreads, and what you
 then see is "no matching text" about a dialog the word is plainly on. Android
-reads Latin script whatever language is named, and refuses one written in
-another script rather than reporting the screen: its recogniser ships the
-Latin package only.
+reads Latin script whatever language is named, since its recogniser ships the
+Latin package only. It refuses Chinese, Japanese, Korean, Russian, Arabic and
+the few others it knows to be in another script; any other is read as Latin
+and not found.
 
 Put `timeoutMs` beside the selector keys in the slot shown below. It sets
 the wait for the tool and does not help identify the element.
@@ -435,8 +436,8 @@ and say in `after.read` where their read was made.
 | `smix_clear_app_data` | an iOS simulator: the app's folders were read after the clear and before the app started again, and nothing was in them. Something still there is an error, with the paths in `read` | Android: an app's data cannot be read from outside. The text then says that the device was asked to clear it, not that it is cleared. On iOS, the read failed |
 | `smix_use` | the runner's port answers `/health` with a 200 | the port answers another status or gives nothing in time. A port that refuses the connection is an error |
 | `smix_release` | the runner's port refuses a connection: nothing listens there | the port was not refused and gave nothing to go on (no answer in time, another status), which does not say the runner is gone; or another device's runner is recorded on the port, or its ledger could not be read, so the port was not asked; or nothing was bound, so nothing was done and nothing read. A runner that still answers `/health` is an error |
-| `smix_long_press` | — | always: a press that missed its element fails the call, but one with nothing to be compared against returns the same as one that landed |
-| `smix_double_tap` | — | always: two taps that missed their element fail the call, but two with nothing to be compared against return the same as two that landed; at a point or an `ocrText` hit there is no element to compare them with |
+| `smix_long_press` | — | always: a press that missed its element fails the call (unless `SMIX_TAP_HIT_MISMATCH=warn` accepts a miss), but one with nothing to be compared against returns the same as one that landed |
+| `smix_double_tap` | — | always: two taps that missed their element fail the call (unless `SMIX_TAP_HIT_MISMATCH=warn` accepts a miss), but two with nothing to be compared against return the same as two that landed; at a point or an `ocrText` hit there is no element to compare them with |
 | `smix_hide_keyboard` | a tree read after the keyboard was told to go has no keyboard in it. The tree is read again until then, for up to 2 s; one that still holds a keyboard at every read is an error with `read: true` | the tree could not be read |
 | `smix_open_url` | — | always: what a URL opens is the app's or the system's choice |
 | `smix_swipe` | — | always: a swipe names no target to read back |

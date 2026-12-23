@@ -80,5 +80,5 @@ fn handlers_do_not_call_bounded_sdk_methods_directly() {
             );
         }
     }
-    assert_eq!(handlers, 7);
+    assert_eq!(handlers, 8);
 }

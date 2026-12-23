@@ -190,9 +190,8 @@ impl App {
 
     /// Apple Vision OCR find. Returns the matching text observation's
     /// bounding box (UIKit normalized) or `None`. `locales` are BCP-47
-    /// language subtags; empty defaults to the SDK's current locale
-    /// (`["en"]` if unset). Covers "lib without testID but with
-    /// visible text" scenarios.
+    /// language subtags; with none given the text is read as English.
+    /// Covers "lib without testID but with visible text" scenarios.
     ///
     /// Find a selector's centroid as viewport-normalized `(nx, ny)`.
     /// Returns `None` when the selector resolves no node / empty frame on

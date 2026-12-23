@@ -2157,7 +2157,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
   still there at every read is an error. Rust: that read is
   `smix_driver::keyboard_left`.
 - **`smix_double_tap` taps an element or a point twice as one gesture** over
-  MCP. A miss is an error; one that went is `verified: false`.
+  MCP. A miss is an error, unless `SMIX_TAP_HIT_MISMATCH=warn` accepts it; one
+  that went is `verified: false`.
 - **`smix_open_url` opens a web address or an app's own link** over MCP. It is
   always `verified: false`: what a URL opens is the app's or the system's
   choice.

@@ -24,13 +24,13 @@ pub use smix_input::unread::{APP_DATA, DRAG, PRESS_KEY, SWIPE};
 /// Why `smix_long_press` on a named element is not verified: the check is
 /// made, and only its failure reaches the caller.
 pub const LONG_PRESS: &str = "where the press landed was checked and a miss would have failed \
-     this call, but a press with nothing to be compared against returns the same as one that \
+     this call unless SMIX_TAP_HIT_MISMATCH=warn accepts one, but a press with nothing to be compared against returns the same as one that \
      landed on its target";
 
 /// Why `smix_double_tap` on a named element is not verified: as
 /// [`LONG_PRESS`], the check is made and only its failure reaches the caller.
 pub const DOUBLE_TAP: &str = "where the taps landed was checked and a miss would have failed this \
-     call, but two taps with nothing to be compared against return the same as two that landed \
+     call unless SMIX_TAP_HIT_MISMATCH=warn accepts one, but two taps with nothing to be compared against return the same as two that landed \
      on their target";
 
 /// Why `smix_open_url` is never verified.
