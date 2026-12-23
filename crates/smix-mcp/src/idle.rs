@@ -137,14 +137,15 @@ pub fn unbound_note(udid: &str, idle: Duration) -> String {
     )
 }
 
-/// What a tool says after an idle device in a scope somebody holds was only
-/// unbound; `scope` is what a tool is refused with there.
+/// What a tool says after an idle device that a scope keeps this session off
+/// was only unbound: `lease` is what became of the lease, and `scope` what a
+/// tool is refused with there.
 #[must_use]
-pub fn unbound_in_a_scope_note(udid: &str, idle: Duration, scope: &str) -> String {
+pub fn unbound_in_a_scope_note(udid: &str, idle: Duration, lease: &str, scope: &str) -> String {
     format!(
-        "{udid} was unbound after {} with no command ({IDLE_ENV}, 30m unless set). It is in a \
-         scope somebody holds, so the device, its runner and its ledger were left as they are. \
-         {scope}",
+        "{udid} was unbound after {} with no command ({IDLE_ENV}, 30m unless set). A scope \
+         keeps this session off it, so its runner was left as it is, and {lease}. The scope's \
+         answer: {scope}",
         smix_lease::beat::spoken(idle.as_secs())
     )
 }

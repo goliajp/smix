@@ -2030,6 +2030,18 @@ device whatever had been done with it. A device `SMIX_UDID` named that no tool
 has driven since is now only unbound, and its runner goes on: stop it with
 `smix runner down`.
 
+In 26 only `smix_use` asked whether the device was in a scope of `smix lease
+acquire`. Every tool that drives the bound device now does, on iOS as on
+Android, and is refused while somebody else holds the scope, while nobody holds
+one declared with `--require-holder`, and while the scope cannot be read. This
+also meets a server whose device `SMIX_UDID` named, and one whose device came
+into somebody's scope after `smix_use`. `smix_release` on such a device, and
+the server once the device is idle, leave its runner running where 26 stopped
+it: they unbind the device and give the server's lease back, and `smix_release`
+answers `verified: false`. To drive the devices of a scope you hold, set
+`SMIX_LEASE_HOLDER=<holder>` in the server's `env`, with the name given to
+`smix lease acquire --holder`.
+
 Eight MCP selector tools now honour a caller's `timeoutMs`.
 `smix_find` refuses it by name and tells callers to use
 `smix_assert_visible` to wait. See [the lookup table](ai-guide/11-mcp.md#target-lookup-with-timeoutms)

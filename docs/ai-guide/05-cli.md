@@ -2827,12 +2827,12 @@ smix lease scope qa --remove                                 # delete it; exits 
   devices from anyone else, or with `SMIX_LEASE_HOLDER` unset, is refused
   with exit 7 before it touches the device, and says who holds it. That
   covers `sim` commands, every command given `--device`, `smix run`,
-  `runner up`/`down`, and every tool of the MCP server that reaches a
-  device: `smix_use`, `smix_release` and all that drive the bound one. A
-  bound device that goes idle while it is in such a scope is only unbound:
-  its runner is not stopped, and a lease the server has on it stays. A
-  command given only
-  `--runner-port` is matched to the device whose runner smix started on that
+  `runner up`/`down`, `smix_use` of the MCP server and each of its tools
+  that drives the bound device. The same goes for a scope nobody holds that
+  was declared with `--require-holder`, and one that cannot be read.
+  `smix_release`, and the server once the device is idle, then unbind it and
+  give the server's lease back, and leave its runner running. A command given
+  only `--runner-port` is matched to the device whose runner smix started on that
   port; a port no runner of smix's answers on is not checked.
 - **Devices are compared as devices.** A registry alias covers the UDID or
   serial it runs as, so declaring `qa-android-01` also covers the

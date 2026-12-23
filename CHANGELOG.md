@@ -354,6 +354,17 @@ All notable changes to the `smix` workspace are documented here. The format foll
   still a result, with `read` and `allowedBy`. A result whose reading
   still changed carries `lastReads`.
 
+- **A scope refuses every MCP tool that drives a device**, on iOS too; in 26
+  only `smix_use` was refused. A scope (`smix lease acquire`) refuses while
+  somebody else holds it, while nobody holds one declared with
+  `--require-holder`, and while it cannot be read. `smix_release`, and the
+  server once the device is idle, no longer stop the runner of such a device:
+  they unbind it, give the server's lease back and leave the runner running,
+  `verified: false`. Set `SMIX_LEASE_HOLDER` for the server to drive the
+  devices of a scope you hold. Rust: `App::leave_device_lease` gives a lease
+  back and keeps the row of a runner this process started. See
+  [the migration guide](docs/migrating-to-27.md#mcp-tools-that-change-something).
+
 - **At its bound a read-back is judged by its last two looks.** The
   same other value at both is `readOutcome: "differs"`; two different
   values are `unread` with `lastReads`, older first; one look, or a last
@@ -2149,10 +2160,6 @@ All notable changes to the `smix` workspace are documented here. The format foll
   before. A phone that is not registered is refused with whose decision that
   is before the command: an agent asks the phone's owner and does not register
   it on its own.
-- **No tool of the MCP server reaches a device in a scope somebody else holds**
-  (`smix lease acquire`), nor takes its lease: only `smix_use` was refused
-  there. `smix_release` is refused too, and a device idle for the limit is only
-  unbound, with its runner left running.
 - **`smix_clear_app_data` empties an app's data and starts the app again.** On
   an iOS simulator the app's folders are read before it starts, and `verified`
   is true when nothing was in them. On a phone it is refused until the phone is

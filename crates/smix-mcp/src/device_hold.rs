@@ -57,6 +57,23 @@ pub fn holds(app: &App, id: &str) -> bool {
             .is_some_and(|lease| lease.holder.pid == std::process::id())
 }
 
+/// Give `id`'s lease back when `app` holds it, for a device a scope keeps this
+/// session off, and say what became of the lease. Whoever drives the device
+/// next is not refused for this server, and finds its runner in the ledger.
+///
+/// # Errors
+///
+/// Why the ledger still names this session.
+pub fn leave(app: Option<&mut App>, id: &str) -> Result<&'static str, String> {
+    match app {
+        Some(app) if holds(app, id) => app
+            .leave_device_lease()
+            .map(|()| "this session's lease on it was given back")
+            .map_err(|e| format!("this session's lease on {id} was not given back: {e}")),
+        Some(_) | None => Ok("this session held no lease on it"),
+    }
+}
+
 /// Whether `app` already drives `bundle` on the Android device `target`:
 /// `front` says it is in front of the device, and its runner answers on its
 /// port and sees it there. `false` leaves it to a bring-up to put that right.

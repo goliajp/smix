@@ -148,6 +148,31 @@ impl Adopted {
     }
 }
 
+/// Let the device go with everything on it still running, for a holder that
+/// goes on running itself. [`Adopted::give_back`] drops the rows its holder
+/// opened, a runner among them, and nothing could find that runner again:
+/// here every process still there keeps its row.
+pub(crate) fn leave_running(
+    adopted: &Adopted,
+    leases: &LeaseDir,
+    device_id: &str,
+) -> Result<(), store::LeaseError> {
+    let Some(lease) = store::read(leases, device_id)? else {
+        return Ok(());
+    };
+    let nobody = || smix_lease::ProcIdentity {
+        // no process, to every reader of a ledger
+        pid: 0,
+        started_at: String::new(),
+        cmd: lease.holder.cmd.clone(),
+    };
+    let everything = Adopted {
+        rows: lease.known_resources().cloned().collect(),
+        holder: Some(adopted.holder.clone().unwrap_or_else(nobody)),
+    };
+    everything.give_back(leases, device_id)
+}
+
 impl<'a> Leased<'a> {
     /// Take the device's lease, settling an abandoned session first.
     ///

@@ -91,10 +91,19 @@ pub(crate) async fn watch(service: SmixMcpService, limit: Duration) {
             continue;
         };
         if let Err(scope) = smix_mcp::in_nobody_s_scope(&bound.udid) {
-            let why = smix_mcp::idle::unbound_in_a_scope_note(&bound.udid, idle, &scope);
-            eprintln!("{why}");
-            service.session.let_go(why);
-            failed = None;
+            match smix_mcp::device_hold::leave(app.as_mut(), &bound.udid) {
+                Ok(lease) => {
+                    let udid = &bound.udid;
+                    let why = smix_mcp::idle::unbound_in_a_scope_note(udid, idle, lease, &scope);
+                    eprintln!("{why}");
+                    service.session.let_go(why);
+                    failed = None;
+                }
+                Err(e) => {
+                    eprintln!("idle release of {}: {e}", bound.udid);
+                    failed = Some(Instant::now());
+                }
+            }
             continue;
         }
         // driving an iOS device that SMIX_UDID named takes no lease, so what

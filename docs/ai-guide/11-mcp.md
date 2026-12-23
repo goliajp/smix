@@ -100,10 +100,16 @@ server tries again after as long. An Android device whose lease the
 session does not hold is only unbound: the device and its runner stay as they
 are. So is an iOS device whose lease it does not hold and that no tool has
 driven since it was bound; one that `SMIX_UDID` named and a tool drove is given
-back. No tool reaches a device in a scope somebody else holds (`smix lease
-acquire`), `smix_release` included, and an idle one there is only unbound: its
-runner runs on, and a lease the session has on it stays until the server ends.
-`SMIX_MCP_IDLE_RELEASE` sets the limit: `45m`, `2h`, `90s`, or `off` to keep the device for as long as the server runs.
+back. `SMIX_MCP_IDLE_RELEASE` sets the limit: `45m`, `2h`, `90s`, or `off` to
+keep the device for as long as the server runs.
+
+A scope (`smix lease acquire`) keeps the server off its devices while somebody
+else holds it, while nobody holds one declared with `--require-holder`, and
+while it cannot be read. Every tool that drives a device is then refused.
+`smix_release`, and the server itself once the device is idle, send the device
+nothing: they unbind it, give the session's lease back so that nobody is kept
+off by it, and leave the runner running. Set `SMIX_LEASE_HOLDER=<you>` in the
+server's `env` to drive the devices of a scope you hold.
 
 ## On another machine
 
@@ -438,7 +444,7 @@ and say in `after.read` where their read was made.
 | `smix_stop_app` | no process of the app is listed any more: by the simulator's launchd on iOS, by `pidof` and `ps` on Android | the list could not be read. The list is read for up to 3 s after the stop: a process listed the same at the last two reads is an error, and `why` ends in `after looking until the 3 s bound`; one that changed between the last two reads answers `verified: false` with `lastReads`, and a single read that outlasted the bound answers `verified: false` without them |
 | `smix_clear_app_data` | an iOS simulator: the app's folders were read after the clear and before the app started again, and nothing was in them. Something still there is an error, with the paths in `read` | Android: an app's data cannot be read from outside. The text then says that the device was asked to clear it, not that it is cleared. On iOS, the read failed |
 | `smix_use` | the runner's port answers `/health` with a 200 | the port answers another status or gives nothing in time. A port that refuses the connection is an error |
-| `smix_release` | the runner's port refuses a connection: nothing listens there | the port was not refused and gave nothing to go on (no answer in time, another status), which does not say the runner is gone; or another device's runner is recorded on the port, or its ledger could not be read, so the port was not asked; or nothing was bound, so nothing was done and nothing read. A runner that still answers `/health` is an error |
+| `smix_release` | the runner's port refuses a connection: nothing listens there | the port was not refused and gave nothing to go on (no answer in time, another status), which does not say the runner is gone; or another device's runner is recorded on the port, or its ledger could not be read, so the port was not asked; or nothing was bound, so nothing was done and nothing read; or a scope keeps the session off the device, so its runner was left as it is. A runner that still answers `/health` is an error |
 | `smix_long_press` | — | always: a press that missed its element fails the call (unless `SMIX_TAP_HIT_MISMATCH=warn` accepts a miss), but one with nothing to be compared against returns the same as one that landed |
 | `smix_double_tap` | — | always: two taps that missed their element fail the call (unless `SMIX_TAP_HIT_MISMATCH=warn` accepts a miss), but two with nothing to be compared against return the same as two that landed; at a point or an `ocrText` hit there is no element to compare them with |
 | `smix_hide_keyboard` | a tree read after the keyboard was told to go has no keyboard in it. The tree is read again until then, for up to 2 s; one that still holds a keyboard at every read is an error with `read: true` | the tree could not be read |

@@ -43,6 +43,10 @@ pub use smix_runner_wire::{LAST_READS, READ, READ_OUTCOME};
 pub const NO_TARGET: &str =
     "the touch was aimed at a place, not at an element it could be compared with";
 
+/// Why `smix_release` of a device a scope keeps the session off is not
+/// verified.
+pub const RUNNER_LEFT: &str = "the runner was left as it is, so there was nothing to read back";
+
 /// Why `smix_release` with no device bound is not verified.
 pub const NOTHING_BOUND: &str = "nothing was bound, so there was nothing to read back";
 

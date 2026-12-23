@@ -4,7 +4,7 @@
     "name": "Golia",
     "email": "takagi@golia.jp"
   },
-  "description": "Tools for driving simulators and emulators from a Claude Code session, published by the smix project.",
+  "description": "Tools for driving simulators, emulators and registered Android phones from a Claude Code session, published by the smix project.",
   "plugins": [
     {
       "name": "smix",
