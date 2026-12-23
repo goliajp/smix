@@ -71,6 +71,12 @@ fn the_refusal_names_the_device_and_the_way_out() {
         msg.contains("smix sim revoke-destructive --device panda"),
         "the refusal should say how to take it back, got: {msg}"
     );
+    let owner = msg.find("the person who owns panda to decide");
+    let command = msg.find("smix sim allow-destructive");
+    assert!(
+        owner.is_some() && owner < command,
+        "whose decision it is comes before the command, got: {msg}"
+    );
     assert!(
         msg.contains("not undoable"),
         "the refusal should say why, got: {msg}"

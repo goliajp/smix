@@ -102,6 +102,16 @@ pub(super) fn unlaunched(
     named: bool,
     listed: bool,
 ) -> (Server, Asked, TempDir) {
+    unlaunched_answering(fills, named, listed, vec![])
+}
+
+/// [`unlaunched`] on a runner that also answers the paths of `more`.
+pub(super) fn unlaunched_answering(
+    fills: Vec<Answer>,
+    named: bool,
+    listed: bool,
+    more: Vec<(&'static str, Answer)>,
+) -> (Server, Asked, TempDir) {
     let field = node("textField", named.then_some("phone"), 100.0, vec![]);
     let tree = node("application", None, 0.0, vec![field]);
     let mut paths = vec![
@@ -123,6 +133,7 @@ pub(super) fn unlaunched(
     ];
     // the answers of one path are given in order
     paths.extend(fills.into_iter().map(|fill| ("/fill", fill)));
+    paths.extend(more);
     let (port, asked) = runner(&paths, Answer::new("404 Not Found", "unexpected route"));
     let machine = tempfile::tempdir().expect("test machine directory");
     fake_simulator(machine.path(), listed);

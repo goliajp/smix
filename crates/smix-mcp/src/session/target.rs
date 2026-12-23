@@ -67,11 +67,7 @@ pub fn resolve_use_on<S: smix_target::Sources>(
 /// What the device is, and the command line that drives it.
 pub fn drives(kind: DeviceKind, name: &str) -> Result<(), String> {
     match kind {
-        DeviceKind::Simulator | DeviceKind::Emulator => Ok(()),
-        DeviceKind::PhysicalAndroid => Err(format!(
-            "{name} is an Android phone, and this server does not drive a phone yet. Drive it \
-             with the smix CLI, whose commands take --device {name}"
-        )),
+        DeviceKind::Simulator | DeviceKind::Emulator | DeviceKind::PhysicalAndroid => Ok(()),
         DeviceKind::PhysicalIos => Err(format!(
             "{name} is a physical iPhone or iPad. Its runner has to be signed, and this server \
              does not sign one: bring it up with \
@@ -214,7 +210,7 @@ mod tests {
     }
 
     #[test]
-    fn an_emulator_is_driven_on_its_platform_s_port_and_the_rest_say_what_to_run() {
+    fn an_android_device_is_driven_on_its_platform_s_port_and_the_rest_say_what_to_run() {
         let h = host();
         assert_eq!(
             resolve_use_on(&h, "emulator-6600", None, None).unwrap(),
@@ -224,9 +220,16 @@ mod tests {
                 port: smix_runner_wire::DEFAULT_ANDROID_RUNNER_PORT,
             }
         );
+        assert_eq!(
+            resolve_use_on(&h, "handset", None, None).unwrap(),
+            Target {
+                id: "R5CT0000REAL".to_string(),
+                kind: DeviceKind::PhysicalAndroid,
+                port: smix_runner_wire::DEFAULT_ANDROID_RUNNER_PORT,
+            }
+        );
         let mut refused = 0;
         for (name, says) in [
-            ("handset", "does not drive a phone yet"),
             (
                 "my-iphone",
                 "`smix runner up --device my-iphone --app <bundle-id>`",
@@ -243,16 +246,16 @@ mod tests {
             assert!(!why.contains('{'), "{name}: {why}");
             refused += 1;
         }
-        assert_eq!(refused, 5);
+        assert_eq!(refused, 4);
     }
 
     #[test]
-    fn a_simulator_and_an_emulator_are_driven_and_no_phone_is() {
+    fn every_kind_is_driven_but_an_iphone() {
         let driven: Vec<&str> = DeviceKind::ALL
             .into_iter()
             .filter(|kind| drives(*kind, "it").is_ok())
             .map(DeviceKind::word)
             .collect();
-        assert_eq!(driven, ["simulator", "emulator"]);
+        assert_eq!(driven, ["simulator", "emulator", "physical-android"]);
     }
 }

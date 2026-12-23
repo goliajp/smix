@@ -1488,9 +1488,9 @@ a CoreSimulator UDID for a simulator, `emulator-<port>` for an emulator — and
 registering one under the other kind is refused, naming the shape that kind
 actually uses.
 
-The MCP server drives an iOS simulator or an Android emulator, and refuses a
-phone by name: `smix_use` signs no runner for an iPhone, and does not drive an
-Android phone yet. Drive a phone with these commands.
+The MCP server drives an iOS simulator, an Android emulator or a registered
+Android phone, and refuses an iPhone or iPad by name: `smix_use` signs no
+runner for one. Drive it with these commands.
 
 The clipboard verbs — `setClipboard`, `copyTextFrom`, and `pasteText` with no
 text — work on a registered iPhone from Xcode 27 on, through `devicectl device
@@ -1882,6 +1882,7 @@ and `retry` included, and neither the runner nor the app is touched:
 ```
 $ smix run wipe.yaml --device phone
 phone is a physical device and destructive actions are not allowed on it.
+Whether to allow it is for the person who owns phone to decide. If you are acting for them, ask them first; do not run the command below on your own.
 …
   smix sim allow-destructive --device phone
 Refused before anything was sent to it: the run, which has

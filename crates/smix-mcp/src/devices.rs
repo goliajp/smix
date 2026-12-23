@@ -246,6 +246,7 @@ mod tests {
         for (alias, kind, udid, avd) in [
             ("mine", "emulator", "emulator-6554", Some("ours")),
             ("off", "emulator", "emulator-6600", Some("not-up")),
+            ("handset", "physicalIos", "FAKE-IPHONE", None),
             ("pixel", "physicalAndroid", "R5CT0000REAL", None),
             ("bare", "simulator", SIM, None),
             ("retired", "simulator", OLD, None),
@@ -270,7 +271,7 @@ mod tests {
         for row in &here.rows {
             assert_eq!(row.usable, row.why.is_none(), "{row:?}");
             let platform = match row.kind {
-                "simulator" => "ios",
+                "simulator" | "physical-ios" => "ios",
                 _ => "android",
             };
             assert_eq!(row.platform, platform, "{row:?}");
@@ -305,11 +306,18 @@ mod tests {
                     false
                 ),
                 (
+                    Some("FAKE-IPHONE"),
+                    Some("handset"),
+                    "physical-ios",
+                    None,
+                    false
+                ),
+                (
                     Some("R5CT0000REAL"),
                     Some("pixel"),
                     "physical-android",
                     None,
-                    false
+                    true
                 ),
             ]
         );
@@ -320,7 +328,7 @@ mod tests {
             why(3)
         );
         assert!(why(5).contains("not started by smix"), "{}", why(5));
-        assert!(why(6).contains("does not drive a phone yet"), "{}", why(6));
+        assert!(why(6).contains("a physical iPhone or iPad"), "{}", why(6));
     }
 
     #[test]
@@ -329,7 +337,13 @@ mod tests {
         let kinds: Vec<&str> = here.rows.iter().map(|r| r.kind).collect();
         assert_eq!(
             kinds,
-            ["simulator", "simulator", "simulator", "physical-android"]
+            [
+                "simulator",
+                "simulator",
+                "simulator",
+                "physical-ios",
+                "physical-android"
+            ]
         );
         assert_eq!(here.not_read.len(), 1, "{:?}", here.not_read);
         assert!(here.not_read[0].contains("adb"), "{:?}", here.not_read);

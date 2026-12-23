@@ -15,7 +15,7 @@ use std::path::Path;
 fn a_tool_s_platform_is_its_app_s() {
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let files = source_tree::files(&src, "rs");
-    assert_eq!(files.len(), 26, "source files read");
+    assert_eq!(files.len(), 27, "source files read");
     let mut naming = Vec::new();
     for (path, text) in &files {
         let shipping = text.split("#[cfg(test)]").next().expect("the first part");
@@ -34,6 +34,8 @@ fn a_tool_s_platform_is_its_app_s() {
     assert_eq!(
         naming,
         [
+            "data_tools.rs: Platform::Ios",
+            "data_tools.rs: Platform::Android",
             "devices.rs: Platform::Ios",
             "devices.rs: Platform::Android",
             "session.rs: Platform::Ios",
@@ -118,7 +120,7 @@ fn texts(v: &Value, out: &mut Vec<String>) {
 #[test]
 fn a_description_that_names_one_platform_s_way_names_the_other_s() {
     let listed = Server::initialized().listed();
-    assert_eq!(listed.len(), 21);
+    assert_eq!(listed.len(), 22);
     let (mut naming, mut one_sided) = (0, Vec::new());
     for tool in &listed {
         let name = tool["name"].as_str().expect("a name");
@@ -153,5 +155,5 @@ fn a_description_that_names_one_platform_s_way_names_the_other_s() {
         "what the launch's answer may carry"
     );
     assert!(one_sided.is_empty(), "{one_sided:#?}");
-    assert_eq!(naming, 9, "descriptions that name a platform's way");
+    assert_eq!(naming, 10, "descriptions that name a platform's way");
 }

@@ -369,3 +369,60 @@ async fn foreground_of_a_package_with_no_launcher_is_an_error() {
         .expect_err("nothing to start");
     assert_eq!(failed.code, FailureCode::AppNotRunning, "{failed:?}");
 }
+
+/// Nothing outside an Android app reads its data, so what is left is unknown
+/// and not nothing.
+#[tokio::test(start_paused = true)]
+async fn clearing_an_android_app_starts_it_again_and_says_nothing_of_what_is_left() {
+    let (app, reads) = app_on(smix_driver::Platform::Android, StandIn::new());
+    let cleared = app.clear_app_data_reading(APP).await.expect("cleared");
+    assert_eq!(cleared.left, None);
+    let acts: Vec<String> = reads.names();
+    let clear = acts.iter().position(|c| c == "clear sandbox");
+    let start = acts.iter().position(|c| c == &format!("launch {APP}"));
+    assert!(clear.is_some() && clear < start, "{acts:?}");
+}
+
+/// A session stops and starts the app it was opened for, so another app's
+/// data would go while that app runs.
+#[tokio::test]
+async fn clearing_an_app_the_ios_session_is_not_open_for_sends_nothing() {
+    let (port, asked) = plain_runner::runner(&[], plain_runner::Answer::new("404 Not Found", ""));
+    let mut client = HttpRunnerClient::with_base(format!("http://127.0.0.1:{port}"));
+    client.set_session_id("S1");
+    let reads = Arc::new(StandIn::new());
+    let device = Device {
+        platform: smix_driver::Platform::Ios,
+        simctl: SimctlClient::new(),
+        reads: Arc::clone(&reads),
+        launched: Arc::new(AtomicBool::new(false)),
+    };
+    let mut app =
+        App::new_with(Box::new(SimctlDriver::new(client)), Box::new(device)).with_udid("SIM-1");
+    app.session_app = Some(super::OTHER.into());
+    let refused = app
+        .clear_app_data_reading(APP)
+        .await
+        .expect_err("another app's session");
+    assert!(refused.message.contains(super::OTHER), "{refused:?}");
+    assert_eq!(asked.methods(), Vec::<String>::new());
+    assert_eq!(reads.names(), Vec::<String>::new());
+}
+
+/// An app that runs writes its data again, so what is left is read between
+/// the wipe and the start.
+#[test]
+fn what_is_left_is_read_before_the_app_starts_again() {
+    let code = include_str!("../../lifecycle/clear_data.rs");
+    let body = code
+        .split("pub async fn clear_app_data_reading(")
+        .nth(1)
+        .and_then(|rest| rest.split("fn is_the_session_s_app(").next())
+        .expect("the body");
+    let at = |call: &str| {
+        assert_eq!(body.matches(call).count(), 1, "{call}");
+        body.find(call)
+    };
+    assert!(at(".empty_through_session(") < at(".app_sandbox_remains("));
+    assert!(at(".app_sandbox_remains(") < at(".launch_through_session("));
+}

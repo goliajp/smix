@@ -33,10 +33,11 @@ pub enum AdmissionError {
     #[error(
         "device {device_id} is in use by pid {holder_pid} ({holder_cmd}), held since \
          {acquired_at}{}\n\
-         Wait for it to finish, or run `smix lease status --device {device_id}` to see what it has \
+         {}, or run `smix lease status --device {device_id}` to see what it has \
          open.{}",
         idle_clause(*.idle_secs),
-        mcp_clause(.holder_cmd)
+        wait_clause(caller()),
+        mcp_clause(caller(), .holder_cmd)
     )]
     InUse {
         /// The device.
@@ -91,7 +92,8 @@ pub enum AdmissionError {
 }
 
 mod holder_words;
-use holder_words::{idle_clause, mcp_clause};
+use holder_words::{idle_clause, mcp_clause, wait_clause};
+use smix_lease::holder::caller;
 
 /// A device this process holds the lease on.
 ///

@@ -16,7 +16,7 @@ impl SmixMcpService {
     // runner had to be brought up by a human in another terminal.
 
     #[tool(
-        description = "List the devices: the iOS simulators, the Android emulators that are running, and every device registered on this machine, each with its udid, name, state, kind, platform and alias. usable says whether smix_use takes it, and why says why not: an emulator smix did not start, one that is not up, a phone. An unregistered phone is not listed. Call this first when no device is bound; pass the udid or the alias of a usable one to smix_use. A list that could not be read is said in a second text."
+        description = "List the devices: the iOS simulators, the Android emulators that are running, and every device registered on this machine, each with its udid, name, state, kind, platform and alias. usable says whether smix_use takes it, and why says why not: an emulator smix did not start, one that is not up, an iPhone or iPad. An unregistered phone is not listed. Call this first when no device is bound; pass the udid or the alias of a usable one to smix_use. A list that could not be read is said in a second text."
     )]
     /// CLI: smix sim list
     async fn smix_devices(&self) -> Result<CallToolResult, McpError> {
@@ -39,7 +39,7 @@ impl SmixMcpService {
     }
 
     #[tool(
-        description = "Bind this session to an iOS simulator or an Android emulator and bring its runner up. A simulator that is off is booted; an emulator is not: start it with `smix sim boot` first, since one started any other way is refused. A device another session holds is refused and left alone. Everything else drives whatever this last chose. Call it again with another udid to switch. Answers verified: true when the runner's port answers /health afterwards, and fails when the port refuses a connection, with the error's data naming what was read; a read that gives nothing either way answers verified: false with the reason."
+        description = "Bind this session to an iOS simulator, an Android emulator or an Android phone registered with `smix sim register`, and bring its runner up. A simulator that is off is booted; an emulator is not: start it with `smix sim boot` first, since one started any other way is refused. A device another session holds is refused and left alone. Everything else drives whatever this last chose. Call it again with another udid to switch. Answers verified: true when the runner's port answers /health afterwards, and fails when the port refuses a connection, with the error's data naming what was read; a read that gives nothing either way answers verified: false with the reason."
     )]
     /// CLI: smix runner up
     async fn smix_use(

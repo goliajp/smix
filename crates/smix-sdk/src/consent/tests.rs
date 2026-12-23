@@ -40,6 +40,27 @@ fn each_refusal_names_the_action_and_what_to_do_about_it() {
     let missing = said(Consent::Missing);
     assert!(missing.contains(&grant), "{missing}");
     assert!(missing.contains("clearing the app's data"), "{missing}");
+    let mut asked = 0;
+    for action in ["clear_app_sandbox", "uninstall", "pasteboard_set"] {
+        for consent in [
+            Consent::Missing,
+            Consent::NotRegistered,
+            Consent::Refused(Refusal::NotTakenOver {
+                file: "sims.json".into(),
+                alias: PHONE.into(),
+            }),
+        ] {
+            let why = answer(PHONE, action, consent).expect_err("no consent");
+            let why = why.to_string();
+            let owner = why.find("the person who owns FAKEPHONE01 to decide");
+            assert!(
+                owner.is_some() && owner < why.find(&grant),
+                "{action}: {why}"
+            );
+            asked += 1;
+        }
+    }
+    assert_eq!(asked, 9);
     let unregistered = said(Consent::NotRegistered);
     assert!(unregistered.contains(&grant), "{unregistered}");
     assert!(unregistered.contains("smix sim register"), "{unregistered}");

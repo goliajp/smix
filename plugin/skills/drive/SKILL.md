@@ -84,8 +84,16 @@ Then `smix_devices` lists it with `usable: true`, and `smix_use` with its
 serial or alias and the app's package brings its runner up and puts the app
 in front, starting the app again when the runner had to be started. An
 emulator with `usable: false` was started some other way; its `why` says what
-to do, and the choice is the person's. A phone, iPhone or Android, is not
-driven by these tools: use the CLI.
+to do, and the choice is the person's. An iPhone or iPad is not driven by
+these tools: use the CLI.
+
+An Android phone is, once a person has registered it. `smix_clear_app_data` on
+one is refused until it is opted in, and that is for the phone's owner to
+decide: ask them first. Once they agree a person runs `smix sim
+allow-destructive --device <device>`; never run it on your own.
+
+A device that another session holds is refused, with its process. Wait for it,
+ask whoever runs it, or use another device.
 
 The first bring-up on a machine extracts the runner project that ships with
 smix and builds its instrumentation APK, which takes a gradle build's worth of

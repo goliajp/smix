@@ -230,10 +230,7 @@ changes! {
     SIM_ACCESSIBILITY = Read("sim accessibility");
     SIM_ALLOW_DESTRUCTIVE = Read("sim allow-destructive");
     SIM_BOOT = Read("sim boot");
-    SIM_CLEAR_DATA = ReadInPart(
-        "sim clear-data",
-        "an app's data is not readable from outside on Android without run-as on a debuggable build; the iOS sandbox is read back"
-    );
+    SIM_CLEAR_DATA = ReadInPart("sim clear-data", smix_input::unread::APP_DATA);
     SIM_CREATE = Read("sim create");
     SIM_DELETE = Read("sim delete");
     SIM_ERASE = Unread(

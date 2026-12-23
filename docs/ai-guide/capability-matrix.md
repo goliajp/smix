@@ -10,7 +10,7 @@ A cell says what the code does. It is not a record of a run on hardware.
 
 The Swift, Kotlin and TypeScript bindings talk to a runner by its port and
 do not read these tables: what such a call meets is the runner's own answer.
-The MCP tools drive an iOS simulator or an Android emulator.
+The MCP tools drive an iOS simulator, an Android emulator or an Android phone.
 
 ## Actions on a device
 
@@ -54,7 +54,7 @@ means no `smix sim` command is that method alone.
 | `crash_reports` | `smix sim crashes` | — | works | works | refused: `no-device-tool` | works |
 | `keychain_reset` | `smix sim keychain-reset` | — | works | refused: `no-such-concept` | refused: `owner-device-data` | refused: `no-such-concept` |
 | `privacy_reset_all` | — | — | works | works | refused: `owner-device-data` | works |
-| `clear_app_sandbox` | `smix sim clear-data` | — | works | works | refused: `no-device-tool` | works |
+| `clear_app_sandbox` | `smix sim clear-data` | `smix_clear_app_data` | works | works | refused: `no-device-tool` | works |
 | `user_defaults_delete` | — | — | works | refused: `no-such-concept` | refused: `no-device-tool` | refused: `no-such-concept` |
 
 | Refused | On | Why | Instead |

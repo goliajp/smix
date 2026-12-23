@@ -1324,8 +1324,17 @@ All notable changes to the `smix` workspace are documented here. The format foll
 - **An idle device the session does not hold is only unbound.** The MCP
   server stopped the runner of a device `SMIX_UDID` named even when no tool
   had driven it and somebody else had started that runner.
-- **`smix_use` says what to run for a device it does not drive.** A phone, an
-  iPhone, and an alias whose emulator is not up each have their own sentence.
+- **`smix_use` says what to run for a device it does not drive.** An
+  unregistered phone, an iPhone, and an alias whose emulator is not up each
+  have their own sentence.
+- **The refusal of a destructive action on a phone says whose decision it
+  is.** Before it names `smix sim allow-destructive` it says that this is for
+  the phone's owner to decide and that whoever acts for them asks first. The
+  command line, flows, the SDK and the MCP tools give the same sentence.
+- **A tool refused because another session holds the device names that
+  session** by its process and since when it runs, and says to wait, to ask
+  whoever runs it or to use another device. It no longer advises
+  `--take-over`; the command line still does.
 - **`smix --help` lists every command by family, each `smix sim` command's
   help says which kinds of device it works on, and `smix run --help` says
   how many flow verbs there are.** The three are worked out from the
@@ -2093,7 +2102,15 @@ All notable changes to the `smix` workspace are documented here. The format foll
   drive it; `SMIX_UDID` may name one too. It does not boot one: start it with
   `smix sim boot`. An emulator smix did not start, and one that another
   session holds, are refused, by `smix_use` and by the first tool that drives
-  one `SMIX_UDID` named. A phone is refused as before.
+  one `SMIX_UDID` named.
+- **The MCP server drives a registered Android phone.** `smix_use` and
+  `SMIX_UDID` take one by its alias or serial. An iPhone or iPad is refused as
+  before.
+- **`smix_clear_app_data` empties an app's data and starts the app again.** On
+  an iOS simulator the app's folders are read before it starts, and `verified`
+  is true when nothing was in them. On a phone it is refused until the phone is
+  opted in with `smix sim allow-destructive`, which no tool does. In the Rust
+  SDK it is `App::clear_app_data_reading`, which answers a `ClearedApp`.
 - Rust API: `smix_sdk::App::lazy_for(kind, id, port)` builds an app for a
   device of any kind without probing the runner, and
   `smix_sdk::device_control::for_kind(kind, id)` is the control of a kind. A

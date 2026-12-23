@@ -77,7 +77,7 @@ async fn each_way(machine: &Path) {
     let ours = "emulator-6600";
     record_boot(&leases, ours, true).expect("record the boot");
     let (target, mut app) = driving(ours).await;
-    let other = already_driving(&target, "com.example.second", Some(&mut app), front(APP));
+    let other = already_driving(&target, LAUNCHER, Some(&mut app), front(LAUNCHER));
     assert_eq!(other, Ok(false), "another app than the one driven");
     assert_eq!(already_driving(&target, APP, None, front(APP)), Ok(false));
     assert!(!app.holds_device_lease(), "taken for an app not driven");

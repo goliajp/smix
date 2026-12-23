@@ -1,10 +1,13 @@
 # smix-mcp
 
-Drive an iOS simulator or an Android emulator from an agent, over MCP.
+Drive an iOS simulator, an Android emulator or a registered Android phone from
+an agent, over MCP.
 
 This is the surface Claude Code (or any MCP client) gets: launch an app, look
 at the screen, tap, type, scroll, assert. One server process drives one
-device at a time. A phone is driven with the `smix` CLI.
+device at a time. An iPhone or iPad is driven with the `smix` CLI. Clearing an
+app's data on a phone is refused until its owner allows it at the command line;
+no tool here does that.
 
 ```json
 {

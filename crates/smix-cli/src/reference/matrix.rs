@@ -74,7 +74,7 @@ pub(super) fn page() -> String {
          A cell says what the code does. It is not a record of a run on hardware.\n\n\
          The Swift, Kotlin and TypeScript bindings talk to a runner by its port and\n\
          do not read these tables: what such a call meets is the runner's own answer.\n\
-         The MCP tools drive an iOS simulator or an Android emulator.\n"
+         The MCP tools drive an iOS simulator, an Android emulator or an Android phone.\n"
     );
     let kinds = DeviceKind::ALL.map(device_kind_word);
     out.push_str(&section(

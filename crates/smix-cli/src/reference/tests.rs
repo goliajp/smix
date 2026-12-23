@@ -177,7 +177,7 @@ fn every_command_the_matrix_names_exists_and_every_tool_is_read() {
     let cli = shipped();
     let paths: Vec<String> = leaves(&cli).into_iter().map(|(path, _)| path).collect();
     let tools = matrix::tools();
-    assert_eq!(tools.len(), 21, "{tools:?}");
+    assert_eq!(tools.len(), 22, "{tools:?}");
     let verbs: Vec<&str> = matrix::VERB_COMMANDS
         .iter()
         .map(|(verb, _)| *verb)
@@ -204,5 +204,5 @@ fn every_command_the_matrix_names_exists_and_every_tool_is_read() {
         }
         walked += 1;
     }
-    assert_eq!(walked, 30);
+    assert_eq!(walked, 31);
 }

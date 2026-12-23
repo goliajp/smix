@@ -40,6 +40,7 @@ impl App {
             launch_fresh_force_reinstall: None,
             lease: None,
             reads: None,
+            session_app: None,
         }
     }
 
@@ -128,6 +129,7 @@ impl App {
             smix_driver::runner_call_failure(format!("open_session wire: {e}"), None, &e)
         })?;
         self.driver.set_session_id(Some(resp.session_id));
+        self.session_app = Some(bundle_id.to_string());
         // Hook the state atomic into the client so future
         // X-Sim-Health header transitions are visible to consumers via
         // Session::state(). Optimistic Healthy at open time.

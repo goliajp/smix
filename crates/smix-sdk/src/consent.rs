@@ -1,7 +1,7 @@
 //! Whether a physical device may be changed in a way its owner would miss:
 //! one question, asked where every surface passes, at the time of the action.
 
-use smix_lease::DestructiveRefused;
+use smix_lease::{DestructiveRefused, owners_decision};
 use smix_simctl::DeviceControlError;
 use smix_simctl::registry::{
     Consent as RegistryConsent, DeviceKind, MergedRegistry, Refusal, SimRegistry,
@@ -159,9 +159,11 @@ fn refusal(device: &str, action: &str) -> String {
         return format!(
             "{action} would change {device}'s own state — its clipboard, location, \
              photo library or animations — which the person using it keeps after \
-             the test. A registered phone allows that only once it is opted in: \
-             smix sim allow-destructive --device {device}, which holds until \
-             smix sim revoke-destructive --device {device}"
+             the test. A registered phone allows that only once it is opted in. {}\n  \
+             smix sim allow-destructive --device {device}\n\
+             It stays allowed until it is taken back:\n  \
+             smix sim revoke-destructive --device {device}",
+            owners_decision(device)
         );
     }
     format!(

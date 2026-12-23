@@ -64,16 +64,16 @@ fn a_device_named_at_startup_is_bound_as_what_it_is() {
 }
 
 #[test]
-fn a_registered_phone_is_bound_neither_at_startup_nor_by_smix_use() {
+fn a_registered_phone_is_bound_at_startup_by_either_name() {
     let mut named = 0;
     for name in ["mcp-phone", PHONE] {
         let (mut server, _machine) = started(Some(name), 6601);
-        assert_eq!(state(&mut server), json!({"bound": false}), "{name}");
-        let use_it = json!({"udid": name, "bundleId": "com.example.app"});
-        let (reply, _) = tool(&mut server, 2, "smix_use", use_it);
-        let said = reply["error"]["message"].as_str().unwrap_or_default();
-        assert!(said.contains("does not drive a phone yet"), "{reply}");
-        assert_eq!(state(&mut server), json!({"bound": false}), "{name}");
+        assert_eq!(
+            state(&mut server),
+            json!({"bound": true, "udid": PHONE, "kind": "physical-android",
+                "platform": "android", "port": 6601}),
+            "{name}"
+        );
         named += 1;
     }
     assert_eq!(named, 2);
@@ -135,7 +135,7 @@ fn the_devices_are_listed_without_the_list_that_did_not_read() {
         serde_json::from_str(said[0]["text"].as_str().expect("a text")).expect("an array");
     let phones: Vec<&Value> = rows.iter().filter(|r| r["udid"] == PHONE).collect();
     assert_eq!(phones.len(), 1, "{reply}");
-    assert_eq!(phones[0]["usable"], false, "{reply}");
+    assert_eq!(phones[0]["usable"], true, "{reply}");
     assert_eq!(phones[0]["alias"], "mcp-phone", "{reply}");
     let unread = said[1]["text"].as_str().expect("a second text");
     assert!(

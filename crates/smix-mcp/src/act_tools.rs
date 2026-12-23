@@ -180,7 +180,7 @@ impl SmixMcpService {
 /// The error of `verb` whose act could not be made: its message, and the
 /// data every failing tool gives; a failure that carries what it read
 /// gives that reading too, with its why.
-fn failure(verb: &str, e: &smix_sdk::ExpectationFailure) -> McpError {
+pub(crate) fn failure(verb: &str, e: &smix_sdk::ExpectationFailure) -> McpError {
     let data = match e.read.clone() {
         Some(read) => differed(verb, e, read),
         None => Some(serde_json::Value::Object(read_back::failed_data(

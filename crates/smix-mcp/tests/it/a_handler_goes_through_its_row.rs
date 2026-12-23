@@ -7,7 +7,7 @@ use std::path::Path;
 #[test]
 fn every_selector_handler_uses_its_own_row_and_bounded_action() {
     let tools = tools();
-    assert_eq!(tools.len(), 21);
+    assert_eq!(tools.len(), 22);
     for (name, row, method) in [
         ("tap", "TAP", "bound"),
         ("tap_then_screenshot", "TAP_THEN_SCREENSHOT", "bound"),
@@ -77,5 +77,5 @@ fn handlers_do_not_call_bounded_sdk_methods_directly() {
             );
         }
     }
-    assert_eq!(handlers, 6);
+    assert_eq!(handlers, 7);
 }

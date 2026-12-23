@@ -101,6 +101,12 @@ pub fn use_needs_a_bundle(bundle_id: Option<&str>, udid: &str) -> Result<(), Str
 /// environment, the same as for a CLI command.
 pub fn use_may_start(bundle_id: Option<&str>, udid: &str) -> Result<(), String> {
     use_needs_a_bundle(bundle_id, udid)?;
+    in_nobody_s_scope(udid)
+}
+
+/// Whether `udid` is outside every scope somebody else holds
+/// (`smix lease acquire`), the refusal naming the holder where it is not.
+pub fn in_nobody_s_scope(udid: &str) -> Result<(), String> {
     let Some(dir) = smix_lease::scope::ScopeDir::machine() else {
         return Ok(());
     };
@@ -209,6 +215,22 @@ pub fn diagnostic_refused(platform: smix_driver::Platform) -> Option<&'static st
              has no such route. smix_session_state says what this session is bound to",
         ),
     }
+}
+
+/// Why `smix_clear_app_data` cannot clear `bundle_id` through an iOS session
+/// that is open for `session_app`, `None` where it can: the session stops and
+/// starts its own app, and another one would lose its data while it runs.
+#[must_use]
+pub fn needs_the_session_of(bundle_id: &str, session_app: Option<&str>) -> Option<String> {
+    let now = match session_app {
+        Some(app) if app == bundle_id => return None,
+        Some(app) => format!("which is open for {app}"),
+        None => "and none is open".to_string(),
+    };
+    Some(format!(
+        "smix_clear_app_data needs the app's session, {now}: call smix_launch_app \
+         {{ \"bundleId\": \"{bundle_id}\" }} first. Nothing was cleared"
+    ))
 }
 
 /// A read-only JSON report of what this session is bound to, for the

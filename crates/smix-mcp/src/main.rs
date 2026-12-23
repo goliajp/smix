@@ -21,6 +21,7 @@
 //! - `smix_screenshot` — capture a PNG to a file (UDID-bound)
 
 mod act_tools;
+mod data_tools;
 mod frames;
 mod gestures;
 mod idle_release;
@@ -148,7 +149,8 @@ impl SmixMcpService {
                 + Self::frame_router()
                 + Self::device_router()
                 + Self::read_router()
-                + Self::act_router(),
+                + Self::act_router()
+                + Self::data_router(),
         }
     }
 
@@ -233,11 +235,13 @@ impl ServerHandler for SmixMcpService {
         // smix_tap_text until those tools were generalized away — an
         // introduction advertising tools that no longer exist.
         info.instructions = Some(format!(
-            "This MCP server drives one device at a time: an iOS simulator or an Android \
-             emulator. An emulator is started with `smix sim boot` first; one started any \
-             other way is refused. A phone, iPhone or Android, is driven with the `smix` CLI \
-             (`smix run`, `smix fill`, `smix find`, `smix tree` take a `--device`). Through \
-             this server: smix_devices lists the devices and which are usable, smix_use \
+            "This MCP server drives one device at a time: an iOS simulator, an Android \
+             emulator, or an Android phone registered with `smix sim register`. An emulator is \
+             started with `smix sim boot` first; one started any other way is refused. An \
+             iPhone or iPad is driven with the `smix` CLI (`smix run`, `smix fill`, \
+             `smix find`, `smix tree` take a `--device`). Clearing an app's data on a phone is for \
+             its owner to allow: ask them, and never run `smix sim allow-destructive` on your \
+             own. Through this server: smix_devices lists the devices and which are usable, smix_use \
              {{ udid, bundleId }} binds one and brings its runner up, smix_launch_app launches \
              an app and points the other tools at it. Then smix_describe to see what is on screen and learn \
              the element ids, smix_tap / smix_fill / smix_press_key to interact, and \
@@ -260,6 +264,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     if stdio::answered_version() {
         return Ok(());
     }
+    // a refusal is read by a session, which ends nobody else's run
+    smix_lease::holder::answers_a_session();
 
     // SMIX_UDID names the device the way smix_use does: a UDID, or an
     // alias or device name in this machine's registry. A name that leads

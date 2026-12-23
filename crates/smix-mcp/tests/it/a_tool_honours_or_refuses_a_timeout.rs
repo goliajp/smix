@@ -36,7 +36,7 @@ fn selector_properties<'a>(
 #[test]
 fn every_tool_that_takes_a_selector_is_in_the_table() {
     let tools = Server::initialized().listed();
-    assert_eq!(tools.len(), 21);
+    assert_eq!(tools.len(), 22);
     let mut advertised = BTreeMap::new();
     for tool in &tools {
         let name = tool["name"].as_str().expect("name");

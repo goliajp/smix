@@ -29,7 +29,7 @@ const TAKES: [&str; 8] = [
 /// A file, why what it has is all right, and what it has how many times.
 type Known = (&'static str, &'static str, &'static [(&'static str, usize)]);
 
-const KNOWN: [Known; 21] = [
+const KNOWN: [Known; 22] = [
     (
         "smix-adapter-maestro/src/entry/prepare.rs",
         "given to an `App`, which asks",
@@ -107,12 +107,17 @@ const KNOWN: [Known; 21] = [
         "smix-sdk/src/app/lifecycle.rs",
         "`App` sends through its guarded control, and asks before the first",
         &[
-            (".clear_app_sandbox(", 2),
+            (".clear_app_sandbox(", 1),
             (".keychain_reset(", 1),
             (".privacy_reset_all(", 1),
             (".uninstall(", 2),
             (".user_defaults_delete(", 1),
         ],
+    ),
+    (
+        "smix-sdk/src/app/lifecycle/clear_data.rs",
+        "`App` sends through its guarded control, and asks before the first",
+        &[(".clear_app_sandbox(", 2)],
     ),
     (
         "smix-sdk/src/device_control/for_kind.rs",

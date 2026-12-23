@@ -11,13 +11,14 @@ use serde_json::{Map, Value, json};
 use smix_capsule::HealthRead;
 use smix_runner_wire::{ReadOutcome, ReadValue};
 use smix_sdk::looked::Unverified;
-use smix_sdk::{ActVerdict, BackPressed, Cause, FailureCode, KeyPressed, TypedRead};
+use smix_sdk::{ActVerdict, BackPressed, Cause, ClearedApp, FailureCode, KeyPressed, TypedRead};
 use std::time::Duration;
 
-/// Why `smix_swipe` and `smix_drag` are never verified, and why
+/// Why `smix_swipe` and `smix_drag` are never verified, why
+/// `smix_clear_app_data` is not on Android, and why
 /// `smix_press_key` is not where no focus was read around the key: the
-/// sentences `smix swipe`, `smix drag` and `smix press-key` give.
-pub use smix_input::unread::{DRAG, PRESS_KEY, SWIPE};
+/// sentences the command line gives for the same.
+pub use smix_input::unread::{APP_DATA, DRAG, PRESS_KEY, SWIPE};
 
 /// Why `smix_long_press` on a named element is not verified: the check is
 /// made, and only its failure reaches the caller.
@@ -158,6 +159,22 @@ impl ReadBack {
             )
             .into(),
             ActVerdict::Unconfirmable(why) => Self::unread(why.clone()),
+        }
+    }
+
+    /// An app's data cleared: verified when its sandbox was read before the
+    /// app started again and nothing of it was on disk.
+    #[must_use]
+    pub fn of_cleared(cleared: &ClearedApp) -> Self {
+        match &cleared.left {
+            None => Self::unread(APP_DATA),
+            Some(Err(e)) => Self::unread(format!("the read back failed: {e}")),
+            Some(Ok(left)) if left.is_empty() => Self::verified(left),
+            Some(Ok(left)) => Self::differs(
+                Cause::Device,
+                ReadValue::of(json!({"paths": left})),
+                format!("still on disk: {}", left.join(", ")),
+            ),
         }
     }
 

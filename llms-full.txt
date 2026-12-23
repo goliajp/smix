@@ -4881,9 +4881,9 @@ a CoreSimulator UDID for a simulator, `emulator-<port>` for an emulator — and
 registering one under the other kind is refused, naming the shape that kind
 actually uses.
 
-The MCP server drives an iOS simulator or an Android emulator, and refuses a
-phone by name: `smix_use` signs no runner for an iPhone, and does not drive an
-Android phone yet. Drive a phone with these commands.
+The MCP server drives an iOS simulator, an Android emulator or a registered
+Android phone, and refuses an iPhone or iPad by name: `smix_use` signs no
+runner for one. Drive it with these commands.
 
 The clipboard verbs — `setClipboard`, `copyTextFrom`, and `pasteText` with no
 text — work on a registered iPhone from Xcode 27 on, through `devicectl device
@@ -5275,6 +5275,7 @@ and `retry` included, and neither the runner nor the app is touched:
 ```
 $ smix run wipe.yaml --device phone
 phone is a physical device and destructive actions are not allowed on it.
+Whether to allow it is for the person who owns phone to decide. If you are acting for them, ask them first; do not run the command below on your own.
 …
   smix sim allow-destructive --device phone
 Refused before anything was sent to it: the run, which has
@@ -8172,8 +8173,14 @@ per command, whether a `smix sim` command, a flow step (`clearState`,
 `launchApp` with `clearState`, `resetAppData`) or the SDK asks. So are the
 steps that change the phone's own state: setting its clipboard or location,
 adding to its photos, quieting its animations ("… would change <device>'s own
-state"). The last lines name what was refused; for `smix run` that is every
-such step of the flows, and none of them was started:
+state"). An MCP tool (`smix_clear_app_data`) is refused the same way.
+
+Whether to allow it is for the phone's owner to decide, and the refusal says so
+before it names the command: whoever acts for them, an agent included, asks
+them first. No MCP tool records an opt-in.
+
+The last lines name what was refused; for `smix run` that is every such step
+of the flows, and none of them was started:
 
 ```
 smix sim allow-destructive --device <alias>
@@ -9617,9 +9624,10 @@ emulator's serial such as `emulator-5554`), or its alias or device name in
 this machine's registry (`smix sim list --registered`); `SMIX_UDID` takes the
 same. Without a `port`, the runner's port comes from `SMIX_RUNNER_PORT`, then the runner smix
 already brought up on that device, then its registered `runnerPort`, then
-22087 on iOS and 28080 on Android — the order the CLI's `--device` follows. A
-phone is refused by name, an iPhone and an Android one: drive those with the
-CLI.
+22087 on iOS and 28080 on Android — the order the CLI's `--device` follows. An
+Android phone is taken once it is registered (`smix sim register <name>
+--device <serial> --kind physical-android`). An iPhone or iPad is refused by
+name: drive it with the CLI.
 
 `smix_devices` lists the simulators, the Android emulators that are running,
 and every device registered on this machine. Each row has `udid`, `name`,
@@ -9797,14 +9805,34 @@ error says why, and the device stays bound.
 
 **Look** — `smix_describe` · `smix_tree` · `smix_screenshot` · `smix_find`
 **Act** — `smix_tap` · `smix_tap_then_screenshot` · `smix_fill` · `smix_press_key` · `smix_swipe` · `smix_scroll` · `smix_long_press` · `smix_drag`
-**Lifecycle** — `smix_launch_app` · `smix_stop_app`
+**Lifecycle** — `smix_launch_app` · `smix_stop_app` · `smix_clear_app_data`
 **Assert** — `smix_assert_visible` · `smix_assert_not_visible`
 **Diagnose** — `smix_session_state` · `smix_diagnostic_dump`
 **Device** — `smix_devices` · `smix_use` · `smix_release`
 
 `smix_session_state` answers `bound`, and with a device bound its `udid`, its
-`kind` and `platform` (`simulator` and `ios`, or `emulator` and `android`),
-and the runner's `port`.
+`kind` and `platform` (`simulator` and `ios`, or `emulator` or
+`physical-android` and `android`), and the runner's `port`.
+
+`smix_clear_app_data` empties an app's data and starts the app again. On iOS
+it needs `smix_launch_app` for the same app first, since the runner's session
+stops and starts only its own app. On Android it also takes back the runtime
+permissions the app was granted. It is refused while another session holds the
+device, or a scope of `smix lease acquire` covers it.
+
+### A phone is asked first
+
+On an Android phone `smix_clear_app_data` is refused, and nothing is sent,
+until the phone is opted in. Whether to allow it is for the phone's owner to
+decide. An agent asks them; once they agree, a person runs
+
+```
+smix sim allow-destructive --device <device>
+```
+
+at the command line, and `smix sim revoke-destructive` takes it back. No tool
+of this server records or widens an opt-in, registers a phone, or takes a
+device from the session that holds it.
 
 ### On Android
 
@@ -9822,8 +9850,10 @@ differ:
   launches an app and makes it the one the other tools look at.
 - `smix_diagnostic_dump` is refused: it reads a route only the iOS runner has.
 
-An Android device has one runner, so a `smix_use` or `smix_release` on an
-emulator that another session holds is refused, and that session keeps it.
+An Android device has one runner, so a `smix_use` or `smix_release` on a
+device that another session holds is refused, and that session keeps it: the
+refusal names its process and since when that runs. Wait for it, ask whoever
+runs it, or use another device.
 
 ### Target lookup with `timeoutMs`
 
@@ -9952,6 +9982,7 @@ and say in `after.read` where their read was made.
 | `smix_scroll` | the scroll stopped on a look that found the element wholly in view; it fails otherwise | never |
 | `smix_launch_app` | XCUITest sees the app in front and the simulator's launchd lists its process, both read before the session is opened; an app already running is launched as it is, never stopped first. The structured result carries `after`: `running`, `front`, `readThrough` (the reads made, joined with `, `) and `over`, each where the read told it. On Android the read is the one `smix sim launch` makes with a runner up: the activity manager says the app's task is in front, and the runner lists a window of the app that can be read. A permission dialog in the app's own task is the app in front, and `after.over` names the dialog's package | XCUITest did not answer, or the process list could not be read; `why` says which. No process of the app after the launch is an error, and so is an app XCUITest sees in the background: a reading that differs, with the cause of `APP_NOT_IN_FOREGROUND` (`device`) and `read: "running-background"`. An app under a system alert still reads as in front. On Android: the activity manager or the window list could not be read, system UI held the focus, or another package was resumed and whose task it is in was not told; another app's task that stays in front, or no activity resumed, is an error, with what was resumed in `read` |
 | `smix_stop_app` | no process of the app is listed any more: by the simulator's launchd on iOS, by `pidof` and `ps` on Android | the list could not be read. The list is read for up to 3 s after the stop: a process listed the same at the last two reads is an error, and `why` ends in `after looking until the 3 s bound`; one that changed between the last two reads answers `verified: false` with `lastReads`, and a single read that outlasted the bound answers `verified: false` without them |
+| `smix_clear_app_data` | an iOS simulator: the app's folders were read after the clear and before the app started again, and nothing was in them. Something still there is an error, with the paths in `read` | Android: an app's data cannot be read from outside. The text then says that the device was asked to clear it, not that it is cleared. On iOS, the read failed |
 | `smix_use` | the runner's port answers `/health` with a 200 | the port answers another status or gives nothing in time. A port that refuses the connection is an error |
 | `smix_release` | the runner's port refuses a connection: nothing listens there | the port was not refused and gave nothing to go on (no answer in time, another status), which does not say the runner is gone; or another device's runner is recorded on the port, or its ledger could not be read, so the port was not asked; or nothing was bound, so nothing was done and nothing read. A runner that still answers `/health` is an error |
 | `smix_long_press` | — | always: a press that missed its element fails the call, but one with nothing to be compared against returns the same as one that landed |

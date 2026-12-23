@@ -12,6 +12,17 @@ pub struct DeviceClass {
     pub physical: bool,
 }
 
+/// Whose the decision to allow `device` is, said before every command that
+/// allows it. A refusal is also read by a program that can run commands: with
+/// the command alone it would give itself what only the owner gives.
+#[must_use]
+pub fn owners_decision(device: &str) -> String {
+    format!(
+        "Whether to allow it is for the person who owns {device} to decide. If you are acting \
+         for them, ask them first; do not run the command below on your own."
+    )
+}
+
 /// Why a destructive action was refused.
 ///
 /// A physical device is gated until somebody says otherwise **once**,
@@ -46,12 +57,16 @@ impl std::fmt::Display for DestructiveRefused {
         write!(
             f,
             "{} is a physical device and destructive actions are not allowed on it.\n\
+             {}\n\
              Erasing an app, resetting a keychain or wiping data on a phone somebody \
              carries is not undoable the way it is on a simulator, so it is off until \
              said otherwise — once, not per command:\n  {}\n\
              It stays allowed until it is taken back:\n  \
              smix sim revoke-destructive --device {}",
-            self.device, self.remedy, self.device
+            self.device,
+            owners_decision(&self.device),
+            self.remedy,
+            self.device
         )
     }
 }
