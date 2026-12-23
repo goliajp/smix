@@ -21,7 +21,8 @@ crates/smix-cli/src/boot_lock.rs	keep_while_up	index	.map_err(|e| CliError::host
 crates/smix-cli/src/budget_cmd.rs	room_for	index	let rest: u64 = need[i..].iter().map(|c| c.weight()).sum();	i comes from need.iter().enumerate(), so need[i..] is in bounds
 crates/smix-cli/src/capsule/up.rs	start_capture	index	Ok(reply) => rollback_token = reply["rollbackToken"].as_str().map(str::to_owned),	a read of serde_json::Value by key or position returns Null for a missing key, element or object; it does not panic
 crates/smix-cli/src/cleanup_cmd/owner.rs	close_owned	index	let left: &[CleanupAction] = &plan[from..];	from is at or at + 1 inside plan.iter().enumerate(), so it never exceeds plan.len()
-crates/smix-cli/src/cmd/run/batch.rs	run_batch	index	super::not_run::answer(&flows[idx + 1..], flow_path, out_fmt, &mut junit_suites);	idx is the index of the flow being run in flows, so idx + 1 <= flows.len()
+crates/smix-cli/src/cmd/run/batch.rs	run_batch	index	let rest = &flows[idx + 1..];	idx is the index of the flow being run in flows, so idx + 1 <= flows.len()
+crates/smix-cli/src/cmd/run/batch.rs	run_batch	index	let rest = &flows[idx + 1..]; #2	idx is the index of the flow being run in flows, so idx + 1 <= flows.len()
 crates/smix-cli/src/cmd/run/fanout.rs	run_parallel	index	let devices = &all_devices[..sim_count];	run_parallel is called only when sim_count > 1, and effective_sim_count clamps it to all_devices.len()
 crates/smix-cli/src/cmd/run/fanout.rs	run_parallel	index	devices[i].clone(),	shard_flows returns sim_count buckets, and devices has sim_count elements
 crates/smix-cli/src/cmd/run/fanout.rs	run_parallel	index	idxs.iter().map(|&j| flow_strs[j].clone()).collect(),	shard_flows hands out indices below flow_strs.len()
@@ -359,3 +360,5 @@ crates/smix-cli/src/metro_config.rs	MetroLog::handed	expect	let text = serde_jso
 crates/smix-lease/src/holder.rs	redacted_args	index	.find(|after| w[*after..].starts_with([' ', '=']))	the end of what find found in the same string, so it is in bounds and on a char boundary
 crates/smix-lease/src/holder.rs	redacted_args	index	out.push(format!("{} …", &w[..after]));	the end of what find found in the same string, so it is in bounds and on a char boundary
 crates/smix-cli/src/settings_cmd/defaults.rs	taken	expect	.expect("the line goes to stderr, as eprintln! would");	the caller passes stderr, and a write to stderr that fails panics in eprintln! too, which this line took the place of
+crates/smix-lease/src/reach.rs	ask_before	expect	let mut asked = ASKED.lock().expect("nothing panics holding it");	the lock is held for one insert into a map, which runs no caller's code
+crates/smix-lease/src/reach.rs	allowed	expect	let asked = ASKED.lock().expect("nothing panics holding it");	the lock is held for one lookup and a clone of an Arc; the check itself runs after it is let go

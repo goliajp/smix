@@ -38,3 +38,14 @@ async fn nothing_is_sent_once_it_may_not_be_reached() {
     refused(one.swipe_at_norm_coord((0.5, 0.7), (0.5, 0.3)).await);
     assert_eq!(asked.targets().len(), 1, "{:?}", asked.targets());
 }
+
+/// A port nobody listens on: the first try fails to connect, and the client
+/// would send again.
+#[tokio::test]
+async fn a_request_is_not_sent_a_second_time_once_it_may_not_be() {
+    let free = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a port");
+    let port = free.local_addr().expect("its number").port();
+    drop(free);
+    let one = client(port, 1);
+    refused(one.swipe_at_norm_coord((0.5, 0.7), (0.5, 0.3)).await);
+}

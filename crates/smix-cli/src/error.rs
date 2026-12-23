@@ -137,6 +137,7 @@ pub(crate) fn simctl_cause(e: &DeviceControlError) -> Cause {
         E::Spawn(_) | E::Timeout { .. } | E::CaptureBackpressure { .. } | E::PosterStore { .. } => {
             Cause::Host
         }
+        E::Refused(refused) => smix_target::registration::refusal_cause(refused),
         // the recorder, a process of this machine, ended or could not be
         // read in its table, or the machine's ledger was not written
         E::RecordingNotInLedger { pid: Some(_), .. } => Cause::Host,

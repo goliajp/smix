@@ -124,6 +124,17 @@ pub enum CycleError {
         /// The refusal, naming the other device.
         message: String,
     },
+    /// The phone is not registered any more, or whether it is could not be
+    /// read: the runner there was sent nothing more.
+    #[error("{refused}\n{}", smix_target::registration::left_on(.udid, *.port, &[]))]
+    Refused {
+        /// Why it may not be reached.
+        refused: smix_lease::reach::Refused,
+        /// The phone.
+        udid: String,
+        /// The runner's port.
+        port: u16,
+    },
     /// How the runner was built could not be read from this machine's
     /// records; the sentence.
     #[error("{0}")]

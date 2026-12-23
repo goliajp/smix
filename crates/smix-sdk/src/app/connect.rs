@@ -4,7 +4,7 @@ use crate::*;
 /// phone: one that is not registered any more is sent nothing.
 fn asking(client: HttpRunnerClient, device: Option<&str>) -> HttpRunnerClient {
     match device.and_then(smix_target::Phone::known) {
-        Some(phone) => client.with_reach_check(phone.check()),
+        Some(phone) => client.with_reach_check(phone.guarded().check()),
         None => client,
     }
 }

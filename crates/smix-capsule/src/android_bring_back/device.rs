@@ -98,6 +98,7 @@ pub(crate) struct Adb<'a> {
 
 impl Device for Adb<'_> {
     fn screen(&mut self) -> Option<Screen> {
+        smix_lease::reach::allowed(self.serial).ok()?;
         let windows = parse_windows(&get_body(self.port, "/windows").ok()?)?;
         Some(Screen {
             resumed: resumed_package(self.serial),

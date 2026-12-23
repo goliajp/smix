@@ -51,7 +51,7 @@ fn server_list_within(adb: &mut Command, bound: Duration) -> Result<String, AdbE
         args.join(" ")
     };
     let out = ended.map_err(|why| match why {
-        Unfinished::NotRun(e) => AdbError::Spawn(e),
+        Unfinished::NotRun(e) => e.into(),
         Unfinished::TimedOut { after } => AdbError::TimedOut {
             subcommand: subcommand(),
             serial: None,

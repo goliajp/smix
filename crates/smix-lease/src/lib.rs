@@ -38,6 +38,7 @@ pub mod holder;
 pub mod owners;
 pub mod procinfo;
 pub mod query;
+pub mod reach;
 pub mod scope;
 pub mod store;
 pub mod vanish;

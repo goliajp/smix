@@ -145,11 +145,11 @@ pub(crate) fn refusal_cell(kind: DeviceKind) -> Availability {
 /// The phone is not registered any more: adb was ended.
 async fn followed(
     child: &mut tokio::process::Child,
-    serial: &str,
+    phone: Option<&smix_target::Phone>,
     limit: Duration,
 ) -> Result<Option<std::io::Result<std::process::ExitStatus>>, CliError> {
     let taken_back = async {
-        match smix_target::Phone::known(serial) {
+        match phone {
             Some(phone) => phone.taken_back().await,
             None => std::future::pending().await,
         }
@@ -168,7 +168,12 @@ async fn followed(
 }
 
 pub async fn run(args: LogArgs) -> Result<(), CliError> {
-    let serial = crate::device_resolve::resolve_android_serial(&args.device)?;
+    let device = crate::device_resolve::address(&args.device)?;
+    let phone = device
+        .kind
+        .is_physical()
+        .then(|| smix_target::Phone::of(&device.id));
+    let serial = device.id;
     let since = args
         .since
         .as_deref()
@@ -198,6 +203,10 @@ pub async fn run(args: LogArgs) -> Result<(), CliError> {
         follow: args.follow,
         ..Default::default()
     };
+    smix_lease::reach::allowed(&serial).map_err(|refused| {
+        let cause = smix_target::registration::refusal_cause(&refused);
+        CliError::said(cause, format!("log: {refused}"))
+    })?;
     let mut cmd: tokio::process::Command = log
         .command(&serial)
         // the one way it fails: this machine's adb does not start
@@ -224,7 +233,7 @@ pub async fn run(args: LogArgs) -> Result<(), CliError> {
         }
     };
     let status = match args.timeout_ms.filter(|_| args.follow) {
-        Some(ms) => match followed(&mut child, &serial, Duration::from_millis(ms)).await? {
+        Some(ms) => match followed(&mut child, phone.as_ref(), Duration::from_millis(ms)).await? {
             Some(status) => {
                 relayed.await?;
                 status

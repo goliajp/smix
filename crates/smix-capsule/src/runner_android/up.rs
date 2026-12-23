@@ -44,6 +44,10 @@ pub fn up_with_options(
     port: u16,
     opts: &UpOptions,
 ) -> Result<(), AndroidUpError> {
+    bring_up(root, serial, port, opts).map_err(|why| why.or_refused(serial))
+}
+
+fn bring_up(root: &Path, serial: &str, port: u16, opts: &UpOptions) -> Result<(), AndroidUpError> {
     // An adb that cannot start would hold every step below until its own
     // time limit; say so once, before anything is installed or forwarded.
     smix_adb::adb_usable().map_err(AndroidUpError::Adb)?;
@@ -105,6 +109,7 @@ pub fn up_with_options(
     // tell", not "mismatch", and it keeps the old behaviour rather than
     // reinstalling on a runner this cannot judge.
     let ours = env!("CARGO_PKG_VERSION");
+    may_go_on(serial)?;
     let running = crate::runner::health_runner_version(port);
     let version_drifted = runner_is_not_ours(running.as_deref(), ours);
     if version_drifted {
@@ -223,6 +228,7 @@ fn judge_running_runner(
         }
         std::thread::sleep(std::time::Duration::from_secs(1));
         let look = asking.look();
+        may_go_on(serial)?;
         verdict = runner_view_is_current(port, foreground.as_deref().unwrap_or(""));
         if asking.passed_by(look) {
             break;

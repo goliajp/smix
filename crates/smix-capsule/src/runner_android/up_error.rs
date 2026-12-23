@@ -16,6 +16,14 @@ use crate::holder_gate::DownError;
 pub enum AndroidUpError {
     /// The adb of this machine does not start; the sentence says why.
     Adb(String),
+    /// The phone is not registered any more, or whether it is could not be
+    /// read, so the bring-up went no further.
+    Refused {
+        /// Why it may not be reached.
+        refused: smix_lease::reach::Refused,
+        /// The step that failed for it, in its own words.
+        step: Option<Box<AndroidUpError>>,
+    },
     /// adb lists no ready device by this serial.
     NotListed {
         /// The serial asked for.
@@ -127,11 +135,48 @@ pub enum AndroidUpError {
     },
 }
 
+impl AndroidUpError {
+    fn says_it_was_refused(&self) -> bool {
+        match self {
+            AndroidUpError::Refused { .. } => true,
+            AndroidUpError::TakenBack { error, .. } => error.says_it_was_refused(),
+            _ => false,
+        }
+    }
+
+    /// This failure, with why the phone may not be reached said first when it
+    /// may not: every step after that fails in the step's own words.
+    pub(super) fn or_refused(self, serial: &str) -> Self {
+        if self.says_it_was_refused() {
+            return self;
+        }
+        match smix_lease::reach::allowed(serial) {
+            Ok(()) => self,
+            Err(refused) => AndroidUpError::Refused {
+                refused,
+                step: Some(Box::new(self)),
+            },
+        }
+    }
+}
+
+/// Whether the bring-up on `serial` may go on.
+pub(super) fn may_go_on(serial: &str) -> Result<(), AndroidUpError> {
+    smix_lease::reach::allowed(serial).map_err(|refused| AndroidUpError::Refused {
+        refused,
+        step: None,
+    })
+}
+
 impl std::fmt::Display for AndroidUpError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         use AndroidUpError as E;
         match self {
             E::Adb(said) | E::NoLedgers(said) => f.write_str(said),
+            E::Refused { refused, step } => match step {
+                Some(step) => write!(f, "{refused}\nThe bring-up stopped there: {step}"),
+                None => write!(f, "{refused}"),
+            },
             E::NotListed { serial } => write!(
                 f,
                 "adb has no ready device {serial:?}. Start the emulator with `smix \

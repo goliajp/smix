@@ -8,6 +8,7 @@
 #![cfg(unix)]
 
 use super::a_device_change_is_read_back::{APP, Host};
+use super::a_phone_whose_registry_tore_between_two_flows::tear;
 use super::a_scope_is_taken_in_turn::text;
 use super::an_opt_in_taken_back_between_two_flows::recorded;
 use super::host_state_is_read_back::a_process_that_has_ended;
@@ -19,11 +20,11 @@ use std::path::Path;
 use std::process::{Child, Output, Stdio};
 use std::time::{Duration, Instant};
 
-const ANDROID: &str = "FAKEPHONE02";
-const IPHONE: &str = "00000000-0000000000C12BFE";
-const OWNER: &str = "is for the phone's owner to decide: ask them first";
+pub(super) const ANDROID: &str = "FAKEPHONE02";
+pub(super) const IPHONE: &str = "00000000-0000000000C12BFE";
+pub(super) const OWNER: &str = "is for the phone's owner to decide: ask them first";
 
-fn host(tag: &str, phone: &str, kind: &str, adb: &str) -> Host {
+pub(super) fn host(tag: &str, phone: &str, kind: &str, adb: &str) -> Host {
     let listed =
         format!("devices*) echo 'List of devices attached'; echo '{ANDROID}\tdevice'; exit 0;;");
     let host = Host::with_adb(tag, &format!("{listed}\n{adb}"));
@@ -35,7 +36,7 @@ fn host(tag: &str, phone: &str, kind: &str, adb: &str) -> Host {
     host
 }
 
-fn unregister(machine: &Path) {
+pub(super) fn unregister(machine: &Path) {
     SimRegistry::unregister(&machine.join("devices"), "made-up").expect("it was registered");
 }
 
@@ -315,12 +316,18 @@ fn a_supervisor_neither_probes_nor_restarts() {
         }
         let mut supervisor = Running::start(&host, &[&["runner", "supervise"][..], by].concat());
         supervisor.until("not attached", |s| s.words().contains("attached"));
-        unregister(&host.machine);
+        // the second time the registry does not read any more
+        if walked == 0 {
+            unregister(&host.machine);
+        } else {
+            tear(&host.machine.join("devices"));
+        }
         let before = asked.targets().len();
         std::fs::write(&runner_log, "** TEST INTERRUPTED **\n".repeat(3)).expect("the marker");
         let (code, said) = supervisor.ended();
         assert_eq!(code, Some(1), "{said}");
-        assert!(said.contains(OWNER), "{said}");
+        let why = [OWNER, "could not be read"][walked];
+        assert!(said.contains(why), "{said}");
         assert!(
             said.contains(&format!("its runner on port {port}")),
             "{said}"

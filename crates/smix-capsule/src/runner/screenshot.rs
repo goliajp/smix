@@ -103,11 +103,15 @@ pub(crate) fn parse_http_status(buf: &[u8]) -> Option<u16> {
     line.split_whitespace().nth(1)?.parse::<u16>().ok()
 }
 
-/// Poll `GET /health` until it answers 200 or the deadline passes.
-pub(crate) fn wait_health_back(port: u16, timeout: std::time::Duration) -> bool {
+/// Poll `GET /health` until it answers 200, the deadline passes, or `udid`
+/// may not be reached any more.
+pub(crate) fn wait_health_back(udid: &str, port: u16, timeout: std::time::Duration) -> bool {
     let deadline = smix_adb::wait::Deadline::after(timeout);
     loop {
         let look = deadline.look();
+        if smix_lease::reach::allowed(udid).is_err() {
+            return false;
+        }
         // health-not-a-decider: waits for the socket to come back after a
         // bounce. Its answer is one input to a judgement made elsewhere.
         if health_ok(port) {

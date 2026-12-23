@@ -39,6 +39,7 @@ impl AdbClient {
         let script = format!(
             "screenrecord {remote} </dev/null & recorder=$!; read -r stop; kill -INT \"$recorder\" 2>/dev/null; wait \"$recorder\""
         );
+        smix_lease::reach::may_send(serial)?;
         let spawned = self
             .cmd()
             .args(["-s", serial, "shell", "-T", &script])
@@ -78,6 +79,11 @@ impl Recording {
             remote,
             destination,
         } = self;
+        // the word that stops the recorder goes to the device as well
+        if let Err(why) = smix_lease::reach::may_send(&serial) {
+            eprintln!("left on {serial}: the unfinished recording {remote}");
+            return Err(why.into());
+        }
         let result = async {
             if let Some(mut stdin) = child.stdin.take() {
                 match stdin.write_all(b"stop\n").await {

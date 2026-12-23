@@ -93,6 +93,15 @@ pub(crate) enum AskedBy {
     Supervisor,
 }
 
+/// Whether the runner on `udid` may still be sent anything.
+fn may_cycle(udid: &str, port: u16) -> Result<(), CycleError> {
+    smix_lease::reach::allowed(udid).map_err(|refused| CycleError::Refused {
+        refused,
+        udid: udid.to_string(),
+        port,
+    })
+}
+
 /// What a cycle did to the runner's process.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Cycled {
@@ -145,6 +154,8 @@ pub(crate) fn cycle_recorded(
             message: beside.cycle_refusal(leases, cycle_port, &udid),
         });
     }
+    let _phone = smix_target::Phone::known(&udid).map(smix_target::Phone::guarded);
+    may_cycle(&udid, cycle_port)?;
     println!("cycling runner: udid={udid} port={cycle_port} bundle={bundle:?}");
 
     // Try the in-process soft-cycle first: if the XCUITest host is alive
@@ -153,7 +164,7 @@ pub(crate) fn cycle_recorded(
     // Anything else (host dead, wedged, or an older runner that never
     // learned /soft-cycle) falls back to the byte-identical hard cycle,
     // preserving the N=1 / no-supervisor contract.
-    match smix_runner_client::soft_cycle_plan(try_soft_cycle(cycle_port)) {
+    match smix_runner_client::soft_cycle_plan(try_soft_cycle(&udid, cycle_port)) {
         smix_runner_client::CyclePlan::Soft { wall_ms } => {
             println!(
                 "runner soft-cycled: recovered in {wall_ms}ms on port {cycle_port} \
@@ -162,6 +173,7 @@ pub(crate) fn cycle_recorded(
             Ok(Cycled::InPlace)
         }
         smix_runner_client::CyclePlan::HardFallback { reason } => {
+            may_cycle(&udid, cycle_port)?;
             println!("soft-cycle unavailable ({reason}); hard-cycling via xcodebuild");
             // read before the teardown, which drops the rows that say it
             let (build, note) = rebuild_for(leases, &udid, said).map_err(CycleError::Rebuild)?;

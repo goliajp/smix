@@ -207,10 +207,21 @@ impl<S: Sources> Host<S> {
     /// the serial its AVD runs as now, since a serial is a port and the
     /// AVD may have taken another one.
     ///
+    /// A phone given back here is asked about again before anything more is
+    /// sent to it; see [`crate::Phone::guarded`].
+    ///
     /// # Errors
     ///
     /// [`TargetError`] naming what stopped it.
     pub fn address(&self, name: &str) -> Result<Addressed, TargetError> {
+        let addressed = self.addressed(name)?;
+        if addressed.kind.is_physical() {
+            let _phone = crate::Phone::of(&addressed.id).guarded();
+        }
+        Ok(addressed)
+    }
+
+    fn addressed(&self, name: &str) -> Result<Addressed, TargetError> {
         if registry::is_udid(name) {
             let udid = name.to_ascii_uppercase();
             let sim = self.registered(&udid);

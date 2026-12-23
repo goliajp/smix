@@ -296,10 +296,6 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
         out
     }
 
-    /// Put back what this run changed, newest first, and drop it from the
-    /// ledger; one line for each setting that could not be put back. The
-    /// commands that put a value back run on this machine, and so does the
-    /// ledger: a line of theirs is the host's.
     /// The settings changed and not put back yet, by name.
     pub(crate) fn settings_changed(&self) -> Vec<String> {
         self.environment
@@ -309,6 +305,10 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
             .collect()
     }
 
+    /// Put back what this run changed, newest first, and drop it from the
+    /// ledger; one line for each setting that could not be put back. The
+    /// commands that put a value back run on this machine, and so does the
+    /// ledger: a line of theirs is the host's.
     pub(super) async fn restore_environment(&mut self) -> Vec<Refusal> {
         let (Some(device), false) = (
             self.environment.device.clone(),
@@ -316,24 +316,29 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
         ) else {
             return Vec::new();
         };
-        let changes = std::mem::take(&mut self.environment.changed);
-        let d = device.clone();
-        let adb = self.environment.adb.clone();
-        let failed: Vec<Refusal> =
-            tokio::task::spawn_blocking(move || environment::restore(&d, &changes, &*adb))
-                .await
-                .map(|lines| {
-                    lines
-                        .into_iter()
-                        .map(|l| (l.cause(), l.to_string()))
-                        .collect()
-                })
-                .unwrap_or_else(|e| {
-                    vec![(
-                        Cause::Smix,
-                        format!("putting the settings back panicked: {e}"),
-                    )]
-                });
+        let mut failed: Vec<Refusal> = Vec::new();
+        // one at a time, and off the list only once it is back: a run that is
+        // ended in the middle says which settings are still changed
+        for i in (0..self.environment.changed.len()).rev() {
+            let one = self.environment.changed[i].clone();
+            let (d, adb) = (device.clone(), self.environment.adb.clone());
+            let put =
+                tokio::task::spawn_blocking(move || environment::restore(&d, &[one], &*adb)).await;
+            let said: Vec<Refusal> = match put {
+                Ok(lines) => lines
+                    .into_iter()
+                    .map(|l| (l.cause(), l.to_string()))
+                    .collect(),
+                Err(e) => vec![(
+                    Cause::Smix,
+                    format!("putting the settings back panicked: {e}"),
+                )],
+            };
+            if said.is_empty() {
+                self.environment.changed.remove(i);
+            }
+            failed.extend(said);
+        }
         if failed.is_empty()
             && let Err(e) = self
                 .environment

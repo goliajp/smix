@@ -64,6 +64,15 @@ impl Unregistered {
     }
 }
 
+/// Whose failure a refusal of a tool to reach a device is.
+#[must_use]
+pub fn refusal_cause(refused: &smix_lease::reach::Refused) -> Cause {
+    refused
+        .why()
+        .downcast_ref::<Unregistered>()
+        .map_or(Cause::Host, Unregistered::cause)
+}
+
 fn not_addressable(device: &str) -> NotAddressable {
     NotAddressable {
         device: device.to_string(),
@@ -114,6 +123,14 @@ impl Phone {
     fn known_in(view: &MergedRegistry, id: &str) -> Option<Self> {
         let unread = view.unread().is_some() && !is_virtual_id(id);
         (is_registered(view, id) || is_apple_device_id(id) || unread).then(|| Self::of(id))
+    }
+
+    /// This phone, asked about from now on before every process smix starts
+    /// against it: adb's, `devicectl`'s, and a bring-up's own steps.
+    #[must_use]
+    pub fn guarded(self) -> Self {
+        smix_lease::reach::ask_before(&self.id, self.check());
+        self
     }
 
     /// The phone's identifier.
@@ -239,7 +256,7 @@ mod tests {
         assert!(is_apple_device_id("00008999-000A11C0FFEE005E"));
         assert!(is_apple_device_id(&"0a".repeat(20)));
         assert!(!is_apple_device_id("0D0D0D0D-1111-2222-3333-00000000000B"));
-        assert!(!is_apple_device_id("emulator-5554"));
+        assert!(!is_apple_device_id("emulator-5998"));
         assert!(!is_apple_device_id(PHONE));
     }
 
@@ -248,11 +265,11 @@ mod tests {
         let known = |id| Phone::known_in(&view(&[]), id).is_some();
         assert!(known("00008999-000A11C0FFEE005E"));
         assert!(!known("0D0D0D0D-1111-2222-3333-00000000000B"));
-        assert!(!known("emulator-5554"));
+        assert!(!known("emulator-5998"));
         // not in the registry, and nothing about its form says what it is
         assert!(!known(PHONE));
         assert!(is_virtual_id("0D0D0D0D-1111-2222-3333-00000000000B"));
-        assert!(is_virtual_id("emulator-5554"));
+        assert!(is_virtual_id("emulator-5998"));
         assert!(!is_virtual_id(PHONE));
     }
 }

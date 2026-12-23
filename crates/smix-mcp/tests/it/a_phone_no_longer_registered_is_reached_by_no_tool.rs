@@ -248,3 +248,33 @@ fn a_registry_that_does_not_read_lets_no_use_bind_a_phone() {
     assert!(said.contains("could not be read"), "{reply}");
     assert_eq!(adb_asked(machine), sent);
 }
+
+// red when only the tool asks and not each thing it has adb do
+#[test]
+fn a_tool_that_asks_adb_twice_does_not_ask_the_second_time() {
+    let (mut server, machine) = bound_to("mcp-phone");
+    let machine = machine.path();
+    let adb = machine.join("sdk/platform-tools/adb");
+    let stand_in = std::fs::read_to_string(&adb).expect("the stand-in adb");
+    let devices = machine.join("devices").display().to_string();
+    let lose = format!(
+        "case \"$*\" in *force-stop*) mv '{devices}' '{devices}.away'; exit 0;; esac\nexit 1"
+    );
+    let script = stand_in.replace("exit 1", &lose);
+    std::fs::write(&adb, script).expect("the stand-in is written");
+    let stop = json!({"bundleId": "com.example.app"});
+    let (reply, _) = tool(&mut server, 2, "smix_stop_app", stop);
+    // it was stopped while it was registered; whether it is gone was not asked
+    let result = &reply["result"];
+    assert_eq!(result["structuredContent"]["verified"], false, "{reply}");
+    let said = result["content"][0]["text"].as_str().unwrap_or_default();
+    assert!(said.contains(OWNER), "{reply}");
+    let asked = adb_asked(machine);
+    assert!(
+        asked
+            .lines()
+            .last()
+            .is_some_and(|l| l.contains("force-stop")),
+        "{asked:?}"
+    );
+}

@@ -21,21 +21,28 @@ pub(super) async fn run_flow_inner(args: FlowArgs, outcome: &mut FlowOutcome) ->
     };
     let (app, bundle_id) = match connect_runner(&args, seen, bundle_id).await {
         Ok(v) => v,
-        Err(s) => return stopped_before_a_step(&args, &s, StoppedAt::ReachingTheRunner, outcome),
+        Err(s) => {
+            let (s, at) = or_refused(&args, &gate, s, StoppedAt::ReachingTheRunner);
+            return stopped_before_a_step(&args, &s, at, outcome);
+        }
     };
-    let holder = match open_session(&args, app, &bundle_id).await {
+    let holder = match open_session(&args, app, &bundle_id, &gate).await {
         Ok(v) => v,
-        Err(s) => return stopped_before_a_step(&args, &s, StoppedAt::OpeningTheSession, outcome),
+        Err(s) => {
+            let (s, at) = or_refused(&args, &gate, s, StoppedAt::OpeningTheSession);
+            return stopped_before_a_step(&args, &s, at, outcome);
+        }
     };
     if let Err(why) = gate.ask() {
-        let s = Stopped::unregistered(&why, left_on(&args, false, &[]));
+        let s = Stopped::unregistered(&why, left_on(&args, &[]));
         return stopped_before_a_step(&args, &s, at(&why), outcome);
     }
     let holds_animations = match prepare_device(&args, &holder, seen, &bundle_id).await {
         Ok(v) => v,
         Err((s, holds_animations)) => {
             outcome.unregistered = close_down(holder, holds_animations, &gate).await;
-            return stopped_before_a_step(&args, &s, StoppedAt::PreparingTheDevice, outcome);
+            let (s, at) = or_refused(&args, &gate, s, StoppedAt::PreparingTheDevice);
+            return stopped_before_a_step(&args, &s, at, outcome);
         }
     };
     // The step lines are written by the runtime as each one starts.
@@ -115,11 +122,6 @@ pub(super) async fn run_flow_inner(args: FlowArgs, outcome: &mut FlowOutcome) ->
 
     let setup_ms = run_began.elapsed().as_millis() as u64;
     let (mut result, interrupted_by) = raced(&mut adapter, &flow, &gate).await;
-    if let Err(why) = gate.ask() {
-        let left = left_on(&args, holds_animations, &adapter.settings_changed());
-        let said = format!("{why}\n{left}");
-        result = Err(ended_by(why.cause(), said));
-    }
     // Snapshot per-step trace records BEFORE dropping
     // the adapter, so a failed run still surfaces its partial trace
     // in run-summary.json.
@@ -130,10 +132,15 @@ pub(super) async fn run_flow_inner(args: FlowArgs, outcome: &mut FlowOutcome) ->
     };
     let last_step = adapter.stopped_in_step();
     let step_timings: Vec<crate::StepTiming> = adapter.step_timings().to_vec();
+    let settings_changed = adapter.settings_changed();
     let steps_ended = std::time::Instant::now();
     drop(adapter);
     stop_sources(sources).await;
     outcome.unregistered = close_down(holder, holds_animations, &gate).await;
+    if let Some(why) = &outcome.unregistered {
+        let said = format!("{why}\n{}", left_on(&args, &settings_changed));
+        result = Err(ended_by(why.cause(), said));
+    }
     let timing = crate::RunTiming {
         total_ms: run_began.elapsed().as_millis() as u64,
         setup_ms,
@@ -218,12 +225,24 @@ fn ended_by(cause: smix_sdk::Cause, message: String) -> RunError {
     }))
 }
 
-/// What a run that stops reaching its phone leaves on it.
-fn left_on(args: &FlowArgs, animations: bool, settings: &[String]) -> String {
-    let mut more = Vec::new();
-    if animations {
-        more.push("the animations this run turned off".to_string());
+/// `s` and where it stopped the run, or, when the phone may not be reached
+/// any more, that: the failure is then only how the refusal looked there.
+fn or_refused(
+    args: &FlowArgs,
+    gate: &PhoneGate,
+    s: Stopped,
+    stopped: StoppedAt,
+) -> (Stopped, StoppedAt) {
+    match gate.ask() {
+        Ok(()) => (s, stopped),
+        Err(why) => (Stopped::unregistered(&why, left_on(args, &[])), at(&why)),
     }
+}
+
+/// What a run that stops reaching its phone leaves on it. No animations: a
+/// phone's are not turned off.
+fn left_on(args: &FlowArgs, settings: &[String]) -> String {
+    let mut more = Vec::new();
     if !settings.is_empty() {
         more.push(format!("the settings it changed ({})", settings.join(", ")));
     }
@@ -243,6 +262,9 @@ async fn close_down(
     }
     if holds_animations {
         crate::animations::put_back(holder.app()).await;
+    }
+    if let Err(why) = gate.ask() {
+        return Some(why);
     }
 
     // Release the session (best-effort). Errors here are
@@ -264,7 +286,7 @@ async fn close_down(
             ),
         }
     }
-    None
+    gate.refused_already()
 }
 
 fn exit_code_of(

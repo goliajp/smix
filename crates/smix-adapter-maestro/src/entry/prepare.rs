@@ -233,13 +233,14 @@ pub(super) async fn open_session(
     args: &FlowArgs,
     app: App,
     bundle_id: &str,
+    gate: &crate::phone_gate::PhoneGate,
 ) -> Result<AppHolder, Stopped> {
     let holder = match args.platform {
         FlowPlatform::Ios => match app.open_session(&bundle_id, args.auto_activate).await {
             Ok(s) => AppHolder::Session(s),
             Err(e) => {
                 // a runner gone before it answered is not one too old to open a session
-                let said = if e.no_runner_answered || e.runner_hung_up {
+                let said = if e.no_runner_answered || e.runner_hung_up || gate.ask().is_err() {
                     format!("error: /session/open failed ({e}).")
                 } else {
                     let version = runner_version_said(args.runner_port).await;

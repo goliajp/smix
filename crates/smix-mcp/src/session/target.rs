@@ -45,14 +45,9 @@ pub fn resolve_use_on<S: smix_target::Sources>(
 ) -> Result<Target, String> {
     let device = host
         .address(name)
-        .map_err(|e| match host.registry().unread() {
+        .map_err(|e| match (host.registry().unread(), &e) {
             // a registry that was not read holds nothing, which is not an answer
-            Some((book, why))
-                if matches!(
-                    e,
-                    TargetError::Unknown { .. } | TargetError::NotAddressable(_)
-                ) =>
-            {
+            (Some((book, why)), TargetError::Unknown { .. } | TargetError::NotAddressable(_)) => {
                 smix_sdk::consent::unread_registry(book, name, why)
             }
             _ => unaddressed(e),

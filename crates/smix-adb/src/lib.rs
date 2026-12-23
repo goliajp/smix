@@ -102,7 +102,10 @@ use tokio::process::Command;
 pub enum AdbError {
     /// Failed to spawn `adb` (missing binary / PATH lookup / fork failure).
     #[error("spawn adb failed: {0}")]
-    Spawn(#[from] io::Error),
+    Spawn(#[source] io::Error),
+    /// The device may not be sent anything now, so adb was not run.
+    #[error("{0}")]
+    Refused(smix_lease::reach::Refused),
     /// `adb` was not found in PATH at all.
     #[error("adb binary not found in PATH; install Android SDK platform-tools")]
     BinaryNotFound,
@@ -164,6 +167,15 @@ pub enum AdbError {
     },
 }
 
+impl From<io::Error> for AdbError {
+    fn from(e: io::Error) -> Self {
+        match smix_lease::reach::Refused::of(&e) {
+            Some(refused) => AdbError::Refused(refused.clone()),
+            None => AdbError::Spawn(e),
+        }
+    }
+}
+
 impl AdbError {
     /// Whether this machine has no adb at all. Any other error is of an
     /// adb that is here, so what it would have said is unknown.
@@ -173,6 +185,7 @@ impl AdbError {
             AdbError::Spawn(e) => e.kind() == io::ErrorKind::NotFound,
             AdbError::BinaryNotFound | AdbError::NoSdk => true,
             AdbError::CannotStart(_)
+            | AdbError::Refused(_)
             | AdbError::TimedOut { .. }
             | AdbError::NonZeroExit { .. }
             | AdbError::Malformed { .. }

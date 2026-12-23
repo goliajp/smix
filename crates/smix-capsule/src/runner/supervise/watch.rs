@@ -77,7 +77,7 @@ fn watch(
         },
         port: runner.state.port,
         launcher: runner.proc,
-        phone: smix_target::Phone::known(&runner.state.udid),
+        phone: smix_target::Phone::known(&runner.state.udid).map(smix_target::Phone::guarded),
         log,
     };
     watched.may_reach()?;

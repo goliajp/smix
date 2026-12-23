@@ -37,6 +37,7 @@ pub(crate) fn not_up(e: AndroidUpError, registered: bool) -> CliError {
         // adb does not start, or ran out of time; no place for ledgers;
         // another run holds the device, or whose it is did not read
         E::Adb(_) | E::ListNotRead { .. } | E::NoLedgers(_) | E::Held(_) => Cause::Host,
+        E::Refused { refused, .. } => smix_target::registration::refusal_cause(&refused),
         // a registered device adb does not list as ready
         E::NotListed { .. } if registered => Cause::Device,
         // a serial nobody registered, which adb does not list either

@@ -21,7 +21,7 @@ pub(crate) struct PhoneGate {
 impl PhoneGate {
     pub(crate) fn on(phone: Option<Phone>) -> Self {
         Self {
-            phone,
+            phone: phone.map(Phone::guarded),
             ..Self::default()
         }
     }
@@ -35,6 +35,12 @@ impl PhoneGate {
             *refused = phone.still_registered().err();
         }
         refused.clone().map_or(Ok(()), Err)
+    }
+
+    /// Why the phone may not be reached, when an earlier question found it.
+    pub(crate) fn refused_already(&self) -> Option<Unregistered> {
+        let refused = self.refused.lock().expect("nothing panics holding it");
+        refused.clone()
     }
 
     /// Go on if the phone may be reached; otherwise tell

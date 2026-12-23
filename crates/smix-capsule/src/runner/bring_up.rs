@@ -109,6 +109,15 @@ fn one_bring_up(
     let mut last_session_gap: Option<String> = None;
     loop {
         let look = deadline.look();
+        if let Err(refused) = smix_lease::reach::allowed(udid) {
+            // ended at once: an interrupt would have it close its session on
+            // the phone first
+            let _ = child.kill();
+            let _ = child.wait();
+            forget_runner_row(ledger, udid, &proc);
+            let ended = Some(child.id());
+            return Err(AttemptError::Refused { refused, ended });
+        }
         if !announced_block && let Some(blocked) = crate::device_build_log::preflight_block(&log) {
             println!("runner up: waiting on the device — {blocked}");
             announced_block = true;

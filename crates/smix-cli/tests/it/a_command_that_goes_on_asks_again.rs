@@ -9,8 +9,17 @@ use super::one_name_per_meaning::leaves;
 use std::collections::BTreeSet;
 
 /// Runs until it is ended or its work is done, and asks again meanwhile; see
-/// `a_phone_unregistered_while_a_command_runs`.
-const ASKS_WHILE_IT_RUNS: [&str; 4] = ["run", "runner forward", "runner supervise", "sim log"];
+/// `a_phone_unregistered_while_a_command_runs`,
+/// `a_command_of_several_steps_stops_at_the_refusal` and, for `runner up`,
+/// smix-capsule's `a_bring_up_on_a_phone_that_is_taken_away_stops`.
+const ASKS_WHILE_IT_RUNS: [&str; 6] = [
+    "run",
+    "runner cycle",
+    "runner forward",
+    "runner supervise",
+    "runner up",
+    "sim log",
+];
 
 /// Waits or repeats through the runner's client, which asks before every
 /// request.
@@ -24,8 +33,9 @@ const ASKS_BEFORE_EACH_REQUEST: [&str; 7] = [
     "wait-for",
 ];
 
-/// Does one thing to the device and ends, or reaches no phone.
-const OVER_AFTER_ONE_QUESTION: [&str; 89] = [
+/// Ends after a few steps, or reaches no phone. Every process it starts
+/// against a phone is asked about first, see `smix_lease::reach`.
+const OVER_AFTER_ONE_QUESTION: [&str; 87] = [
     "annotate",
     "authoring capture-tree",
     "authoring diff-tree",
@@ -63,11 +73,9 @@ const OVER_AFTER_ONE_QUESTION: [&str; 89] = [
     "record status",
     "record stop",
     "rotate-crown",
-    "runner cycle",
     "runner down",
     "runner install",
     "runner uninstall",
-    "runner up",
     "scroll",
     "sim accessibility",
     "sim allow-destructive",

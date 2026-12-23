@@ -188,6 +188,7 @@ impl std::fmt::Display for Then {
 fn never_reached(error: &AdbError) -> bool {
     match error {
         AdbError::Spawn(_)
+        | AdbError::Refused(_)
         | AdbError::BinaryNotFound
         | AdbError::NoSdk
         | AdbError::CannotStart(_) => true,

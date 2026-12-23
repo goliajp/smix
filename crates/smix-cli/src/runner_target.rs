@@ -282,8 +282,15 @@ mod bring_up_tests {
 
 /// The device the command line named, with the book that says which
 /// device a port reaches. Set once, when the verb dials its port.
-static NAMED_DEVICE: std::sync::OnceLock<(String, smix_target::port_owner::OwnerProbe)> =
-    std::sync::OnceLock::new();
+static NAMED_DEVICE: std::sync::OnceLock<Named> = std::sync::OnceLock::new();
+
+struct Named {
+    id: String,
+    probe: smix_target::port_owner::OwnerProbe,
+    /// The device, when it was a phone as the command began: a row taken
+    /// away later does not make it another kind of device.
+    phone: Option<smix_target::Phone>,
+}
 
 /// Record the device the command named, so every runner client this
 /// process builds refuses a port that reaches another one. `smix run`
@@ -309,7 +316,12 @@ fn name_the_device(device: Option<&str>, android: bool) -> Result<(), crate::Cli
             Some(sim) => sim.udid.clone(),
             None => d.to_string(),
         };
-        let _ = NAMED_DEVICE.set((id, probe));
+        let phone = match host.registered(d) {
+            Some(sim) => sim.kind.is_physical().then(|| smix_target::Phone::of(&id)),
+            None => smix_target::Phone::known(&id),
+        }
+        .map(smix_target::Phone::guarded);
+        let _ = NAMED_DEVICE.set(Named { id, probe, phone });
     }
     Ok(())
 }
@@ -326,9 +338,9 @@ pub(crate) fn fail(error: &str) -> std::process::ExitCode {
 
 /// The command that starts a runner on the device the command line named.
 fn start_for_the_named_device() -> Option<String> {
-    let (device, probe) = NAMED_DEVICE.get()?;
+    let Named { id, probe, .. } = NAMED_DEVICE.get()?;
     let android = matches!(probe, smix_target::port_owner::OwnerProbe::Android);
-    Some(runner_up_command(device, android))
+    Some(runner_up_command(id, android))
 }
 
 /// A runner client on `port` that checks, before its first request, that
@@ -337,9 +349,9 @@ pub(crate) fn runner_client(port: u16) -> smix_runner_client::HttpRunnerClient {
     acted_on::dialled(port);
     let client = smix_runner_client::HttpRunnerClient::new(port);
     match NAMED_DEVICE.get() {
-        Some((device, probe)) => {
-            let client = client.with_port_owner_check(Some(device.clone()), probe.checker());
-            match smix_target::Phone::known(device) {
+        Some(Named { id, probe, phone }) => {
+            let client = client.with_port_owner_check(Some(id.clone()), probe.checker());
+            match phone {
                 Some(phone) => client.with_reach_check(phone.check()),
                 None => client,
             }

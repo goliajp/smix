@@ -117,6 +117,7 @@ pub fn up_on_with(
         }
     }
     port_is_free_of_others(ledger, port, udid)?;
+    may_start(udid)?;
     // health-decider: whether this port is already serving, and what to
     // do about it when it is answering without serving.
     if health_ok(port) {
@@ -173,6 +174,7 @@ pub fn up_on_with(
     let mut attach = attach_without_relaunch;
     let mut attach_already_tried = false;
     loop {
+        may_start(udid)?;
         match attempter.attempt(
             ledger,
             root,
@@ -221,6 +223,16 @@ pub fn up_on_with(
             }
         }
     }
+}
+
+/// Whether `udid` may still be given a runner.
+fn may_start(udid: &str) -> Result<(), UpError> {
+    smix_lease::reach::allowed(udid).map_err(|refused| {
+        UpError::Attempt(AttemptError::Refused {
+            refused,
+            ended: None,
+        })
+    })
 }
 
 /// Performs a single runner bring-up. The seam that lets a device test

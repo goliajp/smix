@@ -14,7 +14,7 @@ pub(super) fn runner_or_nothing(
         Ok(started) => started,
         Err(why) => return Err(take_back(serial, port, None, AndroidUpError::Start(why))),
     };
-    match wait_for_health(&mut child, &log, port, opts.timeout_secs) {
+    match wait_for_health(&mut child, &log, serial, port, opts.timeout_secs) {
         // `/health` says the HTTP server is alive, not that the automation
         // behind it sees anything: an instrumentation that crashed and was
         // restarted answers it while its windows are system UI and nothing
@@ -118,12 +118,14 @@ fn take_back(
 fn wait_for_health(
     child: &mut std::process::Child,
     log: &Path,
+    serial: &str,
     port: u16,
     timeout_secs: u64,
 ) -> Result<(), AndroidUpError> {
     let deadline = smix_adb::wait::Deadline::after(std::time::Duration::from_secs(timeout_secs));
     loop {
         let look = deadline.look();
+        may_go_on(serial)?;
         // `am instrument -w` returns when the instrumentation does, so an
         // exit before /health ever answered is the runner having ended —
         // waiting out the rest of the timeout cannot change that.
@@ -200,6 +202,8 @@ fn confirm_android_ready(serial: &str, port: u16, opts: &UpOptions) -> Result<()
         serial,
         port,
     )?;
+    // a screen that was not asked about counts as one that settled
+    may_go_on(serial)?;
     println!("runner up: http://localhost:{port}/health = 200");
     Ok(())
 }

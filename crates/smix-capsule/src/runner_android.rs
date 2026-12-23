@@ -43,6 +43,7 @@ pub use step_error::{
     Abandoned, ApkError, BuildError, StartError, TakenBack, Unwritable, ViewBehind,
 };
 pub use up::*;
+use up_error::may_go_on;
 pub use up_error::{AndroidUpError, NoAppScreen, no_app_screen};
 
 /// The Kotlin runner's HTTP port, by convention.

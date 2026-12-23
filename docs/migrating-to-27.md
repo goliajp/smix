@@ -646,12 +646,20 @@ older smix on a node does not ask.
 
 26 asked whether a phone is registered when a command began. In 27 `smix run`,
 `runner forward`, `runner supervise` and `sim log --follow` ask while they run,
-and the MCP server asks before each request. If you `smix sim unregister` a
+the MCP server asks before each request, and every command asks before each
+`adb`, `devicectl` or `xcodebuild` it starts against a phone. If you `smix sim unregister` a
 phone meanwhile, they end with a non-zero exit and send it nothing more, also
 nothing to clean up: its runner stays, with whatever the run had changed. Run
-`smix runner down --device <device>` before you remove a registration. `smix
-run` of an iPhone that nobody registered exits 1 before its first request; it
-was driven when a runner answered on the port.
+`smix runner down --device <device>` before you remove a registration.
+
+### `smix run` refuses an iPhone that is not registered
+
+26 drove it when a runner answered on the port. 27 exits 1 before the first
+request, with the class `NOT_REGISTERED`. Register it once, if its owner agrees:
+
+```
+smix sim register <name> --device <UDID> --kind physical-ios
+```
 
 ### A change that could not be read back exits 0
 

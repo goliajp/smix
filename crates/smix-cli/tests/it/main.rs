@@ -16,6 +16,7 @@ mod a_close_cleanup_could_not_finish_says_whose_it_is;
 mod a_close_cleanup_owner_could_not_finish_says_whose_it_is;
 mod a_command_as_typed;
 mod a_command_goes_through_a_runner_or_runs_one;
+mod a_command_of_several_steps_stops_at_the_refusal;
 mod a_command_that_goes_on_asks_again;
 mod a_command_that_printed_nothing_still_answers;
 mod a_command_that_printed_nothing_still_answers_on_a_failed_path;

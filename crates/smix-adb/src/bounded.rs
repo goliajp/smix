@@ -55,6 +55,7 @@ pub enum Unfinished {
 ///
 /// The program did not start, or did not answer in time.
 pub fn output_within(cmd: &mut Command, bound: Duration) -> Result<Output, Unfinished> {
+    smix_lease::reach::may_run(cmd)?;
     let began = Instant::now();
     let mut child = cmd
         .stdin(Stdio::null())

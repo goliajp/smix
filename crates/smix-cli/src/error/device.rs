@@ -72,6 +72,7 @@ pub(crate) fn adb_whose(e: &AdbError) -> Option<Cause> {
         | AdbError::NoSdk
         | AdbError::CannotStart(_)
         | AdbError::TimedOut { .. } => Some(Cause::Host),
+        AdbError::Refused(refused) => Some(smix_target::registration::refusal_cause(refused)),
         // adb answered and smix could not read the answer
         AdbError::Malformed { .. } => Some(Cause::Smix),
         // the emulator was told to quit and is still there

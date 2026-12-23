@@ -108,6 +108,7 @@ pub(crate) fn not_attempted(e: AttemptError) -> CliError {
     let cause = match e {
         // the path the caller named does not exist
         AttemptError::Project(ProjectMissing::Named(_)) => Cause::Flow,
+        AttemptError::Refused { refused, .. } => smix_target::registration::refusal_cause(&refused),
         // this machine keeps no runner project, its runner sources do not
         // match this CLI, a file, process or ledger of it failed, or its port
         // went to another device's runner
@@ -163,6 +164,7 @@ pub(crate) fn not_cycled(e: CycleError) -> CliError {
         | CycleError::RunnerUnread(_)
         | CycleError::Rebuild(_)
         | CycleError::Down(DownError::Refused { .. } | DownError::Failed(_)) => Cause::Host,
+        CycleError::Refused { refused, .. } => smix_target::registration::refusal_cause(&refused),
         CycleError::Up(up) => return not_up(up),
         // what the cycle leaves is said after it; the failure decides
         CycleError::Left { error, .. } => return reworded(&not_cycled(*error), said),

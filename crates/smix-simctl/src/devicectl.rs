@@ -271,6 +271,13 @@ fn pasteboard_argv(
     v
 }
 
+/// `devicectl` with `args`, unless the device they name may not be reached.
+fn asked(args: &[String]) -> std::io::Result<Command> {
+    let cmd = command(args);
+    smix_lease::reach::may_run(cmd.as_std())?;
+    Ok(cmd)
+}
+
 fn command(args: &[String]) -> Command {
     let mut cmd = Command::new("xcrun");
     cmd.arg("devicectl")
@@ -285,11 +292,11 @@ pub fn spawn_recording(
     destination: &str,
     stderr: std::fs::File,
 ) -> std::io::Result<Child> {
-    command(&argv(
+    asked(&argv(
         udid,
         None,
         DevicectlVerb::ScreenRecord { destination },
-    ))
+    ))?
     .stdin(std::process::Stdio::null())
     .stdout(std::process::Stdio::piped())
     .stderr(stderr)
@@ -301,14 +308,14 @@ pub fn spawn_recording(
 /// One funnel, like `simctl_capture_env` — so there is one place that
 /// knows how the tool is invoked, and one place to record it.
 pub async fn run(args: &[String]) -> Result<String, DeviceControlError> {
-    let out = succeeded(args, command(args).output().await?)?;
+    let out = succeeded(args, asked(args)?.output().await?)?;
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
 /// `run` for the verbs whose stdin or stdout is the user's data: the
 /// bytes go in and come back as they are, never through a lossy string.
 pub async fn run_feeding(args: &[String], stdin: &[u8]) -> Result<Vec<u8>, DeviceControlError> {
-    exchange(&mut command(args), args, stdin).await
+    exchange(&mut asked(args)?, args, stdin).await
 }
 
 async fn exchange(

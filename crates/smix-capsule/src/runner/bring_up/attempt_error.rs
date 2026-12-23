@@ -12,6 +12,15 @@ pub enum AttemptError {
     /// made.
     #[error("mkdir .smix/runner: {0}")]
     RunnerDir(#[source] std::io::Error),
+    /// The phone is not registered any more, or whether it is could not be
+    /// read: it was sent nothing more.
+    #[error("{refused}{}", starting(.ended))]
+    Refused {
+        /// Why it may not be reached.
+        refused: smix_lease::reach::Refused,
+        /// The `xcodebuild` that was starting a runner there and was ended.
+        ended: Option<u32>,
+    },
     /// The runner's log file could not be created.
     #[error("create {}: {error}", .path.display())]
     Log {
@@ -187,6 +196,15 @@ fn either(said: &Result<String, String>) -> &str {
     match said {
         Ok(said) | Err(said) => said,
     }
+}
+
+fn starting(ended: &Option<u32>) -> String {
+    ended.map_or_else(String::new, |pid| {
+        format!(
+            "\nxcodebuild (pid {pid}), which was starting the runner there, was ended. What it \
+             had installed or started on the phone by then was left as it was."
+        )
+    })
 }
 
 fn crash_first(crash: &Option<String>) -> String {

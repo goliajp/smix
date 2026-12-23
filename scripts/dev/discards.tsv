@@ -376,3 +376,7 @@ crates/smix-adb/src/packages/processes.rs	user.parse().ok()	optional	the user pa
 crates/smix-adb/src/resumed.rs	n.parse().ok()	optional	a u or t token that is empty or too large for u32 names no user or task; the record is still read and the number is reported as absent
 crates/smix-runner-wire/src/windows.rs	let doc: Value = serde_json::from_str(&body[start..]).ok()?;	optional	a body that is not JSON is not the /windows list and yields None, as the doc comment states
 crates/smix-runner-wire/src/windows.rs	Self::try_from(doc).ok()	optional	JSON that is not the /windows shape is not the window list and yields None, as the doc comment states
+crates/smix-adapter-maestro/src/phone_gate.rs	let _ = tokio::time::timeout(ASKED_EVERY, self.told.notified()).await;	best-effort	whether it was told or the time ran out, the next turn of the loop asks the registry again
+crates/smix-capsule/src/android_bring_back/device.rs	smix_lease::reach::allowed(self.serial).ok()?;	optional	None is a screen that was not asked about; the bring-up asks again right after and says the refusal
+crates/smix-capsule/src/runner/bring_up.rs	let _ = child.kill();	best-effort	it fails only for an xcodebuild that ended by itself, which is what the kill is for
+crates/smix-capsule/src/runner/bring_up.rs	let _ = child.wait();	best-effort	only reaps the xcodebuild ended on the line before; how it ended is not said

@@ -17,7 +17,7 @@ impl App {
             let client = HttpRunnerClient::new(port)
                 .with_port_owner_check(Some(id.to_string()), probe.checker());
             if kind.is_physical() {
-                client.with_reach_check(smix_target::Phone::of(id).check())
+                client.with_reach_check(smix_target::Phone::of(id).guarded().check())
             } else {
                 client
             }
