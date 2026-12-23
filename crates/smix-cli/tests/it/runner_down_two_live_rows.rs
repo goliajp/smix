@@ -65,13 +65,16 @@ impl StandIn {
     /// who sent it.
     pub(super) fn ends(&self) -> bool {
         let deadline = std::time::Instant::now() + Duration::from_secs(5);
-        while self.runs() {
-            if std::time::Instant::now() >= deadline {
+        loop {
+            let began = std::time::Instant::now();
+            if !self.runs() {
+                return true;
+            }
+            if began >= deadline {
                 return false;
             }
             std::thread::sleep(Duration::from_millis(20));
         }
-        true
     }
 }
 

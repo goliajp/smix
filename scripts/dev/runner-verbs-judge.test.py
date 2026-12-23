@@ -78,11 +78,12 @@ def check(good, what):
 
 
 def ran(session, rows, more=""):
-    with tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False) as f:
-        f.writelines(json.dumps(r) + "\n" for r in rows)
-        f.write(more)
-    out = subprocess.run([sys.executable, JUDGE, session, f.name], capture_output=True, text=True)
-    os.unlink(f.name)
+    with tempfile.TemporaryDirectory() as d:
+        said = os.path.join(d, "said.jsonl")
+        with open(said, "w") as f:
+            f.writelines(json.dumps(r) + "\n" for r in rows)
+            f.write(more)
+        out = subprocess.run([sys.executable, JUDGE, session, said], capture_output=True, text=True)
     return out.returncode, out.stdout + out.stderr
 
 

@@ -272,24 +272,25 @@ mod tests {
     fn a_table_that_did_not_answer_is_not_a_machine_without_emulators() {
         let me = row(1, "smix");
         let args = |_| Ok(Some(words(&row(40, PHONE))));
-        let read = |rows: &[ProcRow],
-                    args: &dyn Fn(u32) -> Result<Option<Vec<String>>, procinfo::ProcUnreadable>,
-                    theirs| { read_from_table(rows, 1, args, |_| theirs) };
+        let table_of =
+            |rows: &[ProcRow],
+             args: &dyn Fn(u32) -> Result<Option<Vec<String>>, procinfo::ProcUnreadable>,
+             theirs| { read_from_table(rows, 1, args, |_| theirs) };
         let none = || {
             Ok(Table {
                 running: Vec::new(),
                 hidden: None,
             })
         };
-        assert!(read(&[], &args, false).is_err());
-        assert_eq!(read(std::slice::from_ref(&me), &args, false), none());
+        assert!(table_of(&[], &args, false).is_err());
+        assert_eq!(table_of(std::slice::from_ref(&me), &args, false), none());
         let both = [me, row(40, PHONE)];
-        let one = read(&both, &args, false).map(|table| table.running.len());
+        let one = table_of(&both, &args, false).map(|table| table.running.len());
         assert_eq!(one, Ok(1));
         // it ended between the two reads
-        assert_eq!(read(&both, &|_| Ok(None), false), none());
+        assert_eq!(table_of(&both, &|_| Ok(None), false), none());
         let eio = |_| Err(procinfo::ProcUnreadable("EIO".into()));
-        let why = read(&both, &eio, false);
+        let why = table_of(&both, &eio, false);
         assert!(
             why.as_ref()
                 .is_err_and(|e| e.contains("pid 40") && e.contains("EIO")),
@@ -303,9 +304,9 @@ mod tests {
         };
         let [me, ours] = both;
         let beside = [me, ours, row(41, "(qemu-system-aarch64)")];
-        let why = read(&beside, &named, false);
+        let why = table_of(&beside, &named, false);
         assert!(why.as_ref().is_err_and(|e| e.contains("pid 41")), "{why:?}");
-        let table = read(&beside, &named, true).expect("read");
+        let table = table_of(&beside, &named, true).expect("read");
         assert_eq!((table.running.len(), table.hidden), (1, Some(41)));
     }
 
@@ -313,11 +314,11 @@ mod tests {
     fn an_emulator_started_with_an_at_sign_is_one() {
         let started = row(
             9,
-            "/sdk/emulator/qemu/qemu-system-aarch64 @phone -port 5584",
+            "/sdk/emulator/qemu/qemu-system-aarch64 @phone -port 6584",
         );
         assert_eq!(
             emulator_process(&started),
-            Some(running(9, "phone", Some("5584")))
+            Some(running(9, "phone", Some("6584")))
         );
     }
 
