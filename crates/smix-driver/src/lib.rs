@@ -216,7 +216,7 @@ mod key_read;
 pub mod key_route;
 pub use ios_driver::key_asks::KeyAsks;
 pub use ios_driver::keyboard_record::KeyboardRecord;
-pub use ios_driver::keys::{AfterKey, HostKeys, KeyPressed};
+pub use ios_driver::keys::{AfterKey, HostKeys, KEYBOARD_STATE_ASKED_AGAIN_AFTER, KeyPressed};
 pub use key_read::{BackPressed, KeyRead, press_key_read};
 mod ios_driver {
     mod crown;

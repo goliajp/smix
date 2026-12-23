@@ -107,6 +107,15 @@ impl BindingDriver {
         self
     }
 
+    /// Ask a runner that answered that it has no `/keyboard-state` again
+    /// once `after` has passed, instead of
+    /// [`KEYBOARD_STATE_ASKED_AGAIN_AFTER`](crate::KEYBOARD_STATE_ASKED_AGAIN_AFTER).
+    #[must_use]
+    pub fn with_keyboard_state_asked_again_after(mut self, after: std::time::Duration) -> Self {
+        self.keys.ask_again_after = after;
+        self
+    }
+
     /// The failure `e` is, as the drivers read it: a runner that answered it
     /// has no such route is asked what it is. The binding does not say which
     /// platform it drives, so the hint names both.
@@ -151,7 +160,11 @@ impl BindingDriver {
         Ok(BindingSession {
             driver: Self {
                 runner,
-                keys: KeyPath::with(Arc::clone(&self.keys.host), Arc::clone(&self.keys.record)),
+                keys: KeyPath::with(
+                    Arc::clone(&self.keys.host),
+                    Arc::clone(&self.keys.record),
+                    self.keys.ask_again_after,
+                ),
                 platform: OnceCell::new(),
             },
             id: reply.session_id,

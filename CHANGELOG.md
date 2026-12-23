@@ -2590,6 +2590,12 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Fixed
 
+- **A long session notices a newer iOS runner's `/keyboard-state`.** A driver
+  that once met a runner without the route never asked again, so after the
+  runner was replaced its keys still went out as if no hardware keyboard
+  could be set. It asks again after 30 seconds;
+  `with_keyboard_state_asked_again_after` on `IosDriver` and `BindingDriver`
+  gives another time.
 - **An Android emulator started by hand without `-port` counts in the device
   budget.** It held its memory and was left out, so a boot could be let in
   beside it that had no room. `smix sim budget` lists it as `avd:<name>` and
