@@ -28,6 +28,7 @@ fn simctl_unread(registry: SimRegistry) -> Running {
         )))
         .into(),
         emulators: Ok(vec!["emulator-5998".into(), PHONE.into()]),
+        not_ready: Vec::new(),
     }
 }
 
@@ -109,6 +110,7 @@ fn whether_a_device_runs_is_asked_only_when_something_would_hold_of_it() {
         registry: SimRegistry::default(),
         simulators: Err(ListUnread::Simulators(e)).into(),
         emulators: Ok(Vec::new()),
+        not_ready: Vec::new(),
     };
     let refused = unlisted(DeviceControlError::ListExited {
         subcommand: "list devices".into(),

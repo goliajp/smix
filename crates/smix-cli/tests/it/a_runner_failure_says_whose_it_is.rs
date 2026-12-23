@@ -157,8 +157,9 @@ fn up_with_a_wait_that_is_no_number() -> Output {
         "runner-whose-up-wait",
         "devices*) echo 'List of devices attached'; echo 'emulator-5998\tdevice'; exit 0;;",
     ));
-    let line = ["runner", "up", "--platform", "android", "--json"];
-    smix_on(&host, &[&line[..], &["--device", "emulator-5998"]].concat())
+    // nobody registered it, and its serial says which runner it has
+    let line = ["runner", "up", "--device", "emulator-5998", "--json"];
+    smix_on(&host, &line)
         .env("SMIX_RUNNER_UP_TIMEOUT_SECS", "soon")
         .output()
         .expect("smix runs")

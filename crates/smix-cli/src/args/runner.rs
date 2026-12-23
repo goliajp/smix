@@ -11,7 +11,8 @@ pub(crate) enum RunnerAction {
         device: String,
         /// Which runner to bring up: `ios` (XCUITest via xcodebuild) or
         /// `android` (the instrumentation APK). A registered device's own
-        /// kind decides when this is left out; an unregistered one is iOS. One
+        /// kind decides when this is left out; an unregistered one is
+        /// Android when it is an `emulator-<port>` serial and iOS otherwise. One
         /// that is not the device's is a usage error.
         #[arg(long, value_enum)]
         platform: Option<RunPlatform>,
@@ -173,8 +174,9 @@ pub(crate) enum RunnerAction {
     },
     /// Remove the Android instrumentation package `runner up` installed.
     ///
-    /// Android only: the iOS runner is not installed as a standalone
-    /// package, it is launched by xcodebuild and leaves nothing behind.
+    /// Android only. xcodebuild installs the iOS runner when it is brought
+    /// up, and it stays on the device: `smix sim uninstall` removes it, by
+    /// its bundle id.
     Uninstall {
         /// Which platform, for a device nothing says it of; one that is not
         /// the device's is a usage error.

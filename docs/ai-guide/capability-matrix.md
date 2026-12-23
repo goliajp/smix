@@ -164,7 +164,7 @@ act on the iOS runner recorded there.
 |---|---|---|---|
 | `runner_cycle` | emulator, physical-android | cycling restarts the xcodebuild test host, and the Android runner is an instrumentation smix is not wired to restart in place | `smix runner down --device <serial>`, then `smix runner up --device <serial> --platform android` |
 | `runner_supervise` | emulator, physical-android | cycling restarts the xcodebuild test host, and the Android runner is an instrumentation smix is not wired to restart in place | `smix runner down --device <serial>`, then `smix runner up --device <serial> --platform android` |
-| `runner_uninstall` | simulator, physical-ios | the iOS runner is installed by xcodebuild when it is brought up, and smix is not wired to take it off | `smix runner down --device <device>` stops it |
+| `runner_uninstall` | simulator, physical-ios | the iOS runner is installed by xcodebuild when it is brought up, and smix is not wired to take it off | `smix runner down --device <device>` stops it, and `smix sim uninstall --device <device> --app <the runner's bundle id>` removes it |
 | `runner_forward` | simulator | a simulator shares this machine's loopback, so its runner's port is already on 127.0.0.1 | reach the runner on the port `smix runner up` printed |
 | `runner_forward` | emulator, physical-android | `smix runner up` forwards the port over adb itself | bring the runner up; the forward stays for as long as it does |
 | `capsule_up` | emulator | a capsule is a boot without a window plus a runner, and an emulator gets the two from two commands | `smix sim boot --device <device>`, then `smix runner up --device <device> --platform android` |

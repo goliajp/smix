@@ -98,26 +98,34 @@ pub(crate) struct Running {
     registry: SimRegistry,
     simulators: OnceLock<Result<Vec<String>, ListUnread>>,
     emulators: Result<Vec<String>, ListUnread>,
+    /// Those adb lists as anything but ready: coming up, or not answering.
+    not_ready: Vec<String>,
 }
 
 impl Running {
     pub(crate) async fn listed() -> Self {
+        let mut not_ready = Vec::new();
         let emulators = smix_adb::AdbClient::new()
             .devices()
             .await
             .map(|devices| {
-                devices
-                    .into_iter()
-                    .filter(|d| d.state == "device")
-                    .map(|d| d.serial)
-                    .collect()
+                let (ready, others): (Vec<_>, Vec<_>) =
+                    devices.into_iter().partition(|d| d.state == "device");
+                not_ready = others.into_iter().map(|d| d.serial).collect();
+                ready.into_iter().map(|d| d.serial).collect()
             })
             .map_err(ListUnread::Emulators);
         Self {
             registry: crate::load_registry().registry,
             simulators: OnceLock::new(),
             emulators,
+            not_ready,
         }
+    }
+
+    /// Whether adb lists `serial` and does not call it ready.
+    pub(crate) fn lists_as_not_ready(&self, serial: &str) -> bool {
+        self.not_ready.iter().any(|listed| listed == serial)
     }
 
     fn simulators(&self) -> &Result<Vec<String>, ListUnread> {

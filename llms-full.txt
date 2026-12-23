@@ -3587,7 +3587,7 @@ With `--json`, typed before or after `--version`, the answer is one object:
 | `version` | the version, as in the text line: `"27.0.0"` |
 | `commit` | the 12-digit commit, or `null` where the build could not tell |
 | `wireSchema.supports` | the wire schemas this smix speaks to a runner, a list of numbers. A runner's `/health` names its own in `wireSchema.supports`, and `runner up` needs one in common |
-| `runnerSources.ios`, `runnerSources.android` | the stamp of the iOS and of the Android runner project this binary carries: the version, a space, and 16 hex digits read from the packed sources. `runner install --json` reports the iOS one as `after.stamp`. Two binaries with the same stamp build the same runner |
+| `runnerSources.ios`, `runnerSources.android` | the stamp of the iOS and of the Android runner project this binary carries: the version, a space, and 16 hex digits read from the packed sources. `runner install --json` reports the one of the platform it installed as `after.stamp`. Two binaries with the same stamp build the same runner |
 
 `--version` answers for the binary that was run and reads nothing else on
 the line: with `--host <HOST>` the other machine is not asked, and `--owner`

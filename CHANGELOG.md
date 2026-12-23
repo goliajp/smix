@@ -2180,6 +2180,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Added
 
+- **`smix runner up --device emulator-5554` brings the Android runner up**
+  without `--platform android`, registered or not. An unregistered serial was
+  taken for a simulator.
 - **`smix runner install --platform android`** extracts the Android runner's
   sources, for a machine that builds them with no network. It took the iOS
   ones alone.

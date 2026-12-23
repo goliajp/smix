@@ -115,8 +115,9 @@ SMIX_RUNNER_PORT=22091 smix tap "id:submit-button" --device emulator-5554
 smix runner down --platform android --device emulator-5554
 ```
 
-`--platform android` is not optional there and does not default: without it
-the runner comes up through Xcode, on a device that has none.
+From smix 27 the serial says which runner it is and `--platform android` can
+be left out. An older smix needs it: without it the runner comes up through
+Xcode, on a device that has none.
 
 Two things that look like device problems and are not:
 

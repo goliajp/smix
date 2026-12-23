@@ -37,7 +37,8 @@ pub(crate) fn kind_on(platform: RunPlatform, device: &str) -> DeviceKind {
     })
 }
 
-fn known(device: &str) -> Option<DeviceKind> {
+/// The kind `device` is registered as, else the one its form gives away.
+pub(super) fn known(device: &str) -> Option<DeviceKind> {
     crate::running_devices::kind_known(&crate::load_registry().registry, device)
 }
 

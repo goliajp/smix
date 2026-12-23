@@ -179,9 +179,11 @@ fn a_simulator_s_row_says_what_ends_it() {
     set_holder(&leases, SIMULATOR, a_process_that_has_ended()).expect("an ended holder");
     let said = refused(&host, SIMULATOR, 1);
     assert!(
-        said.contains("8081") && said.contains("smix sim shutdown"),
+        said.contains("8081") && said.contains("once it is off"),
         "{said}"
     );
+    // smix shuts down no device it did not boot, so the refusal names no command
+    assert!(!said.contains("smix sim shutdown"), "{said}");
     std::fs::remove_file(host.at("on")).expect("switched off");
     host.xcrun("*) echo 'simctl is not itself' >&2; exit 3;;");
     let said = refused(&host, SIMULATOR, 1);
@@ -208,6 +210,19 @@ fn an_emulator_adb_calls_offline_keeps_a_row_nothing_can_judge() {
     std::fs::write(file(&host, serial), ledger.to_string()).expect("write");
     let said = refused(&host, serial, 1);
     assert!(said.contains("its `later` row"), "{said}");
+
+    // its settings cannot be put back while it does not answer
+    std::fs::remove_file(file(&host, serial)).expect("the ledger");
+    record_boot(&leases, serial, true).expect("smix booted it");
+    let changes = vec![smix_lease::environment::EnvChange {
+        setting: "appearance".into(),
+        before: "light".into(),
+        app: None,
+    }];
+    add_resource(&leases, serial, Resource::Environment { changes }).expect("a setting");
+    set_holder(&leases, serial, a_process_that_has_ended()).expect("an ended holder");
+    let said = refused(&host, serial, 1);
+    assert!(said.contains("`smix sim shutdown --device"), "{said}");
     host.adb(&listed(""));
     cleared(&host, serial);
 }
