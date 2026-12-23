@@ -45,10 +45,11 @@ pub struct CapsuleState {
     /// the time this was written.
     #[serde(default)]
     pub runner: Option<smix_lease::ProcIdentity>,
-    /// Whether `capsule up` turned the simulator on: `down` turns off no
-    /// other.
+    /// Since when the device's ledger runs that began when `capsule up`
+    /// turned the simulator on: `down` turns off that boot and no other.
+    /// `None` when it was on already.
     #[serde(default)]
-    pub booted: bool,
+    pub booted: Option<String>,
     /// e.g. `http://127.0.0.1:8787` — smix-server entry point. `capsule
     /// down` posts to `{capture_endpoint}/api/capture/stop` to tear it
     /// back down.
@@ -221,7 +222,7 @@ mod record_tests {
             started_at: "2026-07-20T00:00:00Z".to_string(),
             runner_port: port,
             runner: None,
-            booted: true,
+            booted: Some("2026-07-20T00:00:00Z".into()),
             capture_endpoint: "http://127.0.0.1:9000".to_string(),
             window_was_on_screen: false,
             no_capture: false,

@@ -188,6 +188,12 @@ pub(crate) fn cycle_recorded(
             // asked about: the cycle brings the same runner back on the
             // same device and port for whoever is driving it — the
             // supervisor does this in the middle of somebody's run.
+            if let Err(why) = crate::capsule_runner::restarting(leases, &udid, &runner.proc) {
+                eprintln!(
+                    "warning: the capsule recorded on {udid} will not name its restarted runner, \
+                     so `smix capsule down` will refuse it: {why}"
+                );
+            }
             down_launcher(leases, &udid, &runner.proc).map_err(CycleError::Down)?;
             up_admitted(
                 attempter,
@@ -203,18 +209,7 @@ pub(crate) fn cycle_recorded(
                 },
                 build.target(),
             )
-            .map(|started| {
-                if let Some(now) = &started
-                    && let Err(why) =
-                        crate::capsule_runner::restarted(leases, &udid, &runner.proc, now)
-                {
-                    eprintln!(
-                        "warning: the capsule recorded on {udid} does not name its restarted \
-                         runner, so `smix capsule down` will refuse it: {why}"
-                    );
-                }
-                Cycled::Restarted(started)
-            })
+            .map(Cycled::Restarted)
             .map_err(|up| CycleError::Left {
                 error: Box::new(CycleError::Up(up)),
                 left: crate::left::Left::PreviousRunnerStopped {

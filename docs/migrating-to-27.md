@@ -144,7 +144,8 @@ upgrade. A record 26 left in a checkout is read and never written, deleted or
 acted on. `capsule up` in that checkout refuses while it is there, exit 1,
 `cause: "host"`, and starts nothing. `capsule down` there, with no capsule of 27
 recorded for the simulator, names it and stops nothing, exit 0, with its path in
-`oldRecord`; with one recorded, it takes that one down and does not look.
+`oldRecord`; with one recorded, it takes that one down and does not
+look at the store.
 
 A capsule now ends what it started and nothing else:
 
@@ -153,8 +154,9 @@ A capsule now ends what it started and nothing else:
   with the capsule. After `runner up`, run `runner down` before `capsule up`.
 - `capsule down` refuses, exit 1, when the runner on the simulator is not the
   one its capsule was brought up with.
-- `capsule down` leaves a simulator on that was on before `capsule up`. 26 shut
-  it down when smix had booted it, `sim boot` included.
+- `capsule down` leaves a simulator on that was on before `capsule up`, or that
+  smix turned on again since. 26 shut it down when smix had booted it, `sim boot`
+  included.
 
 Do not use capsules of 26 and of 27 on one simulator. 26 does not read the
 records of 27: its `capsule up` comes up on a simulator where a capsule of 27
@@ -2375,8 +2377,9 @@ the error still gives the device, ledger path and recovery advice.
 returned `String`, and so does `BringUpAttempter::attempt`
 (`AttemptError`): an implementation of the trait changes its return type,
 and returns `Attempt::Up { runner }`, the `smix_lease::ProcIdentity` of the
-`xcodebuild` it started. `up_on_with` gives that process back, or `None` when
-it started none, where it returned `()`.
+`xcodebuild` it started. `up_on_with`, `up_on` and `bring_up::bring_up` give
+that process back, or `None` when they started none, where they returned `()`;
+`bring_up` gives `None` for an Android runner.
 `error.to_string()` gives the sentence the `String` held. A `match` on
 `AlreadyServing::Refuse { message }` adds `..` or reads the new `by`
 field. `BringUpError::Fenced` and `BringUpError::Runner` hold

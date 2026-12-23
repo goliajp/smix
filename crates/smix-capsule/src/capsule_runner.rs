@@ -16,6 +16,9 @@ use crate::runner_state::{Lookup, find_recorded};
 /// The field of a capsule's record that names its runner.
 const RUNNER: &str = "runner";
 
+/// The field that names the process restarting that runner.
+const RESTARTED_BY: &str = "restarted_by";
+
 /// A runner that runs on a simulator, and what the ledger knows of whose it is.
 #[derive(Debug, Clone)]
 pub struct LiveRunner {
@@ -120,36 +123,83 @@ fn record_of(leases: &LeaseDir, udid: &str) -> Option<PathBuf> {
     Some(machine.join("capsules").join(format!("{udid}.json")))
 }
 
-/// A cycle ended the runner `was` on `udid` and started `now`: a capsule
-/// whose record names the first names the second from here on.
+/// Since when the ledger of `udid` runs, which a boot of smix's begins anew:
+/// what a capsule keeps to tell the boot it made from a later one.
 ///
 /// # Errors
 ///
-/// The record is there and was not read or written.
-pub(crate) fn restarted(
-    leases: &LeaseDir,
-    udid: &str,
-    was: &ProcIdentity,
-    now: &ProcIdentity,
-) -> Result<(), String> {
+/// The ledger was not read.
+pub fn ledger_since(leases: &LeaseDir, udid: &str) -> Result<Option<String>, String> {
+    smix_lease::store::read(leases, udid)
+        .map(|lease| lease.map(|lease| lease.acquired_at))
+        .map_err(|e| e.to_string())
+}
+
+/// The capsule recorded on `udid` and where, for a cycle to change.
+fn record_on(leases: &LeaseDir, udid: &str) -> Result<Option<(PathBuf, Record)>, String> {
     let Some(path) = record_of(leases, udid) else {
-        return Ok(());
+        return Ok(None);
     };
     let said = |e: &dyn std::fmt::Display| format!("{}: {e}", path.display());
     let text = match std::fs::read_to_string(&path) {
         Ok(text) => text,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(said(&e)),
     };
-    let mut record: serde_json::Value = serde_json::from_str(&text).map_err(|e| said(&e))?;
-    let named: Option<ProcIdentity> =
-        serde_json::from_value(record[RUNNER].clone()).map_err(|e| said(&e))?;
-    if !named.is_some_and(|named| same_process(&named, was)) {
+    let record = serde_json::from_str(&text).map_err(|e| said(&e))?;
+    Ok(Some((path, record)))
+}
+
+type Record = serde_json::Map<String, serde_json::Value>;
+
+/// Set `field` of a capsule's record to the process `to`, when `of` names the
+/// process in its field `named`.
+fn set_beside(
+    leases: &LeaseDir,
+    udid: &str,
+    (named, of): (&str, &ProcIdentity),
+    (field, to): (&str, &ProcIdentity),
+) -> Result<(), String> {
+    let Some((path, mut record)) = record_on(leases, udid)? else {
+        return Ok(());
+    };
+    let said = |e: &dyn std::fmt::Display| format!("{}: {e}", path.display());
+    let there: Option<ProcIdentity> = match record.get(named) {
+        Some(there) => serde_json::from_value(there.clone()).map_err(|e| said(&e))?,
+        None => None,
+    };
+    if !there.is_some_and(|there| same_process(&there, of)) {
         return Ok(());
     }
-    record[RUNNER] = serde_json::to_value(now).map_err(|e| said(&e))?;
+    record.insert(
+        field.into(),
+        serde_json::to_value(to).map_err(|e| said(&e))?,
+    );
     let json = serde_json::to_vec_pretty(&record).map_err(|e| said(&e))?;
     replace_file(&path, &json).map_err(|e| said(&e))
+}
+
+/// This process is about to end the runner `was` on `udid` and start it
+/// again: a capsule whose record names `was` names what this process starts
+/// there from now on, see [`started`].
+///
+/// # Errors
+///
+/// The record is there and was not read or written.
+pub(crate) fn restarting(leases: &LeaseDir, udid: &str, was: &ProcIdentity) -> Result<(), String> {
+    let me = smix_lease::store::identify_self();
+    set_beside(leases, udid, (RUNNER, was), (RESTARTED_BY, &me))
+}
+
+/// This process started the runner `now` on `udid`: the capsule whose runner
+/// it is restarting names it.
+///
+/// # Errors
+///
+/// As [`restarting`].
+pub(crate) fn started(leases: &LeaseDir, udid: &str, now: &ProcIdentity) -> Result<(), String> {
+    let me = smix_lease::store::identify_self();
+    set_beside(leases, udid, (RESTARTED_BY, &me), (RUNNER, now))
 }
 
 #[cfg(test)]
@@ -208,26 +258,33 @@ mod tests {
         let machine = tempfile::tempdir().expect("a directory");
         let leases = LeaseDir::at(machine.path().join("leases"));
         let (was, now, other) = (process(7), process(8), process(9));
-        restarted(&leases, "U", &was, &now).expect("no capsule, nothing to say");
+        let cycle = || restarting(&leases, "U", &was).and_then(|()| started(&leases, "U", &now));
+        cycle().expect("no capsule, nothing to say");
         assert!(!machine.path().join("capsules").exists());
 
         let path = record_of(&leases, "U").expect("a place");
         let named = || -> serde_json::Value {
             serde_json::from_str(&std::fs::read_to_string(&path).expect("read")).expect("JSON")
         };
-        let write = |runner: &ProcIdentity| {
-            let record = serde_json::json!({ "udid": "U", "runner": runner });
+        let write = |record: serde_json::Value| {
             replace_file(&path, record.to_string().as_bytes()).expect("write");
         };
-        write(&other);
-        restarted(&leases, "U", &was, &now).expect("another's capsule");
+        write(serde_json::json!({ "udid": "U", "runner": other }));
+        cycle().expect("another's capsule");
         assert_eq!(named()["runner"]["pid"], 9);
-        write(&was);
-        restarted(&leases, "U", &was, &now).expect("its own");
+        write(serde_json::json!({ "udid": "U", "runner": was }));
+        started(&leases, "U", &now).expect("a bring-up that restarts nothing");
+        assert_eq!(named()["runner"]["pid"], 7);
+        cycle().expect("its own");
         assert_eq!(named()["runner"]["pid"], 8);
+        started(&leases, "U", &other).expect("its second attempt");
+        assert_eq!(named()["runner"]["pid"], 9);
         assert_eq!(named()["udid"], "U");
+        write(serde_json::json!({ "runner": was, "restarted_by": other }));
+        started(&leases, "U", &now).expect("another process restarts it");
+        assert_eq!(named()["runner"]["pid"], 7);
 
         std::fs::write(&path, "not JSON").expect("damage it");
-        assert!(restarted(&leases, "U", &was, &now).is_err());
+        assert!(cycle().is_err());
     }
 }

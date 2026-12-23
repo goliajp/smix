@@ -29,6 +29,7 @@ pub fn up(
         opts,
         RunnerTarget::Simulator,
     )
+    .map(|_| ())
 }
 
 /// [`up`], with the device world said explicitly (the target carries the
@@ -46,7 +47,7 @@ pub fn up_on(
     runner_project: Option<&Path>,
     opts: UpOptions,
     target: RunnerTarget<'_>,
-) -> Result<(), UpError> {
+) -> Result<Option<ProcIdentity>, UpError> {
     let leases = machine_leases().map_err(UpError::NoLedgers)?;
     up_admitted(
         &mut RealBringUp,
@@ -59,7 +60,6 @@ pub fn up_on(
         opts,
         target,
     )
-    .map(|_| ())
 }
 
 /// Bring the runner up, retrying once as an attach if the first attempt

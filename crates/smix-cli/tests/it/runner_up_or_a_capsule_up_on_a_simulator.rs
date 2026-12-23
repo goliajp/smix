@@ -163,4 +163,10 @@ fn capsule_up_boots_the_simulator_starts_its_runner_and_records_the_capsule() {
     );
     assert_eq!(capsule["runner_port"], b.port, "{capsule}");
     assert_eq!(capsule["no_capture"], true, "{capsule}");
+    // the process it started and the boot it made, which `down` goes by
+    assert_eq!(capsule["runner"]["pid"], b.started[0], "{capsule}");
+    let leases = LeaseDir::at(b.host.machine.join("leases"));
+    let ledger = smix_lease::store::read(&leases, SIMULATOR).expect("the ledger reads");
+    let since = ledger.expect("a ledger for the simulator").acquired_at;
+    assert_eq!(capsule["booted"], since, "{capsule}");
 }

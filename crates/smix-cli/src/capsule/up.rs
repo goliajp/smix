@@ -26,20 +26,8 @@ pub(crate) async fn up(opts: UpOptions<'_>) -> Result<(), CapsuleUpError> {
         });
     }
     let leases = smix_capsule::runner::machine_leases().map_err(CapsuleUpError::RunnerUnread)?;
-    let live = capsule_runner::live_runner(&leases, opts.udid);
-    // the capsule that is up on this runner already goes on being this one
-    let mut goes_on = None;
-    if let Some(live) = live.map_err(CapsuleUpError::RunnerUnread)? {
-        let recorded = records.read(opts.udid).map_err(CapsuleUpError::Record)?;
-        goes_on = recorded.filter(|c| capsule_runner::is_the_capsule_s(c.runner.as_ref(), &live));
-        if goes_on.is_none() {
-            return Err(CapsuleUpError::RunnerNotACapsuleS {
-                udid: opts.udid.to_string(),
-                runner: live.to_string(),
-            });
-        }
-    }
-    let mut booted = goes_on.is_some_and(|c| c.booted);
+    let goes_on = no_other_runner(&leases, &records, opts.udid)?;
+    let mut booted_here = false;
     let simctl = smix_simctl::SimctlClient::new();
     let devices = simctl
         .list_devices()
@@ -72,6 +60,7 @@ pub(crate) async fn up(opts: UpOptions<'_>) -> Result<(), CapsuleUpError> {
     let mut rollback_token = None;
     let mut capture = None;
     let mut capture_started = false;
+    let mut another_s = None;
     let runner = smix_capsule::bring_up::bring_up(
         crate::host::host(),
         opts.root,
@@ -79,7 +68,13 @@ pub(crate) async fn up(opts: UpOptions<'_>) -> Result<(), CapsuleUpError> {
         opts.runner_port,
         request,
         |claim| {
-            booted |= claim != BootClaim::LeaveUnclaimed;
+            booted_here = claim == BootClaim::ClaimAsOurs;
+            // a boot takes long enough for somebody else's to come up
+            if let Err(error) = no_other_runner(&leases, &records, opts.udid) {
+                let said = error.to_string();
+                another_s = Some(error);
+                return std::future::ready(Err(said));
+            }
             std::future::ready(match start_capture(&opts, mode) {
                 Ok(token) => {
                     capture_started = !opts.no_capture;
@@ -95,7 +90,15 @@ pub(crate) async fn up(opts: UpOptions<'_>) -> Result<(), CapsuleUpError> {
         },
     )
     .await;
-    if let Err(error) = runner {
+    // one that answered already was left as it was, and is not this capsule's
+    // unless the capsule goes on
+    let runner = runner.map(|started| {
+        if started.is_none() && goes_on.is_none() {
+            another_s = no_other_runner(&leases, &records, opts.udid).err();
+        }
+    });
+    let failed = another_s.map(Ok).or(runner.err().map(Err));
+    if let Some(failed) = failed {
         // a capture that started and gave no token is still running
         let unstopped = capture_started && rollback_token.is_none();
         let rollback = rollback_token.and_then(|token| {
@@ -103,19 +106,27 @@ pub(crate) async fn up(opts: UpOptions<'_>) -> Result<(), CapsuleUpError> {
             let body = serde_json::json!({ "udid": opts.udid, "token": token });
             post_json(&url, &body.to_string()).err()
         });
-        let error = CapsuleUpError::Runner {
-            error: Box::new(error),
-            capture,
-            udid: opts.udid.to_string(),
-            rollback,
+        let udid = opts.udid.to_string();
+        let error = match failed {
+            Ok(refused) => {
+                if let Some(why) = rollback {
+                    eprintln!("capsule up: the capture that was started was not taken back: {why}");
+                }
+                if booted_here {
+                    CapsuleUpError::left(refused, Left::SimulatorBooted { udid: udid.clone() })
+                } else {
+                    refused
+                }
+            }
+            Err(error) => CapsuleUpError::Runner {
+                error: Box::new(error),
+                capture,
+                udid: udid.clone(),
+                rollback,
+            },
         };
         return Err(if unstopped {
-            CapsuleUpError::left(
-                error,
-                Left::CaptureNotRolledBack {
-                    udid: opts.udid.to_string(),
-                },
-            )
+            CapsuleUpError::left(error, Left::CaptureNotRolledBack { udid })
         } else {
             error
         });
@@ -126,6 +137,14 @@ pub(crate) async fn up(opts: UpOptions<'_>) -> Result<(), CapsuleUpError> {
         eprintln!("warning: the capsule's record names no runner: {why}");
         None
     });
+    let booted = if booted_here {
+        capsule_runner::ledger_since(&leases, opts.udid).unwrap_or_else(|why| {
+            eprintln!("warning: `capsule down` will leave the simulator on: {why}");
+            None
+        })
+    } else {
+        goes_on.and_then(|c| c.booted)
+    };
     let state = CapsuleState {
         mode,
         udid: opts.udid.to_string(),
@@ -148,6 +167,31 @@ pub(crate) async fn up(opts: UpOptions<'_>) -> Result<(), CapsuleUpError> {
         )
     })?;
     Ok(())
+}
+
+/// The capsule recorded on `udid` whose runner runs there, which goes on
+/// being the one that is up; `None` when no runner runs.
+///
+/// # Errors
+///
+/// A runner runs that no capsule of this smix has, or none of it was read.
+fn no_other_runner(
+    leases: &smix_lease::store::LeaseDir,
+    records: &Records,
+    udid: &str,
+) -> Result<Option<CapsuleState>, CapsuleUpError> {
+    let live = capsule_runner::live_runner(leases, udid).map_err(CapsuleUpError::RunnerUnread)?;
+    let Some(live) = live else {
+        return Ok(None);
+    };
+    let recorded = records.read(udid).map_err(CapsuleUpError::Record)?;
+    recorded
+        .filter(|c| capsule_runner::is_the_capsule_s(c.runner.as_ref(), &live))
+        .map(Some)
+        .ok_or_else(|| CapsuleUpError::RunnerNotACapsuleS {
+            udid: udid.to_string(),
+            runner: live.to_string(),
+        })
 }
 
 fn start_capture(opts: &UpOptions<'_>, mode: CapsuleMode) -> Result<Option<String>, CaptureStart> {

@@ -152,12 +152,7 @@ pub(crate) async fn down(udid: &str) -> Result<(), CapsuleDownError> {
         Ok(stopped) => (Ok(()), stopped),
         Err(e) => (Err(e), StoppedByMe::default()),
     };
-    let verdict = if state.booted {
-        device_teardown(&state.udid)
-    } else {
-        // on before the capsule was brought up, whoever turned it on
-        Teardown::NotOurs
-    };
+    let verdict = capsule_s_teardown(&state);
     let Plan {
         stop_capture,
         shutdown,
@@ -250,6 +245,22 @@ fn stop_runner(udid: &str, port: u16) -> Result<StoppedByMe, DownError> {
         smix_capsule::runner::machine_leases().map_err(|why| DownError::refused(None, why))?;
     let stopped = smix_capsule::runner::down_bound(&leases, udid, port)?;
     Ok(stopped.by_me())
+}
+
+/// Whether the boot that is on is the one `capsule up` made. The simulator can
+/// have been on before it, or have been turned off since and on again by
+/// somebody else.
+fn capsule_s_teardown(state: &crate::capsule::CapsuleState) -> Teardown {
+    let Some(booted) = &state.booted else {
+        return Teardown::NotOurs;
+    };
+    let since = smix_capsule::runner::machine_leases()
+        .and_then(|leases| smix_capsule::capsule_runner::ledger_since(&leases, &state.udid));
+    match since {
+        Ok(since) if since.as_ref() != Some(booted) => Teardown::NotOurs,
+        // one that was not read is said by the question that needs it
+        Ok(_) | Err(_) => device_teardown(&state.udid),
+    }
 }
 
 fn device_teardown(udid: &str) -> Teardown {
