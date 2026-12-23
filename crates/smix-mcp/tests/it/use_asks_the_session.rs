@@ -135,3 +135,19 @@ fn an_app_taken_out_to_be_brought_up_again_goes_back_when_that_fails() {
     // held from the first look at what is bound until the device is
     assert_eq!(body.matches("self.app.lock()").count(), 1, "{body}");
 }
+
+/// The first device is let go after the second one's cheap refusals and
+/// before anything is started on the second.
+#[test]
+fn a_session_lets_its_device_go_before_it_brings_another_up() {
+    let body: String = super::tool_bodies::tools()["smix_use"]
+        .split_whitespace()
+        .collect();
+    let at = |what: &str| {
+        assert_eq!(body.matches(what).count(), 1, "{what}: {body}");
+        body.find(what)
+    };
+    let asked = at("device_hold::could_take(");
+    let let_go = at(".let_go_of(&mutslot,&old,LetGoFor::Move)");
+    assert!(asked < let_go && let_go < at("ios::bring_up("), "{body}");
+}

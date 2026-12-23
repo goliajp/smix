@@ -1,3 +1,4 @@
+use crate::idle_release::{LetGo, LetGoFor, NotLetGo};
 use crate::*;
 use smix_mcp::device_hold;
 use smix_mcp::read_back::{self, ReadBack};
@@ -39,7 +40,7 @@ impl SmixMcpService {
     }
 
     #[tool(
-        description = "Bind this session to an iOS simulator, an Android emulator or an Android phone registered with `smix sim register`, and bring its runner up. Whether a phone is registered is for its owner to decide: ask them first, never run that command on your own. A simulator that is off is booted; an emulator is not: start it with `smix sim boot` first, since one started any other way is refused. A device another session holds is refused and left alone. Everything else drives whatever this last chose. Call it again with another udid to switch. Answers verified: true when the runner's port answers /health afterwards, and fails when the port refuses a connection, with the error's data naming what was read; a read that gives nothing either way answers verified: false with the reason."
+        description = "Bind this session to an iOS simulator, an Android emulator or an Android phone registered with `smix sim register`, and bring its runner up. Whether a phone is registered is for its owner to decide: ask them first, never run that command on your own. A simulator that is off is booted; an emulator is not: start it with `smix sim boot` first, since one started any other way is refused. A device another session holds is refused and left alone. Everything else drives whatever this last chose. Call it again with another udid to switch: the device this session was driving is let go first, its runner stopped when this session drove it, and the switch is refused when it cannot be let go. Answers verified: true when the runner's port answers /health afterwards, and fails when the port refuses a connection, with the error's data naming what was read; a read that gives nothing either way answers verified: false with the reason."
     )]
     /// CLI: smix runner up
     async fn smix_use(
@@ -87,10 +88,42 @@ impl SmixMcpService {
             );
         }
 
+        // one device to a session: the one it has is let go before another is
+        // brought up, and nothing is once that fails
+        let mut moved = None;
+        if let Some(old) = self.session.current().filter(|_| !same) {
+            device_hold::could_take(target.kind, &udid).map_err(|why| {
+                McpError::invalid_params(format!("{why}; {} stays bound", old.udid), None)
+            })?;
+            let let_go = self
+                .let_go_of(&mut slot, &old, LetGoFor::Move)
+                .await
+                .map_err(|e| {
+                    let (NotLetGo::Refused(why) | NotLetGo::NotStopped(why)) = e;
+                    let said = smix_mcp::session::not_moved(&why, &old.udid, &udid);
+                    McpError::internal_error(said, None)
+                })?;
+            *slot = None;
+            self.session.release();
+            moved = Some((old, let_go));
+        }
+        let unbound = |mut e: McpError| {
+            if let Some((old, _)) = &moved {
+                let old = &old.udid;
+                e.message = format!(
+                    "{}\nthis session is bound to nothing now: {old} was let go before {udid} \
+                     was tried",
+                    e.message
+                )
+                .into();
+            }
+            e
+        };
+
         let app = params.bundle_id.clone();
         match platform {
-            Platform::Ios => ios::bring_up(&target, app).await?,
-            Platform::Android => android::bring_up(&target, app).await?,
+            Platform::Ios => ios::bring_up(&target, app).await.map_err(unbound)?,
+            Platform::Android => android::bring_up(&target, app).await.map_err(unbound)?,
         }
 
         // Rebuild rather than reconfigure: an App is bound to its port at
@@ -131,7 +164,8 @@ impl SmixMcpService {
             }
             Ok(())
         }
-        .await;
+        .await
+        .map_err(unbound);
         // the session is still bound to a device it had, with its lease
         if ready.is_ok() || kept {
             *slot = Some(next);
@@ -145,11 +179,23 @@ impl SmixMcpService {
         });
         self.activity.touch();
         self.activity.reset_beat();
-        tap_report::acted(
+        let driving = format!("driving {udid} on port {port}");
+        let (said, released) = match &moved {
+            None => (driving, None),
+            Some((old, LetGo::Left(why))) => {
+                (format!("unbound {}: {why}; {driving}", old.udid), None)
+            }
+            Some((old, LetGo::Stopped(stopped))) => (
+                format!("released {} on port {}; {driving}", old.udid, old.port),
+                Some(ReadBack::of_release(old.port, stopped)),
+            ),
+        };
+        let answered = tap_report::acted(
             "smix_use",
-            format!("driving {udid} on port {port}"),
+            said,
             &ReadBack::of_runner(port, true, &smix_capsule::read_health(port)),
-        )
+        );
+        tap_report::with_released(answered, released.as_ref())
     }
 
     #[tool(
@@ -165,27 +211,28 @@ impl SmixMcpService {
                 &ReadBack::unread(read_back::NOTHING_BOUND),
             );
         };
-        if let Err(kept) = smix_mcp::may_reach(bound.kind, &bound.udid) {
-            let lease = device_hold::leave(app.as_mut(), &bound.udid)
-                .map_err(|why| McpError::internal_error(why, None))?;
-            self.session.release();
-            return tap_report::acted(
-                "smix_release",
-                format!("unbound {}. {}", bound.udid, kept.left(lease)),
-                &ReadBack::unread(read_back::RUNNER_LEFT),
-            );
-        }
-        let port = bound.port;
-        if let Some(app) = app.as_mut() {
-            device_hold::take(app, bound.kind, &bound.udid)
-                .map_err(|why| McpError::internal_error(why, None))?;
-        }
-        let stopped = self.give_back(&mut app, &bound).await?;
+        let let_go = self
+            .let_go_of(&mut app, &bound, LetGoFor::Release)
+            .await
+            .map_err(|e| {
+                let why = match e {
+                    NotLetGo::Refused(why) => why,
+                    NotLetGo::NotStopped(why) => smix_mcp::session::still_bound(&why, &bound.udid),
+                };
+                McpError::internal_error(why, None)
+            })?;
         self.session.release();
-        tap_report::acted(
-            "smix_release",
-            format!("released {} on port {port}", bound.udid),
-            &ReadBack::of_release(port, &stopped),
-        )
+        let (udid, port) = (&bound.udid, bound.port);
+        let (said, read) = match let_go {
+            LetGo::Left(why) => (
+                format!("unbound {udid}. {why}"),
+                ReadBack::unread(read_back::RUNNER_LEFT),
+            ),
+            LetGo::Stopped(stopped) => (
+                format!("released {udid} on port {port}"),
+                ReadBack::of_release(port, &stopped),
+            ),
+        };
+        tap_report::acted("smix_release", said, &read)
     }
 }

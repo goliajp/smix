@@ -1346,6 +1346,12 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Changed
 
+- **`smix_use` lets the device it was driving go before it takes another.** 26
+  left the first device's runner up and its lease in this session's name. Now
+  the runner is stopped when this session drove it, the structured result says
+  under `released` whether it was read to be gone, and the switch is refused,
+  with the session still on the first device, when that one cannot be let go or
+  somebody holds the next.
 - **`smix_devices` lists more than simulators.** The answer is an array as
   before, and each row has five more keys, `kind`, `platform`, `alias`,
   `usable` and `why`: running Android emulators and every registered device

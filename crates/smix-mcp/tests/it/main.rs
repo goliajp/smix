@@ -20,6 +20,7 @@ mod a_registered_phone;
 mod a_release_ends_the_bound_device_s_runner;
 mod a_scope_keeps_every_tool_off_its_devices;
 mod a_session_app_is_built_from_the_device_s_kind;
+mod a_session_that_moves_gives_the_first_device_back;
 mod a_shared_reason_is_written_once;
 mod a_stray_print_stays_off_the_channel;
 mod a_television_refuses_a_swipe;

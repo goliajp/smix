@@ -25,6 +25,23 @@ pub fn hold(app: &mut App, id: &str) -> Result<(), AdmissionError> {
     Ok(())
 }
 
+/// Whether [`take`] would be refused for whose device `id` is, asked before
+/// anything is let go of for it. An iOS device is not asked about.
+///
+/// # Errors
+///
+/// Why this session may not drive it.
+pub fn could_take(kind: DeviceKind, id: &str) -> Result<(), String> {
+    match kind {
+        DeviceKind::Simulator | DeviceKind::PhysicalIos => return Ok(()),
+        DeviceKind::Emulator => smix_capsule::device_fence::check(id).map_err(String::from)?,
+        // registering it was its owner's answer, which `may_reach` asks for
+        DeviceKind::PhysicalAndroid => {}
+    }
+    let leases = smix_capsule::runner::machine_leases()?;
+    smix_capsule::holder_gate::android_gate(&leases, id, false, "up").map_err(String::from)
+}
+
 /// Take the Android device `id` for `app`: whether smix answers for it and
 /// whose run is on it, then its lease unless the ledger has it as this
 /// session's. Asked each time: a person can give the device to somebody else
@@ -34,14 +51,11 @@ pub fn hold(app: &mut App, id: &str) -> Result<(), AdmissionError> {
 ///
 /// Why this session may not drive it.
 pub fn take(app: &mut App, kind: DeviceKind, id: &str) -> Result<(), String> {
+    could_take(kind, id)?;
     match kind {
         DeviceKind::Simulator | DeviceKind::PhysicalIos => return Ok(()),
-        DeviceKind::Emulator => smix_capsule::device_fence::check(id).map_err(String::from)?,
-        // registering it was its owner's answer, which `may_reach` asks for
-        DeviceKind::PhysicalAndroid => {}
+        DeviceKind::Emulator | DeviceKind::PhysicalAndroid => {}
     }
-    let leases = smix_capsule::runner::machine_leases()?;
-    smix_capsule::holder_gate::android_gate(&leases, id, false, "up").map_err(String::from)?;
     if holds(app, id) {
         return Ok(());
     }
@@ -55,6 +69,28 @@ pub fn holds(app: &App, id: &str) -> bool {
         && smix_lease::store::LeaseDir::machine()
             .and_then(|leases| smix_lease::store::read(&leases, id).ok().flatten())
             .is_some_and(|lease| lease.holder.pid == std::process::id())
+}
+
+/// Why the runner of `id`, a device this session does not hold, is left when
+/// the session moves on: another live session has it, or nothing here drove it.
+#[must_use]
+pub fn not_this_session_s(id: &str) -> String {
+    let holder = smix_lease::store::LeaseDir::machine()
+        .and_then(|leases| smix_lease::store::read(&leases, id).ok().flatten())
+        .map(|lease| lease.holder)
+        .filter(|holder| holder.pid != std::process::id())
+        .filter(|holder| {
+            smix_lease::holder::probe_checked(holder).is_ok_and(|live| live.identity_matches)
+        });
+    match holder {
+        Some(holder) => format!(
+            "another session holds {id} now (pid {}), so its runner was left as it is",
+            holder.pid
+        ),
+        None => format!(
+            "{id} was bound and this session never drove it, so its runner was left as it is"
+        ),
+    }
 }
 
 /// Give `id`'s lease back when `app` holds it, for a device this session

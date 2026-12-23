@@ -67,6 +67,30 @@ pub fn with_after(
     result
 }
 
+/// `result` of a `smix_use` that let another device go first, with what was
+/// read of that device's runner under `released`. A runner that still answers
+/// fails the call, as it fails `smix_release`.
+pub fn with_released(
+    result: Result<CallToolResult, McpError>,
+    released: Option<&ReadBack>,
+) -> Result<CallToolResult, McpError> {
+    let Some(released) = released else {
+        return result;
+    };
+    let mut result = result?;
+    if released.fails() {
+        let why = released.why().unwrap_or_default();
+        return Err(McpError::internal_error(
+            format!("the runner released first still answers\n{why}"),
+            differs_data("smix_use", released),
+        ));
+    }
+    if let Some(serde_json::Value::Object(fields)) = &mut result.structured_content {
+        fields.insert("released".into(), released.fields());
+    }
+    Ok(result)
+}
+
 /// `result` with how the chain ended and how long it was walked added to its
 /// structured fields; `ok`, `verified` and `why` stay.
 pub fn with_chain(
@@ -123,6 +147,28 @@ mod tests {
 
     fn point() -> Selector {
         Selector::Point { nx: 0.5, ny: 0.72 }
+    }
+
+    #[test]
+    fn a_device_let_go_whose_runner_still_answers_fails_the_use_of_the_next() {
+        let gone = ReadBack::of_runner(1, false, &smix_capsule::HealthRead::Refused);
+        let used = || acted("smix_use", "driving B", &gone);
+        let plain = with_released(used(), None).expect("nothing was let go");
+        let fields = plain.structured_content.expect("fields");
+        assert!(fields.get("released").is_none(), "{fields}");
+
+        let moved = with_released(used(), Some(&gone)).expect("it is gone");
+        let fields = moved.structured_content.expect("fields");
+        assert_eq!(fields["released"]["verified"], true, "{fields}");
+
+        let there = ReadBack::differs(
+            smix_sdk::Cause::Smix,
+            smix_runner_wire::ReadValue::flag(true),
+            "it answers",
+        );
+        let e = with_released(used(), Some(&there)).expect_err("it still answers");
+        assert!(e.message.contains("still answers"), "{e:?}");
+        assert_eq!(e.data.expect("data")["verb"], "smix_use");
     }
 
     #[test]

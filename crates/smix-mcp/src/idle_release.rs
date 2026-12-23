@@ -4,13 +4,76 @@
 
 use std::time::{Duration, Instant};
 
-use rmcp::ErrorData as McpError;
-use smix_mcp::{Bound, Released, Route, release_route};
+use smix_mcp::{Bound, Released, Route, device_hold, release_route};
 use smix_sdk::App;
 
 use crate::SmixMcpService;
 
+/// Who asks for the bound device to be let go of.
+#[derive(Clone, Copy)]
+pub(crate) enum LetGoFor {
+    /// `smix_release`: the caller says to stop the runner.
+    Release,
+    /// `smix_use` of another device: only a runner that is this session's.
+    Move,
+}
+
+/// What letting the bound device go came to.
+pub(crate) enum LetGo {
+    /// Its runner was stopped.
+    Stopped(Released),
+    /// Its runner was left; the sentence says why.
+    Left(String),
+}
+
+/// Why the bound device was not let go of.
+pub(crate) enum NotLetGo {
+    /// This session may not take it, or its lease was not given back.
+    Refused(String),
+    /// Its runner did not stop.
+    NotStopped(String),
+}
+
 impl SmixMcpService {
+    /// Whether the bound device's runner is this session's to stop. Driving an
+    /// iOS device that SMIX_UDID named takes no lease, so what says so there is
+    /// a tool's use of it.
+    fn ours(&self, app: Option<&App>, bound: &Bound) -> bool {
+        let driven = match release_route(bound.kind) {
+            Route::Apple => self.activity.driven(),
+            Route::Android => false,
+        };
+        driven || app.is_some_and(|app| device_hold::holds(app, &bound.udid))
+    }
+
+    /// Let the bound device go, for `asked`. The binding is the caller's to
+    /// drop, once this has succeeded.
+    pub(crate) async fn let_go_of(
+        &self,
+        app: &mut Option<App>,
+        bound: &Bound,
+        asked: LetGoFor,
+    ) -> Result<LetGo, NotLetGo> {
+        if let Err(kept) = smix_mcp::may_reach(bound.kind, &bound.udid) {
+            return device_hold::leave(app.as_mut(), &bound.udid)
+                .map(|lease| LetGo::Left(kept.left(lease)))
+                .map_err(NotLetGo::Refused);
+        }
+        match asked {
+            LetGoFor::Move if !self.ours(app.as_ref(), bound) => {
+                return Ok(LetGo::Left(device_hold::not_this_session_s(&bound.udid)));
+            }
+            LetGoFor::Move | LetGoFor::Release => {}
+        }
+        if let Some(app) = app.as_mut() {
+            device_hold::take(app, bound.kind, &bound.udid).map_err(NotLetGo::Refused)?;
+        }
+        self.give_back(app, bound)
+            .await
+            .map(LetGo::Stopped)
+            .map_err(NotLetGo::NotStopped)
+    }
+
     /// A tool is about to run against the bound device: note it, and keep
     /// the ledger's heartbeat within a minute of it.
     pub(crate) fn note_command(&self, app: &App, udid: &str) {
@@ -27,11 +90,7 @@ impl SmixMcpService {
 
     /// Take the bound device's runner down and give the device's lease back.
     /// The binding is the caller's to drop, once this has succeeded.
-    pub(crate) async fn give_back(
-        &self,
-        app: &mut Option<App>,
-        bound: &Bound,
-    ) -> Result<Released, McpError> {
+    async fn give_back(&self, app: &mut Option<App>, bound: &Bound) -> Result<Released, String> {
         // An MCP release runs without anyone watching, so it ends only the
         // bound device's runner: ending another session's runner from here
         // would be the same accident as before, with nobody present to
@@ -51,10 +110,7 @@ impl SmixMcpService {
         })
         .await
         .map_err(|e| format!("runner down panicked: {e}"))
-        .and_then(|stopped| stopped.map_err(|e| format!("runner down: {e}")))
-        .map_err(|e| {
-            McpError::internal_error(smix_mcp::session::still_bound(&e, &bound.udid), None)
-        })?;
+        .and_then(|stopped| stopped.map_err(|e| format!("runner down: {e}")))?;
         // The lease is what told everybody else the device was taken;
         // left behind, it keeps the next `smix run` waiting on a session
         // that has already ended.
@@ -91,7 +147,7 @@ pub(crate) async fn watch(service: SmixMcpService, limit: Duration) {
             continue;
         };
         if let Err(kept) = smix_mcp::may_reach(bound.kind, &bound.udid) {
-            match smix_mcp::device_hold::leave(app.as_mut(), &bound.udid) {
+            match device_hold::leave(app.as_mut(), &bound.udid) {
                 Ok(lease) => {
                     let udid = &bound.udid;
                     let why = smix_mcp::idle::unbound_untouched_note(udid, idle, &kept.left(lease));
@@ -106,15 +162,7 @@ pub(crate) async fn watch(service: SmixMcpService, limit: Duration) {
             }
             continue;
         }
-        // driving an iOS device that SMIX_UDID named takes no lease, so what
-        // says that its runner is this session's to stop is a tool's use of it
-        let ours = match release_route(bound.kind) {
-            Route::Apple => service.activity.driven(),
-            Route::Android => false,
-        } || app
-            .as_ref()
-            .is_some_and(|app| smix_mcp::device_hold::holds(app, &bound.udid));
-        if !ours {
+        if !service.ours(app.as_ref(), &bound) {
             let why = smix_mcp::idle::unbound_note(&bound.udid, idle);
             eprintln!("{why}");
             service.session.let_go(why);
@@ -129,7 +177,8 @@ pub(crate) async fn watch(service: SmixMcpService, limit: Duration) {
                 failed = None;
             }
             Err(e) => {
-                eprintln!("idle release of {}: {}", bound.udid, e.message);
+                let why = smix_mcp::session::still_bound(&e, &bound.udid);
+                eprintln!("idle release of {}: {why}", bound.udid);
                 failed = Some(Instant::now());
             }
         }

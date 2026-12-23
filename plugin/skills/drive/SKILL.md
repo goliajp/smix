@@ -24,7 +24,9 @@ and `smix_use` says it "was not started by smix and nobody has claimed it",
 do not work around it — tell the person, who can stop it and boot it
 through smix, or take it on with `smix lease claim --device <device> --reason "<why>"`.
 
-To switch devices mid-session, call `smix_use` again. To stop, `smix_release`.
+To switch devices mid-session, call `smix_use` again: the device you were
+driving is let go first and its runner stopped, and if it cannot be let go the
+session stays on it. To stop, `smix_release`.
 
 ## Look before you act
 

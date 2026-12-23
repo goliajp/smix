@@ -182,6 +182,15 @@ pub fn still_bound(why: &str, udid: &str) -> String {
     )
 }
 
+/// `why` the device `old` was not let go of for `new`, and how to go on.
+#[must_use]
+pub fn not_moved(why: &str, old: &str, new: &str) -> String {
+    format!(
+        "{why}\n{old} is still bound to this session, and {new} was not taken. Call \
+         smix_release for {old} first, then smix_use {new}."
+    )
+}
+
 /// Why `smix_diagnostic_dump` has no answer on `platform`; `None` where it
 /// has one.
 #[must_use]
