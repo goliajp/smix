@@ -382,6 +382,48 @@ fn a_runner_that_answers_already_is_not_taken_into_the_capsule() {
     }
 }
 
+/// Another `capsule up` finishes while this one starts its capture: the
+/// capsule goes on as that one made it, its boot included.
+#[test]
+fn a_capsule_that_came_up_beside_this_one_keeps_its_boot() {
+    let host = host("capsule-up-beside");
+    executable(&host.dir.path().join("bin/pgrep"), "#!/bin/sh\nexit 1\n");
+    std::fs::write(host.at("on"), "").expect("the simulator is on");
+    let up = host.dir.path().join("answers");
+    std::fs::write(&up, "").expect("the runner answers");
+    let (port, _) = a_runner_once_xcodebuild_starts(up);
+    let runner = Runner::recorded_on(&host, port);
+    let leases = LeaseDir::at(host.machine.join("leases"));
+    add_resource(&leases, SIMULATOR, Resource::Booted { by_us: true }).expect("a boot");
+    let ledger = smix_lease::store::read(&leases, SIMULATOR)
+        .expect("read")
+        .expect("a ledger");
+    smix_lease::store::retain_resources(&leases, SIMULATOR, |row| {
+        !matches!(row, Resource::Runner { .. })
+    })
+    .expect("no runner yet");
+    capsule(&host, port, &runner.launcher.proc, Some(identify_self()));
+    let file = capsule_file(&host);
+    let later = host.machine.join("later.json");
+    std::fs::rename(&file, &later).expect("no capsule yet");
+    let (capture, _) = a_capture_server(move |_| {
+        smix_lease::store::write(&leases, &ledger).expect("its runner is recorded");
+        std::fs::rename(&later, &file).expect("and its capsule");
+        ("200 OK", r#"{"rollbackToken":"t"}"#)
+    });
+    let out = host
+        .command(&UP[..UP.len() - 1])
+        .env("SMIX_RUNNER_PORT", port.to_string())
+        .env("SMIX_CAPTURE_ENDPOINT", capture)
+        .output()
+        .expect("smix runs");
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+    let record = recorded(&host);
+    let its = runner.launcher.proc.pid;
+    assert_eq!(record["runner"]["pid"], its, "{record}");
+    assert_eq!(record["booted"]["pid"], std::process::id(), "{record}");
+}
+
 /// A capture server that answers each request with what `answer` says of it,
 /// told whether it is a start; its address, and how many came.
 fn a_capture_server(
