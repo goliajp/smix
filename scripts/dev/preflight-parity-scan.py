@@ -244,6 +244,7 @@ LOCAL = {
     "a read-once measurement reads what a stand-in device does": "read-back-measure-once.test.py",
     "the boot and reboot measurements read what they say": "read-back-measure-boot.test.py",
     "the made-device measurement reads the records come and go": "read-back-measure-made.test.py",
+    "the cleared-preferences measurement tells a missing plist from one it did not read": "read-back-measure-clear-data.test.py",
     "the turn measurement reads a turn back only when there is one": "read-back-measure-turn.test.py",
     "a turn series stops cleanly when it must": "read-back-measure-turn-stop.test.py",
     "the capitals field check passes only on the settled answer": "read-back-rewrites.test.py",

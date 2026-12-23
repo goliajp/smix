@@ -892,6 +892,8 @@ jobs:
         run: python3 scripts/dev/read-back-measure-boot.test.py
       - name: the made-device measurement reads the records come and go
         run: python3 scripts/dev/read-back-measure-made.test.py
+      - name: the cleared-preferences measurement tells a missing plist from one it did not read
+        run: python3 scripts/dev/read-back-measure-clear-data.test.py
       - name: the turn measurement reads a turn back only when there is one
         run: python3 scripts/dev/read-back-measure-turn.test.py
       - name: a turn series stops cleanly when it must
