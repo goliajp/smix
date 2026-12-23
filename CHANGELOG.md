@@ -2326,6 +2326,17 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Fixed
 
+- **An iOS tap by identifier that swiped waits for the scrolling to end
+  before it touches.** When the element was still out of reach as the
+  swipes ended and the glide brought it into reach a look later, the runner
+  touched it at once: on a simulator the answer was `ok: true` and the app
+  counted no press. It now waits for the screen to come to rest at whichever
+  look the element becomes reachable, and touches only where a touch still
+  reaches it. The wait also reads the position up and down; it read only the
+  one to the side, so scrolling up or down was taken for still after three
+  reads. An element still moving when the looks end is not touched and is
+  reported `not-hittable`. A tap that swiped nothing waits no longer than it
+  did.
 - **The native libraries in the Swift and Android SDKs no longer hold the
   home directory of the machine they were built on.** A panic in one now names
   a dependency's file under `/cargo/registry/src/`.

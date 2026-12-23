@@ -67,8 +67,8 @@ public enum TargetLook {
   /// What a touch came to on an element a look took.
   public enum Reach<Reached> {
     case reached(Reached)
-    /// no touch reaches it yet: covered, still moving in, or still off the
-    /// screen after the swipes
+    /// no touch reaches it yet: covered, still moving in, still off the
+    /// screen after the swipes, or still gliding from them
     case notYet
     /// XCUITest raised out of the try: it says nothing about the element
     case raised
@@ -89,7 +89,8 @@ public enum TargetLook {
     case reached(Reached)
     /// the last look was read and found nothing
     case sawNothing
-    /// the last look found the element and no touch reached it
+    /// the last look found the element and no touch reached it, or it still
+    /// glided from the swipes
     case sawUnreachable
     /// XCUITest raised out of the last look, or out of the try on what it took
     case raised

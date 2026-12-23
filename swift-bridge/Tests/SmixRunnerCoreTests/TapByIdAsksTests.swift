@@ -79,10 +79,10 @@ final class TapByIdAsksTests: XCTestCase {
 
   private func reach(_ a: Asks, endsIn: String) -> TargetLook.Reach<String> {
     TapByIdAsks.reach(
-      "found", canSwipe: true, ranOut: a.ranOut,
+      "found", canSwipe: true, ranOut: a.ranOut, swiped: { true },
       hittable: { _ in a.ask("hittable", ends: endsIn == "hittable"); return false },
       scroll: { a.ask("scroll", ends: endsIn == "scroll"); return (endsIn != "scroll", "current") },
-      settle: { _ in a.ask("settle", ends: endsIn == "settle") })
+      settle: { _ in a.ask("settle", ends: endsIn == "settle"); return true })
   }
 
   func test_aTimeRunOutInTheFirstHitTestSwipesNothing() {
@@ -124,12 +124,12 @@ final class TapByIdAsksTests: XCTestCase {
     let record = TapByIdRecord(now: { a.now() })
     record.settleBegan()
     var reads = 0.0
-    TapByIdAsks.settle(
+    _ = TapByIdAsks.settle(
       record: record, ranOut: a.ranOut, pause: { a.ask("pause", ends: endsIn == "pause") },
-      midX: {
+      middle: {
         reads += 1
-        a.ask("midX", ends: endsIn == "midX")
-        return reads * 10
+        a.ask("middle", ends: endsIn == "middle")
+        return (reads * 10, 0)
       })
   }
 
@@ -141,8 +141,8 @@ final class TapByIdAsksTests: XCTestCase {
 
   func test_aTimeRunOutReadingTheElementPausesNoMore() {
     let a = Asks()
-    settle(a, endsIn: "midX")
-    XCTAssertEqual(a.asked, ["pause", "midX"])
+    settle(a, endsIn: "middle")
+    XCTAssertEqual(a.asked, ["pause", "middle"])
   }
 
   /// `ScrollIntoView.run` with the time running out in the ask `endsIn`.
