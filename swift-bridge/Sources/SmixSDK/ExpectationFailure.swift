@@ -86,4 +86,6 @@ public enum FailureCode: String, Sendable, Codable, Equatable, CaseIterable {
     case captureBackpressure = "CAPTURE_BACKPRESSURE"
     /// The app has no window in front, so its elements cannot be read: another app or the home screen is there. Distinct from app-not-running: nothing crashed, and the fix is to bring it back (launchApp, or tap the notification that opens it).
     case appNotInForeground = "APP_NOT_IN_FOREGROUND"
+    /// An absence could not be judged: the tree read held no application window, or an application window that could not be read, so a target missing from it may still be on screen. Not a verdict on the screen: look again once the app's window is back.
+    case screenNotRead = "SCREEN_NOT_READ"
 }

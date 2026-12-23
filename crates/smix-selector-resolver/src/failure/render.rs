@@ -113,6 +113,9 @@ fn on_screen_line(windows: &[WindowInfo], unreadable: Option<u32>) -> Option<Str
         Some(n) if n > 1 => bits.push(format!("{n} windows unreadable")),
         _ => {}
     }
+    if !windows.is_empty() && !windows.iter().any(|w| w.kind == WindowKind::Application) {
+        bits.push("no application window".into());
+    }
     (!bits.is_empty()).then(|| format!("  on screen: {}", bits.join(" · ")))
 }
 

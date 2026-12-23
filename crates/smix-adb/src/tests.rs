@@ -199,6 +199,71 @@ fn a_dump_with_nothing_resumed_reads_as_nothing() {
     );
 }
 
+#[test]
+fn resumed_activity_distinguishes_absence_from_an_unread_component() {
+    let cases = [
+        (
+            "  Task{...}\n    topResumedActivity=ActivityRecord{aaa u0 com.other.app/.Splash} t9}\n  ResumedActivity: ActivityRecord{27c287f u0 dev.smix.fixture/.ComposeActivity} t2095}\n",
+            Resumed::Named {
+                package: "dev.smix.fixture".into(),
+                activity: ".ComposeActivity".into(),
+                user: Some(0),
+                task: Some(2095),
+            },
+            Some(("dev.smix.fixture".into(), ".ComposeActivity".into())),
+        ),
+        ("ResumedActivity: null", Resumed::NoneResumed, None),
+        ("ResumedActivity:", Resumed::Unparsed, None),
+        ("", Resumed::EmptyDump, None),
+        ("\n", Resumed::EmptyDump, None),
+        ("  mResumedActivity: null\n", Resumed::NoLine, None),
+        (
+            "ResumedActivity: ActivityRecord{27c u0 /} t1}",
+            Resumed::Unparsed,
+            None,
+        ),
+    ];
+    let mut checked = 0;
+    for (dump, detailed, compatible) in cases {
+        assert_eq!(parse_resumed(dump), detailed, "{dump:?}");
+        assert_eq!(parse_resumed_activity(dump), compatible, "{dump:?}");
+        checked += 1;
+    }
+    assert_eq!(checked, 7);
+}
+
+#[test]
+fn the_resumed_record_names_its_user_and_task() {
+    let numbers = |line: &str| match parse_resumed(line) {
+        Resumed::Named { user, task, .. } => (user, task),
+        other => panic!("{line:?} read as {other:?}"),
+    };
+    assert_eq!(
+        numbers(
+            "  ResumedActivity: ActivityRecord{103373449 u0 dev.smix.fixture/.MainActivity t23}\n"
+        ),
+        (Some(0), Some(23))
+    );
+    assert_eq!(
+        numbers("  ResumedActivity: ActivityRecord{2b1 u10 dev.smix.fixture/.MainActivity t7}"),
+        (Some(10), Some(7))
+    );
+    assert_eq!(
+        numbers("  ResumedActivity: ActivityRecord{2b1 dev.smix.fixture/.MainActivity}"),
+        (None, None),
+        "a record without them does not say a user or a task"
+    );
+}
+
+#[test]
+fn every_resumed_activity_line_is_counted() {
+    let one = "  topResumedActivity=ActivityRecord{1 u0 a.b/.C t2}\n  mResumedActivity: null\n  ResumedActivity: ActivityRecord{1 u0 a.b/.C t2}\n";
+    assert_eq!(resumed_lines(one), 1, "only the display-level line counts");
+    let two = format!("{one}  ResumedActivity: ActivityRecord{{3 u0 d.e/.F t4}}\n");
+    assert_eq!(resumed_lines(&two), 2);
+    assert_eq!(resumed_lines("  mFocusedApp=null\n"), 0);
+}
+
 /// The whole crash buffer of emulator-5554, recorded 2026-09-23.
 ///
 /// Four banners, so four reports. The count is a fact about this
@@ -271,4 +336,17 @@ fn a_reports_lines_are_the_buffers_lines() {
 fn a_device_that_has_not_crashed_reports_nothing() {
     assert!(parse_crash_buffer("").is_empty());
     assert!(parse_crash_buffer("--------- beginning of crash\n").is_empty());
+}
+
+// red when the async client gives the list the limit of a transfer
+#[test]
+fn what_only_the_adb_server_answers_has_the_server_s_limit() {
+    for subcommand in ["devices", "forward"] {
+        assert_eq!(
+            command_limit(subcommand),
+            bounded::SERVER_BOUND,
+            "{subcommand}"
+        );
+    }
+    assert_eq!(command_limit("push").as_secs(), 300);
 }

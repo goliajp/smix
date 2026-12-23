@@ -36,21 +36,21 @@ class HitReader(private val instrumentation: Instrumentation) {
             }
         }
         val answer = if (reader == HitChain.Reader.SEMANTICS && app != null) probeTree(app) else null
-        answer?.getString("error")?.let { return HitChain.Reading.Unreadable(reader, it) }
-        val roots = answer?.getString("tree")?.let { HitChain.nodesFromProbe(JSONArray(it)) }
+        if (answer is ProbeTree.Refused) return HitChain.Reading.Unreadable(reader, answer.why)
+        val roots = (answer as? ProbeTree.Roots)?.let { HitChain.nodesFromProbe(JSONArray(it.json)) }
         return HitChain.read(reader, windows, px, py, app, roots, display)
     }
 
-    /// The probe's answer for `app`, or null when it carries no probe. An
-    /// answer can be a refusal with its reason under `error`, which is the
-    /// reason the host is told. Asked for the screen as it is now: a kept
-    /// reading, which a look may be given, is no tree to judge a touch by.
-    private fun probeTree(app: String): Bundle? = try {
-        ProbeCall.call(instrumentation.context, app, "tree", Bundle().apply { putBoolean("fresh", true) })
+    /// What `app`'s probe answers, or null when asking it threw. An answer
+    /// can be a refusal with its reason, which the host is told. Asked for
+    /// the screen as it is now: a kept reading, which a look may be given,
+    /// is no tree to judge a touch by.
+    private fun probeTree(app: String): ProbeTree? = try {
+        ProbeCall.tree(instrumentation.context, app, Bundle().apply { putBoolean("fresh", true) })
     } catch (_: Exception) {
-        // No provider under that authority, a refusal, a failure: the
-        // reading says the probe did not answer, and the host is told so
-        // rather than handed the projection's chain as if it were this.
+        // the reading says the probe did not answer, as with no probe at
+        // all, and the host is told so rather than handed the projection's
+        // chain as if it were this.
         null
     }
 

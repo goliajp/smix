@@ -68,13 +68,26 @@ Codes fall into two kinds, and `smix run --json` says which in
 
 | judges the screen (`true`) | smix could not look (`false`) |
 |---|---|
-| `ELEMENT_NOT_FOUND` `NOT_VISIBLE` `NOT_ENABLED` `AMBIGUOUS` `TIMEOUT` `ASSERTION_FAILED` `TAP_MISSED` `COORDINATE_SPACE_MISMATCH` | `DRIVER_ERROR` `APP_NOT_RUNNING` `APP_NOT_IN_FOREGROUND` `SIMULATOR_NOT_BOOTED` `CAPTURE_BACKPRESSURE` |
+| `ELEMENT_NOT_FOUND` `NOT_VISIBLE` `NOT_ENABLED` `AMBIGUOUS` `TIMEOUT` `ASSERTION_FAILED` `TAP_MISSED` `COORDINATE_SPACE_MISMATCH` | `DRIVER_ERROR` `APP_NOT_RUNNING` `APP_NOT_IN_FOREGROUND` `SIMULATOR_NOT_BOOTED` `CAPTURE_BACKPRESSURE` `SCREEN_NOT_READ` |
 
 The first kind is an answer about the app; the second is about the
-machinery between you and it. A flow treats them differently:
+machinery between you and it. One `ASSERTION_FAILED` is neither: a change
+read back as another value. It carries the value it read in `read` and
+says `judgesTheScreen: false`, since it is about the device or the app's
+process, not the screen. These failures are of that kind:
+
+- a `setEnvironment` setting read back as another value;
+- the app's process after `launchApp`, `stopApp` or `killApp`, or after
+  the stop `launchApp` makes first, read back other than asked;
+- `setOrientation` whose device reported another orientation.
+
+Two failures carry `read` and still judge the screen: `TAP_MISSED`, and a
+typing step whose field reads other text than was typed (its reading is
+also in `typed`). A flow treats the kinds differently:
 
 - **`optional: true`** tolerates only the first kind. A block that failed
-  because the runner went away still fails the step.
+  because the runner went away still fails the step, and so does one
+  whose change read back as another value.
 - **`when: { visible: … }` / `notVisible:`** — a look that failed on the
   second kind fails the step under its own code. It used to read as
   "not visible", so a runner answering garbage quietly skipped the block
@@ -115,7 +128,7 @@ A command that checks the screen against something the caller supplied fails whe
 | `app` | the app did not behave as the flow expects: an element is missing, disabled, covered, or the app is not running | `NOT_VISIBLE` `NOT_ENABLED` `ASSERTION_FAILED` `APP_NOT_RUNNING` `TAP_MISSED` |
 | `server` | the app's backend answered wrong, late, or without the data | none |
 | `host` | the machine running the device: load, disk, adb or ssh stuck, a file that could not be read or written | `CAPTURE_BACKPRESSURE` |
-| `device` | the simulator or emulator itself: locked, SystemUI dead, a system popup or keyboard over the app, not booted | `APP_NOT_IN_FOREGROUND` `SIMULATOR_NOT_BOOTED` |
+| `device` | the simulator or emulator itself: locked, SystemUI dead, a system popup or keyboard over the app, not booted | `APP_NOT_IN_FOREGROUND` `SIMULATOR_NOT_BOOTED` `SCREEN_NOT_READ` |
 | `flow` | the flow is written wrong: a selector that never exists, steps in an order the app does not allow | `ELEMENT_NOT_FOUND` `AMBIGUOUS` |
 | `unknown` | smix did not establish which of the above it is. It does not mean nobody is at fault: one of them is, and neither the error nor the command that raised it says which. Outside a step, a command says `unknown` only where another program or the system ended in failure and gave words with nothing to branch on (a tool that exited non-zero, a runner's status with no reason) | `TIMEOUT` |
 
@@ -124,6 +137,37 @@ A command that checks the screen against something the caller supplied fails whe
 ### ELEMENT_NOT_FOUND
 
 **Trigger**: a selector matched zero elements after implicit-wait timeout.
+From `smix tap` the message ends with how long it looked, `(looked once)`
+or `(looked for up to <ms> ms)`. The CLI puts `lookedMs` and
+`lookedOnce` in `--json`. Bounded MCP selector tools put the same
+fields in error `data` when the target lookup ends without a match.
+A flow's fallback chain reports `chainHit` and its pass count in the
+[run report](05-cli.md#output-formats). A chain miss also says how long
+it was looked for.
+
+A named fill or clear also fails with this code if the runner found and
+tapped the target and did not see the keyboard focus in it: the focus
+was in another field, or no element held it. The runner looks for the
+focus in the target for up to 6 s. An iOS fill first allows 2 s for any
+focus or keyboard to appear, and stops there when neither does. Nothing
+was sent in that request. Check the focus named in the error and select
+the input field itself. Give each field its own identifier, and do
+not give a frame the identifier of another field; when fields
+share a name smix goes by the place of the tap, and text can still reach
+another row if the app moves the rows between the tap and the typing. On Android smix follows the field the fill's tap reached by its node wherever it moves, so text can also reach another row when the app gives that field another row's data while it holds the focus: in a `RecyclerView` whose layout manager scrolls in neither direction (every row reports row and column 0), in a container of the app's own that reuses its views and does not report itself as a list, when a row's data is replaced at the same position of a list, or when a Compose field's content is replaced in place; in these cases the text lands in the field that now shows the other row and the fill reports success (ok). A field a list moved to another row (only the row and column of the nearest list around the field are compared), a field in a staggered grid or in a list that reports itself as one but numbers no rows, and a field whose text changed between the tap and the typing are refused as before. Swift, Kotlin and
+TypeScript `fill`, and their `inputText` given the id that was tapped, send only the
+identifier: when the runner still sees several fields with it as the wait for
+the focus ends, it refuses the request. A
+fill refused because the focused field does not hold that place, or the
+request sent none, says `that name does not identify a single target`; one
+whose request left the name out, because what matched is no field, says
+`smix does not read what matched as a field`. On Android a fill fails with this code whether
+the clear or the typing after it was refused; when the clear went
+through, the failure says what it did to the field. On iOS
+`--force-key-events` sends the keys anyway: the result is then not
+verified, and text the field already held may remain. On Android the
+flag does not change the check, and a field needs a focused node that
+takes text.
 
 **Common causes**:
 1. Typo in the testid/text
@@ -142,8 +186,46 @@ A command that checks the screen against something the caller supplied fails whe
 ### NOT_VISIBLE
 
 **Trigger**: element exists in tree but is occluded / off-screen / has 0 width-height / `isHidden=true`.
+From `smix tap`, when the element was found and something was still drawn
+over it at the last touch, the message ends with how long it looked, `(looked
+once)` or `(looked for up to <ms> ms)`, and `lookedMs` and `lookedOnce` say the
+same in `--json`; `--timeout-ms` changes how long.
+
+A tap by identifier (a flow's `tapOn` with `dispatch: xcui`, the SDKs'
+`tap` and `fill`, the Rust SDK's `tap_xcui`) on iOS looks again while the
+element is there and no touch reaches it yet: still sliding in, or covered
+until an animation ends. When the last look of its timeout still finds it
+so, nothing is touched and the message reads `tap_by_id: saw id="<id>", not
+hittable after <ms> ms`. When the runner had to swipe to bring the element
+onto the screen and it was still off the screen or covered after its scroll
+rounds, the message adds `, still off the screen or covered after <n> scroll
+rounds`. Before 27 the runner gave up at once and the tap failed with
+`ELEMENT_NOT_FOUND`. A runner older than 27 does not say what it saw, and
+such a tap still fails with `ELEMENT_NOT_FOUND`.
+
+The runner goes on for at most 14098 ms past the timeout before it
+presses. On a loaded machine, where each look is slow, that time can run
+out first: nothing is pressed, and the message reads `tap_by_id: saw
+id="<id>", nothing pressed: the time past the bound ran out after <ms> ms`
+(`NOT_VISIBLE`) when the last look found the element. When it found
+nothing, the `ELEMENT_NOT_FOUND` message ends with `; the time past the
+bound ran out after <ms> ms`. When the time ran out before any look was
+read, on iOS or Android, it is not known whether the element is there, and
+the tap fails with [`SCREEN_NOT_READ`](#screen_not_read). In each case, give
+the tap a longer timeout.
+
+When the keyboard covers every part of the element that shows, the
+message reads `<selector> is under the keyboard (x,y w×h) wherever it
+shows, so a touch on it would go there instead; nothing was touched`,
+the rectangle being the part covered, and the hint names `hideKeyboard`.
+On iOS the keyboard is the keys and the row above them (suggestions, the
+Passwords key): before 27 a tap on a button between the two pressed a
+suggestion and answered `verified: true`; now nothing is touched.
 
 **Fix**:
+- Under the keyboard → `hideKeyboard` (CLI `smix hide-keyboard`) first
+- Seen and not hittable by a tap by identifier → give the tap a timeout that
+  covers the animation, or wait for what covers the element to go
 - Element may be covered by a system popup → `smix system-popups` to check
 - May be below fold → `scrollUntilVisible`
 - May be hidden by overlay → check `assertNotVisible: { id: "modal-overlay" }` first
@@ -177,7 +259,21 @@ A command that checks the screen against something the caller supplied fails whe
 
 ### ASSERTION_FAILED
 
-**Trigger**: `assertTrue` JS expression evaluated to falsy.
+**Trigger**: an `assertTrue` JavaScript expression was falsy, a fill or
+typing step read the same unexpected value twice in a row, or the
+field still contained text at the end of a clear's read bound. A typing
+mismatch or a clear that leaves text has cause `app`. Use the expected
+reading option when the app formats the input.
+
+A field that does not mask its text is printed as read when it differs
+unless you declare the input as a secret, in which case only lengths are
+printed. Use `inputText: { secret: NAME }` in YAML, `--text-env` in the
+CLI, or `secret: true` in MCP or an SDK. A long reading is cut to its
+first characters and includes the original length
+as `… (truncated, N characters in total)`. The count is in Unicode code
+points, so a joined emoji or a letter with a separate accent counts as
+several. The cut can back up to keep joined emoji and combining
+accents together.
 
 **Fix**:
 - Print the eval'd context: in your `evalScript`, log `output.*` values to see what was actually computed.
@@ -199,16 +295,27 @@ A command that checks the screen against something the caller supplied fails whe
   A message that the package declares no
   launcher means the app has neither a `LAUNCHER` nor a `LEANBACK_LAUNCHER`
   entry; name one with `activity:` in the apps config. It is said only
-  when `dumpsys package` described the package; one the package manager
-  does not have is reported as not installed.
+  when `dumpsys package` described the package and its dump has an
+  `Activity Resolver Table:` section. A dump that describes the package
+  without that section is said as that: whether the app has a launcher
+  was not read, and the failure carries `cause: "unknown"`. A dump cut short by a package manager that did not finish
+  its answer looks like this, and so may the dump of an app with no
+  activities; run the command again, and if the section stays absent,
+  name the activity with `activity:`. One the package manager does not
+  have is reported as not installed. These messages end with
+  `What was read:`, each query with its exit and answer. A `DEAD_OBJECT`
+  on the stderr of `dumpsys package` points at a package manager that did
+  not finish its answer rather than at the app: run the command again
+  once the device has booted.
 - On Android, a message that the device "has not finished starting" means
   the queries that say how the app is started did not answer about it: the
   package service is not registered yet (`Can't find service: package`),
   the answers were empty, or the user is still `BOOTING`,
   `RUNNING_UNLOCKING`, or `RUNNING_LOCKED` before `sys.boot_completed` is
-  1. The message lists each query with what it answered. The device is
-  still booting, or its system restarted after it had booted; run the
-  command again once it is up. `smix sim boot --device <device>` waits for
+  1. The message lists each query with what it answered. These answers
+  come from a device still booting or from one whose system is restarting
+  after it had booted; which of the two was not read. Run the command
+  again once it is up. `smix sim boot --device <device>` waits for
   an emulator adb lists and returns when it has booted. Until 27.0 the
   same answers were reported as an app with no launcher activity, or as a
   locked device.
@@ -233,6 +340,71 @@ two seconds on an Android emulator).
   only brings it forward), or tap the notification that opens it.
 - A notification banner is not the app's: `tapOn` and `assertVisible`
   find it among the system windows.
+
+### SCREEN_NOT_READ
+
+**Trigger**: a check whether something is on screen could not be
+answered, because the screen it read did not hold the app. It comes from
+`assertNotVisible`, `extendedWaitUntil: { notVisible }`, `neverVisible`,
+`stays` (`visible`, `notVisible` and `shown`), a `when:` or `while:`
+condition with `visible` or `notVisible`, an `until: { notVisible }` after
+an action, `smix wait-for --absent`, `smix find`, the MCP absence tools
+and `smix_find`, `toHaveCount(0)` in the SDKs, and the Rust SDK's
+`App::find`, `find_one`, `find_all`, `find_norm_coord` and
+`assert_enabled`.
+
+On Android the tree is every window on screen. For a moment after an app
+starts or changes activity the window list can hold no window of the app
+at all, only the status bar; a tree read then has none of the app's
+elements in it, and until 27.0 an absence check passed on it while the
+element was on screen. Now a look whose tree has no application window,
+or an application window the runner could not read, is no answer: the
+check looks again, and fails with this code when the screen was still
+not read at its end. The message says which: `no application window is
+in this tree: only <windows>` or `<n> application window(s) could not be
+read`; a runner older than 27.0 does not say which kind of window it
+could not read, and then every unreadable window counts as possibly the
+app's. A failure of an absence wait carries `unreadLooks`, how many of
+its looks were not read; a timeout of `smix wait-for --absent --json`
+carries it too.
+
+An absence check reads the accessibility tree, and it passes on a read
+screen that does not show the element yet. A Compose screen that has
+started but has not drawn its content is such a screen: its window is
+there and holds nothing. So an absence check can pass just before the new
+content is drawn; to check that something is gone from a screen you have
+just opened, first wait for something of that screen (`assertVisible`,
+`smix wait-for`).
+
+`when: { visible }` and `when: { notVisible }`, `repeat: { while: ... }`
+with either, `runScript` with `when:`, `smix find` and `smix_find` look
+again for up to three seconds and then fail: no branch is taken, the
+script is neither run nor skipped, and `find` prints no `exists=false`.
+A look that read the app answers at once, as before. `neverVisible` and
+`stays` do not count a look that was not read, and fail with this code
+when none of their looks was read. An action with `until: { notVisible }`
+whose last look was not read fails with this code, and its sentence says
+the screen was not read.
+`optional: true` does not skip it: it is not a verdict on the screen.
+
+On iOS the tree is one app's own tree and is always read; an absence
+check there fails with `APP_NOT_IN_FOREGROUND` or `APP_NOT_RUNNING` once
+the app has been stopped or sent to the background, never with this code.
+
+A tap by identifier (see `NOT_VISIBLE`) on iOS or Android also fails with
+this code when its time past the timeout ran out before any look was read:
+the runner answered `timeRanOut` without `seen`. Nothing was pressed, and the
+message reads `tap_by_id: could not tell whether id="<id>" is there, nothing
+pressed: the time past the bound ran out after <ms> ms before a look was
+read`.
+
+**Fix**:
+- Usually it clears on its own: the app's window comes back within a
+  second. If it does not, the device is locked or showing only system
+  windows; `smix tree` says so on its first line.
+- Wait for something of the screen you expect before checking that
+  something else is gone.
+- A tap by identifier whose time ran out → give the tap a longer timeout.
 
 ### SIMULATOR_NOT_BOOTED
 
@@ -261,7 +433,10 @@ pass).
 
 A different failure, `DRIVER_ERROR` saying *the runner reported nothing
 about what it was delivered to*, is not a miss: it is a runner older than
-the field that carries that list. `smix runner up --force` rebuilds it.
+the field that carries that list. `smix runner down --device <device>`, then
+`smix runner up --device <device> --app <bundle-id>` (with `--platform android`
+for an Android device that is not registered) brings up the one this smix
+ships.
 
 **Fixes**:
 - Wait for the screen before tapping (`extendedWaitUntil`, or
@@ -321,16 +496,18 @@ point, which is why it has its own code.
 **Trigger**: catch-all for runner-side / IO / unexpected failures. Read the `message` for specifics.
 
 **Common subtypes**:
-- `runner unreachable`: runner crashed or wrong port — re-run `smix runner up`.
+- `runner unreachable`: runner crashed or wrong port — re-run `smix runner up
+  --device <device> --app <bundle-id>` (with `--platform android` for an
+  Android device that is not registered).
   A command given `--device` ends the error with the whole command for that
   device — `start it with: smix runner up --device emulator-5554 --platform android
   --app com.example.app` — the app taken from the last runner the device's
   ledger records, or `<your-app>` when it records none
 - `runner /health returned status <status>: <body>`: a runner is on the port and
   answered its health check with an error. It answered, so the exit code is 1
-  and not 6, and starting another runner on the port is not the fix: read the
-  body (whole when it is the runner's own `{"error", "message"}`, its first
-  200 characters otherwise), then `smix runner cycle` or `smix down` and up
+  and not 6, with `cause: "smix"`, and starting another runner on the port is
+  not the fix: read the body (whole when it is the runner's own
+  `{"error", "message"}`, its first 200 characters otherwise, with `…` after them when more than white space was left off), then `smix runner cycle` or `smix down` and up
 - `socket timeout`: runner alive but slow (XCUITest hung) — `smix down` then re-up
 - `webview-bridge unreachable`: WebView-hosting screen never visited; navigate first OR `adb forward tcp:28081`
 - `JSON decode failed`: runner version mismatch — rebuild runner
@@ -420,15 +597,59 @@ smix sim register <name> --device <UDID> --kind physical-ios
 
 ### "… is a physical device and destructive actions are not allowed on it"
 
-Erase, uninstall and keychain-reset are refused on a phone until allowed
-once — recorded per device, not confirmed per command — and so are the steps
-that change the phone's own state: setting its clipboard or location, adding
-to its photos, quieting its animations ("… would change <device>'s own
-state"):
+Erasing, uninstalling, clearing an app's data and resetting a keychain are
+refused on a phone until allowed once, recorded per device and not confirmed
+per command, whether a `smix sim` command, a flow step (`clearState`,
+`launchApp` with `clearState`, `resetAppData`) or the SDK asks. So are the
+steps that change the phone's own state: setting its clipboard or location,
+adding to its photos, quieting its animations ("… would change <device>'s own
+state"). The last lines name what was refused; for `smix run` that is every
+such step of the flows, and none of them was started:
 
 ```
 smix sim allow-destructive --device <alias>
 ```
+
+`cause` is `flow`. "whether <device> allows destructive actions could not be
+read from the device registry" is `cause: "host"`: the registry on this
+machine did not open, the sentence says why, and the phone was left alone.
+"the device registry <file> could not be read, so whether <device> is
+registered … is not known" is the same failure met while looking the device up.
+
+In the Rust SDK the question is asked by `App`, which puts its device
+control behind `smix_sdk::user_state::UserStateGuard`. A program that uses
+`AndroidDeviceControl` or `smix_sdk::devicectl_device::DevicectlClient`
+without an `App`, or the `smix_adb` client itself, is not asked and
+clears the phone when told to: put the control behind a `UserStateGuard`
+to be asked.
+
+It stays allowed until it is taken back, which the refusal says too. Once
+the app is off the phone, close it again:
+
+```
+smix sim revoke-destructive --device <alias>
+```
+
+`smix sim list --registered` shows `allowed` or `refused` for each phone.
+
+When a last paragraph follows, it says why an opt-in you may have given does not
+count:
+
+- `… and they disagree: <aliases> allowed, <aliases> not`: an older smix recorded
+  the opt-in under one name of the phone only. Run the command it names; it
+  records the answer under every name.
+- `… this device is recorded only in <book>`: only a checkout's old book has the
+  phone. Record it on this machine with `smix lease migrate` or
+  `smix sim register`, then allow it: neither brings an opt-in along.
+- `This machine's registry allows them, and a checkout's old books refuse them:
+  <book> (as <alias>) …`: the checkout you are in stops them, for every name of
+  the phone. Run the command elsewhere, or take the name out of every book the
+  refusal names, the `sims.json` first, as it says.
+- `<file> says allowed, which does not count`: the `sims.json` beside the
+  registry in use allows the phone and the registry does not. An opt-in is not
+  taken over from that file.
+- `… could not be read`: this machine's registry did not load, so whether it
+  allows them is not known. Mend it first.
 
 ### "no runner is answering on port …, and this device has no other way to be seen"
 
@@ -444,21 +665,73 @@ the sentence every command says for a runner that never answered, and
 
 ### A runner that never answered, and one that answered and went away
 
-Exit 6 with `cause: "host"` means the command read nothing from the runner
-port, ever: nothing listens there, or something took the connection and
-closed it. Start a runner. When the command was an action that is not
+Exit 6 means no runner is there to answer. Either the command read
+nothing from the runner port, ever: nothing listens there, or something
+took the connection and closed it. Start a runner. Or a runner answered
+and then went away: it hung up on a request, or it refused the connection
+with `/health` not answering healthy (2xx) within a second, below; its `cause` can be `"host"` too, so the
+message, not `cause`, says which of the two it was. When the command was an action that is not
 sent twice (a tap, typed text), its message ends `the request was sent
 once and not sent again`: no answer was read, and that does not show the
 action did not happen. A runner that answered once (its `/health`
-included) and then refused the connection, reset it, or closed it before
-answering is exit 1 with `cause: "host"`: the message says the runner died
-mid-session, or that the request was sent and no answer came back, and an
-action it names may have happened on the device. Whether the connection
-was refused or reset is read from the error the system gave, not from the
-words: a step of any command whose connection the runner refused or reset,
-or which found the runner gone after it had answered, is `cause: "host"`. The code comes from what
-was read from the port, not from the words of the message: a selector
-that holds the no-runner sentence does not turn a `TIMEOUT` into exit 6.
+included) and then took a request and closed or reset the connection
+without answering it stopped mid-request: that is exit 6 too, and the
+message says `the request was sent and no answer came back`. `cause` is
+`"host"` for a reset and `"unknown"` for a close, and a `smix run`
+stopped opening its iOS session says `"host"`. `smix run` exits 6 for
+it wherever the request was: reaching the runner, opening the session,
+bringing the app to the front before the first step, or in a step. A
+runner that answered once and then refused the connection at every try,
+with its `/health` not answering healthy (2xx) within a second, is gone: exit 6 with `cause: "host"`, and
+the message says `runner died mid-session`. `smix run`
+exits 6 for it wherever the request was, as for a runner that hung up.
+One refusal is not exit 6: a connection refused at every try while
+`/health` still answers healthy. The runner is there and refused this request:
+`cause: "host"`, a command exits 1, `smix run` exits as for any other
+failure at that point, and the message is `runner <route> fetch failed: …`
+naming the refusal. A runner still there that closed the connection
+on a read it is allowed to send again, at every try, is exit 1 with
+`cause: "smix"`. Whether the connection was refused, reset or closed is
+read from the error the system gave, not from the words.
+
+Exit 6 does not mean the action did not happen. On an Android emulator,
+`smix tap` was run 12 times and the runner was killed 0 to 550 ms after
+the tap started, the delay raised by 50 ms each run. In 10 runs the runner answered before it
+died: the tap landed in the app and the command exited 0. In the other 2
+(killed at 0 ms and at 500 ms) no answer came back, the command failed
+with `the request was sent and no answer came back`, and the tap had not
+reached the app. Twelve runs do not show that a runner can never act and then die
+before it answers: look at the screen before sending the action again. The code comes from what was read from the port, not
+from the words of the message: a selector that holds the no-runner
+sentence does not turn a `TIMEOUT` into exit 6.
+
+A runner that took a read and did not answer it within any of its tries
+fails a command that needed the read: exit 1 with `cause: "host"`, as this
+machine stopped waiting. `sim orientation` and `sim settings
+hardware-keyboard` read after they have acted: they exit 0 with
+`verified: false`, the same sentence in `why` and no `cause`. The sentence
+is `the runner took the <route> request and did not answer within <N> s
+(<k> tries of <m> s)`, where `could not be reached` would mean nothing
+ever answered on the port. The runner may be waiting on the app under
+test, for example on a main thread kept busy: look at the screen with
+`smix sim screenshot --device <device> <out.png>` and at the app's own
+log before reading again.
+
+A `why` that ends `after looking until the 3 s bound` is not a failure
+either: the command did what was asked, read the device again for 3 s and
+never read what was asked. The sentence names the bound; how long the
+reads took is in `lookedMs`, which can be more than 3000 when one read was
+slow itself. Look at the screen before acting again.
+
+A `press-key` (or `smix_press_key`) of any key but tab, return, shift+tab and back answers
+`verified: false` at once with a `why` such as `an arrow key has no
+read-back: it may move a caret, a selection or nothing`: the key was
+pressed, and nothing the device shows says what it did. That is not a
+failure either; read the screen to see the key's effect. A letter or a
+digit alone is not a key: `smix press-key a` exits 1 with `cause: flow`
+and ``invalid selector `key:a`: unknown key "a"; the keys are …``, before
+anything is pressed. Type text with `smix fill`; a letter with modifiers
+held is a combination (`cmd+a`).
 
 `wait-for` whose look at the screen the runner answered with an error
 fails with that `DRIVER_ERROR` at once; it does not wait out its timeout
@@ -505,6 +778,22 @@ attempt that was already `--no-launch`.
 after a version bump can genuinely need more than the default 300 s —
 `SMIX_RUNNER_UP_TIMEOUT_SECS` raises it. On Android the same variable
 sets the wait (default 180 s).
+
+### "likely: UI Automation is off on …" (physical iPhone)
+
+`xcodebuild` for a physical iPhone ended after the test runner wrote `The
+test runner failed to initialize for UI testing. (Underlying Error: Timed
+out while enabling automation mode.)`. A phone does that when Enable UI
+Automation is off in its developer settings, so the message names that
+switch as the likely reason; it does not know the switch's state. The
+message keeps `xcodebuild`'s line after `xcodebuild said:` and ends with
+the log tail. `cause` is `device`, as for a phone that is locked or does
+not trust this Mac. A simulator's log with the same line is not read this
+way.
+
+**Fix**: on the phone, Settings → Developer → Enable UI Automation, keep
+the phone unlocked, and run the same `smix runner up` again. If the switch
+is already on, the log tail is where to look next.
 
 ### "the runner's instrumentation ended … before it answered /health" (Android)
 
@@ -571,23 +860,39 @@ On Android the usual cause is the system killing the instrumentation
 under memory pressure — `adb logcat` shows `binderDied` around the time
 the flow stopped, and the emulator's RAM is the thing to raise.
 
-**Fix**: `smix runner up`. Every step after this one reports the same
-thing until you do, so the first occurrence is the one to read.
+**Fix**: `smix runner up --device <device> --app <bundle-id>` (with
+`--platform android` for an Android device that is not registered). Every step
+after this one reports the same thing until you do, so the first occurrence
+is the one to read.
 
 ### "… was tapped and did not take keyboard focus"
 
-iOS. `inputText` into a field named by `id`, `label` or `role` taps the
-field and types into whatever then holds focus. The tap was delivered,
-and for the 2 s the runner looked no element held keyboard focus and no
-keyboard came up, so nothing was typed. The message ends with what the
-runner saw (`nothing took keyboard focus and no keyboard came up in 14
-looks over 2.1 s`) and the failure lists the elements on screen at that
-moment.
+A fill or clear of a named field taps the field and then waits to see
+the keyboard focus in it. The tap was delivered and the focus did not
+follow. No keys were sent in the refused request. On Android, a fill may
+already have emptied the field in a separate clear request. The failure
+says what that clear did. The message ends with what the runner saw: on
+iOS, `nothing took keyboard focus and no keyboard came up in 14 looks
+over 2.1 s` when a fill saw neither for 2 s, and `no element held the
+keyboard focus for 6 s` when no element held the focus for the whole
+wait (`the keyboard focus could not be looked for (…)` when the look
+itself failed); on either platform, where the focus was when the tapped
+element takes text and the focus was in another field for 6 s; on
+Android, what the runner saw when no field that takes text held the
+focus for 6 s. The failure lists the elements on screen at that moment.
 
 **Fix**: look in that list for something over the field, or a field that
-is not editable yet; a screen still loading is worth one more run. A
-field whose focus the accessibility tree cannot report (a React Native
-hidden input) is typed into with `--force-key-events`.
+is not editable yet; a screen still loading is worth one more run. On
+iOS, a field whose focus the accessibility tree cannot report (a React
+Native hidden input) can be filled by the same named step with
+`--force-key-events`: the field is looked for and tapped as without the
+flag, and when the runner does not see the focus in it the keys are sent
+anyway. The result is then not verified, and text the field already
+held may remain. On Android the flag does not change whether the focus
+is checked. On iOS such a field can also be tapped and, while a keyboard
+is up, typed into with no selector on the typing step, `inputText: "…"`:
+this types after what the field holds and clears nothing. On Android,
+typing with no selector needs a focused field that takes text too.
 
 ### "runner … refused: keyboard_did_not_close"
 
@@ -648,13 +953,11 @@ this answer fail at once, not at their timeout.
 - ``Its `/health` says it is runner X; this smix is Y`` — the runner was
   brought up by another smix. A flow's bare `scroll` meets this first:
   since 27 it goes out on `/scroll-screen`, which a runner brought up
-  before 27 does not have. **Fix**: bring up the runner this smix ships,
-  then run the step again:
-
-  ```bash
-  smix runner down --device <device>
-  smix runner up --device <device>
-  ```
+  before 27 does not have. **Fix**: bring up the runner this smix ships:
+  `smix runner down --device <device>`, then
+  `smix runner up --device <device> --app <bundle-id>` (with
+  `--platform android` for an Android device that is not registered), and run
+  the step again.
 
 - ``Its `/health` says it is the Android runner (`smix-android-runner`),
   and this command is driving it as an Apple device`` — the port is an
@@ -689,6 +992,36 @@ this answer fail at once, not at their timeout.
 
 On Android the message keeps its `AndroidDriver::<method>:` prefix and the
 code stays `DRIVER_ERROR`; the hint is the same on both platforms.
+
+### "… has no notification titled …; it has none" right after `sim push`
+
+`sim notification tap` waited for the notification to appear in the
+app's delivered list. The notification and popup commands look every
+100 ms for up to 5 s by default. Use `--timeout-ms` to set the wait your
+script needs. On iOS a banner with the requested title can appear while
+the list has no delivery for the app. If the list still has no matching
+delivery at the deadline, the command fails without a touch, even if the
+banner disappeared. To tap the visible banner by title, use
+[YAML `tapOn`](02-yaml-reference.md#notifications).
+
+```bash
+smix sim notification tap --device <device> --app <bundle> --title "Order shipped" --timeout-ms 3000
+smix system-popup-action <popup-id> <button-id> --timeout-ms 2000
+```
+
+### "find looks once and takes no --timeout-ms"
+
+`smix find` answers what one look at the screen read, `exists=false`
+included (on Android a look at a screen without the app is made again for
+up to 3 s, then fails `SCREEN_NOT_READ`), and exits 2 without asking the
+runner anything when it is given
+`--timeout-ms`. **Fix**: to wait for an element, use `smix wait-for
+<selector> --timeout-ms <ms>`, which exits 1 when the time runs out; to
+look once, drop the flag.
+
+`smix_find` and YAML `runFlow.when` also make a single check.
+`smix_find` refuses `timeoutMs` and points to `smix_assert_visible`.
+For a YAML wait, use `extendedWaitUntil` before evaluating the condition.
 
 ## Common failure patterns + fixes
 

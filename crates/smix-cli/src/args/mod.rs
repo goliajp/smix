@@ -4,9 +4,12 @@ mod act;
 mod authoring;
 mod capsule;
 mod machine;
+#[cfg(test)]
+pub(crate) mod parsed;
 mod run;
 mod runner;
 mod sim;
+mod typing;
 mod values;
 pub(crate) use act::*;
 pub(crate) use authoring::*;
@@ -15,7 +18,8 @@ pub(crate) use machine::*;
 pub(crate) use run::*;
 pub(crate) use runner::*;
 pub(crate) use sim::*;
-pub(crate) use values::{parse_kv_pair, parse_on_off, parse_runner_port};
+pub(crate) use typing::*;
+pub(crate) use values::{Unsaid, parse_kv_pair, parse_on_off, parse_runner_port};
 
 use crate::crown_cmd;
 use crate::describe_cmd;
@@ -237,12 +241,21 @@ pub(crate) enum Cmd {
     /// Type text into the matched field. Equivalent to the flow yaml
     /// `inputText:` verb. Selector shorthand same as `smix tap`.
     Fill(FillArgs),
+    /// Empty the matched field, or the focused one, and read it back.
+    /// Selector shorthand same as `smix fill`.
+    Clear(ClearArgs),
     /// Press a key by name: `return`, `delete`, `back`, `home`,
     /// `volume up`, maestro's `Enter` / `Backspace`, the arrows and the
     /// rest. Case, spaces, `_` and `-` do not matter; an unknown name is
     /// refused with the whole list. `back` is the flow's `back`: system
     /// back on Android, the navigation bar's back on iOS, and it fails
     /// when nothing went back.
+    ///
+    /// On an iPhone or iPad tab, return and shift+tab are read until the
+    /// focus moves; a focus that did not move is no failure of the key, whose
+    /// effect is the app's, and the result says what stayed focused. A back
+    /// whose runner saw no change until its deadline (`gaveUp`) cannot tell
+    /// a press that went nowhere from nothing to go back to.
     PressKey(PressKeyArgs),
     /// Swipe once across the middle of the screen. `--direction` is the
     /// way the finger moves — `up` drags the content up, so what is below
@@ -308,10 +321,8 @@ pub(crate) enum Cmd {
     /// `smix system-popups` output (popup `id` + one of its buttons'
     /// `id`). Errors when the popup or button no longer exists.
     SystemPopupAction {
-        /// Which popup, as `smix system-popups` reports it.
-        popup_id: String,
-        /// Which button on it, as that same listing reports it.
-        button_id: String,
+        #[command(flatten)]
+        popup: PopupActionArgs,
         #[command(flatten)]
         target: runner_target::RunnerTarget,
     },
@@ -424,7 +435,7 @@ mod tests {
 
     #[test]
     fn authoring_propose_parses_flow_bundle_out() {
-        let cli = Cli::try_parse_from([
+        let cli = parsed::cli([
             "smix",
             "authoring",
             "propose",
@@ -453,7 +464,7 @@ mod tests {
 
     #[test]
     fn exec_parses_hyphen_args_verbatim() {
-        let cli = Cli::try_parse_from([
+        let cli = parsed::cli([
             "smix",
             "sim",
             "exec",
@@ -476,11 +487,35 @@ mod tests {
         assert_eq!(args, ["override", "--time", "9:41"]);
     }
 
+    #[test]
+    fn sim_launch_takes_the_app_expected_in_front() {
+        let cli = parsed::cli([
+            "smix",
+            "sim",
+            "launch",
+            "--device",
+            "02",
+            "--app",
+            "com.example.app",
+            "--front",
+            "com.apple.Preferences",
+        ])
+        .expect("parse sim launch with --front");
+        let Cmd::Sim {
+            action: SimAction::Launch { app, front, .. },
+        } = cli.cmd
+        else {
+            panic!("expected sim launch");
+        };
+        assert_eq!(app, "com.example.app");
+        assert_eq!(front.as_deref(), Some("com.apple.Preferences"));
+    }
+
     // `--child-env KEY=VAL` repeatable flag on `sim launch` composes
     // `SIMCTL_CHILD_*` envp at dispatch time.
     #[test]
     fn sim_launch_parses_repeated_child_env_flags() {
-        let cli = Cli::try_parse_from([
+        let cli = parsed::cli([
             "smix",
             "sim",
             "launch",
@@ -499,6 +534,7 @@ mod tests {
                 SimAction::Launch {
                     device,
                     app,
+                    front,
                     child_env,
                     launch_args,
                 },
@@ -508,14 +544,15 @@ mod tests {
         };
         assert_eq!(device, "02");
         assert_eq!(app, "com.example.app");
+        assert_eq!(front, None);
         assert_eq!(
             child_env,
             vec![
                 (
                     "SMIX_PERF_RECEIVER_URL".to_string(),
-                    "http://127.0.0.1:9999".to_string(),
+                    Unsaid("http://127.0.0.1:9999".to_string()),
                 ),
-                ("LAUNCH_FORCE_PUSH".to_string(), "true".to_string()),
+                ("LAUNCH_FORCE_PUSH".to_string(), Unsaid("true".to_string())),
             ]
         );
         assert!(launch_args.is_empty());
@@ -526,7 +563,7 @@ mod tests {
     // them. Mirrors maestro yaml launchApp.arguments.
     #[test]
     fn sim_launch_parses_trailing_launch_args_after_double_dash() {
-        let cli = Cli::try_parse_from([
+        let cli = parsed::cli([
             "smix",
             "sim",
             "launch",
@@ -558,7 +595,7 @@ mod tests {
 
     #[test]
     fn sim_launch_without_child_env_yields_empty_vec() {
-        let cli = Cli::try_parse_from([
+        let cli = parsed::cli([
             "smix",
             "sim",
             "launch",
@@ -579,7 +616,7 @@ mod tests {
 
     #[test]
     fn a_bare_key_naming_an_unset_variable_is_refused() {
-        let err = Cli::try_parse_from([
+        let err = parsed::cli([
             "smix",
             "sim",
             "launch",
@@ -597,7 +634,7 @@ mod tests {
 
     #[test]
     fn sim_launch_rejects_child_env_with_empty_key() {
-        let err = Cli::try_parse_from([
+        let err = parsed::cli([
             "smix",
             "sim",
             "launch",
@@ -644,7 +681,7 @@ mod tests {
             "record start --device 02 --output /tmp/x.mp4",
         ] {
             let argv: Vec<&str> = std::iter::once("smix").chain(line.split(' ')).collect();
-            Cli::try_parse_from(&argv).unwrap_or_else(|e| panic!("{argv:?} failed to parse: {e}"));
+            parsed::cli(&argv).unwrap_or_else(|e| panic!("{argv:?} failed to parse: {e}"));
         }
     }
 
@@ -652,7 +689,7 @@ mod tests {
     /// leaves in front.
     #[test]
     fn android_runner_up_takes_the_app_under_test() {
-        let cli = Cli::try_parse_from([
+        let cli = parsed::cli([
             "smix",
             "runner",
             "up",

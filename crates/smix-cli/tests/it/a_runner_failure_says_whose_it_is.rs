@@ -33,7 +33,6 @@ pub(super) struct Row {
 pub(super) fn smix_on(host: &Host, line: &[&str]) -> std::process::Command {
     let mut command = host.command(line);
     command
-        .env_remove("SMIX_RUNNER_PORT")
         .env_remove("SMIX_RUNNER_PROJECT")
         .env_remove("SMIX_RUNNER_UP_TIMEOUT_SECS")
         .env_remove("XDG_DATA_HOME");
@@ -75,7 +74,7 @@ pub(super) fn registered(host: &Host, alias: &str, id: &str, kind: DeviceKind, a
         locale: None,
         runner_port: None,
         kind,
-        destructive_opt_in: false,
+        destructive_opt_in: Default::default(),
     };
     smix_simctl::registry::SimRegistry::register(&host.machine.join("devices"), alias, row)
         .expect("register on the machine of the test");
@@ -218,7 +217,7 @@ pub(super) const ROWS: [Row; 8] = [
         origin: "runner_down.rs:two_runners_named (cycle)",
         fails: "the caller's device and port name two runners",
         cause: "flow",
-        says: "answers on port 22982, not 22983 — nothing was cycled",
+        says: "is on port 22982, not 22983 — nothing was cycled",
         drive: cycle_naming_two_runners,
     },
     Row {

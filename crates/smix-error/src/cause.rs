@@ -66,7 +66,9 @@ impl FailureCode {
             | FailureCode::AppNotRunning
             | FailureCode::TapMissed => Cause::App,
             FailureCode::CaptureBackpressure => Cause::Host,
-            FailureCode::AppNotInForeground | FailureCode::SimulatorNotBooted => Cause::Device,
+            FailureCode::AppNotInForeground
+            | FailureCode::SimulatorNotBooted
+            | FailureCode::ScreenNotRead => Cause::Device,
             FailureCode::ElementNotFound | FailureCode::Ambiguous => Cause::Flow,
             FailureCode::Timeout => Cause::Unknown,
         }

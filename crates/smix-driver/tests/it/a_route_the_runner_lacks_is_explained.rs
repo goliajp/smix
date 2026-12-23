@@ -2,7 +2,7 @@
 //! and the failure says what that read found: on every route, from both
 //! drivers.
 
-use smix_driver::{AndroidDriver, Driver, HttpRunnerClient, SimctlDriver};
+use smix_driver::{AndroidDriver, Driver, HttpRunnerClient, SimctlDriver, TargetLook};
 use smix_error::FailureCode;
 use smix_input::{KeyName, SwipeDirection};
 use smix_runner_client::identity::{ANDROID_RUNNER_NAME, RunnerIdentity};
@@ -35,7 +35,7 @@ pub(crate) fn apple_health(version: &str) -> Answer {
     )
 }
 
-fn android_health(version: &str) -> Answer {
+pub(crate) fn android_health(version: &str) -> Answer {
     Answer::new(
         "200 OK",
         format!(
@@ -234,11 +234,33 @@ async fn an_ios_driver_on_an_android_runner_s_port_is_told_which_runner_answered
         text: smix_selector::Pattern::text("Email"),
         modifiers: smix_selector::Modifiers::default(),
     };
-    let mut said = Vec::new();
     // a device button: a keyboard key asks /keyboard-state first
-    said.push(driver.press_key(KeyName::Home).await.unwrap_err());
-    said.push(driver.clear(&selector, None).await.unwrap_err());
-    said.push(driver.fill(&selector, "a", None, false).await.unwrap_err());
+    let mut said = vec![driver.press_key(KeyName::Home).await.unwrap_err()];
+    // a clear reads the tree for its field first; a focused fill asks /fill
+    let cleared = driver
+        .clear(
+            &selector,
+            &smix_driver::TypedAsk::default(),
+            None,
+            TargetLook::usual(),
+        )
+        .await;
+    said.push(cleared.unwrap_err());
+    let focused = smix_selector::Selector::Focused {
+        focused: smix_selector::True(true),
+    };
+    said.push(
+        driver
+            .fill(
+                &focused,
+                "a",
+                &smix_driver::TypedAsk::default(),
+                None,
+                false,
+            )
+            .await
+            .unwrap_err(),
+    );
     for failure in &said {
         assert_eq!(failure.code, FailureCode::DriverError);
         let hint = failure.hint.as_deref().expect("a hint");
@@ -253,17 +275,12 @@ async fn an_ios_driver_on_an_android_runner_s_port_is_told_which_runner_answered
         assert!(!hint.contains("older"), "{hint}");
     }
     assert_eq!(said.len(), 3);
-    assert_eq!(
-        paths(&asked),
-        [
-            "/press-key",
-            "/health",
-            "/clear",
-            "/health",
-            "/fill",
-            "/health"
-        ]
-    );
+    let mut asked = paths(&asked);
+    // the clear's two reads of the tree go out together, in either order
+    asked[2..4].sort();
+    let key = ["/press-key", "/health"];
+    let tree = ["/probe/tree", "/tree", "/health"];
+    assert_eq!(asked, [&key[..], &tree, &["/fill", "/health"]].concat());
 }
 
 #[tokio::test]
@@ -286,11 +303,17 @@ async fn a_runner_of_another_version_is_given_both_versions_on_both_platforms() 
             .expect_err("the runner has no such route");
         assert_eq!(failure.code, FailureCode::DriverError);
         let hint = failure.hint.as_deref().expect("a hint");
+        let on = if platform == "ios" {
+            ""
+        } else {
+            " --platform android"
+        };
         assert!(
             hint.ends_with(&format!(
                 "Its `/health` says it is runner 26.16.0; this smix is {OURS}. Bring up the \
                  runner this smix ships: `smix runner down --device <device>`, then \
-                 `smix runner up --device <device>`, and run the step again."
+                 `smix runner up --device <device>{on} --app <bundle-id>`, and run the step \
+                 again."
             )),
             "{platform}: {hint}"
         );

@@ -51,11 +51,11 @@ object TextEntry {
             "`inputText: { text: ..., method: setText }` in a flow, `smix fill --set-text` " +
             "from the command line."
 
-    fun setDidNotLand(field: String, took: Boolean, before: String, held: String, masked: Boolean): String =
+    fun setDidNotLand(field: String, took: Boolean, before: String, held: String, masked: Boolean, secret: Boolean): String =
         "input-text: set the text on $field with ACTION_SET_TEXT, and " +
             (if (took) "the node accepted the action" else "the node refused the action") +
             ", but the field " +
-            (if (masked) "went from ${before.length} to ${held.length} characters" else "held \"$before\" and holds \"$held\"") +
+            (if (masked || secret) "went from ${before.length} to ${held.length} characters" else "held \"$before\" and holds \"$held\"") +
             ". An app can rewrite what is set on it (a formatter or a length limit), and a " +
             "node that refuses the action is not one this way can fill."
 

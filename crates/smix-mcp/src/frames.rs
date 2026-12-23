@@ -9,10 +9,11 @@ use rmcp::model::{CallToolResult, ContentBlock};
 use rmcp::{tool, tool_router};
 use schemars::JsonSchema;
 use serde::Deserialize;
-use smix_mcp::{SelectorParams, chain_of, ocr_text_of, point_of};
+use smix_driver::chain::Ended;
+use smix_mcp::{SelectorParams, bounded, timeout};
 use std::path::PathBuf;
 
-use crate::{SmixMcpService, first_visible_layer, missing_udid_error, tap_report};
+use crate::{SmixMcpService, missing_udid_error, tap_report};
 
 /// Where the frame goes and whether a small copy comes back too.
 #[derive(Debug, Default, Deserialize, JsonSchema)]
@@ -90,7 +91,7 @@ impl SmixMcpService {
     }
 
     #[tool(
-        description = "Tap an element and take a frame in the same call, in that order. For UI that does not wait: something that hides itself after a few seconds outlives neither a second tool call nor the turn between them. Name the element with exactly one of id / text / label / role — prefer id. Returns a line saying where the frame came from and how many milliseconds after the tap it landed, and the file the PNG was written to. A tap that fails returns no frame. Ends with verified: true when the touch was checked to land on the element. Needs the session smix_launch_app opens."
+        description = timeout::TAP_THEN_SCREENSHOT.describe("Tap an element and take a frame in the same call, in that order. For UI that does not wait: something that hides itself after a few seconds outlives neither a second tool call nor the turn between them. Name the element with exactly one of id / text / label / role — prefer id. Returns a line saying where the frame came from and how many milliseconds after the tap it landed, and the file the PNG was written to. The bound covers finding the target and aiming again if it moved. A tap that fails returns no frame. Ends with verified: true when the touch was checked to land on the element. Needs the session smix_launch_app opens.")
     )]
     /// CLI: smix tap --then-screenshot
     async fn smix_tap_then_screenshot(
@@ -98,45 +99,11 @@ impl SmixMcpService {
         Parameters(params): Parameters<SelectorParams>,
     ) -> Result<CallToolResult, McpError> {
         let sel = params.to_selector()?;
+        let look = timeout::TAP_THEN_SCREENSHOT.bound(params.timeout_ms, &sel)?;
         let app = self.bound_app().await?;
-        // A chain is dispatched by the caller — handing the whole thing
-        // to the resolver is one no where several tries were asked for.
-        // Walk it, take the first layer that is on screen, and tap that
-        // one; the frame is then a picture of a tap that resolved.
-        let target = match chain_of(&sel) {
-            Some(layers) => match first_visible_layer(&app, &layers).await? {
-                Some(i) => layers[i].clone(),
-                None => {
-                    return Err(McpError::internal_error(
-                        "no layer of the chain is on screen, so nothing was \
-                         tapped and no frame was taken"
-                            .to_string(),
-                        None,
-                    ));
-                }
-            },
-            None => sel.clone(),
-        };
-        // Neither form resolves to an element in the tree, and this tool
-        // reports where the touch landed — so it refuses them by name
-        // rather than reporting a landing it did not observe. Checked on
-        // the layer that won, because that is the one being tapped.
-        if point_of(&target).is_some() || ocr_text_of(&target).is_some() {
-            return Err(McpError::invalid_params(
-                "smix_tap_then_screenshot needs a selector the tree can \
-                 resolve, and this one is a point or an ocrText hit. Both \
-                 are dispatched without resolving a target, so there would \
-                 be nothing to say about where the touch landed — use \
-                 smix_tap followed by smix_screenshot if that is what you \
-                 want."
-                    .to_string(),
-                None,
-            ));
-        }
-        let (outcome, captured) = app
-            .tap_then_capture(&target)
+        let (outcome, captured, chained) = bounded::tap_then_screenshot(&app, &sel, look)
             .await
-            .map_err(|e| McpError::internal_error(e.to_prompt(), None))?;
+            .map_err(bounded::Failed::into_error)?;
         let mut said = format!(
             "tapped — frame via {} {} ms later, {} bytes",
             captured.via,
@@ -146,8 +113,19 @@ impl SmixMcpService {
         let written = keep(&captured.png, None)?;
         said.push('\n');
         said.push_str(&written);
+        if let Some(seen) = &chained {
+            said = format!("{}: {said}", seen.hit.said());
+        }
         let read = smix_mcp::read_back::ReadBack::of_touch(&outcome.verdict);
-        Ok(tap_report::acted(said, &read))
+        let result = tap_report::acted("smix_tap_then_screenshot", said, &read)?;
+        Ok(match chained {
+            Some(seen) => tap_report::with_chain(
+                result,
+                &Ended::Hit(seen.hit),
+                smix_sdk::target_looked::fields(look.bound(), seen.spent),
+            ),
+            None => result,
+        })
     }
 
     #[tool(

@@ -1,0 +1,2 @@
+cycling runner: udid=5EED0000-0000-4000-8000-00000000C11A port=50776 bundle=Some("jp.golia.smix.fixture")
+runner soft-cycled: recovered in 8658ms on port 50776 (host survived, no xcodebuild respawn)

@@ -1,5 +1,5 @@
-//! A setting the device took and reads otherwise is said by a command that
-//! exits 0; a setting the device has no place for is refused before
+//! A setting the device took and reads otherwise fails the command, which
+//! says what it read; a setting the device has no place for is refused before
 //! anything is sent.
 //!
 //! `sim permission` on an emulator exited 1 when the package's line still
@@ -10,6 +10,7 @@
 
 use super::a_device_setting_is_read_back::{adb_answering, emulator, result_with, why};
 use super::a_scope_is_taken_in_turn::{machine, smix, text};
+use super::an_act_is_read_back::fails_on_what_it_read;
 use super::every_command_answers_in_json::EMULATOR;
 
 /// `smix sim <args>` against a stand-in adb answering `arms`: its exit
@@ -42,7 +43,7 @@ fn package_reads(line: &str) -> String {
 }
 
 #[test]
-fn a_permission_that_reads_otherwise_is_said_by_a_grant_that_exits_0() {
+fn a_permission_that_reads_otherwise_fails_the_grant() {
     let args = [
         "permission",
         "--device",
@@ -60,13 +61,14 @@ fn a_permission_that_reads_otherwise_is_said_by_a_grant_that_exits_0() {
     );
     assert_eq!(said["device"], emulator(), "{said}");
     assert_eq!(said["verified"], false, "{said}");
+    fails_on_what_it_read(&said, "sim permission");
     assert!(
         why(&said).contains("granted=false"),
         "the reason does not say what was read: {said}"
     );
     assert_eq!(
         said["after"],
-        serde_json::json!({ "state": "denied" }),
+        serde_json::json!({ "state": "denied", "read": "grant-record" }),
         "{said}"
     );
 
@@ -76,7 +78,7 @@ fn a_permission_that_reads_otherwise_is_said_by_a_grant_that_exits_0() {
     assert!(said["why"].is_null(), "{said}");
     assert_eq!(
         said["after"],
-        serde_json::json!({ "state": "granted" }),
+        serde_json::json!({ "state": "granted", "read": "grant-record" }),
         "{said}"
     );
 }
@@ -144,7 +146,7 @@ fn a_reverse_list_with_a_line_that_is_not_a_pair_is_not_read_as_closed() {
 }
 
 #[test]
-fn a_stay_awake_that_reads_off_is_said_by_a_command_that_exits_0() {
+fn a_stay_awake_that_reads_off_fails_the_command() {
     let args = ["stay-awake", "--device", EMULATOR, "on"];
     let (said, asked) = result_with(
         "stay-awake-off",
@@ -156,6 +158,7 @@ fn a_stay_awake_that_reads_off_is_said_by_a_command_that_exits_0() {
         "the setting was not written:\n{asked}"
     );
     assert_eq!(said["verified"], false, "{said}");
+    fails_on_what_it_read(&said, "sim stay-awake");
     assert_eq!(
         why(&said),
         "asked for stay-awake on and stay_on_while_plugged_in reads 0",
@@ -163,7 +166,7 @@ fn a_stay_awake_that_reads_off_is_said_by_a_command_that_exits_0() {
     );
     assert_eq!(
         said["after"],
-        serde_json::json!({ "stayAwake": false }),
+        serde_json::json!({ "stayAwake": false, "read": "settings-store" }),
         "{said}"
     );
 }

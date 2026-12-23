@@ -34,17 +34,18 @@ public enum KeyboardRoute {
     /// per character to slow them down cost a round trip each.
     public let typingFrequency: Int
     public static let typingFrequencyRange = 1...200
-    public init(selector: Selector, text: String, clearFirst: Bool = true, typingFrequency: Int = 200) {
+    /// How the field is read back, and what the host tapped.
+    public let ask: FillSequence.Ask
+    public init(
+      selector: Selector, text: String, clearFirst: Bool = true, typingFrequency: Int = 200,
+      ask: FillSequence.Ask? = nil
+    ) {
       self.selector = selector
       self.text = text
       self.clearFirst = clearFirst
       self.typingFrequency = typingFrequency
+      self.ask = ask ?? FillSequence.Ask(text: text, clearFirst: clearFirst)
     }
-  }
-
-  public struct ClearRequest: Equatable, Sendable {
-    public let selector: Selector
-    public init(selector: Selector) { self.selector = selector }
   }
 
   public struct PressKeyRequest: Equatable, Sendable {
@@ -60,7 +61,8 @@ public enum KeyboardRoute {
     case wrongType(String)
   }
 
-  public static func decodeFill(_ body: Data) throws -> FillRequest {
+  /// `keyEvents`: the request's `Input-Dispatch-Mode` is `key-events`.
+  public static func decodeFill(_ body: Data, keyEvents: Bool = false) throws -> FillRequest {
     let json: Any
     do { json = try JSONSerialization.jsonObject(with: body, options: []) }
     catch { throw DecodeError.invalidJSON }
@@ -83,16 +85,18 @@ public enum KeyboardRoute {
     default: throw DecodeError.wrongType("typingFrequency not an integer in 1...200")
     }
     return FillRequest(
-      selector: selector, text: text, clearFirst: clearFirst, typingFrequency: typingFrequency)
+      selector: selector, text: text, clearFirst: clearFirst, typingFrequency: typingFrequency,
+      ask: try ask(root, text: text, clearFirst: clearFirst, keyEvents: keyEvents))
   }
 
-  public static func decodeClear(_ body: Data) throws -> ClearRequest {
+  public static func decodeClear(_ body: Data, keyEvents: Bool = false) throws -> ClearRequest {
     let json: Any
     do { json = try JSONSerialization.jsonObject(with: body, options: []) }
     catch { throw DecodeError.invalidJSON }
     guard let root = json as? [String: Any] else { throw DecodeError.wrongType("root not object") }
     let selector = try decodeSelector(root)
-    return ClearRequest(selector: selector)
+    return ClearRequest(
+      selector: selector, ask: try ask(root, text: "", clearFirst: true, keyEvents: keyEvents))
   }
 
   public static func decodePressKey(_ body: Data) throws -> PressKeyRequest {
@@ -109,8 +113,8 @@ public enum KeyboardRoute {
   // `{focused: true}` form that SDK consumers post, and the older
   // `{text: "_focused_"}` magic string, which stays supported. Both
   // resolve to the same internal `Selector(text: "_focused_")` value,
-  // which is what the handler logic keys off (KeyboardCache hot path /
-  // focus-tap skip in tapHandler/fillHandler).
+  // which is what the handlers key off (the focus-tap skip in
+  // tapHandler/fillHandler).
   private static func decodeSelector(_ root: [String: Any]) throws -> Selector {
     guard let selector = root["selector"] else { throw DecodeError.missingSelector }
     guard let selectorObj = selector as? [String: Any] else { throw DecodeError.wrongType("selector not object") }
@@ -163,6 +167,17 @@ public enum KeyboardRoute {
     let body = Data(
       #"{"ok":false,"error":"not_found","selector":{"text":"\#(text)"},"saw":"\#(s)"}"#.utf8)
     return envelope(.notFound, body)
+  }
+
+  /// The refusal of a fill or a clear whose named field matched and could not
+  /// be read: 200, `ok:false`, before any key. It is not `not_found`: the
+  /// field is on screen.
+  public static func fieldNotRead(selector: Selector, saw: String) -> HTTPResponse {
+    let text = jsonEscape(selector.text)
+    let s = jsonEscape(saw)
+    let body = Data(
+      #"{"ok":false,"error":"field_not_read","selector":{"text":"\#(text)"},"saw":"\#(s)"}"#.utf8)
+    return envelope(.ok, body)
   }
 
   public static func unsupportedKey(key: String) -> HTTPResponse {

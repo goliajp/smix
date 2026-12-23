@@ -212,6 +212,7 @@ into a space, and nothing is trimmed from either end of the text.
 ```
 
 - Supported roles (docs-friendly lowercase and camelCase both accepted; wire is camelCase): button, link, textField, secureTextField, searchField, switch, toggle, checkBox, radio, image, staticText (accepts `heading` as an alias), tab, tabBar, navigationBar, cell, alert, dialog, slider, progressBar, picker, menu, menuItem, scrollView, segmentedControl, table, collectionView, webView, keyboard.
+- `textField` covers one-line and multi-line fields on both platforms (an iOS `UITextView` / `TextEditor`, an Android multi-line `EditText`).
 - iOS: derived from XCUIElement type + traits. Android: from AccessibilityNodeInfo class name + roleDescription.
 - `role:` and its optional `name:` work anywhere a selector map does — `tapOn:`, `assertVisible:`, `extendedWaitUntil.visible:`, `scrollUntilVisible:`, etc.
 
@@ -325,6 +326,7 @@ being moved to the edge.
 - iOS: Apple Vision VNRecognizeTextRequest.
 - Android: ML Kit Latin TextRecognition.
 - Slow (~150-300ms per call) — use only when target has no testid AND text-based selectors miss (e.g., text rendered as image, PDF viewer, video frame label).
+- On iOS the recogniser corrects what it reads toward real words, so a code, an order number or a made-up word can be read as something else (`keep-me-zq` as `keep-me-zą`) and not be found although it is on screen. For such text prefer `id` or `text` over `ocrText`.
 - Text an app keeps from accessibility is in no tree, and only `ocrText` sees it. On iOS two common ways: a view at alpha 0 is not accessible, and `UIView.animate(withDuration:delay:)` sets the end values the moment it is called — a toast that schedules its fade-out as it appears is at alpha 0 for as long as it shows, so it is on screen and missing from `smix tree`; start the fade-out when the delay is over (`DispatchQueue.main.asyncAfter`) instead. And a view that sets its own `accessibilityElements` leaves out every subview added to it later. Until the app changes, wait for such text with `ocrText`.
 
 ### 10. Point (direct coordinate)
@@ -349,17 +351,21 @@ being moved to the edge.
       - point: "50%,75%"                # last resort
 ```
 
-- An entry is any selector — `label`, `role` with `name`, a modifier
-  such as `below:`, two keys at once — plus `point`, which only makes
-  sense as a last resort. A chain inside a chain is refused: it says
-  nothing a flat chain does not.
-- Iterates entries in order; uses the first that resolves. Order is a
-  promise, not a tiebreak: `[id, text]` prefers the id even when both
-  match, so a chain keeps picking the same element as an app's copy
-  changes.
-- Works in any selector position, in every verb that takes a selector —
-  `assertVisible`, `tapOn`, `extendedWaitUntil`, `fill`, and the rest —
-  and on both platforms.
+- An entry can be a selector such as `label` or a named `role`, with
+  modifiers such as `below:`. YAML refuses a chain inside a chain.
+- A `tapOn` uses one 5 s lookup bound for its whole chain, whether or
+  not it includes `ocrText:`. Each pass tries the layers in order and
+  stops at the first hit. When two layers are present on that pass,
+  the earlier one wins. No layer gets its own wait. A covered target
+  counts as absent on that pass.
+- A `point` can only be the last layer. The parser rejects a point
+  followed by another layer. When the bound expires with no other
+  hit, the tap uses the point. With a zero bound this happens after
+  one pass, and a chain of only a point taps it immediately.
+- A walked tap chain reports `chainHit` in the [run report](05-cli.md#output-formats)
+  and on the console. The outcome is `hit`, `missed` or `failed`.
+- Selector positions on both platforms accept chains, subject to the
+  per-verb selector rules below.
 - Where a verb returns every match rather than one, a chain gives you
   the first layer that matched, not the union of the layers.
 - A layer whose pattern cannot compile is skipped; the layers after it
@@ -429,6 +435,12 @@ labelling it "Pause recording":
 A control hosted by `AndroidView` inside Compose is visible to flows
 since 11.0 — before it, the semantics probe did not walk into it, and a
 flow on an app carrying the probe could not see it under any name.
+
+On Android, in an app that carries the probe, the page inside a `WebView`
+is not part of the tree a selector is resolved on: a field of the page
+cannot be found or filled by its id or name there. `smix tree --reader
+a11y` shows the page, but `tapOn`, `inputText` and `fill` do not use that
+reader.
 
 ## Modifiers
 

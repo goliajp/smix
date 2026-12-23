@@ -18,8 +18,10 @@ use crate::android_refusal::refused_here;
 mod control;
 #[path = "android_launch.rs"]
 mod launch;
+pub(crate) use launch::not_drawn_note;
 mod location;
 mod recording;
+mod wake;
 use crate::device_control::{CrashReport, DeviceControl, Frontmost, Permission};
 
 /// What `simctl location start` uses when `--speed` is absent, per its own
@@ -54,8 +56,9 @@ pub struct AndroidDeviceControl {
     /// CoreSimulator and forgets it; here nothing on the device walks a
     /// route, so this process does the walking.
     travel: Mutex<Option<tokio::task::JoinHandle<()>>>,
-    /// Per serial, what the last launch left undone, until it is read.
-    launch_notes: Mutex<std::collections::HashMap<String, String>>,
+    /// Per serial, what the last launch said of the app's first frame,
+    /// until it is read.
+    launches: Mutex<std::collections::HashMap<String, smix_adb::Launched>>,
 }
 
 impl Default for AndroidDeviceControl {
@@ -71,7 +74,7 @@ impl AndroidDeviceControl {
             client: AdbClient::new(),
             recording: Mutex::new(None),
             travel: Mutex::new(None),
-            launch_notes: Mutex::default(),
+            launches: Mutex::default(),
         }
     }
 
@@ -95,14 +98,25 @@ impl AndroidDeviceControl {
                 bundle_id: bundle_id.into(),
                 udid: serial.into(),
             }),
-            smix_adb::Launcher::Missing => Err(DeviceControlError::NoLauncher {
+            smix_adb::Launcher::Missing(readings) => Err(DeviceControlError::NoLauncher {
                 bundle_id: bundle_id.into(),
                 udid: serial.into(),
+                readings: smix_adb::Reading::said(&readings),
             }),
-            smix_adb::Launcher::NotInstalled => Err(DeviceControlError::AppNotInstalled {
-                bundle_id: bundle_id.into(),
-                udid: serial.into(),
-            }),
+            smix_adb::Launcher::TableAbsent(readings) => {
+                Err(DeviceControlError::LauncherTableAbsent {
+                    bundle_id: bundle_id.into(),
+                    udid: serial.into(),
+                    readings: smix_adb::Reading::said(&readings),
+                })
+            }
+            smix_adb::Launcher::NotInstalled(readings) => {
+                Err(DeviceControlError::AppNotInstalled {
+                    bundle_id: bundle_id.into(),
+                    udid: serial.into(),
+                    readings: Some(smix_adb::Reading::said(&readings)),
+                })
+            }
             smix_adb::Launcher::NotStarted(readings) => Err(DeviceControlError::DeviceStarting {
                 bundle_id: bundle_id.into(),
                 udid: serial.into(),
@@ -118,7 +132,7 @@ impl AndroidDeviceControl {
             client,
             recording: Mutex::new(None),
             travel: Mutex::new(None),
-            launch_notes: Mutex::default(),
+            launches: Mutex::default(),
         }
     }
 }
@@ -208,3 +222,6 @@ mod launch_and_link_tests;
 
 #[cfg(test)]
 mod a_device_still_starting_tests;
+
+#[cfg(test)]
+mod what_was_read_tests;

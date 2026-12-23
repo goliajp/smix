@@ -15,6 +15,8 @@ fn node(id: &str, y: f64, focus: bool) -> A11yNode {
         hittable: None,
         window: None,
         unreadable_windows: None,
+        unreadable_application_windows: None,
+        window_frame: None,
         raw_type: "android.widget.EditText".into(),
         element_type_raw: 1,
         role: None,

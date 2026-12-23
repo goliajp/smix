@@ -21,12 +21,13 @@
 //! Refused, the boot names what is running, whose it is and since when;
 //! `--wait-ms` queues instead, for as long as it is given.
 
-use smix_target::Host;
 use std::process::Command;
 
 mod limits;
+mod room;
 mod running;
 pub use limits::{RoomError, avd_home_only, limits};
+pub use room::{Room, check_boot, refusal, require_room};
 pub use running::{AvdHomeOnly, NotCounted, Weighed, running, weighed};
 
 /// The kinds of device a boot weighs.
@@ -251,62 +252,6 @@ pub fn avd_home() -> Option<std::path::PathBuf> {
         .or_else(|| {
             std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".android/avd"))
         })
-}
-
-/// What a `sim boot` of `device_ref` would add, or `None` when it adds
-/// nothing to weigh: the device is already running, it is a physical
-/// device, or nothing resolves it (the boot itself then says so).
-fn target_of(host: &Host, device_ref: &str, running: &[Running]) -> Option<Class> {
-    use smix_simctl::registry::DeviceKind;
-    let registered = host.registered(device_ref);
-    match registered.as_ref().map(|s| s.kind) {
-        Some(DeviceKind::Emulator) => {
-            let avd = registered.as_ref()?.avd_name()?.to_string();
-            let up = running
-                .iter()
-                .any(|r| r.avd.as_deref() == Some(avd.as_str()));
-            (!up).then(|| avd_class(&avd))
-        }
-        Some(DeviceKind::PhysicalIos) | Some(DeviceKind::PhysicalAndroid) => None,
-        Some(DeviceKind::Simulator) | None => {
-            let udid = registered
-                .map(|s| s.udid.clone())
-                .unwrap_or_else(|| device_ref.to_string());
-            if running.iter().any(|r| r.id.eq_ignore_ascii_case(&udid)) {
-                return None;
-            }
-            let devices = host.simulators().ok()?;
-            let d = devices
-                .iter()
-                .find(|d| d.udid.eq_ignore_ascii_case(&udid))?;
-            Some(Class::of_device_type(&d.device_type_identifier))
-        }
-    }
-}
-
-/// Weigh a new boot against the host inventory. A running target adds no weight.
-pub fn check_boot<'h>(host: &'h Host, device_ref: &str) -> Result<Verdict, RoomError<'h>> {
-    let up = running(host)?;
-    let Some(target) = target_of(host, device_ref, &up) else {
-        return Ok(Verdict::Boot);
-    };
-    let m = machine();
-    Ok(decide(target, &up, m, limits(m.total_gib)?))
-}
-
-/// Explain a refused boot with the same recovery steps at every entry point.
-pub fn refusal(why: &str) -> String {
-    format!(
-        "not booting: {why}.\n  shut one down (`smix status` lists them, \
-             `smix cleanup --owner <task>` takes a task's), or wait with --wait-ms <ms>"
-    )
-}
-/// Require room before starting a simulator through an entry point without a wait option.
-pub fn require_room(host: &Host, device: &str) -> Result<(), String> {
-    match check_boot(host, device).map_err(|e| e.to_string())? {
-        Verdict::Boot => Ok(()),
-        Verdict::Refuse(why) => Err(refusal(&why)),
-    }
 }
 
 #[cfg(test)]

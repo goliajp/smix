@@ -5,27 +5,25 @@ use std::process::Command;
 
 use super::version::version_check;
 
-/// The shell line run over there: the settings, the version check, and the
+/// The shell line run over there: the settings read off standard input
+/// (their names only are in this line), the version check, and the
 /// command, under `bench-lock heavy` where the machine has it, filed there
 /// under `key`. The command
 /// runs in the background with this ssh's input, so its process id can be
 /// said first ([`PID_LINE`]) for [`end_remote`](super::after::end_remote) to stop it by.
 pub(super) fn remote_script(
     args: &[String],
-    env: &[(String, String)],
+    sent: &crate::values_ahead::Sent,
     (key, until): (&str, &str),
     prelude: &str,
     locked: bool,
     before: Option<&str>,
 ) -> String {
-    let exports: String = env
-        .iter()
-        .map(|(k, v)| format!("export {k}={}; ", quote(v)))
-        .collect();
+    let exports = sent.reader("--host");
     let line: Vec<String> = args.iter().skip(1).map(|a| quote(a)).collect();
     let check = version_check(env!("CARGO_PKG_VERSION"));
     format!(
-        "cd \"$HOME\" && {exports}S=\"${{SMIX_HOST_SMIX:-smix}}\"; \
+        "{exports}cd \"$HOME\" && S=\"${{SMIX_HOST_SMIX:-smix}}\"; \
          export SMIX_WORKSPACE=\"$HOME/{WORKSPACE}\"; mkdir -p \"$SMIX_WORKSPACE/.smix\"; \
          {check}{prelude}exec 3<&0; \
          if [ {locked} = 1 ] && [ -x /usr/local/bin/bench-lock ]; then \

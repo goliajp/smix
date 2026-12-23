@@ -46,11 +46,36 @@ export declare class SmixNodeDriver {
    * Tap the element with accessibility identifier `id`. Returns whether a
    * matching element was found and tapped — selectors resolve to an id in
    * the SDK layer, so no selector crosses the boundary (parity with the
-   * UniFFI surface).
+   * UniFFI surface). The runner looks for it for `lookBoundMs`: its last
+   * look begins at or after that and runs whole, so zero is one look.
+   * A bound that is not a whole number of milliseconds from zero up is
+   * refused before any request. Rejects with code `NOT_VISIBLE` when the
+   * runner's last look saw the element and the runner reported it not
+   * hittable, and with `SCREEN_NOT_READ` when the runner's time ran out
+   * before any look was read.
    */
-  tapById(id: string): Promise<boolean>
-  /** Type `text` into the focused element. */
-  inputText(text: string): Promise<void>
+  tapById(id: string, lookBoundMs: number): Promise<boolean>
+  /**
+   * Empty the field the caller tapped, type `text` into it, and return
+   * what the field read. `tappedId` is the identifier of that field; an
+   * empty one is refused before any request. Nothing is typed when the
+   * runner still saw text in the field after clearing it, or did not see
+   * the keyboard focus in it. A runner older than this addon can type
+   * without seeing it there: unless `focusJudged` is `in` or `inBox`, the
+   * text may then have gone to another field, and the reading is not
+   * `matched`.
+   */
+  fill(text: string, tappedId: string, reads?: string | undefined | null, secret?: boolean | undefined | null): Promise<TypedRead>
+  /**
+   * Type `text` where the keyboard focus is, after what is there, and
+   * return what the field read. Pass the id the caller tapped for this
+   * text and nothing is typed when the runner did not see the keyboard
+   * focus in it. A runner older than this addon can type without seeing it
+   * there: unless `focusJudged` is `in` or `inBox`, the text may then have
+   * gone to another field, and the reading is not `matched`. An empty one
+   * is refused before any request.
+   */
+  inputText(text: string, reads?: string | undefined | null, secret?: boolean | undefined | null, tappedId?: string | undefined | null): Promise<TypedRead>
   /**
    * Press a key by name, read as a flow's `pressKey` reads it (e.g.
    * `return`, `back`, `Volume Up`). The keyboard diagnostic payload is dropped —
@@ -93,6 +118,18 @@ export declare class SmixNodeSession {
 }
 
 /**
+ * The identifier a fill of a selector on a tree taps and fills by: the first
+ * match's, empty when that match has none; `null` when nothing matches.
+ *
+ * Throws, before any request, when no match with that identifier is a text
+ * field or holds one and another element carries it too, unless two or more
+ * text fields go by it: the runner refuses that fill itself.
+ * The `Error` carries `code`, `cause` and `hint`; with `secret` it shows
+ * no label, text or value of the screen.
+ */
+export declare function fillIdentifier(treeJson: string, selectorJson: string, secret: boolean): string | null
+
+/**
  * Resolve a selector against a tree and return the matched identifiers.
  * Index modifiers pick a single result; otherwise every match's id.
  */
@@ -109,3 +146,21 @@ export declare function resolveSelectorCount(treeJson: string, selectorJson: str
  * string where a match has none), aligned 1:1 with the match set.
  */
 export declare function resolveSelectorLabels(treeJson: string, selectorJson: string): Array<string>
+
+/**
+ * What a tree did not read of the app, or `null` when it read it: a count
+ * of zero on a tree that did not read it says nothing about the screen.
+ */
+export declare function screenUnread(treeJson: string): string | null
+
+/** What the runner could verify after typing. */
+export interface TypedRead {
+  readOutcome: string
+  why?: string
+  beforeChars?: number
+  afterChars?: number
+  masked?: boolean
+  warning?: string
+  focusJudged?: string
+  clearedBy?: string
+}

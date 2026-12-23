@@ -30,8 +30,8 @@ fn no_caller_resolves_an_alias_past_the_disagreement_check() {
             rust_files(&src, &mut files);
         }
     }
-    // The registry defines the method; everyone else must not call it.
-    files.retain(|p| !p.ends_with("smix-simctl/src/registry.rs"));
+    // the refusal itself ends in that call; everyone else must not make it
+    files.retain(|p| !p.ends_with("smix-simctl/src/registry/merged.rs"));
     assert!(
         files.len() >= 100,
         "scanned only {} files — the walk stopped finding the workspace, and a \

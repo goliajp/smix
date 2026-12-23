@@ -68,6 +68,13 @@ step "two paths agree where Compose hosts a View" \
     --activity .InteropActivity --min-both 8 --min-bounds-compared 8 \
     --prove-differences-exhibited --focus fixture_interop_input
 
+# 1c — and where a View draws its own elements and only tells accessibility.
+for screen in .VirtualActivity .VirtualComposeActivity; do
+  step "two paths agree about the elements of $screen" \
+    python3 scripts/dev/two-paths-agree.py --device "$ANDROID" --port "$APORT" \
+      --activity "$screen" --min-both 8 --min-bounds-compared 8
+done
+
 # 2 — the three root causes of 6.4.0 each have something that goes red.
 step "the three that went red" \
   python3 scripts/dev/the-three-that-went-red.py --device "$ANDROID" --port "$APORT"

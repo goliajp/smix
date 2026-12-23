@@ -5,19 +5,8 @@
 //! `runner_android`. The split is the usual one — the part that can be
 //! wrong is the part with no device in it.
 
-/// One window as the runner's `/windows` reports it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Window {
-    /// `AccessibilityWindowInfo.getType()`: 1 is an application window,
-    /// 3 a system one.
-    pub kind: u64,
-    /// The package whose window this is.
-    pub package: String,
-    /// Whether the runner could read the window's root.
-    pub readable: bool,
-    /// Whether the window holds the input focus.
-    pub focused: bool,
-}
+use smix_runner_wire::windows::{APPLICATION as WINDOW_TYPE_APPLICATION, SYSTEM_UI};
+pub use smix_runner_wire::windows::{Window, describe};
 
 /// The screen, as two independent readers see it: the platform's
 /// activity manager, and the runner's accessibility connection.
@@ -141,75 +130,13 @@ pub fn next_step(screen: &Screen, named: Option<&str>, collapsed_already: bool) 
     }
 }
 
-/// `AccessibilityWindowInfo.TYPE_APPLICATION`.
-const WINDOW_TYPE_APPLICATION: u64 = 1;
-
-/// The package the shade, the status bar and the lock screen belong to.
-const SYSTEM_UI: &str = "com.android.systemui";
-
-/// Every window the runner reported, including the ones whose root it
-/// could not read: those carry no package, and leaving them out made a
-/// covered app read as an app that was not there.
-#[must_use]
-pub fn describe(windows: &[Window]) -> String {
-    if windows.is_empty() {
-        return "none at all".to_string();
-    }
-    windows
-        .iter()
-        .map(|w| {
-            let kind = kind_name(w.kind);
-            let focus = if w.focused { ", focused" } else { "" };
-            if w.package.is_empty() {
-                format!("{kind} whose root cannot be read{focus}")
-            } else {
-                format!("{} ({kind}{focus})", w.package)
-            }
-        })
-        .collect::<Vec<_>>()
-        .join(", ")
-}
-
-/// `AccessibilityWindowInfo.TYPE_*`, in words.
-fn kind_name(kind: u64) -> String {
-    match kind {
-        1 => "an app window".to_string(),
-        2 => "an input method window".to_string(),
-        3 => "a system window".to_string(),
-        4 => "an accessibility overlay".to_string(),
-        5 => "a split-screen divider".to_string(),
-        6 => "a magnification overlay".to_string(),
-        other => format!("a window of type {other}"),
-    }
-}
-
 /// The runner's `/windows` body as windows; `None` when it is not one.
 ///
 /// A window whose root cannot be read has no package: the runner reads
 /// the package off the root.
 #[must_use]
 pub fn parse_windows(body: &str) -> Option<Vec<Window>> {
-    let start = body.find('{')?;
-    let doc: serde_json::Value = serde_json::from_str(&body[start..]).ok()?;
-    Some(
-        doc.get("windows")?
-            .as_array()?
-            .iter()
-            .map(|w| Window {
-                kind: w
-                    .get("type")
-                    .and_then(serde_json::Value::as_u64)
-                    .unwrap_or(0),
-                package: w
-                    .get("package")
-                    .and_then(serde_json::Value::as_str)
-                    .unwrap_or_default()
-                    .to_string(),
-                readable: w.get("rootReadable").and_then(serde_json::Value::as_bool) == Some(true),
-                focused: w.get("focused").and_then(serde_json::Value::as_bool) == Some(true),
-            })
-            .collect(),
-    )
+    smix_runner_wire::Windows::parse(body).map(|w| w.windows)
 }
 
 #[cfg(test)]

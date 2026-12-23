@@ -50,7 +50,7 @@ pub struct MockApp {
     /// `describe_selector`. "Yes to everything" answers `find` with
     /// "it is there" so a `when: { visible }` block runs; for a
     /// `neverVisible` target the yes is "it stayed away", as
-    /// `assert_not_visible` already answers — otherwise the mock would
+    /// `wait_for_not_visible` already answers — otherwise the mock would
     /// answer a negative question with a positive one.
     pub absent: std::collections::HashSet<String>,
 }
@@ -110,5 +110,18 @@ impl MockCall {
 impl MockApp {
     pub(super) fn record(&self, call: MockCall) {
         self.calls.lock().expect("mock lock").push(call);
+    }
+}
+
+/// A launch read back with `app` in front.
+pub(super) fn in_front(app: &str) -> smix_sdk::lifecycle_read::LaunchRead {
+    smix_sdk::lifecycle_read::LaunchRead {
+        verdict: Ok(()),
+        running: Some(app.to_string()),
+        front: Some(app.to_string()),
+        read_through: vec!["the mock"],
+        over: None,
+        took: std::time::Duration::ZERO,
+        read_once: false,
     }
 }

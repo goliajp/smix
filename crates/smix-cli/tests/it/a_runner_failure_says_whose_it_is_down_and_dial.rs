@@ -6,7 +6,7 @@ use std::process::Output;
 use super::a_device_change_is_read_back::Host;
 use super::a_runner_failure_says_whose_it_is::{
     Row, SIMULATOR, a_forward_recorded, a_runner_recorded, driven, host, leases, registered, run,
-    with_a_simulator,
+    smix_on, with_a_simulator,
 };
 use smix_simctl::registry::DeviceKind;
 
@@ -15,8 +15,13 @@ fn down(host: &Host, more: &[&str]) -> Output {
     run(host, &[&line[..], more].concat())
 }
 
+/// `runner down` with no device and no port of any kind, an exported one
+/// included.
 fn down_naming_no_runner() -> Output {
-    run(&host("down-unnamed"), &["runner", "down", "--json"])
+    smix_on(&host("down-unnamed"), &["runner", "down", "--json"])
+        .env_remove("SMIX_RUNNER_PORT")
+        .output()
+        .expect("smix runs")
 }
 
 fn down_on_android_with_no_device() -> Output {
@@ -60,16 +65,25 @@ fn tree_of_a_device_nothing_knows() -> Output {
     run(&host("dial-unknown"), &line)
 }
 
+/// An exported port comes before the ledger, so none is exported here.
 fn tree_with_a_ledger_that_does_not_read() -> Output {
     let host = with_a_ledger_that_does_not_read("dial-unread");
-    run(&host, &["tree", "--device", "sim-a", "--json"])
+    smix_on(&host, &["tree", "--device", "sim-a", "--json"])
+        .env_remove("SMIX_RUNNER_PORT")
+        .output()
+        .expect("smix runs")
 }
 
 fn tree_of_an_emulator_that_is_not_running() -> Output {
     let host = host("dial-emulator-away");
     let avd = Some("made-up-avd-c12");
     registered(&host, "pixel", "emulator-5996", DeviceKind::Emulator, avd);
-    run(&host, &["tree", "--device", "pixel", "--json"])
+    // with no port exported the ladder asks adb where the alias runs
+    // before it reads the registry
+    smix_on(&host, &["tree", "--device", "pixel", "--json"])
+        .env_remove("SMIX_RUNNER_PORT")
+        .output()
+        .expect("smix runs")
 }
 
 const ROWS: [Row; 9] = [
@@ -105,7 +119,7 @@ const ROWS: [Row; 9] = [
         origin: "runner_down.rs:two_runners_named (down)",
         fails: "the caller's device and port name two runners",
         cause: "flow",
-        says: "answers on port 22986, not 22987 — nothing was stopped",
+        says: "is on port 22986, not 22987 — nothing was stopped",
         drive: down_naming_two_runners,
     },
     Row {
@@ -116,7 +130,7 @@ const ROWS: [Row; 9] = [
         drive: down_with_a_ledger_that_does_not_read,
     },
     Row {
-        origin: "smix-target port.rs:target (NoPlatform::Device)",
+        origin: "smix-target port.rs:platform (NoPlatform::Device)",
         fails: "the caller names a device nothing registered and no tool lists",
         cause: "flow",
         says: "made-up-name",

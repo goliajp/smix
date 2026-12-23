@@ -1,0 +1,1 @@
+[{"id":"popup-1","type":"alert","source":"com.android.permissioncontroller","title":"Allow Example to take pictures?","body":"","buttons":[{"id":"allow","label":"While using the app","role":"default","dangerous":false,"outcomeHint":"grants the camera permission"},{"id":"deny","label":"Don't allow","role":"cancel","dangerous":false,"outcomeHint":null}]}]

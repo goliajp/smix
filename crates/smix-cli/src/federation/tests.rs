@@ -9,12 +9,12 @@ const DOCUMENTED_NODES_YAML: &str = "\
 nodes:
   - name: mini
     host: mini
-    repo: /Users/doracawl/workspace/goliajp/smix
+    repo: /Users/dev/workspace/goliajp/smix
     devices:
       - { device: sim-smix-001, platform: ios }
   - name: studio
     host: studio.local
-    repo: /Users/doracawl/smix
+    repo: /Users/dev/smix
     devices:
       - { device: sim-smix-002, platform: ios }
       - { device: sim-smix-android-01, platform: android }

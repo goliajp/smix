@@ -60,9 +60,14 @@ pub(crate) fn sim_verb_supports(
             | SimAction::Budget(_)
             | SimAction::Create(_)
             | SimAction::Register(..)
-            | SimAction::AllowDestructive { .. }
+            | SimAction::AllowDestructive(..)
+            | SimAction::RevokeDestructive(..)
             | SimAction::Unregister { .. }
             | SimAction::Resolve { .. } => return None,
+            // judged by `sim log` itself once the device is resolved, from
+            // the platform table: this guard runs first, and takes an
+            // unregistered phone for a simulator
+            SimAction::Log(_) => return None,
 
             SimAction::Boot { .. } | SimAction::Shutdown { .. } | SimAction::Delete { .. } => {
                 POWERABLE
@@ -75,8 +80,6 @@ pub(crate) fn sim_verb_supports(
             SimAction::Push(_) | SimAction::Notification(_) | SimAction::Lock(_) => POWERABLE,
             // the navbar overlays; a phone's own navigation is its owner's
             SimAction::Navigation(_) => &[Emulator],
-            // logcat; a phone's log is its owner's
-            SimAction::Log(_) => &[Emulator],
             // a phone's windows are its owner's
             SimAction::Split(_) => &[Emulator],
 
@@ -150,7 +153,8 @@ pub(crate) fn table_action_of(action: &SimAction) -> Option<&'static str> {
         | SimAction::Register(..)
         | SimAction::Resolve { .. }
         | SimAction::Unregister { .. }
-        | SimAction::AllowDestructive { .. }
+        | SimAction::AllowDestructive(..)
+        | SimAction::RevokeDestructive(..)
         | SimAction::Boot { .. }
         | SimAction::Shutdown { .. }
         | SimAction::Delete { .. }
@@ -205,7 +209,7 @@ pub(crate) fn refusal_for(
         && let Some(smix_sdk::device_control::Availability::RefusedByName { why, instead }) =
             smix_sdk::device_control::availability(table_action, kind)
     {
-        return format!("{device} cannot do this: {why}\nInstead: {instead}");
+        return refused_by_name(device, why, instead);
     }
     // What is left has no row, so the sentence is built from the verb's
     // own support list rather than asserting a tool.
@@ -234,12 +238,11 @@ pub(crate) fn refusal_for(
     )
 }
 
-/// Refuse a destructive action on a physical device that has not opted in.
-///
-/// Reads the class out of the registry and hands the one bit that matters
-/// to `smix_lease::may_destroy`, which is where the rule lives. An
-/// unregistered ref is not gated here — resolution already refused it, and
-/// a second refusal with a different reason would be confusing.
+/// A table cell's refusal as the caller reads it.
+pub(crate) fn refused_by_name(device: &str, why: &str, instead: &str) -> String {
+    format!("{device} cannot do this: {why}\nInstead: {instead}")
+}
+
 /// Whether this verb can take something away from a device somebody
 /// carries.
 ///
@@ -247,7 +250,7 @@ pub(crate) fn refusal_for(
 /// classified reads the same judgement the runtime uses. `exec` is on
 /// the list because it runs an arbitrary command: whatever the worst
 /// thing that command can do is, this verb can do it.
-pub(crate) fn is_destructive(action: &SimAction) -> bool {
+pub(crate) fn destroys(action: &SimAction) -> Option<&'static str> {
     // Exhaustive, for the reason `sim_verb_supports` is: a new verb has
     // to say whether it destroys something before this compiles. As a
     // `matches!` it listed four verbs and called everything else safe,
@@ -256,23 +259,23 @@ pub(crate) fn is_destructive(action: &SimAction) -> bool {
     // default answer is "harmless" is one nobody has to remember to
     // update, which is the same as not having it.
     match action {
-        SimAction::Erase { .. }
+        SimAction::Erase { .. } => Some("erase"),
         // takes the simulator's wallpaper and clock face
-        | SimAction::Repair { .. }
-        | SimAction::Uninstall { .. }
-        | SimAction::ClearData(_)
-        | SimAction::KeychainReset { .. }
+        SimAction::Repair { .. } => Some("repair"),
+        SimAction::Uninstall { .. } => Some("uninstall"),
+        SimAction::ClearData(_) => Some("clear-data"),
+        SimAction::KeychainReset { .. } => Some("keychain-reset"),
         // removes the whole device
-        | SimAction::Delete { .. }
-        | SimAction::Exec { .. } => true,
-
+        SimAction::Delete { .. } => Some("delete"),
+        SimAction::Exec { .. } => Some("exec"),
         SimAction::List { .. }
         | SimAction::Budget(_)
         | SimAction::Create(_)
         | SimAction::Register(..)
         | SimAction::Resolve { .. }
         | SimAction::Unregister { .. }
-        | SimAction::AllowDestructive { .. }
+        | SimAction::AllowDestructive(..)
+        | SimAction::RevokeDestructive(..)
         | SimAction::Boot { .. }
         | SimAction::Shutdown { .. }
         | SimAction::Screenshot { .. }
@@ -305,7 +308,7 @@ pub(crate) fn is_destructive(action: &SimAction) -> bool {
         | SimAction::Navigation(_)
         | SimAction::Orientation(_)
         | SimAction::Keyboard(_)
-        | SimAction::Locale(_) => false,
+        | SimAction::Locale(_) => None,
     }
 }
 
@@ -326,308 +329,36 @@ pub(crate) fn is_destructive(action: &SimAction) -> bool {
 /// happens not to reach phones, which the guard's own comment noted
 /// "stopped holding the day a `devicectl` path appeared".
 pub(crate) fn guard_destructive_action(action: &SimAction) -> Result<(), CliError> {
-    if !is_destructive(action) {
+    let (Some(verb), Some(device)) = (destroys(action), sim_action_device(action)) else {
+        return Ok(());
+    };
+    // an unregistered AVD name is checked against the creation record by delete
+    let view = load_registry();
+    let answer = smix_sdk::consent::from_registry(&view, device);
+    if answer == smix_sdk::consent::Consent::Virtual {
         return Ok(());
     }
-    let Some(device) = sim_action_device(action) else {
+    if let SimAction::Delete { .. } = action
+        && answer == smix_sdk::consent::Consent::NotRegistered
+    {
         return Ok(());
-    };
-    guard_destructive(device)
-}
-
-pub(crate) fn guard_destructive(device_ref: &str) -> Result<(), CliError> {
-    let reg = load_registry().registry;
-    let Some(sim) = reg.lookup(device_ref) else {
-        // Not registered, and still here — so `resolve_device` let it
-        // through, which it only does for a simulator the platform
-        // lists. Those were never gated: erasing one costs a minute of
-        // rebuilding.
-        //
-        // This used to be the gate's blind spot rather than its
-        // conclusion: an unregistered device of *any* kind was waved
-        // through, and what stopped a phone was `simctl` refusing to
-        // recognise it downstream. That is a property of the executor,
-        // not of this guard, and it stopped holding the day a
-        // `devicectl` path appeared.
+    }
+    if answer == smix_sdk::consent::Consent::NotRegistered {
+        return crate::destructive_consent::only_if_virtual(&view, device);
+    }
+    if matches!(answer, smix_sdk::consent::Consent::Unread(_))
+        && crate::host::host()
+            .platform_calls_it_virtual(device)
+            .is_ok()
+    {
         return Ok(());
-    };
-    smix_lease::may_destroy(
-        device_ref,
-        smix_lease::DeviceClass {
-            physical: sim.kind.is_physical(),
-            destructive_opt_in: sim.destructive_opt_in,
-        },
-    )
-    // the one refusal: a physical device nobody opted in, named by the caller
-    .map_err(|e| CliError::said(smix_error::Cause::Flow, e.to_string()))
+    }
+    smix_sdk::consent::answer(device, &format!("smix sim {verb}"), answer)
+        .map_err(|e| CliError::said(crate::error::simctl_cause(&e), e.to_string()))
 }
 
 #[cfg(test)]
 mod every_verb;
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::SimAction;
-    use crate::permission_cmd;
-    use smix_simctl::registry::DeviceKind;
-
-    // Turning a device on and off was an Apple-only idea here, and an
-    // Android emulator therefore had no way to be started *by smix* —
-    // so no way to be recorded as started. Every ownership question
-    // above this rests on the one fact nobody could write down: who
-    // turned this device on. Measured cost over one day: another person
-    // driving smix on this machine took a release's emulator out from
-    // under it a dozen times, and two release gates picked their device
-    // instead of ours. Neither side could tell, because neither side
-    // could ask.
-
-    fn kinds(action: &SimAction) -> Vec<DeviceKind> {
-        sim_verb_supports(action).expect("this verb acts on a device")
-    }
-
-    fn boot() -> SimAction {
-        SimAction::Boot {
-            device: String::new(),
-            cold: false,
-            window: false,
-            wait_ms: 0,
-            unlock_pin: None,
-        }
-    }
-
-    fn shutdown() -> SimAction {
-        SimAction::Shutdown {
-            device: String::new(),
-        }
-    }
-
-    #[test]
-    fn booting_and_stopping_reach_emulators() {
-        for action in [boot(), shutdown()] {
-            let k = kinds(&action);
-            assert!(
-                k.contains(&DeviceKind::Emulator),
-                "an emulator cannot be powered by smix, so nothing can record who did: {k:?}"
-            );
-            assert!(
-                k.contains(&DeviceKind::Simulator),
-                "the iOS path must survive the widening: {k:?}"
-            );
-        }
-    }
-
-    /// The half that goes quietly wrong if only the first is written.
-    /// Widening a set is one edit from widening it too far, and a phone
-    /// powered off by a release gate is not recovered by re-running the
-    /// gate.
-    #[test]
-    fn no_physical_device_is_powered_here() {
-        for action in [boot(), shutdown()] {
-            let k = kinds(&action);
-            for forbidden in [DeviceKind::PhysicalIos, DeviceKind::PhysicalAndroid] {
-                assert!(
-                    !k.contains(&forbidden),
-                    "this path claims to reach {forbidden:?} — section 9 #1 does not put \
-                     a physical device's power state on it"
-                );
-            }
-        }
-    }
-
-    /// A device you can register and drive, you can also load.
-    ///
-    /// v4.0 made a physical Android device registrable, addressable and
-    /// drivable, and left it impossible to put an app on: `Install`
-    /// routed to simctl alone, while `smix-adb` had carried the call
-    /// that does it the whole time. The device guard refuses the bare
-    /// form and names smix as the way through, so the two pointed at
-    /// each other — and a consumer moved all eight copies of that guard
-    /// aside to get a build onto a phone.
-    ///
-    /// Shape only: `sim_verb_supports` reads nothing but its argument. A
-    /// test that consulted the registry would pass or fail on whatever
-    /// this machine happens to have registered, which is how the
-    /// classification test went red the day device records moved.
-    #[test]
-    fn payload_verbs_reach_android() {
-        use smix_simctl::registry::DeviceKind::{
-            Emulator, PhysicalAndroid, PhysicalIos, Simulator,
-        };
-        let install = sim_verb_supports(&SimAction::Install {
-            device: String::new(),
-            app_path: std::path::PathBuf::new(),
-        })
-        .expect("install takes a device");
-        assert!(install.contains(&Emulator), "install: {install:?}");
-        assert!(install.contains(&PhysicalAndroid), "install: {install:?}");
-        assert!(install.contains(&Simulator), "install: {install:?}");
-        // A registered iPhone too, since `DevicectlClient::install` was
-        // wired: the CLI refused it for a while afterwards because it
-        // kept its own list of where each verb worked, and that list
-        // still said what had been true before.
-        assert!(
-            install.contains(&PhysicalIos),
-            "install refuses a registered iPhone and devicectl installs on one: {install:?}"
-        );
-
-        let uninstall = sim_verb_supports(&SimAction::Uninstall {
-            device: String::new(),
-            app: String::new(),
-        })
-        .expect("uninstall takes a device");
-        for kind in [Simulator, PhysicalIos, Emulator, PhysicalAndroid] {
-            assert!(
-                uninstall.contains(&kind),
-                "uninstall dropped {kind:?}: {uninstall:?}"
-            );
-        }
-    }
-
-    /// The five verbs that arrange or read a handset, and the kinds of
-    /// device each one reaches.
-    ///
-    /// Shape only, for the same reason as the test above: this reads
-    /// nothing but its argument.
-    #[test]
-    fn arranging_verbs_reach_the_kinds_that_have_a_path() {
-        use smix_simctl::registry::DeviceKind;
-        use smix_simctl::registry::DeviceKind::{
-            Emulator, PhysicalAndroid, PhysicalIos, Simulator,
-        };
-
-        let android_only: Vec<(&str, Option<Vec<DeviceKind>>)> = vec![
-            (
-                "wake",
-                sim_verb_supports(&SimAction::Wake {
-                    device: String::new(),
-                }),
-            ),
-            (
-                "stay-awake",
-                sim_verb_supports(&SimAction::StayAwake {
-                    device: String::new(),
-                    state: true,
-                }),
-            ),
-            (
-                "frontmost",
-                sim_verb_supports(&SimAction::Frontmost {
-                    device: String::new(),
-                    json: false,
-                }),
-            ),
-        ];
-        for (name, kinds) in android_only {
-            let kinds = kinds.unwrap_or_else(|| panic!("{name} takes a device"));
-            assert!(kinds.contains(&Emulator), "{name}: {kinds:?}");
-            assert!(kinds.contains(&PhysicalAndroid), "{name}: {kinds:?}");
-            // Neither simctl nor devicectl has a verb for any of these,
-            // and claiming one would attempt a capability that is not
-            // there instead of saying so (§9 #1 ③).
-            assert!(
-                !kinds.contains(&Simulator),
-                "{name} claims a simulator: {kinds:?}"
-            );
-            assert!(
-                !kinds.contains(&PhysicalIos),
-                "{name} claims a physical iPhone: {kinds:?}"
-            );
-        }
-
-        // A simulator's crash reports are on this machine and name it; a
-        // phone's stay on the phone.
-        let crashes = sim_verb_supports(&SimAction::Crashes {
-            device: String::new(),
-            app: None,
-            json: false,
-        })
-        .expect("crashes takes a device");
-        for kind in [Emulator, PhysicalAndroid, Simulator] {
-            assert!(crashes.contains(&kind), "crashes on {kind:?}: {crashes:?}");
-        }
-        assert!(
-            !crashes.contains(&PhysicalIos),
-            "crashes on a phone: {crashes:?}"
-        );
-
-        // The odd one out: a simulator answers this through
-        // `simctl privacy`, and only a physical iPhone refuses.
-        let permission =
-            sim_verb_supports(&SimAction::Permission(permission_cmd::PermissionArgs {
-                device: String::new(),
-                app: String::new(),
-                permission: String::new(),
-                action: Some(smix_sdk::PermissionAction::Grant),
-            }))
-            .expect("permission takes a device");
-        for kind in [Simulator, Emulator, PhysicalAndroid] {
-            assert!(permission.contains(&kind), "permission dropped {kind:?}");
-        }
-        assert!(
-            !permission.contains(&PhysicalIos),
-            "a device's TCC grants are its owner's: {permission:?}"
-        );
-    }
-
-    /// Each of the five points at the row of the platform table that
-    /// carries its refusal.
-    ///
-    /// Without this they fall to the generic sentence, which says the
-    /// command runs through simctl — false for all five, and the kind of
-    /// true-looking wrong answer a caller acts on.
-    #[test]
-    fn arranging_verbs_take_their_refusal_from_the_table() {
-        use smix_sdk::device_control::availability;
-        use smix_simctl::registry::DeviceKind::Simulator;
-
-        let pairs = [
-            (
-                table_action_of(&SimAction::Wake {
-                    device: String::new(),
-                }),
-                "wake",
-            ),
-            (
-                table_action_of(&SimAction::StayAwake {
-                    device: String::new(),
-                    state: false,
-                }),
-                "set_stay_awake",
-            ),
-            (
-                table_action_of(&SimAction::Permission(permission_cmd::PermissionArgs {
-                    device: String::new(),
-                    app: String::new(),
-                    permission: String::new(),
-                    action: Some(smix_sdk::PermissionAction::Grant),
-                })),
-                "set_permission",
-            ),
-            (
-                table_action_of(&SimAction::Frontmost {
-                    device: String::new(),
-                    json: false,
-                }),
-                "frontmost_app",
-            ),
-            (
-                table_action_of(&SimAction::Crashes {
-                    device: String::new(),
-                    app: None,
-                    json: false,
-                }),
-                "crash_reports",
-            ),
-        ];
-        for (mapped, expected) in pairs {
-            assert_eq!(mapped, Some(expected), "verb does not name its table row");
-            // And the row is real: a name the table has never heard of
-            // would map cleanly here and produce nothing to print.
-            assert!(
-                availability(expected, Simulator).is_some(),
-                "{expected} is not a row in the platform table"
-            );
-        }
-    }
-}
+mod tests;

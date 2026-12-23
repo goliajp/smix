@@ -1,7 +1,7 @@
 //! `smix tree`: read the runner's tree and print it.
 
 use crate::act::ActError;
-use smix_driver::SimctlDriver;
+use smix_driver::{SimctlDriver, bring_up};
 
 /// `smix tree [--json]` — print the runner's current accessibility tree.
 /// `--json` emits the wire-format JSON (large — typically 100KB+ for a
@@ -46,6 +46,8 @@ pub async fn cmd_tree(
         struct Read<'a> {
             #[serde(flatten)]
             tree: &'a smix_runner_client::PerceivedTree,
+            /// `null` for a tree that is not a window stack
+            application_windows: Option<u32>,
             units_per_point: serde_json::Value,
         }
         impl crate::outcome::Fields for Read<'_> {}
@@ -54,6 +56,7 @@ pub async fn cmd_tree(
             true,
             &Read {
                 tree: &perceived,
+                application_windows: smix_screen::application_windows(&perceived.root),
                 units_per_point,
             },
         );
@@ -62,9 +65,20 @@ pub async fn cmd_tree(
         // the way out is an Android dependency: on iOS the note is noise.
         // Nor is it the story when the system's window is in front.
         crate::tree_note::centres_off_screen_hidden(&mut perceived.root);
+        // a tree without the app's window says so first, in place of the
+        // reader's caveat: what is missing is the app, not a dialog of it
+        let unread = (reader != TreeReader::Probe)
+            .then(|| smix_screen::unread_note(&perceived.root))
+            .flatten();
+        if let Some(note) = &unread {
+            println!("# {note}");
+        }
         if let Some(front) = crate::tree_note::system_in_front(&perceived.root, device) {
             println!("# {front}");
-        } else if !ios && let Some(caveat) = perceived.caveat() {
+        } else if unread.is_none()
+            && !ios
+            && let Some(caveat) = perceived.caveat()
+        {
             println!("# {caveat}");
         }
         print_tree_outline(&perceived.root, 0);
@@ -89,13 +103,25 @@ async fn units_per_point(
         {
             Ok(1.0)
         }
-        Err(e) => Err(ActError::said(
-            smix_driver::transport_cause(&e),
-            format!(
-                "/display: {e} — the tree's bounds are in pixels and this runner does not \
-                 say its density; `smix runner up --force` installs a runner that does"
-            ),
-        )),
+        Err(e) => Err(ActError::transport_saying(&e, no_density(&e))),
+    }
+}
+
+/// Only the Android runner answers 501 `not_implemented`, to a path it does
+/// not serve: one from before the route. Any other failure keeps its words.
+fn no_density(e: &smix_runner_client::RunnerTransportError) -> String {
+    match e {
+        smix_runner_client::RunnerTransportError::NonSuccessStatus {
+            status: 501, body, ..
+        } if body.contains("not_implemented") => format!(
+            "/display: {e} — the tree's bounds are in pixels and this runner does not say its \
+             density; {} brings up a runner that does",
+            bring_up::REPLACE_RUNNER_ANDROID
+        ),
+        _ => format!(
+            "/display: {e} — whether the tree's bounds are in pixels or points was not read, \
+             so the tree is not printed"
+        ),
     }
 }
 
@@ -154,5 +180,34 @@ pub(crate) fn print_tree_outline(node: &smix_screen::A11yNode, depth: usize) {
     println!("{}", outline_line(node, depth));
     for child in &node.children {
         print_tree_outline(child, depth + 1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_runner_with_no_density_is_replaced_by_the_command_for_its_platform() {
+        let e = smix_runner_client::RunnerTransportError::NonSuccessStatus {
+            endpoint: "/display".into(),
+            status: 501,
+            body: r#"{"error":"not_implemented"}"#.into(),
+        };
+        let said = no_density(&e);
+        let android = "`smix runner down --device <device>`, then `smix runner up --device \
+                       <device> --platform android --app <bundle-id>` brings up a runner that does";
+        assert!(said.ends_with(android), "{said}");
+        for (status, body) in [(503, "busy"), (501, "a server of somebody else's")] {
+            let said = no_density(
+                &smix_runner_client::RunnerTransportError::NonSuccessStatus {
+                    endpoint: "/display".into(),
+                    status,
+                    body: body.into(),
+                },
+            );
+            assert!(said.ends_with("so the tree is not printed"), "{said}");
+            assert!(!said.contains("runner up"), "{said}");
+        }
     }
 }

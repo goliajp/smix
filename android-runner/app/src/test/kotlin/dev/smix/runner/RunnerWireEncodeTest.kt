@@ -1,14 +1,13 @@
-// Response-body encode coverage for every route in SmixHttpServer.serve.
+// Response-body encode coverage for the routes in SmixHttpServer.serve; the
+// touch gestures are in GestureWireEncodeTest.
 // Assertions parse the emitted string back through JSONObject — key
 // order is not part of the wire contract.
 //
 // Contract cross-checks (smix-runner-client):
-// - /tap-by-id       → client reads `ok: bool`
 // - /find-text-by-ocr → client reads `{found: bool, frame: [f64; 4]?}`
 // - /system-popups   → client reads `{popups: [SystemPopup]}`
 // - /system-popup-action → client reads `ok: bool`
-// - /tap-at-norm-coord, /swipe-at-norm-coord, /swipe-once, /press-key,
-//   /double-tap-at-norm-coord, /long-press-at-norm-coord, /input-text,
+// - /press-key, /double-tap-at-norm-coord, /long-press-at-norm-coord, /input-text,
 //   /clear-text, /foreground, /set-orientation → client reads `ok: bool`
 //   through OkEnvelope. It always did; until 10.2 these bodies did not
 //   carry that field, and `OkEnvelope` reads an absent `ok` as success.
@@ -22,18 +21,41 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+private val READ = TypedWire.Read(masked = false, secret = false, typedLength = 3, before = "", judged = null)
+
+private fun clearText(method: String, deletes: Int, last: String?): String =
+    SessionWire.clearTextBody(method, deletes, "abc", last, 1, masked = false, secret = false, judged = null, focusLeft = false)
+
 private val NO_CHAIN = HitChain.Reading.Read(HitChain.Reader.ACCESSIBILITY, emptyList(), emptyList())
 
 class RunnerWireEncodeTest {
+    @Test
+    fun aResizeNotKeptSaysTheWindowAtTheLookBeforeTheLast() {
+        val earlier = EarlierWindow(700, 500, sameBounds = false)
+        val body = JSONObject(RunnerWire.windowSizeBody(false, 640, 480, "a.b", earlier))
+        val previous = body.getJSONObject("previous")
+        assertEquals(700, previous.getInt("widthDp"))
+        assertEquals(500, previous.getInt("heightDp"))
+        assertEquals(false, previous.getBoolean("sameBounds"))
+        assertFalse(JSONObject(RunnerWire.windowSizeBody(false, 640, 480, "a.b")).has("previous"))
+    }
+
 
     // MARK: - /health
 
     @Test
     fun healthEchoesVersion() {
-        val obj = JSONObject(RunnerWire.healthBody("2.0.0"))
+        val obj = JSONObject(RunnerWire.healthBody("2.0.0", 1765500000000))
         assertEquals("ok", obj.getString("status"))
         assertEquals("smix-android-runner", obj.getString("runner"))
         assertEquals("2.0.0", obj.getString("version"))
+    }
+
+    @Test
+    fun healthSaysWhenTheServiceStarted() {
+        fun startedAt(ms: Long) = JSONObject(RunnerWire.healthBody("2.0.0", ms)).optLong("startedAtMs")
+        assertEquals(1765500000000, startedAt(1765500000000))
+        assertEquals(1765500000001, startedAt(1765500000001))
     }
 
     // MARK: - /probe
@@ -44,7 +66,7 @@ class RunnerWireEncodeTest {
     // says which, the host cannot tell the app's windows from the rest.
     @Test
     fun aProbeThatIsThereSaysWhichAppItAnsweredFor() {
-        val obj = JSONObject(RunnerWire.probePresentBody("dev.smix.fixture", "1", 2, 40L))
+        val obj = JSONObject(ProbeWire.presentBody("dev.smix.fixture", "1", 2, 40L))
         assertTrue(obj.getBoolean("present"))
         assertEquals("dev.smix.fixture", obj.getString("app"))
         assertEquals("1", obj.getString("version"))
@@ -58,9 +80,24 @@ class RunnerWireEncodeTest {
     // leaves the field out rather than claiming the sampler is on time.
     @Test
     fun aProbeThatSaysHowLateItsSamplerIsPassesItOn() {
-        val obj = JSONObject(RunnerWire.probePresentBody("dev.smix.fixture", "1", 2, 40L, null, 900L, true))
+        val obj = JSONObject(ProbeWire.presentBody("dev.smix.fixture", "1", 2, 40L, null, 900L, true))
         assertEquals(900L, obj.getLong("sampleLateMs"))
         assertTrue(obj.getBoolean("framesPending"))
+    }
+
+    // What the probe says it could not read on this device goes to the host
+    // in its own words; a probe that read everything, or is too old to say,
+    // puts nothing on the wire.
+    @Test
+    fun whatTheProbeCouldNotReadIsPassedOnByBothAnswers() {
+        val words = "virtual nodes are not read on API 33"
+        val said = JSONObject(ProbeWire.presentBody("dev.smix.fixture", "1", 2, 40L, "27.0.0", unread = words))
+        assertEquals(words, said.getString("unread"))
+        assertTrue(!JSONObject(ProbeWire.presentBody("dev.smix.fixture", "1", 2, 40L, "27.0.0")).has("unread"))
+
+        assertEquals("present dev.smix.fixture 27.0.0 $words", ProbeWire.header(ProbeWire.Hello("dev.smix.fixture", "27.0.0", words)))
+        assertEquals("present dev.smix.fixture 27.0.0", ProbeWire.header(ProbeWire.Hello("dev.smix.fixture", "27.0.0", null)))
+        assertEquals("absent", ProbeWire.header(null))
     }
 
     // MARK: - /display
@@ -74,47 +111,6 @@ class RunnerWireEncodeTest {
         assertEquals(1080, obj.getInt("width"))
         assertEquals(2340, obj.getInt("height"))
         assertEquals(2.625, obj.getDouble("pixelsPerPoint"), 1e-9)
-    }
-
-    // MARK: - /tap-at-norm-coord
-
-    @Test
-    fun tapAtNormCoordSuccessShape() {
-        val obj = JSONObject(RunnerWire.tapAtNormCoordBody(true, 1080, 2400, 540, 1200, NO_CHAIN))
-        assertEquals("ok", obj.getString("status"))
-        assertEquals(1080, obj.getInt("displayWidth"))
-        assertEquals(2400, obj.getInt("displayHeight"))
-        assertEquals(540, obj.getInt("x"))
-        assertEquals(1200, obj.getInt("y"))
-    }
-
-    @Test
-    fun tapAtNormCoordFailureStatus() {
-        val obj = JSONObject(RunnerWire.tapAtNormCoordBody(false, 1080, 2400, 0, 0, NO_CHAIN))
-        assertEquals("click_returned_false", obj.getString("status"))
-    }
-
-    // MARK: - /swipe-at-norm-coord + /swipe-once
-
-    @Test
-    fun swipeAtNormCoordNestsFromTo() {
-        val q = RunnerWire.SwipeQuad(10, 20, 30, 40)
-        val obj = JSONObject(RunnerWire.swipeAtNormCoordBody(true, q))
-        assertEquals("ok", obj.getString("status"))
-        assertEquals(10, obj.getJSONObject("from").getInt("x"))
-        assertEquals(20, obj.getJSONObject("from").getInt("y"))
-        assertEquals(30, obj.getJSONObject("to").getInt("x"))
-        assertEquals(40, obj.getJSONObject("to").getInt("y"))
-    }
-
-    @Test
-    fun swipeOnceCarriesDirectionAndFailureStatus() {
-        val q = RunnerWire.SwipeQuad(540, 1680, 540, 720)
-        val obj = JSONObject(RunnerWire.swipeOnceBody(false, "down", q))
-        assertEquals("swipe_returned_false", obj.getString("status"))
-        assertEquals("down", obj.getString("direction"))
-        assertEquals(1680, obj.getJSONObject("from").getInt("y"))
-        assertEquals(720, obj.getJSONObject("to").getInt("y"))
     }
 
     // MARK: - /press-key /back /hide-keyboard /set-orientation
@@ -168,8 +164,8 @@ class RunnerWireEncodeTest {
         assertEquals(false, JSONObject(RunnerWire.pressKeyBody(false, "return", 66)).getBoolean("ok"))
         assertEquals(false, JSONObject(RunnerWire.doubleTapBody(false, 1, 2, NO_CHAIN)).getBoolean("ok"))
         assertEquals(false, JSONObject(RunnerWire.longPressBody(false, 1, 2, 800L, NO_CHAIN)).getBoolean("ok"))
-        assertEquals(false, JSONObject(RunnerWire.inputTextBody(false, "hi", "", "h", masked = false)).getBoolean("ok"))
-        assertEquals(false, JSONObject(RunnerWire.clearTextBody(false, "key-events", 50, 3)).getBoolean("ok"))
+        assertEquals(false, JSONObject(TypedWire.inputTextBody(READ, TypedVerdict.Decision.Differs("h"), 1, 0, "type")).getBoolean("ok"))
+        assertEquals(false, JSONObject(clearText("key-events", 50, "abc")).getBoolean("ok"))
         assertEquals(
             false,
             JSONObject(RunnerWire.foregroundBody(false, "dev.smix.fixture", "foreground=com.android.launcher3"))
@@ -181,18 +177,31 @@ class RunnerWireEncodeTest {
 
     @Test
     fun clearTextSaysHowManyCharactersItFound() {
-        // -1 is "I could not find the field to ask", which is not the
-        // same answer as "the field is empty".
-        val unknown = JSONObject(RunnerWire.clearTextBody(false, "set-text", 0, -1))
-        assertEquals(-1, unknown.getInt("held"))
+        // a field that could not be read back has no count, which is not
+        // the same answer as "the field is empty"
+        val unknown = JSONObject(clearText("set-text", 0, null))
+        assertFalse(unknown.has("held"))
         assertEquals(false, unknown.getBoolean("ok"))
-        // And the status says so. It said `field_not_empty`, which is a
-        // claim about a field this route did not find.
-        assertEquals("no_focused_field", unknown.getString("status"))
-        assertEquals(
-            "field_not_empty",
-            JSONObject(RunnerWire.clearTextBody(false, "key-events", 64, 3)).getString("status"),
-        )
+        assertFalse(unknown.has("readOnce"))
+        // nor is it the answer of a route that found no field and sent nothing
+        assertEquals("field_left", unknown.getString("status"))
+        val none = JSONObject(SessionWire.noFieldToClearBody("s"))
+        assertEquals("no_focused_field", none.getString("status"))
+        assertEquals(listOf(-1, 0, 0), listOf("held", "deletes", "clears").map(none::getInt))
+        val residue = JSONObject(clearText("key-events", 64, "abc"))
+        assertEquals("field_not_empty", residue.getString("status"))
+        assertFalse(residue.has("readOnce"))
+
+        val empty = JSONObject(clearText("set-text", 0, ""))
+        assertTrue(empty.getBoolean("ok"))
+        assertTrue(empty.getBoolean("readOnce"))
+    }
+
+    @Test
+    fun aReadBackThatMatchedTypedTextRestedOnMoreThanOneLook() {
+        val matched = JSONObject(TypedWire.inputTextBody(READ, TypedVerdict.Decision.Matched("abc"), 1, 0, "type"))
+        assertEquals("matched", matched.getString("readOutcome"))
+        assertFalse(matched.has("readOnce"))
     }
 
     @Test
@@ -200,25 +209,6 @@ class RunnerWireEncodeTest {
         val obj = JSONObject(RunnerWire.statusOkBody())
         assertEquals("ok", obj.getString("status"))
         assertEquals(1, obj.length())
-    }
-
-    // MARK: - /tap-by-id (Rust client reads `ok`)
-
-    @Test
-    fun tapByIdOkTrueShape() {
-        val obj = JSONObject(RunnerWire.tapByIdBody(true, "submit-btn", "a11y", true, true))
-        assertTrue(obj.getBoolean("ok"))
-        assertEquals("submit-btn", obj.getString("id"))
-        assertEquals("a11y", obj.getString("path"))
-        assertTrue(obj.getBoolean("saw_node"))
-        assertTrue(obj.getBoolean("saw_action_click"))
-    }
-
-    @Test
-    fun tapByIdOkFalseOnMiss() {
-        val obj = JSONObject(RunnerWire.tapByIdBody(false, "ghost", "none", false, false))
-        assertFalse(obj.getBoolean("ok"))
-        assertEquals("none", obj.getString("path"))
     }
 
     // MARK: - /double-tap /long-press /input-text /foreground
@@ -239,50 +229,15 @@ class RunnerWireEncodeTest {
     }
 
     @Test
-    fun inputTextEchoesUnescapedText() {
-        val obj = JSONObject(RunnerWire.inputTextBody(true, "hello world", "", "hello world", masked = false))
-        assertEquals("hello world", obj.getString("text"))
-    }
-
-    @Test
-    fun inputTextSaysWhatTheFieldHeldBeforeAndAfter() {
-        // "It landed" alone let `mocmock@…` pass for
-        // `mock@…`; the answer carries what the field held, so
-        // the reader can see it rather than take the verdict's word.
-        val plain = JSONObject(RunnerWire.inputTextBody(true, "abc", "x", "xabc", masked = false))
-        assertEquals("x", plain.getString("before"))
-        assertEquals("xabc", plain.getString("held"))
-    }
-
-    @Test
-    fun inputTextSaysHowTheTextWentIn() {
-        assertEquals("type", JSONObject(RunnerWire.inputTextBody(true, "a", "", "a", masked = false)).getString("method"))
-        assertEquals(
-            "setText",
-            JSONObject(RunnerWire.inputTextBody(true, "a", "", "a", masked = false, method = "setText")).getString("method"),
-        )
-    }
-
-    @Test
-    fun inputTextSaysHowManyChunksItTookAndWhatWasTypedAgain() {
+    fun inputTextSaysHowTheTextWentInAndHowManyChunksItTook() {
         // A long text goes in as chunks, and a chunk whose tail did not
         // land has the missing part typed again. Both are on the wire so
         // a reader can tell a text that went in cleanly from one that was
         // repaired on the way.
-        val obj = JSONObject(RunnerWire.inputTextBody(true, "abc", "", "abc", masked = false, chunks = 4, retyped = 2))
+        val obj = JSONObject(TypedWire.inputTextBody(READ, TypedVerdict.Decision.Matched("abc"), 4, 2, "setText"))
         assertEquals(4, obj.getInt("chunks"))
         assertEquals(2, obj.getInt("retyped"))
-    }
-
-    @Test
-    fun aMaskedFieldIsReportedByLengthOnly() {
-        val body = RunnerWire.inputTextBody(true, "Sunroom!24", "", "••••••••••", masked = true)
-        val obj = JSONObject(body)
-        assertEquals(0, obj.getInt("beforeLength"))
-        assertEquals(10, obj.getInt("heldLength"))
-        assertFalse("a masked field's reading went on the wire", obj.has("held") || obj.has("before"))
-        assertFalse("what was typed into a masked field went on the wire", obj.has("text"))
-        assertEquals(10, obj.getInt("textLength"))
+        assertEquals("setText", obj.getString("method"))
     }
 
     @Test
@@ -384,10 +339,14 @@ class RunnerWireEncodeTest {
     }
 
     @Test
-    fun hideKeyboardBodyCarriesTheOkFieldTheClientReads() {
-        val obj = JSONObject(RunnerWire.hideKeyboardBody(true))
+    fun hideKeyboardBodyCarriesTheOkFieldTheClientReadsAndWhatTheRouteSaw() {
+        val obj = JSONObject(RunnerWire.hideKeyboardBody(true, "went"))
         assertEquals(true, obj.getBoolean("ok"))
-        assertEquals(false, JSONObject(RunnerWire.hideKeyboardBody(false)).getBoolean("ok"))
+        assertEquals("went", obj.getString("saw"))
+        val bad = JSONObject(RunnerWire.hideKeyboardBody(false, "stayed"))
+        assertEquals(false, bad.getBoolean("ok"))
+        assertEquals("press_back_returned_false", bad.getString("status"))
+        assertEquals("stayed", bad.getString("saw"))
     }
 }
 
@@ -456,5 +415,21 @@ class KeyboardRoleTest {
         assertEquals(false, JSONObject(RunnerWire.tapAtNormCoordBody(true, 1, 2, 3, 4, sure)).has("uncertain"))
         val guessed = HitChain.Reading.Read(HitChain.Reader.SEMANTICS, emptyList(), emptyList(), "a View decides")
         assertEquals("a View decides", JSONObject(RunnerWire.tapAtNormCoordBody(true, 1, 2, 3, 4, guessed)).getString("uncertain"))
+    }
+
+    @Test
+    fun theElementsOneViewDrawsAtThePointAreListedWhenThereIsMoreThanOne() {
+        val one = HitChain.Reading.Read(HitChain.Reader.SEMANTICS, emptyList(), emptyList())
+        assertEquals(false, JSONObject(RunnerWire.tapAtNormCoordBody(true, 1, 2, 3, 4, one)).has("several"))
+        val paths = listOf("path-1" to "", "" to "Mon 12").map { (id, text) -> SeveralDrawn.Element(id, "", text, HitChain.Box(1, 2, 10, 20)) }
+        val two = HitChain.Reading.Read(HitChain.Reader.SEMANTICS, emptyList(), emptyList(), several = listOf(paths))
+        for (body in listOf(RunnerWire.tapAtNormCoordBody(true, 1, 2, 3, 4, two), RunnerWire.doubleTapBody(true, 1, 2, two), RunnerWire.longPressBody(true, 1, 2, 800L, two))) {
+            val several = JSONObject(body).getJSONArray("several")
+            assertEquals(1, several.length())
+            val drawn = several.getJSONArray(0)
+            assertEquals(listOf("path-1", ""), (0 until drawn.length()).map { drawn.getJSONObject(it).getString("identifier") })
+            assertEquals("Mon 12", drawn.getJSONObject(1).getString("text"))
+            assertEquals(listOf(1, 2, 9, 18), listOf("x", "y", "w", "h").map { drawn.getJSONObject(1).getJSONObject("frame").getInt(it) })
+        }
     }
 }

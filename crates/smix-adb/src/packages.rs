@@ -1,7 +1,10 @@
 //! Android package, process and intent operations.
 
 use crate::NoAnswer;
+use crate::bounded::{DEVICE_BOUND, Unfinished, output_within};
 use std::path::Path;
+
+mod processes;
 
 /// `s` as one word for the device's `sh`: single-quoted, with any single
 /// quote inside closed, escaped and reopened.
@@ -43,18 +46,35 @@ impl crate::AdbClient {
 
     /// Whether pidof found a live process with this exact name.
     pub async fn process_running(&self, serial: &str, app: &str) -> Result<bool, crate::AdbError> {
+        match self.pidof(serial, app).await? {
+            Ok(pids) => Ok(!pids.is_empty()),
+            Err(_) => Err(crate::AdbError::Malformed {
+                subcommand: format!("shell pidof {app}"),
+                detail: format!("{serial}: pidof did not return process IDs"),
+            }),
+        }
+    }
+
+    /// The pids pidof lists for this exact process name, none when the app
+    /// has no process; or, when it ended well and listed no pids, what it
+    /// printed.
+    ///
+    /// # Errors
+    ///
+    /// adb or pidof failed.
+    pub async fn pidof(
+        &self,
+        serial: &str,
+        app: &str,
+    ) -> Result<Result<Vec<u32>, String>, crate::AdbError> {
         let out = self
             .run_output(Some(serial), "shell", &["pidof", &shell_quoted(app)])
             .await?;
-        if let Some(running) = crate::screen_state::pidof_result(&out) {
-            return Ok(running);
+        if let Some(pids) = crate::screen_state::pidof_result(&out) {
+            return Ok(Ok(pids));
         }
-        let subcommand = format!("shell pidof {app}");
         if out.status.success() {
-            return Err(crate::AdbError::Malformed {
-                subcommand,
-                detail: format!("{serial}: pidof did not return process IDs"),
-            });
+            return Ok(Err(String::from_utf8_lossy(&out.stdout).trim().to_string()));
         }
         let detail = if out.stderr.trim_ascii().is_empty() {
             &out.stdout
@@ -62,7 +82,7 @@ impl crate::AdbClient {
             &out.stderr
         };
         Err(crate::AdbError::NonZeroExit {
-            subcommand,
+            subcommand: format!("shell pidof {app}"),
             serial: Some(serial.into()),
             code: out.status.code().unwrap_or(-1),
             stderr: String::from_utf8_lossy(detail).into_owned(),
@@ -74,6 +94,53 @@ impl crate::AdbClient {
         self.shell(serial, &["am", "kill", &shell_quoted(app)])
             .await?;
         Ok(())
+    }
+
+    /// `dumpsys activity exit-info <app>`, for [`crate::exit_info::parse_exit_info`].
+    ///
+    /// # Errors
+    ///
+    /// adb did not run the command, or it failed.
+    pub async fn exit_info_dump(&self, serial: &str, app: &str) -> Result<String, crate::AdbError> {
+        let app = shell_quoted(app);
+        self.shell(serial, &["dumpsys", "activity", "exit-info", &app])
+            .await
+    }
+
+    /// Send SIGKILL to `pid` from a root shell.
+    ///
+    /// # Errors
+    ///
+    /// adb did not run the command, or the device's `kill` failed.
+    pub async fn kill_as_root(&self, serial: &str, pid: u32) -> Result<(), crate::AdbError> {
+        self.shell(serial, &["su", "0", "kill", "-9", &pid.to_string()])
+            .await?;
+        Ok(())
+    }
+
+    /// Whether the device has a process with this pid.
+    ///
+    /// # Errors
+    ///
+    /// adb did not run the command, it failed, or the device said neither.
+    pub async fn pid_is_there(&self, serial: &str, pid: u32) -> Result<bool, crate::AdbError> {
+        let proc = format!("/proc/{pid}");
+        let said = self
+            .shell(
+                serial,
+                &[
+                    "test", "-d", &proc, "&&", "echo", "up", "||", "echo", "gone",
+                ],
+            )
+            .await?;
+        match said.trim() {
+            "up" => Ok(true),
+            "gone" => Ok(false),
+            _ => Err(crate::AdbError::Malformed {
+                subcommand: format!("shell test -d {proc}"),
+                detail: format!("{serial}: expected up or gone, got {said:?}"),
+            }),
+        }
     }
 
     /// Open a VIEW intent with the complete URL as one device-shell argument.
@@ -96,11 +163,13 @@ impl crate::AdbClient {
 
 /// Install a test APK, replacing any existing version on the named device.
 pub fn install_test_apk(serial: &str, apk: &Path) -> Result<(), crate::InstallError> {
-    let install = crate::device_command(serial)
-        .args(["install", "-r", "-t"])
-        .arg(apk)
-        .output()
-        .map_err(crate::InstallError::NotRun)?;
+    let mut cmd = crate::device_command(serial);
+    cmd.args(["install", "-r", "-t"]).arg(apk);
+    let install =
+        output_within(&mut cmd, crate::command_limit("install")).map_err(|why| match why {
+            Unfinished::NotRun(e) => crate::InstallError::NotRun(e),
+            Unfinished::TimedOut { after } => crate::InstallError::TimedOut { after },
+        })?;
     if !install.status.success() {
         return Err(crate::InstallError::Refused {
             stderr: String::from_utf8_lossy(&install.stderr).trim().to_string(),
@@ -125,10 +194,11 @@ pub fn instrumentation(
 /// Stop the named package and report a failed adb invocation to the caller.
 pub fn force_stop(serial: &str, package: &str) -> Result<(), NoAnswer> {
     let command = format!("adb -s {serial} shell am force-stop {package}");
-    let out = crate::device_command(serial)
-        .args(["shell", "am", "force-stop", package])
-        .output()
-        .map_err(|e| NoAnswer::not_run(&command, &e))?;
+    let out = output_within(
+        crate::device_command(serial).args(["shell", "am", "force-stop", package]),
+        DEVICE_BOUND,
+    )
+    .map_err(|e| NoAnswer::unfinished(&command, e))?;
     if out.status.success() {
         return Ok(());
     }
@@ -137,17 +207,20 @@ pub fn force_stop(serial: &str, package: &str) -> Result<(), NoAnswer> {
 
 /// Whether `pidof` finds a live process of this exact name on the device.
 pub fn running(serial: &str, package: &str) -> Result<bool, String> {
-    let out = crate::device_command(serial)
-        .args(["shell", "pidof", package])
-        .output()
-        .map_err(|e| format!("could not run `adb -s {serial} shell pidof {package}`: {e}"))?;
-    crate::screen_state::pidof_result(&out).ok_or_else(|| {
-        format!(
-            "`adb -s {serial} shell pidof {package}` exited {} without saying: {}",
-            out.status,
-            String::from_utf8_lossy(&out.stderr).trim()
-        )
-    })
+    let out = output_within(
+        crate::device_command(serial).args(["shell", "pidof", package]),
+        DEVICE_BOUND,
+    )
+    .map_err(|e| NoAnswer::unfinished(format!("adb -s {serial} shell pidof {package}"), e))?;
+    crate::screen_state::pidof_result(&out)
+        .map(|pids| !pids.is_empty())
+        .ok_or_else(|| {
+            format!(
+                "`adb -s {serial} shell pidof {package}` exited {} without saying: {}",
+                out.status,
+                String::from_utf8_lossy(&out.stderr).trim()
+            )
+        })
 }
 
 /// Is this package present on the device?
@@ -156,20 +229,21 @@ pub fn running(serial: &str, package: &str) -> Result<bool, String> {
 /// against the exact line rather than "did anything come back".
 pub fn installed(serial: &str, package: &str) -> Result<bool, NoAnswer> {
     installed_from(
-        crate::device_command(serial)
-            .args(["shell", "pm", "list", "packages", package])
-            .output(),
+        output_within(
+            crate::device_command(serial).args(["shell", "pm", "list", "packages", package]),
+            DEVICE_BOUND,
+        ),
         package,
     )
 }
 
 /// [`installed`], given the answer to `pm list packages`.
 fn installed_from(
-    out: std::io::Result<std::process::Output>,
+    out: Result<std::process::Output, Unfinished>,
     package: &str,
 ) -> Result<bool, NoAnswer> {
     let command = format!("pm list packages {package}");
-    let out = out.map_err(|e| NoAnswer::not_run(&command, &e))?;
+    let out = out.map_err(|e| NoAnswer::unfinished(&command, e))?;
     if !out.status.success() {
         return Err(NoAnswer::exited(command, &out));
     }
@@ -187,14 +261,22 @@ fn lists_package(listing: &str, package: &str) -> bool {
 
 /// Uninstall a package, checking both adb's status and its failure response.
 pub fn uninstall(serial: &str, package: &str) -> Result<(), NotRemoved> {
-    let out = crate::device_command(serial)
-        .args(["uninstall", package])
-        .output()
-        .map_err(|e| NotRemoved::NotRun {
+    let out = output_within(
+        crate::device_command(serial).args(["uninstall", package]),
+        crate::command_limit("uninstall"),
+    )
+    .map_err(|why| match why {
+        Unfinished::NotRun(e) => NotRemoved::NotRun {
             package: package.to_string(),
             kind: e.kind(),
             error: e.to_string(),
-        })?;
+        },
+        Unfinished::TimedOut { after } => NotRemoved::TimedOut {
+            package: package.to_string(),
+            serial: serial.to_string(),
+            after,
+        },
+    })?;
     let stdout = String::from_utf8_lossy(&out.stdout);
     let stderr = String::from_utf8_lossy(&out.stderr);
     if out.status.success() && !stdout.contains("Failure") {
@@ -224,6 +306,15 @@ pub enum NotRemoved {
         /// The system's words for it.
         error: String,
     },
+    /// adb had not ended when its time was up, and was ended.
+    TimedOut {
+        /// The package that was to go.
+        package: String,
+        /// The device asked.
+        serial: String,
+        /// The limit that passed.
+        after: std::time::Duration,
+    },
     /// adb ran, and it or the device said no.
     Refused {
         /// The package that was to go.
@@ -239,6 +330,15 @@ impl std::fmt::Display for NotRemoved {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             NotRemoved::NotRun { package, error, .. } => write!(f, "uninstall {package}: {error}"),
+            NotRemoved::TimedOut {
+                package,
+                serial,
+                after,
+            } => write!(
+                f,
+                "adb uninstall {package} did not answer in {} s on {serial}",
+                after.as_secs()
+            ),
             NotRemoved::Refused {
                 package,
                 serial,
@@ -259,7 +359,7 @@ mod tests {
         assert_eq!(shell_quoted("it's"), "'it'\\''s'");
     }
 
-    fn pm_list(code: i32, stdout: &str) -> std::io::Result<std::process::Output> {
+    fn pm_list(code: i32, stdout: &str) -> Result<std::process::Output, Unfinished> {
         use std::os::unix::process::ExitStatusExt;
         Ok(std::process::Output {
             status: std::process::ExitStatus::from_raw(code << 8),
@@ -271,7 +371,7 @@ mod tests {
     #[test]
     fn a_package_list_that_could_not_be_read_is_not_an_answer() {
         let pkg = "dev.smix.runner.test";
-        let unrun = installed_from(Err(std::io::Error::other("no adb")), pkg);
+        let unrun = installed_from(Err(std::io::Error::other("no adb").into()), pkg);
         assert!(
             unrun
                 .as_ref()

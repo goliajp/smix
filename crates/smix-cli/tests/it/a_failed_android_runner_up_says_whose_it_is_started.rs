@@ -12,6 +12,7 @@ use super::a_failed_android_runner_up_says_whose_it_is::{
 };
 use super::a_failed_android_runner_up_sentences::{self as sentence, Row, Said, driven};
 use super::every_command_answers_in_json::EMULATOR;
+use super::plain_runner::stand_in::serving;
 
 /// A line the platform writes when another UiAutomation client holds the
 /// device's accessibility connection.
@@ -33,11 +34,8 @@ pub(super) const A_DIRECTORY: &str = "Is a directory (os error 21)";
 
 /// A port of the test's own that answers 200 to every request.
 fn a_port_that_answers() -> String {
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
-    let port = listener.local_addr().expect("addr").port();
-    std::thread::spawn(move || {
-        for conn in listener.incoming() {
-            let Ok(mut sock) = conn else { return };
+    let port = serving(|incoming| {
+        for mut sock in incoming {
             let mut scratch = [0u8; 2048];
             let _ = sock.read(&mut scratch);
             let body = r#"{"ok":true}"#;

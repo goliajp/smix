@@ -178,7 +178,7 @@ object TreeWire {
         displayWidth: Int,
         displayHeight: Int,
         children: JSONArray,
-        unreadableWindows: Int = 0,
+        unreadable: Unreadable = Unreadable(0, 0),
     ): JSONObject = JSONObject()
         .put("rawType", "android.view.WindowRoot")
         .put("bounds", JSONObject().put("x", 0).put("y", 0).put("w", displayWidth).put("h", displayHeight))
@@ -186,6 +186,16 @@ object TreeWire {
         .put("selected", false)
         .put("hasFocus", false)
         .put("visible", true)
-        .put("unreadableWindows", unreadableWindows)
+        .put("unreadableWindows", unreadable.all)
+        .put("unreadableApplicationWindows", unreadable.application)
         .put("children", children)
+
+    /// How many windows could not be read, and how many of them were
+    /// application windows: only one of those can hold the app's elements,
+    /// so a system or overlay window that cannot be read leaves an absence
+    /// still judged. `AccessibilityWindowInfo.TYPE_APPLICATION` is 1.
+    data class Unreadable(val all: Int, val application: Int)
+
+    fun unreadableKinds(windowTypes: List<Int>): Unreadable =
+        Unreadable(windowTypes.size, windowTypes.count { it == 1 })
 }

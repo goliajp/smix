@@ -9,10 +9,16 @@ pub enum RunStepReport {
     Ok,
     /// Step set settings; each says whether it read back as asked.
     Set(Vec<crate::SettingReadBack>),
+    /// Step typed into a field and carries the runner's reading.
+    Typed(smix_sdk::TypedRead),
+    /// Step acted on the app and says whether that read back as done.
+    Read(crate::StepRead),
     /// Step was deliberately skipped (graceful warn path).
     Skipped {
         /// Human-readable explanation surfaced to logs / warnings.
         reason: String,
+        /// The reading that caused an optional block to skip.
+        typed: Option<smix_sdk::TypedRead>,
     },
     /// Step was a `runFlow` / `runFlowConditional` whose inner flow was
     /// expanded and run. The nested report holds the inner step outcomes.
@@ -25,10 +31,37 @@ pub enum RunStepReport {
 }
 
 impl RunStepReport {
+    pub(super) fn skipped(reason: String) -> Self {
+        Self::Skipped {
+            reason,
+            typed: None,
+        }
+    }
+
+    pub(crate) fn typed(&self) -> Option<&smix_sdk::TypedRead> {
+        match self {
+            Self::Typed(read) => Some(read),
+            Self::Skipped { typed, .. } => typed.as_ref(),
+            Self::Ok | Self::Set(_) | Self::Read(_) | Self::ExpandedSubflow { .. } => None,
+        }
+    }
+
+    /// What a step that acts on the app read back of it.
+    pub(crate) fn read(&self) -> Option<&crate::StepRead> {
+        match self {
+            Self::Read(read) => Some(read),
+            Self::Ok
+            | Self::Set(_)
+            | Self::Typed(_)
+            | Self::Skipped { .. }
+            | Self::ExpandedSubflow { .. } => None,
+        }
+    }
+
     /// The verdict word of a step that did not fail.
     pub(crate) fn verdict(&self) -> &'static str {
         match self {
-            Self::Ok | Self::Set(_) => "ok",
+            Self::Ok | Self::Set(_) | Self::Typed(_) | Self::Read(_) => "ok",
             Self::Skipped { .. } => "skipped",
             Self::ExpandedSubflow { .. } => "expanded-subflow",
         }
@@ -37,8 +70,12 @@ impl RunStepReport {
     /// What the `STEP n:` line says once the step has ended.
     pub(crate) fn said(&self) -> String {
         match self {
-            Self::Ok | Self::Set(_) | Self::ExpandedSubflow { .. } => "ok".into(),
-            Self::Skipped { reason } => format!("SKIPPED: {reason}"),
+            Self::Ok
+            | Self::Set(_)
+            | Self::Typed(_)
+            | Self::Read(_)
+            | Self::ExpandedSubflow { .. } => "ok".into(),
+            Self::Skipped { reason, .. } => format!("SKIPPED: {reason}"),
         }
     }
 
@@ -47,7 +84,11 @@ impl RunStepReport {
     pub(crate) fn read_back(&self) -> &[crate::SettingReadBack] {
         match self {
             Self::Set(read) => read,
-            Self::Ok | Self::Skipped { .. } | Self::ExpandedSubflow { .. } => &[],
+            Self::Ok
+            | Self::Typed(_)
+            | Self::Read(_)
+            | Self::Skipped { .. }
+            | Self::ExpandedSubflow { .. } => &[],
         }
     }
 
@@ -55,14 +96,20 @@ impl RunStepReport {
     pub(crate) fn write_into(&self, record: &mut serde_json::Value) {
         use serde_json::json;
         record["outcome"] = match self {
-            Self::Ok | Self::Set(_) => json!("ok"),
-            Self::Skipped { reason } => json!({ "skipped": reason }),
+            Self::Ok | Self::Set(_) | Self::Typed(_) | Self::Read(_) => json!("ok"),
+            Self::Skipped { reason, .. } => json!({ "skipped": reason }),
             Self::ExpandedSubflow { path, .. } => {
                 json!({ "expandedSubflow": path.display().to_string() })
             }
         };
         if let Self::Set(read) = self {
             record["readBack"] = crate::timing::read_back_json(read);
+        }
+        if let Some(read) = self.typed() {
+            crate::timing::write_typing_read(record, read, matches!(self, Self::Skipped { .. }));
+        }
+        if let Some(read) = self.read() {
+            read.write_into(record);
         }
     }
 }
@@ -99,6 +146,10 @@ pub struct StepDebugRecord {
     /// On failure: `err.to_string()` for grep-friendly display.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub failure_message: Option<String>,
+    /// How the step's `fallback:` chain ended, under its one name; absent
+    /// for a step that walked no chain.
+    #[serde(flatten, skip_serializing_if = "Option::is_none")]
+    pub chain_hit: Option<serde_json::Map<String, serde_json::Value>>,
 }
 
 /// Aggregate report for one [`Adapter::run`] invocation.
@@ -146,7 +197,8 @@ pub enum RunError {
 /// failure carries the `RunError`.
 pub(crate) enum StepOutcome<'a> {
     Ok(&'a RunStepReport),
-    Failed(&'a RunError),
+    /// The failure, and what failed it when a read-back did.
+    Failed(&'a RunError, Option<crate::timing::ReadFailed>),
 }
 
 /// Say which step failed, in the failure itself: a consumer reading the
@@ -337,122 +389,5 @@ pub(crate) fn annotate_timeout_error(err: RunError, capture_hint: Option<String>
 }
 
 #[cfg(test)]
-mod step_attribution_tests {
-    use super::*;
-
-    fn sdk_failure(message: &str) -> RunError {
-        RunError::Sdk(ExpectationFailure::new(FailureInit {
-            code: Some(FailureCode::NotVisible),
-            message: message.into(),
-            ..FailureInit::caused_by(FailureCode::NotVisible.usual_cause())
-        }))
-    }
-
-    #[test]
-    fn a_failure_says_which_step_and_which_verb() {
-        let step = Step::Back(Default::default());
-        let err = attribute_to_step(sdk_failure("not visible — { id=\"x\" }"), 3, &step, "back");
-        let RunError::Sdk(f) = err else {
-            panic!("the variant must be preserved");
-        };
-        assert!(
-            f.message.starts_with("step 3 (back): "),
-            "got {}",
-            f.message
-        );
-        assert!(
-            f.message.contains("not visible"),
-            "the original message must survive: {}",
-            f.message
-        );
-    }
-
-    #[test]
-    fn a_subflow_step_does_not_attribute_over_its_inner_step() {
-        // The inner loop already named the step that failed. Naming the
-        // runFlow as well would produce `step 5 (runFlow): step 3
-        // (tapOn): …` and point at a step that did nothing wrong.
-        let inner = sdk_failure("step 3 (tapOn): not visible");
-        let step = Step::RunFlow("sub.yaml".into());
-        let RunError::Sdk(f) = attribute_to_step(inner, 5, &step, "runFlow") else {
-            panic!("the variant must be preserved");
-        };
-        assert_eq!(f.message, "step 3 (tapOn): not visible");
-    }
-
-    #[test]
-    fn a_message_that_happens_to_begin_with_step_is_still_attributed() {
-        // The rule is which step kind it is, not what the text looks
-        // like. An app whose own copy starts with "step " must not
-        // silently lose its attribution.
-        let step = Step::Back(Default::default());
-        let RunError::Sdk(f) =
-            attribute_to_step(sdk_failure("step counter not visible"), 7, &step, "back")
-        else {
-            panic!("the variant must be preserved");
-        };
-        assert_eq!(f.message, "step 7 (back): step counter not visible");
-    }
-
-    fn back_failure(code: FailureCode) -> Result<RunStepReport, RunError> {
-        Err(RunError::Sdk(ExpectationFailure::new(FailureInit {
-            code: Some(code),
-            message: "back".into(),
-            ..FailureInit::caused_by(code.usual_cause())
-        })))
-    }
-
-    #[test]
-    fn an_optional_back_skips_a_screen_that_never_moved_and_nothing_else() {
-        let optional = crate::BlockOptions {
-            label: None,
-            optional: true,
-        };
-        assert!(matches!(
-            block_outcome("back", &optional, back_failure(FailureCode::Timeout)),
-            Ok(RunStepReport::Skipped { .. })
-        ));
-        // smix could not read what the key did: not a judgement to skip
-        assert!(block_outcome("back", &optional, back_failure(FailureCode::DriverError)).is_err());
-        assert!(
-            block_outcome(
-                "back",
-                &crate::BlockOptions::default(),
-                back_failure(FailureCode::Timeout)
-            )
-            .is_err()
-        );
-    }
-
-    #[test]
-    fn a_step_that_set_something_writes_what_read_back_into_its_record() {
-        let read = crate::SettingReadBack {
-            setting: "textSize".into(),
-            verified: false,
-            why: Some("textSize was set to \"1.15\" and reads back \"1.0\"".into()),
-        };
-        let mut record = serde_json::json!({});
-        RunStepReport::Set(vec![read.clone()]).write_into(&mut record);
-        assert_eq!(record["outcome"], "ok");
-        assert_eq!(record["readBack"], serde_json::json!([read.to_json()]));
-        assert_eq!(record["readBack"][0]["verified"], false);
-
-        let mut other = serde_json::json!({});
-        RunStepReport::Ok.write_into(&mut other);
-        assert!(other.get("readBack").is_none(), "{other}");
-    }
-
-    #[test]
-    fn an_authoring_error_is_left_alone() {
-        // It names its own cause and carries no message field to write
-        // into; the stderr line gives it its step.
-        let step = Step::Back(Default::default());
-        let err = attribute_to_step(
-            RunError::UnknownDirection("nope".into()),
-            2,
-            &step,
-            "scrollUntilVisible",
-        );
-        assert!(matches!(err, RunError::UnknownDirection(k) if k == "nope"));
-    }
-}
+#[path = "report/tests.rs"]
+mod step_attribution_tests;

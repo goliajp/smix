@@ -1,4 +1,7 @@
 use crate::*;
+use foldable::{Foldable, foldable_read, read_by_runner};
+
+mod foldable;
 
 impl App {
     /// Hold the device at one coordinate. Maestro `setLocation: { latitude,
@@ -107,7 +110,10 @@ impl App {
     /// Rotate sim. Maestro `setOrientation: portrait |
     /// portraitUpsideDown | landscapeLeft | landscapeRight`.
     /// Walks `driver.set_orientation` → POST /set-orientation → swift
-    /// `XCUIDevice.shared.orientation`.
+    /// `XCUIDevice.shared.orientation`; the device's orientation as the runner
+    /// read it back (the device's, not the app's layout, which may stay
+    /// portrait) is noted in [`Self::last_read`], and one read otherwise fails
+    /// with `AssertionFailed` and what was read.
     ///
     /// A foldable simulator ignores `XCUIDevice.orientation`, folded or
     /// not, so on one the turn goes through
@@ -117,8 +123,18 @@ impl App {
         &self,
         orientation: MaestroOrientation,
     ) -> Result<(), ExpectationFailure> {
+        self.unnoted();
+        let read = self.turned(orientation).await?;
+        self.noted("set_orientation", read)
+    }
+
+    async fn turned(
+        &self,
+        orientation: MaestroOrientation,
+    ) -> Result<smix_driver::turn_read::TurnRead, ExpectationFailure> {
+        let mut may_fold = false;
         if let (Some(simctl), Some(udid)) = (self.device.as_ios_simctl(), self.udid.as_deref()) {
-            use smix_simctl::posture::{Facing, Turned};
+            use smix_simctl::posture::Facing;
             let facing = match orientation {
                 MaestroOrientation::Portrait => Facing::Portrait,
                 MaestroOrientation::PortraitUpsideDown => Facing::PortraitUpsideDown,
@@ -126,18 +142,10 @@ impl App {
                 MaestroOrientation::LandscapeRight => Facing::LandscapeRight,
             };
             match simctl.turn_foldable(udid, facing).await {
-                Ok(Turned::Done) => return Ok(()),
-                // a step fails on a turn it could not read back
-                Ok(Turned::NotRead(detail)) => {
-                    return Err(simctl_to_failure(
-                        smix_simctl::DeviceControlError::Posture {
-                            udid: udid.to_string(),
-                            posture: facing.devicectl_name(),
-                            detail,
-                        },
-                    ));
-                }
-                Ok(Turned::NotFoldable | Turned::CannotTell) => {}
+                Ok(turned) => match foldable_read(turned) {
+                    Foldable::Read(read) => return Ok(read),
+                    Foldable::ByRunner { may_fold: folds } => may_fold = folds,
+                },
                 Err(e) => return Err(simctl_to_failure(e)),
             }
         }
@@ -152,9 +160,11 @@ impl App {
                 .await
                 .map_err(simctl_to_failure)?;
         }
-        self.driving()?
+        let read = self
+            .driving()?
             .set_orientation(orientation.to_driver())
-            .await
+            .await?;
+        Ok(read_by_runner(read, may_fold))
     }
 
     /// Batch permission setter. Maestro `setPermissions: { camera:
@@ -172,23 +182,28 @@ impl App {
         Ok(())
     }
 
-    /// Read text content from the matched element and write it to the
-    /// device pasteboard. Maps to maestro yaml `copyTextFrom:
-    /// <selector>`. Field priority follows the maestro iOS driver:
-    /// `value → text → label`. All three empty raises
-    /// `AssertionFailed` — no silent no-op.
-    pub async fn copy_text_from(&self, selector: &Selector) -> Result<(), ExpectationFailure> {
-        let node = self.find_one(selector).await?.ok_or_else(|| {
-            ExpectationFailure::new(FailureInit {
-                code: Some(FailureCode::ElementNotFound),
-                message: format!(
-                    "copy_text_from: no element matched — {}",
-                    describe_selector(selector)
-                ),
-                selector: Some(selector.clone()),
-                ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
-            })
-        })?;
+    /// Look for `look_for` (zero is one look), then copy `value → text → label` to the
+    /// pasteboard: maestro's `copyTextFrom:`; all three empty is `AssertionFailed`.
+    pub async fn copy_text_from(
+        &self,
+        selector: &Selector,
+        look_for: Duration,
+    ) -> Result<(), ExpectationFailure> {
+        let node = self
+            .driving()?
+            .wait_for(selector, look_for, None)
+            .await
+            .map_err(|mut e| {
+                if e.code == FailureCode::Timeout || e.code == FailureCode::ElementNotFound {
+                    e.code = FailureCode::ElementNotFound;
+                    e.cause = e.code.usual_cause();
+                    e.message = format!(
+                        "copy_text_from: no element matched — {}",
+                        describe_selector(selector)
+                    );
+                }
+                e
+            })?;
         let extracted = node
             .value
             .clone()
@@ -268,12 +283,7 @@ impl App {
             })
         })?;
         let events = ios.runner().stop_record().await.map_err(|e| {
-            ExpectationFailure::new(FailureInit {
-                code: Some(FailureCode::DriverError),
-                message: format!("stop_record failed: {e}"),
-                no_runner_answered: smix_driver::no_runner_answered(&e),
-                ..FailureInit::caused_by(smix_driver::transport_cause(&e))
-            })
+            smix_driver::runner_call_failure(format!("stop_record failed: {e}"), None, &e)
         })?;
         let issued = self.ledger.get_all();
         Ok(reconcile(

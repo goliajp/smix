@@ -14,27 +14,21 @@ use std::path::Path;
 
 pub use crate::PermissionAction;
 
-/// The app a device has in front, as the device names it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Frontmost {
-    /// The package or bundle that owns what is on screen.
-    pub package: String,
-    /// The entry point inside it, spelled the way the platform spells
-    /// it — on Android that is the resumed activity, leading dot and
-    /// all, so it compares against what a manifest says.
-    pub activity: String,
-}
-
 /// One crash a device recorded. Re-exported from the adb layer so a
 /// caller holds one type whatever kind of device answered.
 pub use smix_adb::CrashReport;
 
 pub use crate::permission_name::Permission;
 
+mod availability;
+mod commands;
+mod frontmost;
 mod levels;
+mod reasons;
 mod table;
+mod unanswered;
 mod verbs;
-pub use {levels::*, table::*, verbs::*};
+pub use {availability::*, commands::*, frontmost::*, levels::*, table::*, verbs::*};
 
 /// Sim/host control trait. The iOS impl wraps `xcrun simctl`; the
 /// Android impl wraps `adb`.
@@ -45,37 +39,6 @@ pub use {levels::*, table::*, verbs::*};
 ///
 /// # Levels
 ///
-/// Whether one action can be carried out on one kind of device.
-///
-/// Two answers, never three. A cell either works or refuses by name, and
-/// "refuses by name" means it can say what it refused, why, and what to
-/// do instead — a message with only the first is a dead end.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Availability {
-    /// There is an implementation for this kind of device.
-    Works,
-    /// There is not, and here is what to say about it.
-    RefusedByName {
-        /// Why this device cannot do it.
-        why: &'static str,
-        /// What to do instead. Never empty: `adb-guard` and the
-        /// destructive gate both learned that a refusal without a way
-        /// out gets worked around rather than read.
-        instead: &'static str,
-    },
-}
-
-/// What one action does on one kind of device, or `None` if the table
-/// has never heard of the action.
-#[must_use]
-pub fn availability(action: &str, kind: DeviceKind) -> Option<Availability> {
-    let idx = DeviceKind::ALL.iter().position(|k| *k == kind)?;
-    ACTION_PLATFORMS
-        .iter()
-        .find(|(name, _)| *name == action)
-        .map(|(_, row)| row[idx])
-}
-
 /// Every method here is classified in [`ACTION_LEVELS`], and the two
 /// heavier classes have a gated counterpart on
 /// [`crate::leased::Leased`], which can only be obtained by taking the
@@ -86,14 +49,36 @@ pub fn availability(action: &str, kind: DeviceKind) -> Option<Availability> {
 ///   second process cannot do it to a device you are using, and so an
 ///   abandoned session is settled before yours begins.
 /// - `Observe` and `App` methods need no lease.
-///
-/// The heavier methods remain callable here because they are published
-/// API and removing them is a major-version change. New call sites should
-/// go through `Leased`.
 #[async_trait]
 pub trait DeviceControl: Send + Sync {
     /// Platform identifier. Returns `smix_driver::Platform`.
     fn platform(&self) -> smix_driver::Platform;
+
+    /// Whether `udid`, driven through this control, is a phone or tablet
+    /// somebody may be carrying rather than a simulator or an emulator.
+    fn is_physical(&self, udid: &str) -> bool;
+
+    /// The actual device an action addresses. A control bound to a device
+    /// returns its own identifier.
+    fn authorization_device<'a>(&'a self, requested: &'a str) -> &'a str {
+        requested
+    }
+
+    /// May `action`, one of [`crate::consent::asks`], be done to `udid`?
+    ///
+    /// A simulator and an emulator are never gated. A physical device is
+    /// asked about in the device registry, read when this is called, so a
+    /// consent taken back during a run stops the next action.
+    ///
+    /// # Errors
+    ///
+    /// The refusal: the device was not opted in, the registry could not be
+    /// read, or this kind of device has no such action.
+    ///
+    /// Since smix 27.0.0.
+    fn allows(&self, udid: &str, action: &str) -> Result<(), DeviceControlError> {
+        crate::consent::judge(self, udid, action, &crate::consent::recorded)
+    }
 
     /// iOS-only escape hatch: downcast to `&SimctlClient` for legacy
     /// `App::simctl()` API surface. Android impl returns `None`.
@@ -103,10 +88,10 @@ pub trait DeviceControl: Send + Sync {
 
     // === Lifecycle ===
 
-    /// What the last launch on `udid` left undone, handed over once: on
-    /// Android, an app that had not drawn when the launch stopped waiting.
-    /// `None` when it finished, and where the platform cannot tell.
-    async fn take_launch_note(&self, _udid: &str) -> Option<String> {
+    /// What the last launch on `udid` said of the app's first frame,
+    /// handed over once: on Android, whether `am start -W` saw it draw.
+    /// `None` where the platform does not tell.
+    async fn take_launched(&self, _udid: &str) -> Option<smix_adb::Launched> {
         None
     }
 
@@ -169,13 +154,7 @@ pub trait DeviceControl: Send + Sync {
         _id: &str,
         _quiet: bool,
     ) -> Result<(), DeviceControlError> {
-        Err(DeviceControlError::non_zero_exit(
-            "set_animations_quiet",
-            -1,
-            "this device backend has not said whether it can quiet animations. \
-             Answering yes without doing anything would make the run that \
-             follows look deterministic when it is not.",
-        ))
+        Err(unanswered::animations())
     }
 
     /// Revoke every privacy permission the app has been granted.
@@ -223,13 +202,7 @@ pub trait DeviceControl: Send + Sync {
         _bundle_id: &str,
         _key: &str,
     ) -> Result<bool, DeviceControlError> {
-        Err(DeviceControlError::non_zero_exit(
-            "user-defaults-delete",
-            1,
-            "clearUserDefaults is not supported on this platform (iOS simulator only — \
-             Android SharedPreferences has no host-side per-key deletion; use clearAppData \
-             for a full store wipe)",
-        ))
+        Err(unanswered::user_defaults())
     }
 
     // === Lifecycle ancillary ===
@@ -380,11 +353,7 @@ pub trait DeviceControl: Send + Sync {
         _udid: &str,
         _orientation: smix_driver::Orientation,
     ) -> Result<(), DeviceControlError> {
-        Err(DeviceControlError::non_zero_exit(
-            "lay_for_orientation",
-            -1,
-            "this device has no motion sensor smix can set",
-        ))
+        Err(unanswered::lay_for_orientation())
     }
 
     /// Which app is in front, or `None` when nothing is.

@@ -1,4 +1,6 @@
 use super::*;
+use crate::runner_state::{Lookup, find_recorded};
+use smix_lease::ProcIdentity;
 
 /// Bring the runner up on `udid`. Blocks until `/health` answers 200 or
 /// the timeout ([`up_timeout_secs`]) expires.
@@ -7,8 +9,8 @@ use super::*;
 /// When `None`, uses [`resolve_runner_project`] cascade against `root`.
 ///
 /// With `opts.supervise`, after `/health` returns 200 spawn a detached
-/// `smix runner supervise` process, record its pid in state.json, and
-/// return. `runner down` cascades a SIGTERM to that pid before tearing
+/// `smix runner supervise` process, record its pid in the device's
+/// ledger, and return. `runner down` cascades a SIGTERM to that pid before tearing
 /// down xcodebuild.
 pub fn up(
     root: &Path,
@@ -57,6 +59,7 @@ pub fn up_on(
         opts,
         target,
     )
+    .map(|_| ())
 }
 
 /// Bring the runner up, retrying once as an attach if the first attempt
@@ -65,6 +68,9 @@ pub fn up_on(
 /// attempt time out deterministically (so "really timed out, really
 /// retried, really attached" can be watched on a device) without a
 /// fragile clock race or a hidden switch on the production path.
+///
+/// Gives back the `xcodebuild` this started; `None` when a runner that was
+/// up already was left or restarted in place.
 #[allow(
     clippy::too_many_arguments,
     reason = "This entry point additionally injects the attempt implementation and lease directory"
@@ -79,7 +85,7 @@ pub fn up_on_with(
     runner_project: Option<&Path>,
     opts: UpOptions,
     target: RunnerTarget<'_>,
-) -> Result<(), UpError> {
+) -> Result<Option<ProcIdentity>, UpError> {
     let UpOptions {
         record_enabled,
         supervise,
@@ -110,39 +116,45 @@ pub fn up_on_with(
             );
         }
     }
+    port_is_free_of_others(ledger, port, udid)?;
     // health-decider: whether this port is already serving, and what to
     // do about it when it is answering without serving.
     if health_ok(port) {
-        let record = crate::runner_state::find(ledger, crate::runner_state::Lookup::Port(port))
-            .map_err(UpError::RunnerUnread)?;
-        let evidence = match record {
-            Some(_) => None,
-            None => crate::runner_state::legacy_evidence(root),
+        let Some(recorded) = find_recorded(ledger, Lookup::Port(port))
+            .map_err(|e| UpError::RunnerUnread(e.to_string()))?
+        else {
+            let evidence = crate::runner_state::legacy_evidence(root);
+            return Err(UpError::Serving {
+                by: ServedBy::Unrecorded,
+                message: serving::unrecorded_on(port, evidence.as_deref()),
+            });
         };
         let probe = probe_session_for(port, bundle);
         match decide_already_serving(
-            record.as_ref(),
+            Some(&recorded.state),
             port,
             udid,
             bundle,
             &probe,
             force_recover,
-            evidence.as_deref(),
+            None,
         ) {
             AlreadyServing::ReportUp { pid } => {
                 println!("runner already up: udid={udid} port={port} pid={pid}");
-                return Ok(());
+                return Ok(None);
             }
-            AlreadyServing::Recover { because, runner } => {
+            AlreadyServing::Recover { because, .. } => {
                 println!("runner is up but {because} — cycling it in place");
                 return cycle_recorded(
                     attempter,
                     ledger,
                     root,
-                    *runner,
+                    recorded,
                     runner_project,
                     Some(target),
+                    AskedBy::Command,
                 )
+                .map(Cycled::started)
                 .map_err(|e| UpError::Cycle(Box::new(e)));
             }
             AlreadyServing::Refuse { by, message } => {
@@ -174,7 +186,7 @@ pub fn up_on_with(
             attach,
             timeout_secs,
         )? {
-            Attempt::Up => return Ok(()),
+            Attempt::Up { runner } => return Ok(Some(runner)),
             Attempt::TimedOut { last_session_gap } => {
                 match decide_after_timeout(
                     target,
@@ -277,13 +289,18 @@ impl BringUpAttempter for RealBringUp {
 
 mod admitted;
 mod forwarding_through;
+mod port_taken;
 pub(super) use admitted::up_admitted;
 pub use forwarding_through::BringUpForwardingThrough;
+use port_taken::port_is_free_of_others;
 
 /// How one bring-up ended.
 pub enum Attempt {
     /// The runner is up and its session answers.
-    Up,
+    Up {
+        /// The `xcodebuild` this attempt started, as its ledger row has it.
+        runner: ProcIdentity,
+    },
     /// The deadline passed. `last_session_gap` is what the last
     /// otherwise-healthy poll was still missing, when there was one.
     TimedOut {

@@ -9,10 +9,16 @@
 // Every method returns what `crates/smix-node/index.d.ts` returns; the tree
 // and popups cross as JSON strings, parsed on this side.
 
+import type { TypedRead } from '@goliapkg/smix-node'
+
+export type { TypedRead }
+
 /** A live driver: the stateless act + sense verbs, plus session opening. */
-export interface NodeDriver {
-  tapById(id: string): Promise<boolean>
-  inputText(text: string): Promise<void>
+export type NodeDriver = {
+  /** The runner looks for the element for `lookBoundMs`, whole milliseconds; zero is one look. */
+  tapById(id: string, lookBoundMs: number): Promise<boolean>
+  fill(text: string, tappedId: string, reads?: string, secret?: boolean): Promise<TypedRead>
+  inputText(text: string, reads?: string, secret?: boolean, tappedId?: string): Promise<TypedRead>
   pressKey(key: string): Promise<void>
   swipe(direction: string): Promise<void>
   tapAtCoord(nx: number, ny: number): Promise<string>
@@ -56,9 +62,16 @@ export class MockNodeSession implements NodeSession {
   }
 }
 
+function nextReading(results: (TypedRead | Error)[]): TypedRead {
+  const result = results.shift()
+  if (result instanceof Error) throw result
+  return result ?? { readOutcome: 'unread' }
+}
+
 /**
  * Mock driver for vitest. Pre-set the tree / popups JSON it returns; records
- * every call; `tapById` reports a hit by default. `openSession` hands back a
+ * every call; `tapById` reports a hit by default, and throws `tapByIdResult`
+ * when it is an `Error`. `openSession` hands back a
  * fresh (or supplied) MockNodeSession so lifecycle calls are inspectable.
  */
 export class MockNodeDriver implements NodeDriver {
@@ -66,20 +79,29 @@ export class MockNodeDriver implements NodeDriver {
   treeJson =
     '{"rawType":"application","enabled":true,"selected":false,"hasFocus":false,"visible":true,"bounds":{"x":0,"y":0,"w":0,"h":0}}'
   popupsJson = '[]'
-  tapByIdResult = true
+  tapByIdResult: boolean | Error = true
+  readonly fillResults: (TypedRead | Error)[] = []
+  readonly inputTextResults: (TypedRead | Error)[] = []
   readonly session: MockNodeSession
 
   constructor(session: MockNodeSession = new MockNodeSession()) {
     this.session = session
   }
 
-  async tapById(id: string): Promise<boolean> {
-    this.calls.push({ verb: 'tapById', args: [id] })
+  async tapById(id: string, lookBoundMs: number): Promise<boolean> {
+    this.calls.push({ verb: 'tapById', args: [id, lookBoundMs] })
+    if (this.tapByIdResult instanceof Error) throw this.tapByIdResult
     return this.tapByIdResult
   }
 
-  async inputText(text: string): Promise<void> {
-    this.calls.push({ verb: 'inputText', args: [text] })
+  async fill(text: string, tappedId: string, reads?: string, secret?: boolean): Promise<TypedRead> {
+    this.calls.push({ verb: 'fill', args: [text, tappedId, reads, secret] })
+    return nextReading(this.fillResults)
+  }
+
+  async inputText(text: string, reads?: string, secret?: boolean, tappedId?: string): Promise<TypedRead> {
+    this.calls.push({ verb: 'inputText', args: [text, reads, secret, tappedId] })
+    return nextReading(this.inputTextResults)
   }
 
   async pressKey(key: string): Promise<void> {

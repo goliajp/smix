@@ -62,89 +62,69 @@ private final class DaemonKeyboard: @unchecked Sendable {
   }
 }
 
-// Cache of the currently-focused keyboard field's text length so
-// the /clear handler can skip the snapshot-triggering `focused.value` read
-// on the hot path. State is mutated only by handler closures (synchronous
-// after the action returns) so contention is rare; NSLock keeps it sound
-// across the async boundaries. Invalidation is conservative:
-//   fill(text)       → length += text.count   (typeText APPENDS to existing)
-//   pressKey('delete') → length = max(0, length-1)
-//   pressKey(other)  → length = nil (return/tab/escape may change focus)
-//   clear            → length = 0 (after deletes are sent)
-//   tap (any)        → length = nil (navigation may dismiss/change field)
-// Read at clear time: if length is nil OR selector isn't `_focused_`, the
-// clear handler falls back to the snapshot read path. So an invalidated
-// cache is always safe — at worst we lose the optimization.
-private final class KeyboardCache: @unchecked Sendable {
-  static let shared = KeyboardCache()
-  private let lock = NSLock()
-  private var _length: Int? = nil
-
-  var length: Int? {
-    lock.lock(); defer { lock.unlock() }
-    return _length
-  }
-
-  func appendFill(_ text: String) {
-    lock.lock(); defer { lock.unlock() }
-    _length = (_length ?? 0) + text.count
-  }
-
-  func recordPressKey(_ key: String) {
-    lock.lock(); defer { lock.unlock() }
-    if key == "delete" {
-      if let v = _length { _length = max(0, v - 1) }
-    } else {
-      // return / tab / escape / space / unknown may change focus
-      _length = nil
+/// Look for the typable element `selectorText` names, focus it, and say where it was found and
+/// what it was. A focus-tap can hit a vanished element, so the span is guarded; a look that was
+/// caught found nothing. nil scope: the app's own tree; "all-windows": also behind a native modal.
+func smixFocusNamedField(
+  on app: XCUIApplication, selectorText: String, scope: String?, span: String
+) -> FillTargetPolicy.Found {
+  smixGuarded(span) { () -> FillTargetPolicy.Found in
+    let predicate = smixTypablePredicate(for: .text(selectorText))
+    let element = app.descendants(matching: .any).matching(predicate).firstMatch
+    if element.exists { return smixActivated(element, app, span: span, FillTargetPolicy.Found.inApp) }
+    if scope == "all-windows",
+       let m = firstSeeThroughMatch(app: app, selector: .text(selectorText)) {
+      return smixActivated(m, app, span: span, FillTargetPolicy.Found.behindAModal)
     }
-  }
-
-  func recordClear() {
-    lock.lock(); defer { lock.unlock() }
-    _length = 0
-  }
-
-  func invalidate() {
-    lock.lock(); defer { lock.unlock() }
-    _length = nil
-  }
+    return .nowhere
+  } ?? .nowhere
 }
 
-func invalidateKeyboardFocus() {
-  KeyboardCache.shared.invalidate()
+/// Read what `element` is from one snapshot of it, then focus it unless it
+/// holds the focus; `notRead`, a runner log line, and nothing focused when
+/// the snapshot failed.
+private func smixActivated(
+  _ element: XCUIElement, _ app: XCUIApplication, span: String,
+  _ place: (FillTargetPolicy.Activated) -> FillTargetPolicy.Found
+) -> FillTargetPolicy.Found {
+  let snap: XCUIElementSnapshot
+  do { snap = try element.snapshot() } catch {
+    FileHandle.standardError.write(
+      Data("smix-runner: \(span) matched field not read: \(error.localizedDescription)\n".utf8))
+    return .notRead(error.localizedDescription)
+  }
+  let activated = FillTargetPolicy.Activated(
+    identifier: snap.identifier, label: snap.label, frame: smixRect(snap.frame),
+    appFrame: smixRect(smixAppFrame(app)))
+  if !element.hasFocus { smixActivate(element) }
+  return place(activated)
 }
 
 func smixFill(
-  on app: XCUIApplication, selectorText: String, text: String, scope: String?,
-  dispatch: SmixRunnerServer.InputDispatchMode, clearFirst: Bool, typingFrequency: Int
+  on app: XCUIApplication, request: KeyboardRoute.FillRequest, scope: String?,
+  dispatch: SmixRunnerServer.InputDispatchMode
 ) async -> SmixRunnerServer.KeyboardOutcome {
+  let selectorText = request.selector.text
   let t0 = DispatchTime.now()
-  // `key-events` skips focus resolution and types into whatever
-  // holds focus. That is the whole point of the mode: it is for
-  // fields the a11y tree cannot address, so resolving through the
-  // a11y tree first would fail for exactly the callers who asked
-  // for it.
-  let resolveFocus = dispatch != .keyEvents
-  // The selector that names nothing is the one this mode is about,
-  // and it was the one excluded from it: `_focused_` skipped focus
-  // resolution whatever `dispatch` said, so the documented default
-  // never applied to it and `--force-key-events` changed nothing
-  // for the case it exists for. The daemon send below then went
-  // ahead unconditionally and answered ok — measured on the iOS
-  // fixture with nothing focused: ok, 18 characters, no warnings,
-  // the field still empty and no keyboard on screen. Android
-  // answers not-found to the same flow.
-  //
-  // What counts as evidence is in `FillFocusPolicy`; what is
-  // observed is here, because only this side can look.
-  if selectorText == "_focused_" {
-    let policyDispatch: FillFocusPolicy.Dispatch
-    switch dispatch {
-    case .keyEvents: policyDispatch = .keyEvents
-    case .auto: policyDispatch = .auto
-    case .a11y: policyDispatch = .a11y
-    }
+  // The form that names no field types where the focus is, so it first
+  // needs evidence that something holds it: with nothing focused the
+  // daemon send went ahead and answered ok, the field still empty.
+  // `key-events` types into the focus without asking the tree for that
+  // evidence: it is for fields the a11y tree cannot see. What counts as
+  // evidence is in `FillFocusPolicy`; what is observed is here, because
+  // only this side can look.
+  let policyDispatch: FillFocusPolicy.Dispatch
+  switch dispatch {
+  case .keyEvents: policyDispatch = .keyEvents
+  case .a11y: policyDispatch = .a11y
+  }
+  let begun = FillTargetPolicy.begin(request.ask, selectorText: selectorText, scope: scope) {
+    smixFocusNamedField(on: app, selectorText: $0, scope: $1, span: "fill-focus")
+  }
+  let ask: FillSequence.Ask
+  switch begun {
+  case .focused(let a):
+    ask = a
     // A field tapped a moment ago may not hold focus yet: on a hosted
     // simulator the first field after a cold launch had neither focus
     // nor a keyboard at the one look this used to take. Evidence at the
@@ -176,132 +156,57 @@ func smixFill(
         looks.append(FocusArrival.Look(at: at, focus: evidence[0], keyboard: evidence[1]))
       }
     }
-  }
-  if resolveFocus && !selectorText.isEmpty && selectorText != "_focused_" {
-    // Focus-tap can hit a vanished element (same
-    // root cause as tapHandler). Guard the resolve+tap span; a
-    // caught failure leaves the field unfocused and the daemon
-    // send below simply targets whatever is focused (best-effort,
-    // unchanged contract) instead of killing the runner.
-    //
-    // nil scope: default predicate resolution (the SDK posts /fill
-    // with no `?include=`). "all-windows": when the default
-    // predicate (which runs against the modal-masked single
-    // app tree) finds nothing, fall back to the see-through set so
-    // a typable field behind a native modal is still focus-tapped.
-    _ = smixGuarded("fill-focus") { () -> Bool in
-      let typablePredicate = smixTypablePredicate(for: .text(selectorText))
-      var element = app.descendants(matching: .any).matching(typablePredicate).firstMatch
-      if !element.exists {
-        element = app.descendants(matching: .any).matching(smixTypable()).firstMatch
-      }
-      if element.exists {
-        if !element.hasFocus { smixActivate(element) }
-      } else if scope == "all-windows",
-                let m = firstSeeThroughMatch(app: app, selector: .text(selectorText)) {
-        if !m.hasFocus { smixActivate(m) }
-      }
-      return true
-    }
+  case .named(let own):
+    ask = own
+  // a named field not on screen is not found: nothing else is focused in its place
+  case .notFound: return .notFound
+  case .notRead(let saw): return .fieldNotRead(saw: saw)
   }
   let t1 = DispatchTime.now()
-  do {
-    // typeText appends, so a field with something in it ends up
-    // holding the old value and the new one concatenated. In a
-    // secure field that is invisible — the dots look right and
-    // the login fails. Empty it first unless the caller asked to
-    // append, using the same proportional delete count /clear
-    // uses so this costs a field's length, not a fixed 64.
-    if clearFirst {
-      let count: Int
-      if let cached = KeyboardCache.shared.length {
-        count = max(cached + 4, 4)
-      } else {
-        let raw: String = smixGuarded("fill-clear-read") { () -> String in
-          let focusedPred = NSPredicate(format: "hasKeyboardFocus == true")
-          let focused = app.descendants(matching: .any).matching(focusedPred).firstMatch
-          return (focused.exists ? focused.value as? String : nil) ?? ""
-        } ?? ""
-        count = max(raw.count + 4, 4)
-      }
-      let deletes = String(repeating: XCUIKeyboardKey.delete.rawValue, count: count)
-      try await DaemonKeyboard.shared.sendString(deletes, typingFrequency: 200)
-      KeyboardCache.shared.recordClear()
-    }
-    try await DaemonKeyboard.shared.sendString(text, typingFrequency: typingFrequency)
-    let t2 = DispatchTime.now()
-    // Track typed text length. clear's hot path reads this to
-    // skip the snapshot-triggering focused.value read.
-    KeyboardCache.shared.appendFill(text)
-    return .success(
-      focusMs: SmixRunnerServer.msBetween(t0, t1),
-      daemonSendMs: SmixRunnerServer.msBetween(t1, t2)
-    )
-  } catch { return .notFound }
+  let answer = await FillSequence.fill(
+    ask, smixFillSteps(app, typingFrequency: request.typingFrequency))
+  let daemonSendMs = SmixRunnerServer.msBetween(t1, DispatchTime.now())
+  ClearLogWriter.shared.write(answer, route: .fill)
+  return .answered(
+    answer, focusMs: SmixRunnerServer.msBetween(t0, t1), daemonSendMs: daemonSendMs)
 }
 
 func smixClear(
-  on app: XCUIApplication, selectorText: String, scope: String?
+  on app: XCUIApplication, request: KeyboardRoute.ClearRequest, scope: String?
 ) async -> SmixRunnerServer.KeyboardOutcome {
+  let selectorText = request.selector.text
   let t0 = DispatchTime.now()
-  if !selectorText.isEmpty && selectorText != "_focused_" {
-    // Guard the focus-tap span (vanished-element safe).
-    // nil scope: default resolution (the SDK posts /clear with no
-    // `?include=`).
-    // "all-windows": see-through fallback when the masked single
-    // app tree yields nothing (mirrors fillHandler).
-    _ = smixGuarded("clear-focus") { () -> Bool in
-      let typablePredicate = smixTypablePredicate(for: .text(selectorText))
-      var element = app.descendants(matching: .any).matching(typablePredicate).firstMatch
-      if !element.exists {
-        element = app.descendants(matching: .any).matching(smixTypable()).firstMatch
+  let ask: FillSequence.Ask
+  switch FillTargetPolicy.begin(request.ask, selectorText: selectorText, scope: scope, look: {
+    smixFocusNamedField(on: app, selectorText: $0, scope: $1, span: "clear-focus")
+  }) {
+  case .focused(let a), .named(let a): ask = a
+  case .notFound: return .notFound
+  case .notRead(let saw): return .fieldNotRead(saw: saw)
+  }
+  let t1 = DispatchTime.now()
+  let answer = await FillSequence.clear(ask, smixFillSteps(app, typingFrequency: 200))
+  let daemonSendMs = SmixRunnerServer.msBetween(t1, DispatchTime.now())
+  ClearLogWriter.shared.write(answer, route: .clear)
+  return .answered(
+    answer, focusMs: SmixRunnerServer.msBetween(t0, t1), daemonSendMs: daemonSendMs)
+}
+
+/// Numbers the fills and clears of this process and writes what each clear
+/// read to the runner's log.
+private final class ClearLogWriter: @unchecked Sendable {
+  static let shared = ClearLogWriter()
+  private let lock = NSLock()
+  private var requests = 0
+
+  func write(_ answer: FillSequence.Answer, route: FillSequence.Route) {
+    lock.withLock {
+      requests += 1
+      for line in FillSequence.logLines(answer, route: route, request: requests) {
+        FileHandle.standardError.write(Data((line + "\n").utf8))
       }
-      if element.exists && !element.hasFocus { smixActivate(element) }
-      else if !element.exists, scope == "all-windows",
-              let m = firstSeeThroughMatch(app: app, selector: .text(selectorText)) {
-        if !m.hasFocus { smixActivate(m) }
-      }
-      return true
     }
   }
-  // Proportional delete count. Previously we always
-  // sent max(value.count, 64) deletes = ~640ms minimum at
-  // typingFrequency=100. Now scale to actual field content +
-  // small overshoot, dropping clear of a 5-char field from
-  // ~640ms → ~90ms (7× speedup on this operation).
-  //
-  // Hot path: when caller uses `_focused_` AND we have a
-  // tracked text length from a prior fill/pressKey, skip the
-  // snapshot-triggering `focused.value` read (~50-80ms). Cache is
-  // invalidated by tap / non-delete pressKey so an out-of-sync
-  // cache resolves to nil → falls back to the safe snapshot path.
-  let count: Int
-  if selectorText == "_focused_", let cached = KeyboardCache.shared.length {
-    count = max(cached + 4, 4)
-  } else {
-    // The focused.value read triggers a snapshot
-    // that can fail under modal masking. Guard it; a caught
-    // failure falls back to the minimum delete count (4) — the
-    // same conservative default as an empty field.
-    let raw: String = smixGuarded("clear-read") { () -> String in
-      let focusedPred = NSPredicate(format: "hasKeyboardFocus == true")
-      let focused = app.descendants(matching: .any).matching(focusedPred).firstMatch
-      return (focused.exists ? focused.value as? String : nil) ?? ""
-    } ?? ""
-    count = max(raw.count + 4, 4)
-  }
-  let deletes = String(repeating: XCUIKeyboardKey.delete.rawValue, count: count)
-  let t1 = DispatchTime.now()
-  do {
-    try await DaemonKeyboard.shared.sendString(deletes, typingFrequency: 200)
-    let t2 = DispatchTime.now()
-    // Field is now empty.
-    KeyboardCache.shared.recordClear()
-    return .success(
-      focusMs: SmixRunnerServer.msBetween(t0, t1),
-      daemonSendMs: SmixRunnerServer.msBetween(t1, t2)
-    )
-  } catch { return .notFound }
 }
 
 func smixPressKey(_ key: String) async -> SmixRunnerServer.KeyboardOutcome {
@@ -326,7 +231,6 @@ func smixPressKey(_ key: String) async -> SmixRunnerServer.KeyboardOutcome {
   case "home":
     XCUIDevice.shared.press(XCUIDevice.Button.home)
     let t2 = DispatchTime.now()
-    KeyboardCache.shared.invalidate()
     return .success(focusMs: 0, daemonSendMs: SmixRunnerServer.msBetween(t0, t2))
   default: break
   }
@@ -350,9 +254,6 @@ func smixPressKey(_ key: String) async -> SmixRunnerServer.KeyboardOutcome {
   do {
     try await DaemonKeyboard.shared.sendString(raw, typingFrequency: 200)
     let t2 = DispatchTime.now()
-    // Track keyboard cache: 'delete' decrements; others
-    // (return/tab/escape/space) may change focus → invalidate.
-    KeyboardCache.shared.recordPressKey(key)
     return .success(
       focusMs: SmixRunnerServer.msBetween(t0, t1),
       daemonSendMs: SmixRunnerServer.msBetween(t1, t2)
@@ -360,12 +261,109 @@ func smixPressKey(_ key: String) async -> SmixRunnerServer.KeyboardOutcome {
   } catch { return .notFound }
 }
 
-func smixInputText(_ text: String) async -> Bool {
-  do {
-    try await DaemonKeyboard.shared.sendString(text, typingFrequency: 200)
-    // typeText APPENDS to existing field content — same cache
-    // bookkeeping as fillHandler so clear's hot path stays accurate.
-    KeyboardCache.shared.appendFill(text)
-    return true
-  } catch { return false }
+func smixInputText(
+  on app: XCUIApplication, request: InputTextRoute.InputTextRequest
+) async -> FillSequence.Answer {
+  await FillSequence.type(request.ask, smixFillSteps(app, typingFrequency: 200))
+}
+
+/// What a fill does to the app, for `FillSequence`: read the focused field,
+/// look where the focus is, send keys, wait.
+func smixFillSteps(_ app: XCUIApplication, typingFrequency: Int) -> FillSequence.Steps {
+  FillSequence.Steps(
+    read: { smixReadFocusedField(app) },
+    look: { tapped in await smixLookForFocus(app, tapped) },
+    appFrame: { smixGuarded("fill-app-frame") { smixRect(smixAppFrame(app)) } ?? [] },
+    tap: { p in _ = await smixTapAtCoordinate(
+      on: app, nx: p[0], ny: p[1], times: 1, intervalMs: 0, holdMs: TouchTimeline.defaultHoldMs,
+      doubleTap: false, aimedAt: nil, entryMs: Date().timeIntervalSince1970 * 1000) },
+    retapLook: { smixRetapLook(app) },
+    sendDeletes: { n in try await DaemonKeyboard.shared.sendString(
+      String(repeating: XCUIKeyboardKey.delete.rawValue, count: n), typingFrequency: 200) },
+    sendText: { try await DaemonKeyboard.shared.sendString($0, typingFrequency: typingFrequency) },
+    sleep: { seconds in try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000)) },
+    now: { ProcessInfo.processInfo.systemUptime })
+}
+
+/// `[x, y, width, height]`
+private func smixRect(_ f: CGRect) -> [Double] { [f.origin.x, f.origin.y, f.size.width, f.size.height].map(Double.init) }
+
+private func smixNotAString(_ value: Any?) -> Bool { value != nil && !(value is String) }
+
+/// The attributes of a snapshot node, by its public properties.
+func smixRawField(_ snap: XCUIElementSnapshot) -> TextLanded.RawField {
+  let value = snap.value
+  return TextLanded.RawField(
+    typeNumber: snap.elementType.rawValue, identifier: snap.identifier, label: snap.label,
+    frame: smixRect(snap.frame),
+    value: value as? String, placeholder: snap.placeholderValue,
+    valueNotString: smixNotAString(value))
+}
+
+/// The element holding the keyboard focus, read from its own snapshot.
+private func smixFocusedRawField(_ app: XCUIApplication) -> FocusInTarget.FocusedRead {
+  let focused = app.descendants(matching: .any)
+    .matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch
+  guard focused.exists else { return .notFound }
+  guard let snap = try? focused.snapshot() else { return .readFailed }
+  return .read(smixRawField(snap))
+}
+
+/// Absent when no element holds the focus and when the one that does could not be read.
+func smixReadFocusedField(_ app: XCUIApplication) -> TextLanded.Read {
+  guard case .read(let raw)? = smixGuarded("fill-read", { smixFocusedRawField(app) }) else {
+    return .absent
+  }
+  return TextLanded.Read.of(raw)
+}
+
+/// How `FocusInTarget` reads a node of the app's snapshot: the attributes by
+/// the public properties of the cast, the focus and the children by key
+/// (`children` by key gives every child, the property a curated subset).
+let smixSnapshotReader = FocusInTarget.Reader(
+  hasKeyboardFocus: { (($0 as? NSObject)?.value(forKey: "hasKeyboardFocus") as? Bool) == true },
+  identifier: { ($0 as? XCUIElementSnapshot)?.identifier ?? "" },
+  label: { ($0 as? XCUIElementSnapshot)?.label ?? "" },
+  typeNumber: { ($0 as? XCUIElementSnapshot)?.elementType.rawValue ?? 1 },
+  frame: { node in (node as? XCUIElementSnapshot).map { smixRect($0.frame) } ?? [0, 0, 0, 0] },
+  children: { (($0 as? NSObject)?.value(forKey: "children") as? [AnyObject]) ?? [] },
+  value: { ($0 as? XCUIElementSnapshot)?.value as? String },
+  placeholder: { ($0 as? XCUIElementSnapshot)?.placeholderValue },
+  casts: { $0 is XCUIElementSnapshot },
+  valueNotString: { smixNotAString(($0 as? XCUIElementSnapshot)?.value) })
+
+/// Where the keyboard focus is relative to what the host tapped. The app's
+/// snapshot is read when the host sent a name and an element holds the focus.
+/// Each look says on the runner's log what it took and saw, or that it was not made.
+func smixLookForFocus(_ app: XCUIApplication, _ tapped: FocusInTarget.Tapped) async
+  -> FocusInTarget.Look
+{
+  // a snapshot of an app in the background waits 30 s for its window
+  let inFront = await SmixRunnerServer.onMain { app.state == .runningForeground }
+  var look = FocusInTarget.notMade(.appNotInFront)
+  let t0 = DispatchTime.now()
+  var snapMs: UInt32?
+  if inFront {
+    var snapBegan: DispatchTime?
+    let queries = FocusInTarget.Queries(
+      focused: { smixFocusedRawField(app) },
+      root: {
+        snapBegan = DispatchTime.now()
+        // a snapshot that raises is one that failed: the query's answer stands
+        var snapshot: AnyObject?
+        _ = SmixRunCatching({ snapshot = (try? app.snapshot()).map { $0 as AnyObject } }, nil)
+        return snapshot
+      })
+    look = smixGuarded("fill-focus-look") {
+      let at = tapped.point.flatMap { FocusInTarget.place($0, in: smixRect(smixAppFrame(app))) }
+      return FocusInTarget.lookByQuery(tapped: tapped, at: at, queries, smixSnapshotReader)
+    } ?? FocusInTarget.notMade(.guardCaught)
+    // the walk of the snapshot is the last thing a look does
+    snapMs = snapBegan.map { SmixRunnerServer.msBetween($0, DispatchTime.now()) }
+  }
+  let ms = SmixRunnerServer.msBetween(t0, DispatchTime.now())
+  for line in [FocusInTarget.madeLine(ms: ms, snapMs: snapMs, look), FocusInTarget.notMadeLine(look)].compactMap({ $0 }) {
+    FileHandle.standardError.write(Data((line + "\n").utf8))
+  }
+  return look
 }

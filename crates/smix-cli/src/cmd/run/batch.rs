@@ -1,17 +1,18 @@
 //! Running flows one after another on one device, with retries and crash attribution per attempt.
 
 use super::attribution::{ips_snapshot, record_attempts};
+use super::before;
 use crate::CliError;
 use crate::fence;
 use crate::hold_run_lease;
 use crate::log_sources;
+use crate::metro_config::MetroLog;
 use crate::platform::RunPlatform;
 use crate::registry_path;
 use crate::resolve_device;
 use crate::run_device;
 use crate::runner_target;
 use crate::runner_target::project_key;
-use std::path::Path;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -41,7 +42,7 @@ pub(crate) async fn run_sequential(
     gate_signal: Option<String>,
     gate_signal_timeout_ms: u64,
     expect_log_clean: bool,
-    metro_log_url: Option<String>,
+    metro: MetroLog,
     log_sources: log_sources::LogSources,
     fixture_registry: Option<PathBuf>,
     force_key_events: bool,
@@ -54,6 +55,10 @@ pub(crate) async fn run_sequential(
     sw_launch_reinstall: smix_capsule::runner::ResolvedSwitch,
     warn_if_env: impl Fn(&smix_capsule::runner::ResolvedSwitch, &str, &str),
 ) -> Result<ExitCode, CliError> {
+    // before the first adb or simctl, which would read the caller's pipe
+    if metro.url.as_deref().is_some_and(log_sources::is_own_input) {
+        smix_metro_log::stdin::take();
+    }
     // The verbose flag sets SMIX_LOG=debug for this process
     // only. tracing_subscriber (initialized in whichever binary
     // set it up) will pick it up.
@@ -75,10 +80,12 @@ pub(crate) async fn run_sequential(
         })
     })?;
     let udid = run_device::run_udid(device.as_deref(), resolve_device)?;
+    log_sources.refuse_for(device.as_deref())?;
+    crate::log_sources::refuse_metro_file(&metro)?;
     fence::refuse_if_outside(udid.as_deref()).await?;
-    // Announce the run before it starts, and hold the device for
-    // as long as this command lasts — every flow, every retry.
-    // Released when this binding goes out of scope.
+    before::refuse_without_opt_in(&flows, udid.as_deref(), [&sw_auto_ocr, &sw_ai_assertions])?;
+    // Announce the run, and hold the device for as long as this command
+    // lasts (every flow, every retry) until this binding goes out of scope.
     let _run_lease = hold_run_lease(udid.as_deref())?;
     // No placeholder default: run_flow resolves the app from the
     // flow's own appId when the flag is absent. The literal
@@ -126,7 +133,7 @@ pub(crate) async fn run_sequential(
         gate_signal,
         gate_signal_timeout_ms,
         expect_log_clean,
-        metro_log_url,
+        metro,
         log_sources,
         fixture_registry,
         force_key_events,
@@ -165,7 +172,7 @@ pub(crate) async fn run_batch(
     gate_signal: Option<String>,
     gate_signal_timeout_ms: u64,
     expect_log_clean: bool,
-    metro_log_url: Option<String>,
+    metro: MetroLog,
     log_sources: log_sources::LogSources,
     fixture_registry: Option<PathBuf>,
     force_key_events: bool,
@@ -199,7 +206,7 @@ pub(crate) async fn run_batch(
         // Per-flow debug-output subdir when running multiple
         // flows. Single-flow batches keep the raw dir for
         // backwards byte-compat.
-        let per_flow_debug = per_flow_debug_output(&debug_output, multi_flow, flow_path);
+        let per_flow_debug = before::per_flow_debug_output(&debug_output, multi_flow, flow_path);
         if multi_flow {
             eprintln!(
                 "smix run: [{}/{}] {}",
@@ -250,7 +257,8 @@ pub(crate) async fn run_batch(
                 verbose,
                 format: out_fmt,
                 auto_activate: activate,
-                metro_log_url: metro_log_url.clone(),
+                metro_log_url: metro.url.clone(),
+                metro_log_allowlist: metro.allowlist.clone(),
                 app_log: log_sources.app_log,
                 log_files: log_sources.log_files.clone(),
                 await_signal: await_signal.clone(),
@@ -305,23 +313,4 @@ pub(crate) async fn run_batch(
         println!("{}", smix_adapter_maestro::junit_document(&junit_suites));
     }
     Ok(ExitCode::from(worst_exit))
-}
-
-pub(crate) fn per_flow_debug_output(
-    debug_output: &Option<PathBuf>,
-    multi_flow: bool,
-    flow_path: &Path,
-) -> Option<PathBuf> {
-    debug_output.as_ref().map(|d| {
-        if multi_flow {
-            let stem = flow_path
-                .file_stem()
-                .and_then(|s| s.to_str())
-                .unwrap_or("flow")
-                .to_string();
-            d.join(stem)
-        } else {
-            d.clone()
-        }
-    })
 }

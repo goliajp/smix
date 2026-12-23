@@ -42,6 +42,8 @@ object Poll {
         val stayed: Boolean,
         /** How often the state asked for was read and the next look read another. */
         val left: Int,
+        /** What the look before the last read; null where there was none. */
+        val before: T? = null,
     )
 
     /**
@@ -67,18 +69,20 @@ object Poll {
         val deadline = nowMs() + budgetMs
         var since: Long? = null
         var left = 0
+        var before: T? = null
         while (true) {
             val began = nowMs()
             val seen = look(maxOf(deadline - began, 0L))
             if (asked(seen)) {
                 val from = since ?: began
                 since = from
-                if (began - from >= staysMs) return Held(seen, true, left)
+                if (began - from >= staysMs) return Held(seen, true, left, before)
             } else {
                 if (since != null) left += 1
                 since = null
-                if (began >= deadline) return Held(seen, false, left)
+                if (began >= deadline) return Held(seen, false, left, before)
             }
+            before = seen
             pause(pauseMs)
         }
     }

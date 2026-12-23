@@ -42,6 +42,23 @@ pub fn xcodebuild_argv(project: &Path, udid: &str) -> Vec<String> {
 /// phone, the simulator destination otherwise.
 #[must_use]
 pub fn xcodebuild_argv_for(project: &Path, udid: &str, target: RunnerTarget<'_>) -> Vec<String> {
+    // Only a simulator has a runtime to pick the scheme by; simctl does not
+    // list a phone, so asking about one costs a device listing for nothing.
+    let scheme = match target {
+        RunnerTarget::Simulator => crate::runner_scheme::for_device(udid),
+        RunnerTarget::Physical { .. } => crate::runner_scheme::PHONE,
+    };
+    argv_with_scheme(project, udid, scheme, target)
+}
+
+/// The same command line with the scheme already chosen, so it can be
+/// read without listing devices.
+pub(super) fn argv_with_scheme(
+    project: &Path,
+    udid: &str,
+    scheme: &str,
+    target: RunnerTarget<'_>,
+) -> Vec<String> {
     // Per-udid `-derivedDataPath`: two xcodebuilds of one project under the
     // shared DerivedData root contend on an operation-queue lock, and the
     // second sim can hang for 5min+ before failing.
@@ -51,7 +68,7 @@ pub fn xcodebuild_argv_for(project: &Path, udid: &str, target: RunnerTarget<'_>)
         "-project".into(),
         project.display().to_string(),
         "-scheme".into(),
-        crate::runner_scheme::for_device(udid).into(),
+        scheme.into(),
         "-destination".into(),
         // A simulator is named by id alone, so xcodebuild reads its
         // platform (iOS, visionOS, tvOS) from the device. A phone keeps

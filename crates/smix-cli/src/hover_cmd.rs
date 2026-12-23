@@ -32,9 +32,6 @@ pub struct HoverArgs {
     pub platform: Option<RunPlatform>,
 }
 
-/// How long the element may take to appear, as a flow's `hoverOn` waits.
-const APPEAR_WITHIN: std::time::Duration = std::time::Duration::from_secs(5);
-
 pub async fn cmd_hover(args: HoverArgs, port: u16, platform: Platform) -> Result<(), ActError> {
     let d = driver_for(platform, port);
     let Some(raw) = args.selector else {
@@ -45,7 +42,7 @@ pub async fn cmd_hover(args: HoverArgs, port: u16, platform: Platform) -> Result
     };
     let selector = parse_selector(&raw).map_err(|why| ActError::BadSelector(raw.clone(), why))?;
     // a miss reads like any other: what was on screen and what came close
-    d.wait_for(&selector, APPEAR_WITHIN, None)
+    d.wait_for(&selector, smix_driver::TargetLook::usual(), None)
         .await
         .map_err(ActError::prompt)?;
     let tree = d.tree(None).await.map_err(ActError::prompt)?;

@@ -20,20 +20,12 @@ use crate::{Flow, FlowCondition, ParseError, Step, parse_flow_file};
 /// read-only during a flow, so an expression-driven repeat whose
 /// condition never changes would run forever. Hitting this cap
 /// surfaces an explicit DriverError naming the condition expression.
-/// How long a verb waits for a form the tree cannot read.
-///
-/// The same five seconds the tree-based path already waits — a step
-/// should not become flakier for having been given a spelling this
-/// layer can read. Measured on emulator-5554: a single snapshot missed
-/// text that a polling verb found on the same screen.
-const IMPLICIT_WAIT: Duration = Duration::from_secs(5);
-
 const MAX_REPEAT_ITERATIONS: u32 = 1000;
 use async_trait::async_trait;
 use smix_driver::ScreenAtTouch;
 use smix_sdk::{
     App, ExpectationFailure, FailureCode, FailureInit, KeyName, LaunchAppOptions, Pattern,
-    PermissionAction, Selector, SwipeDirection, device_control::Permission,
+    PermissionAction, Selector, SwipeDirection, TargetLook, device_control::Permission,
 };
 
 /// Whether an id is one of smix's own fixture modal dismiss buttons
@@ -130,6 +122,7 @@ fn launch_fresh_app_path_from_env(bundle_id: &str) -> Option<String> {
 
 // AppLike trait + blanket impl for smix_sdk::App
 
+mod absent;
 mod bounds;
 mod environment;
 mod fallback_report;
@@ -142,14 +135,16 @@ mod video;
 
 mod adapter;
 mod app_like;
+mod app_read;
 mod classes;
+mod diagnostic_secret;
 mod report;
 mod run_loop;
 mod sdk_app;
 mod steps;
 pub use app_like::*;
 pub(crate) use classes::*;
-use refused::cannot;
+use refused::{cannot, no_place_gesture};
 pub use report::*;
 
 // Adapter — dispatch state
@@ -178,6 +173,7 @@ pub struct Adapter<'a, A: AppLike + ?Sized> {
     /// typed in one step can surface in another: a keyboard's suggestion
     /// strip showed the last piece of a typed password.
     secrets: Vec<String>,
+    typing_warnings: Vec<String>,
     /// What `setEnvironment` changed; see `environment`.
     environment: environment::EnvState,
     /// Env store used by the expression engine for bare `${NAME}`
@@ -206,8 +202,15 @@ pub struct Adapter<'a, A: AppLike + ?Sized> {
     /// shares the same counter (inner-block steps still get unique
     /// file names).
     step_index: usize,
+    /// The number of the step running now: a step inside a block has none of
+    /// its own, so it is the block's, also after a subflow in that block
+    /// counted steps of its own.
+    running_step: usize,
     /// The run failed once its steps had all passed, putting settings back.
     failed_after_the_steps: bool,
+    /// What the step running now read back, when a read-back failed it:
+    /// set where the failure is made, taken when the step's time is kept.
+    read_failed: Option<crate::timing::ReadFailed>,
     /// Last `-AppleLanguages` value seen in a `launchApp.arguments`
     /// step (e.g. "en" / "ja" / "es"). Used by [`Selector::LocalizedText`]
     /// desugar to pick the right per-locale text. Defaults to "en" when no
@@ -216,8 +219,8 @@ pub struct Adapter<'a, A: AppLike + ?Sized> {
     /// Attached metro/expo log tail. When Some, the
     /// runtime dispatches [`Step::ExpectSignal`] / [`Step::ExpectSignals`]
     /// / [`Step::ExpectLogClean`] via [`smix_metro_log::MetroLogTail`].
-    /// None → those verbs fail immediately with an actionable hint to
-    /// configure `.smix/config.yaml` `metroLog` section.
+    /// None → those verbs fail immediately with an actionable hint that
+    /// names where a source is given.
     metro_tail: Option<smix_metro_log::MetroLogTail>,
     /// Step-end `ms_since_start` cursors. Populated at
     /// the end of each step execution; the [`SignalWindow::SinceStep`]
@@ -228,7 +231,7 @@ pub struct Adapter<'a, A: AppLike + ?Sized> {
     /// Attached fixture registry. When Some, the
     /// runtime dispatches [`Step::Fixture`] by looking up the yaml
     /// `id:` in this registry. None → the verb fails with an
-    /// actionable hint to configure `.smix/config.yaml`.
+    /// actionable hint that names the flag.
     fixture_registry: Option<smix_fixture::FixtureRegistry>,
     /// The Android launch activity `resolve_app_into_flow` put on the
     /// flow, seeded in [`Self::run`] alongside `last_bundle`.
@@ -252,6 +255,11 @@ pub struct Adapter<'a, A: AppLike + ?Sized> {
     /// Where a step's warnings go as the step ends; stderr unless a test
     /// collects them.
     warn: std::sync::Arc<dyn Fn(&str) + Send + Sync>,
+    /// How each `fallback:` chain the run walked ended, with the number of
+    /// the step that walked it, in the order walked.
+    chains_walked: Vec<(usize, smix_driver::chain::Ended)>,
+    /// How long a `fallback:` chain is walked.
+    chain_bound: Duration,
 }
 
 // Helper parsers
@@ -298,7 +306,7 @@ fn parse_swipe_direction(s: &str) -> Result<SwipeDirection, RunError> {
 ///   2. `$SMIX_STD_SUBFLOWS/<name>.yaml`
 ///   3. `~/.local/share/smix/std/<name>.yaml` (install-local.sh target)
 ///   4. `<crate>/std/<name>.yaml` (source-tree default, for dev)
-fn resolve_std_subflow(name: &str, base_dir: &Path) -> Option<PathBuf> {
+pub(crate) fn resolve_std_subflow(name: &str, base_dir: &Path) -> Option<PathBuf> {
     let file = name;
     let candidates = [
         base_dir.join("std").join(file),
@@ -335,7 +343,7 @@ fn block_outcome(
     result: Result<RunStepReport, RunError>,
 ) -> Result<RunStepReport, RunError> {
     match result {
-        Err(RunError::Sdk(f)) if opts.optional && f.code.judges_the_screen() => {
+        Err(RunError::Sdk(f)) if opts.optional && f.judges_the_screen() => {
             let target = f
                 .selector
                 .as_ref()
@@ -347,6 +355,7 @@ fn block_outcome(
                     label_suffix(opts),
                     f.message
                 ),
+                typed: f.typed,
             })
         }
         other => other,
@@ -364,7 +373,7 @@ fn block_outcome(
 fn was_seen(look: Result<bool, ExpectationFailure>) -> Result<bool, RunError> {
     match look {
         Ok(seen) => Ok(seen),
-        Err(f) if f.code.judges_the_screen() => Ok(false),
+        Err(f) if f.judges_the_screen() => Ok(false),
         Err(f) => Err(RunError::Sdk(f)),
     }
 }
@@ -394,7 +403,7 @@ fn not_yet_is_unseen(look: Result<bool, RunError>) -> Result<bool, RunError> {
 /// `undefined`, `null`, or a number equal to zero; true otherwise.
 /// Deliberately not [`crate::ExprValue::is_truthy`], which reads the
 /// string `"false"` as true.
-fn script_condition_holds(expanded: &str) -> bool {
+pub(crate) fn script_condition_holds(expanded: &str) -> bool {
     let v = expanded.trim();
     !(v.is_empty()
         || v.eq_ignore_ascii_case("false")

@@ -16,11 +16,11 @@ use super::every_command_answers_in_json::EMULATOR;
 use super::host_state_is_read_back::{
     a_process_that_has_ended, a_workspace, result_with, verified,
 };
+use super::plain_runner::stand_in::serving;
 use serde_json::json;
 use smix_lease::Resource;
 use smix_lease::store::LeaseDir;
 use std::io::{BufRead, BufReader, Write};
-use std::net::TcpListener;
 use std::sync::{Arc, Mutex};
 
 const CYCLED: &str = "0E0E0E0E-1111-2222-3333-444444444444";
@@ -30,15 +30,12 @@ const RUNNER_PACKAGE: &str = "dev.smix.runner.test";
 /// connection, as the one on a simulator does: the cycle reads its answer
 /// to the end. Returns its port and the request lines it was sent.
 pub(super) fn a_runner_that_hangs_up() -> (u16, Arc<Mutex<Vec<String>>>) {
-    let listener = TcpListener::bind("127.0.0.1:0").expect("bind ephemeral");
-    let port = listener.local_addr().expect("addr").port();
     let asked = Arc::new(Mutex::new(Vec::new()));
     let log = Arc::clone(&asked);
-    std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            let mut stream = stream.expect("a connection");
+    let port = serving(move |incoming| {
+        for mut stream in incoming {
             let mut line = String::new();
-            BufReader::new(&stream)
+            BufReader::new(&*stream)
                 .read_line(&mut line)
                 .expect("a request line");
             let request = line.trim_end().trim_end_matches(" HTTP/1.1").to_string();
@@ -52,8 +49,9 @@ pub(super) fn a_runner_that_hangs_up() -> (u16, Arc<Mutex<Vec<String>>>) {
 }
 
 /// A runner that answers `/soft-cycle` restarts inside the process the
-/// ledger already names, which leaves nothing the host can read: the
-/// result says so, with the process it found before and after.
+/// ledger already names. One that does not say when its service started
+/// leaves nothing the host can read: the result says so, with the process
+/// it found before and after.
 #[test]
 fn a_runner_cycled_in_place_cannot_be_told_from_one_that_was_not() {
     let (m, _) = a_workspace("host-cycle");
@@ -88,17 +86,19 @@ fn a_runner_cycled_in_place_cannot_be_told_from_one_that_was_not() {
         json!({ "id": CYCLED, "kind": "simulator" }),
         "{said}"
     );
-    let process = json!({ "pid": launcher.pid, "startedAt": launcher.started_at });
+    let process = json!({
+        "pid": launcher.pid, "startedAt": launcher.started_at, "startedAtMs": null,
+    });
     assert_eq!(said["before"], process, "{said}");
     assert_eq!(
         said["after"],
         json!({
             "port": port, "recorded": true, "answers": true,
-            "pid": launcher.pid, "startedAt": launcher.started_at,
+            "pid": launcher.pid, "startedAt": launcher.started_at, "startedAtMs": null,
         }),
         "{said}"
     );
-    read_back(&said, Err("the same runner process as before the cycle"));
+    read_back(&said, Err("does not say when its service started"));
     std::fs::remove_dir_all(&m).unwrap();
 }
 
@@ -182,7 +182,10 @@ fn a_capsule_taken_down_is_read_back_from_its_record_and_its_port() {
     host.xcrun(&simulator(&host));
     let (_, free) = a_workspace("capsule-down-port");
     a_capsule(&host, free.port());
-    let said_free = said(&host, &down);
+    // the result's keys are those of a down with no port exported
+    let mut command = host.command(&down);
+    command.env_remove("SMIX_RUNNER_PORT");
+    let said_free = result_with(command, "capsule down", &[]);
     assert_eq!(said_free["verb"], "capsule down", "{said_free}");
     assert_eq!(said_free["device"], device, "{said_free}");
     verified(&said_free);
@@ -252,6 +255,7 @@ fn said_beside(host: &Host, record: &std::path::Path) -> serde_json::Value {
             "device",
             "ok",
             "oldRecord",
+            "readOutcome",
             "verb",
             "verified",
             "why"
@@ -259,6 +263,7 @@ fn said_beside(host: &Host, record: &std::path::Path) -> serde_json::Value {
         "{said}"
     );
     assert_eq!(said["ok"], true, "{said}");
+    assert_eq!(said["readOutcome"], "matched", "{said}");
     let named = said["oldRecord"]
         .as_str()
         .unwrap_or_else(|| panic!("oldRecord is not a path: {said}"));
@@ -299,11 +304,7 @@ fn an_old_capsule_file_is_named_and_is_not_an_active_capsule() {
     }
     assert_eq!(downs, 2);
 
-    let out = host
-        .command(&down)
-        .env_remove("SMIX_RUNNER_PORT")
-        .output()
-        .expect("smix runs");
+    let out = host.command(&down).output().expect("smix runs");
     let line = text(&out);
     assert_eq!(out.status.code(), Some(0), "{line}");
     for part in [
@@ -325,7 +326,6 @@ fn a_runner_on_the_port_an_old_capsule_file_names_is_asked_and_left_running() {
     let record = an_old_record(&host, port);
     let out = host
         .command(&["capsule", "down", "--device", SIMULATOR, "--json"])
-        .env_remove("SMIX_RUNNER_PORT")
         .output()
         .expect("smix runs");
     // what a runner still answering after a down is everywhere: not done
@@ -357,7 +357,6 @@ fn a_runner_on_the_port_an_old_capsule_file_names_is_asked_and_left_running() {
     // in text the reason is said once
     let out = host
         .command(&["capsule", "down", "--device", SIMULATOR])
-        .env_remove("SMIX_RUNNER_PORT")
         .output()
         .expect("smix runs");
     assert_eq!(out.status.code(), Some(1), "{}", text(&out));

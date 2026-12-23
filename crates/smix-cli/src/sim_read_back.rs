@@ -2,8 +2,13 @@
 //! they have acted: the package list, the process list, the device list.
 //! Each answer is what was read, never that the action returned.
 
-use crate::outcome::{Device, Verified, looked};
+use crate::outcome::{Device, Verified};
+use serde_json::json;
+use smix_driver::looked::Unverified;
+use smix_error::Cause;
+use smix_runner_wire::ReadValue;
 use smix_simctl::registry::DeviceKind;
+use std::time::Duration;
 
 /// The device a command named, for its result.
 pub(crate) fn device(device_ref: &str, id: &str) -> Option<Device> {
@@ -40,8 +45,8 @@ pub(crate) async fn front_after(
 fn held(read: Result<bool, String>, want: bool, differs: impl FnOnce() -> String) -> Verified {
     match read {
         Ok(is) if is == want => Verified::read_as_asked(&is),
-        Ok(_) => Verified::No(differs()),
-        Err(e) => Verified::No(format!("the read back failed: {e}")),
+        Ok(is) => Verified::differs(Cause::Device, ReadValue::flag(is), differs()),
+        Err(e) => Verified::unread(format!("the read back failed: {e}")),
     }
 }
 
@@ -65,7 +70,7 @@ pub(crate) async fn installed(kind: DeviceKind, id: &str, app: &str, want: bool)
                 .map_err(|e| e.to_string()),
             "pm list packages",
         ),
-        DeviceKind::PhysicalIos => return Verified::No(NO_PHONE_READ.to_string()),
+        DeviceKind::PhysicalIos => return Verified::unread(NO_PHONE_READ),
     };
     held(read, want, || {
         if want {
@@ -76,29 +81,20 @@ pub(crate) async fn installed(kind: DeviceKind, id: &str, app: &str, want: bool)
     })
 }
 
-/// Whether `app` has no process on the device after it was stopped. A
-/// process ends a moment after the call that stopped it has returned, so
-/// the list is read until the app is off it or the bound has passed.
-pub(crate) async fn stopped(kind: DeviceKind, id: &str, app: &str) -> Verified {
-    let differs =
-        |list: &str| looked::for_the_bound(format!("{app} is still running on {id} ({list}),"));
-    match kind {
-        DeviceKind::Simulator => {
-            let simctl = &smix_simctl::SimctlClient::new();
-            let look = || async move { simctl.app_is_running(id, app).await };
-            let read = looked::until(look, |is| !*is).await;
-            held(read.map_err(|e| e.to_string()), false, || {
-                differs("the simulator's launchd")
-            })
-        }
-        DeviceKind::Emulator | DeviceKind::PhysicalAndroid => {
-            let adb = &smix_adb::AdbClient::new();
-            let look = || async move { adb.process_running(id, app).await };
-            let read = looked::until(look, |is| !*is).await;
-            held(read.map_err(|e| e.to_string()), false, || differs("pidof"))
-        }
-        DeviceKind::PhysicalIos => Verified::No(NO_PHONE_READ.to_string()),
+/// Whether `app` has no process on the device after it was stopped: the
+/// SDK's stop read, with how long it looked. An iPhone's stop is made by
+/// devicectl, which reads nothing back.
+pub(crate) async fn stopped(kind: DeviceKind, id: &str, app: &str) -> (Verified, Option<Duration>) {
+    if kind == DeviceKind::PhysicalIos {
+        return (Verified::unread(NO_PHONE_READ), None);
     }
+    let asked = smix_sdk::lifecycle_read::Asked::of(id, kind, app, None);
+    let read = smix_sdk::lifecycle_read::stopped(&asked).await;
+    let verified = match read.verdict {
+        Ok(()) => Verified::read_as_asked(read.read_through),
+        Err(not) => not.into(),
+    };
+    (verified, Some(read.took))
 }
 
 /// Whether simctl lists `udid`, held against `want`.
@@ -128,11 +124,23 @@ pub(crate) async fn simulator_booted(simctl: &smix_simctl::SimctlClient, udid: &
             .find(|d| d.udid.eq_ignore_ascii_case(udid))
             .map(|d| d.state)
     });
+    booted_said(udid, state)
+}
+
+fn booted_said(udid: &str, state: Result<Option<String>, impl std::fmt::Display>) -> Verified {
     match state {
         Ok(Some(state)) if state == "Booted" => Verified::read_as_asked(&state),
-        Ok(Some(state)) => Verified::No(format!("simctl says {udid} is {state}")),
-        Ok(None) => Verified::No(format!("simctl does not list {udid}")),
-        Err(e) => Verified::No(format!("the read back failed: {e}")),
+        Ok(Some(state)) => Verified::differs(
+            Cause::Device,
+            ReadValue::word(state.clone()),
+            format!("simctl says {udid} is {state}"),
+        ),
+        Ok(None) => Verified::differs(
+            Cause::Device,
+            ReadValue::of(json!({"listed": false})),
+            format!("simctl does not list {udid}"),
+        ),
+        Err(e) => Verified::unread(format!("the read back failed: {e}")),
     }
 }
 
@@ -172,22 +180,24 @@ pub(crate) async fn android_package_paths(serial: &str) -> Result<Vec<(String, S
 pub(crate) fn android_install(
     before: Result<Vec<(String, String)>, String>,
     after: Result<Vec<(String, String)>, String>,
-) -> Result<String, String> {
-    let before = before.map_err(|e| format!("the package list was not read before it: {e}"))?;
-    let after = after.map_err(|e| format!("the read back failed: {e}"))?;
+) -> Result<String, Unverified> {
+    let before = before
+        .map_err(|e| Unverified::unread(format!("the package list was not read before it: {e}")))?;
+    let after = after.map_err(|e| Unverified::unread(format!("the read back failed: {e}")))?;
     let placed = newly_placed(&before, &after);
     match placed.as_slice() {
         [one] => Ok(one.clone()),
-        [] => Err(
-            "pm list packages -f shows every package in the same place as before the install"
-                .to_string(),
-        ),
-        many => Err(format!(
+        [] => Err(Unverified::differs(
+            Cause::Device,
+            ReadValue::flag(false),
+            "pm list packages -f shows every package in the same place as before the install",
+        )),
+        many => Err(Unverified::unread(format!(
             "pm list packages -f shows {} packages moved during the install ({}), so which \
              one this file is cannot be told",
             many.len(),
             many.join(", ")
-        )),
+        ))),
     }
 }
 
@@ -210,19 +220,19 @@ pub(crate) async fn after_install(
     id: &str,
     app_path: &std::path::Path,
     before: Result<Vec<(String, String)>, String>,
-) -> Result<String, String> {
+) -> Result<String, Unverified> {
     match kind {
         DeviceKind::Emulator | DeviceKind::PhysicalAndroid => {
             android_install(before, android_package_paths(id).await)
         }
         DeviceKind::Simulator => {
-            let bundle = bundle_id_of(app_path)?;
-            match installed(kind, id, &bundle, true).await {
-                Verified::Yes(_) => Ok(bundle),
-                Verified::No(why) => Err(why),
-            }
+            let bundle = bundle_id_of(app_path).map_err(Unverified::unread)?;
+            installed(kind, id, &bundle, true)
+                .await
+                .split()
+                .map(|_| bundle)
         }
-        DeviceKind::PhysicalIos => Err(NO_PHONE_READ.to_string()),
+        DeviceKind::PhysicalIos => Err(Unverified::unread(NO_PHONE_READ)),
     }
 }
 
@@ -249,6 +259,7 @@ pub(crate) fn bundle_id_of(app: &std::path::Path) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use smix_runner_wire::ReadOutcome;
 
     fn rows(listing: &str) -> Vec<(String, String)> {
         package_paths(listing)
@@ -286,16 +297,20 @@ mod tests {
     #[test]
     fn nothing_moved_or_an_unread_list_is_not_an_install_seen() {
         let same = android_install(Ok(rows(BEFORE)), Ok(rows(BEFORE))).unwrap_err();
-        assert!(same.contains("same place"), "{same}");
+        assert_eq!(same.read_outcome(), ReadOutcome::Differs);
+        assert!(same.why().contains("same place"), "{same:?}");
         let unread = android_install(Ok(rows(BEFORE)), Err("device offline".into())).unwrap_err();
-        assert!(unread.contains("device offline"), "{unread}");
+        assert_eq!(unread.read_outcome(), ReadOutcome::Unread);
+        assert!(unread.why().contains("device offline"), "{unread:?}");
         let blind = android_install(Err("device offline".into()), Ok(rows(BEFORE))).unwrap_err();
-        assert!(blind.contains("before it"), "{blind}");
+        assert_eq!(blind.read_outcome(), ReadOutcome::Unread);
+        assert!(blind.why().contains("before it"), "{blind:?}");
         let both = BEFORE
             .replace("~~one==", "~~two==")
             .replace("/system/", "/product/");
         let two = android_install(Ok(rows(BEFORE)), Ok(rows(&both))).unwrap_err();
-        assert!(two.contains("2 packages"), "{two}");
+        assert_eq!(two.read_outcome(), ReadOutcome::Unread);
+        assert!(two.why().contains("2 packages"), "{two:?}");
     }
 
     #[test]
@@ -306,11 +321,54 @@ mod tests {
         );
         assert_eq!(
             held(Ok(true), false, || "still there".into()),
-            Verified::No("still there".into())
+            Verified::differs(Cause::Device, ReadValue::flag(true), "still there")
         );
         assert_eq!(
             held(Err("device offline".into()), false, || unreachable!()),
-            Verified::No("the read back failed: device offline".into())
+            Verified::unread("the read back failed: device offline")
+        );
+    }
+
+    #[test]
+    fn app_and_device_mismatches_keep_the_observed_values() {
+        let cases = [
+            (
+                held(Ok(true), false, || "w".into()).split().unwrap_err(),
+                ReadValue::flag(true),
+            ),
+            (
+                held(Ok(false), true, || "w".into()).split().unwrap_err(),
+                ReadValue::flag(false),
+            ),
+            (
+                booted_said("U", Ok::<_, &str>(Some("Shutdown".into())))
+                    .split()
+                    .unwrap_err(),
+                ReadValue::word("Shutdown"),
+            ),
+            (
+                booted_said("U", Ok::<_, &str>(None)).split().unwrap_err(),
+                ReadValue::of(json!({"listed": false})),
+            ),
+            (
+                android_install(Ok(rows(BEFORE)), Ok(rows(BEFORE))).unwrap_err(),
+                ReadValue::flag(false),
+            ),
+        ];
+        let mut checked = 0;
+        for (not, read) in cases {
+            assert_eq!(not.read(), Some(&read), "{not:?}");
+            checked += 1;
+        }
+        assert_eq!(checked, 5);
+    }
+
+    #[test]
+    fn a_process_still_there_fails_the_stop() {
+        let verified = held(Ok(true), false, || "still there".into());
+        crate::outcome::held::result_fails_on_what_it_read(
+            crate::outcome::changes::SIM_TERMINATE.done(None, verified),
+            "sim terminate",
         );
     }
 }

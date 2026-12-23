@@ -1,6 +1,7 @@
 //! What runs on this machine now, as the device budget counts it.
 
 use super::{Class, RoomError, Running, avd_class};
+use smix_simctl::{DeviceControlError, SimctlDevice};
 
 /// Every simulator and emulator running here, with its owner and since
 /// when, as the ledgers say; an error when the simulators could not be
@@ -44,20 +45,23 @@ pub struct NotCounted {
 /// [`running`], with what `SMIX_DEVICE_BUDGET_AVD_HOME_ONLY=1` left out,
 /// read from one look at the process table.
 pub fn weighed(host: &smix_target::Host) -> Result<Weighed, RoomError<'_>> {
-    let home = if super::avd_home_only()? {
-        Some(super::avd_home().ok_or(RoomError::NoAvdHome)?)
-    } else {
-        None
-    };
-    let devices = host.simulators().map(<[_]>::to_vec);
-    let (running, not_counted) =
-        running_beside(&listed(devices).map_err(RoomError::Unlisted)?, |avd| {
-            home.as_ref().is_none_or(|home| holds(home, avd))
-        });
+    let home = counted_home()?;
+    let mut up = booted(host).map_err(RoomError::Unlisted)?;
+    let (emulators, not_counted) = emulators(home.as_deref());
+    up.extend(emulators);
     Ok(Weighed {
-        running,
+        running: with_ledgers(up),
         avd_home_only: home.map(|home| AvdHomeOnly { home, not_counted }),
     })
+}
+
+/// The AVD home the emulators are counted by, or `None` when all count.
+pub(super) fn counted_home() -> Result<Option<std::path::PathBuf>, RoomError<'static>> {
+    if super::avd_home_only()? {
+        Ok(Some(super::avd_home().ok_or(RoomError::NoAvdHome)?))
+    } else {
+        Ok(None)
+    }
 }
 
 /// Does this AVD home hold `avd`: its `<avd>.ini`, where the emulator
@@ -67,36 +71,34 @@ fn holds(home: &std::path::Path, avd: &str) -> bool {
 }
 
 /// No simctl off a Mac, so no simulators there.
-fn listed<E>(
-    devices: Result<Vec<smix_simctl::SimctlDevice>, E>,
-) -> Result<Vec<smix_simctl::SimctlDevice>, E> {
+pub(super) fn listed<E>(devices: Result<&[SimctlDevice], E>) -> Result<&[SimctlDevice], E> {
     match devices {
-        Err(_) if !cfg!(target_os = "macos") => Ok(Vec::new()),
+        Err(_) if !cfg!(target_os = "macos") => Ok(&[]),
         r => r,
     }
 }
 
-/// What runs: `devices`' booted simulators and every emulator process
-/// whose AVD is `counted`; and the emulators whose AVD is not.
-fn running_beside(
-    devices: &[smix_simctl::SimctlDevice],
-    counted: impl Fn(&str) -> bool,
-) -> (Vec<Running>, Vec<NotCounted>) {
-    let (mut out, mut not_counted) = (Vec::new(), Vec::new());
-    for d in devices
+/// The simulators that are on or coming up, or what stopped simctl.
+pub(super) fn booted(host: &smix_target::Host) -> Result<Vec<Running>, &DeviceControlError> {
+    Ok(listed(host.simulators())?
         .iter()
         .filter(|d| matches!(d.state.as_str(), "Booted" | "Booting"))
-    {
-        out.push(Running {
+        .map(|d| Running {
             class: Class::of_device_type(&d.device_type_identifier),
             id: d.udid.clone(),
             avd: None,
             owner: None,
             since: None,
-        });
-    }
+        })
+        .collect())
+}
+
+/// Every emulator process, and apart from them the ones whose AVD `home`
+/// does not hold.
+pub(super) fn emulators(home: Option<&std::path::Path>) -> (Vec<Running>, Vec<NotCounted>) {
+    let (mut out, mut not_counted) = (Vec::new(), Vec::new());
     for emulator in smix_adb::emulator_processes() {
-        if !counted(&emulator.avd) {
+        if home.is_some_and(|home| !holds(home, &emulator.avd)) {
             not_counted.push(NotCounted {
                 serial: emulator.serial(),
                 avd: emulator.avd,
@@ -111,6 +113,11 @@ fn running_beside(
             });
         }
     }
+    (out, not_counted)
+}
+
+/// `out` with each device's owner and since when, as the ledgers say.
+pub(super) fn with_ledgers(mut out: Vec<Running>) -> Vec<Running> {
     if let Ok(leases) = crate::runner::machine_leases() {
         for r in &mut out {
             r.owner = match smix_lease::owners::read(&leases, &r.id) {
@@ -123,7 +130,7 @@ fn running_beside(
             };
         }
     }
-    (out, not_counted)
+    out
 }
 
 #[cfg(test)]

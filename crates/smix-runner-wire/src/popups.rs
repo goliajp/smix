@@ -1,3 +1,5 @@
+use std::fmt;
+
 use crate::*;
 
 // -------------------- /system-popups wire shape -------------------------
@@ -96,7 +98,7 @@ pub struct SystemPopupsResponse {
 /// the top level of `RecordedEvent` (`kind` / `frame` /
 /// `payloadDescription` / `elementType` / …), so new ones are accepted
 /// without a wire break.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RecordedEvent {
     /// Numeric event-type discriminator (Swift `RecordedEvent.rawCode`),
@@ -116,6 +118,22 @@ pub struct RecordedEvent {
     /// depends on this; consumers wanting detail can read it on demand.
     #[serde(flatten, default)]
     pub extra: serde_json::Map<String, serde_json::Value>,
+}
+
+/// A payload can quote what a field held: `extra` is said by its keys.
+impl fmt::Debug for RecordedEvent {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let RecordedEvent {
+            raw_code,
+            timestamp_ms,
+            extra,
+        } = self;
+        f.debug_struct("RecordedEvent")
+            .field("raw_code", raw_code)
+            .field("timestamp_ms", timestamp_ms)
+            .field("extra", &extra.keys().collect::<Vec<_>>())
+            .finish()
+    }
 }
 
 /// `GET /record/poll` / `POST /record/stop` response body.

@@ -183,7 +183,7 @@ pub fn run_federation(
     nodes: &[NodeSpec],
     assignments: &[SlotAssignment],
     flows: &[String],
-    passthrough: &[String],
+    passthrough: (&[String], &crate::values_ahead::Sent),
     pull_to: Option<&std::path::Path>,
 ) -> Result<MergedReport, FederationRunError> {
     let slot_results = fan_out(nodes, assignments, flows, passthrough, RemoteFormat::Json)?;
@@ -198,7 +198,7 @@ pub(super) fn fan_out(
     nodes: &[NodeSpec],
     assignments: &[SlotAssignment],
     flows: &[String],
-    passthrough: &[String],
+    (passthrough, sent): (&[String], &crate::values_ahead::Sent),
     format: RemoteFormat,
 ) -> Result<Vec<SlotResult>, FederationRunError> {
     for node in nodes {
@@ -225,17 +225,28 @@ pub(super) fn fan_out(
             node,
             &slot_flows,
             &assignment.device,
-            &slot_passthrough(node, passthrough),
+            (&slot_passthrough(node, passthrough), sent),
             format,
         );
-        let child = std::process::Command::new("ssh")
+        // the slots run at once and none reads the caller's input: each
+        // gets the values and then the end of its input
+        let mut child = std::process::Command::new("ssh")
             .args(&argv)
+            .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())
             .spawn()
             .map_err(|e| FederationRunError::Spawn {
                 node: node.name.clone(),
                 source: e,
             })?;
+        if let Some(mut to) = child.stdin.take() {
+            let ahead = sent.bytes();
+            // a node that ends before reading them has said why on its own
+            std::thread::spawn(move || {
+                use std::io::Write;
+                let _ = to.write_all(&ahead);
+            });
+        }
         running.push((assignment, child));
     }
 

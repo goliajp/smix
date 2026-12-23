@@ -35,6 +35,32 @@
       "minimum": 0,
       "description": "Present under `--json` when runOutcome=success: how many `runFlow` steps were expanded."
     },
+    "chainHit": {
+      "type": "array",
+      "description": "One entry per fallback chain walked, including optional misses. Empty when no chain was walked, including a failure before the first step.",
+      "items": {
+        "allOf": [
+          { "$ref": "#/definitions/chainEnd" },
+          {
+            "type": "object",
+            "required": ["step"],
+            "properties": {
+              "step": { "type": "integer", "minimum": 1 }
+            }
+          }
+        ]
+      }
+    },
+    "steps": {
+      "type": "array",
+      "description": "Per-step records collected with `--debug-output`.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "chainHit": { "$ref": "#/definitions/chainEnd" }
+        }
+      }
+    },
     "error": {
       "type": "string",
       "description": "Present when runOutcome=failure and the failure did NOT surface as an SDK ExpectationFailure (parse/io/cycle/etc.), and for a run that stopped before its first step. The sentence also said on stderr."
@@ -76,6 +102,29 @@
       }
     }
   },
+  "definitions": {
+    "chainEnd": {
+      "type": "object",
+      "required": ["layer", "selector", "pass", "outcome"],
+      "properties": {
+        "layer": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "description": "Zero-based layer index. Null on a miss."
+        },
+        "selector": {
+          "type": ["string", "null"],
+          "description": "The layer's selector as displayed in failure messages. Null on a miss."
+        },
+        "pass": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "One-based pass that ended the walk, or the number of passes walked on a miss."
+        },
+        "outcome": { "enum": ["hit", "missed", "failed"] }
+      }
+    }
+  },
   "examples": [
     {
       "ok": true,
@@ -83,17 +132,21 @@
       "runOutcome": "success",
       "warnings": [],
       "skipped": 0,
-      "expandedSubflows": 0
+      "expandedSubflows": 0,
+      "chainHit": []
     },
     {
       "ok": false,
       "flow": "flows/login.yaml",
       "runOutcome": "failure",
+      "cause": "host",
+      "chainHit": [],
       "error": "connect_to_runner(22087, platform=Ios) failed: no runner answered"
     },
     {
-      "flow": ".devtools/smix/flows/_perf/golden-path.yaml",
+      "flow": "flows/golden-path.yaml",
       "runOutcome": "failure",
+      "chainHit": [],
       "failure": {
         "code": "ElementNotFound",
         "message": "element not found: { id: input-email }",

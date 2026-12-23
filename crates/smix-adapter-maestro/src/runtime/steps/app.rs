@@ -39,8 +39,8 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                         ..FailureInit::caused_by(smix_sdk::Cause::Flow)
                     })));
                 };
-                self.app.terminate(&bundle).await?;
-                Ok(RunStepReport::Ok)
+                let read = self.app.stop_and_read(&bundle).await?;
+                self.read_back_as("killApp", &bundle, read.verdict, warnings)
             }
             Step::LaunchApp(crate::LaunchAppArgs {
                 app_id,
@@ -50,6 +50,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 arguments,
                 stop_app,
                 wait_for_interactive_ms,
+                front,
             }) => {
                 // Update last_locale from the `-AppleLanguages "(xx)"`
                 // pair in arguments, for Selector::LocalizedText desugar.
@@ -90,9 +91,12 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                             "launchApp.stopApp=false ignores permissions/arguments/clearState/clearKeychain (foreground path); bundle={app_id}"
                         ));
                     }
-                    self.app.foreground(app_id).await?;
+                    let read = self
+                        .app
+                        .foreground_and_read(app_id, front.as_deref())
+                        .await?;
                     self.last_bundle = Some(app_id.clone());
-                    Ok(RunStepReport::Ok)
+                    self.read_back_as("launchApp", app_id, read.verdict, warnings)
                 } else {
                     // maestro `stopApp: true` (default) = kill+launch
                     // with optional wipe + args + permissions.
@@ -113,6 +117,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                         app_path,
                         launch_activity: self.launch_activity.clone(),
                         environment: self.launch_environment(),
+                        front: front.clone(),
                     };
                     // `waitForInteractiveMs` on `launchApp` yaml is a
                     // warning-only marker. The
@@ -137,10 +142,10 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                              interactive counter observability."
                         ));
                     }
-                    let extra = self.app.launch_app_with_options(&opts).await?;
-                    warnings.extend(extra);
+                    let launched = self.app.launch_and_read(&opts).await?;
+                    warnings.extend(launched.warnings);
                     self.last_bundle = Some(app_id.clone());
-                    Ok(RunStepReport::Ok)
+                    self.read_back_as("launchApp", app_id, launched.read.verdict, warnings)
                 }
             }
             Step::OpenLink(url) => {
@@ -191,15 +196,15 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             Step::StopApp => {
                 match self.last_bundle.clone() {
                     Some(b) => {
-                        // an app that was not running is ended already; what fails here did not stop it
-                        self.app.terminate(&b).await?;
-                        Ok(RunStepReport::Ok)
+                        // an app not running is ended already
+                        let read = self.app.stop_and_read(&b).await?;
+                        self.read_back_as("stopApp", &b, read.verdict, warnings)
                     }
                     None => {
                         let reason =
                             "stopApp with no last_bundle and empty flow appId; skipped".to_string();
                         warnings.push(reason.clone());
-                        Ok(RunStepReport::Skipped { reason })
+                        Ok(RunStepReport::skipped(reason))
                     }
                 }
             }
@@ -264,7 +269,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 // (dev-launcher cache, preserved keys) survives. Here,
                 // not in `App`, because the Metro log tail lives here;
                 // the reset counters count timeouts too.
-                self.app.open_url(url).await?;
+                self.app.reset_app_data_at(url).await?;
                 smix_store::telemetry::increment_reset_app_data_total();
                 match wait_for {
                     None => {}
@@ -358,7 +363,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                     let reason = "clearKeychain with no last_bundle and empty flow appId; skipped"
                         .to_string();
                     warnings.push(reason.clone());
-                    Ok(RunStepReport::Skipped { reason })
+                    Ok(RunStepReport::skipped(reason))
                 }
             },
             Step::SetPermissions(crate::SetPermissionsArgs {

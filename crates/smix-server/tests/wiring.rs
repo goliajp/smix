@@ -44,7 +44,8 @@ async fn body_string(resp: axum::response::Response) -> String {
 
 #[tokio::test]
 async fn sims_empty_then_listed() {
-    let Some(state) = build_state(".smix/stream").await else {
+    let tmp = tempfile::tempdir().unwrap();
+    let Some(state) = build_state(tmp.path().to_str().unwrap()).await else {
         return;
     };
     let udid = format!("TEST-S1-{}", uuid::Uuid::new_v4());
@@ -140,7 +141,8 @@ async fn serves_existing_hls_dir() {
 
 #[tokio::test]
 async fn sims_reflects_capturing_state() {
-    let Some(state) = build_state(".smix/stream").await else {
+    let tmp = tempfile::tempdir().unwrap();
+    let Some(state) = build_state(tmp.path().to_str().unwrap()).await else {
         return;
     };
     let udid = format!("TEST-S2-CAP-{}", uuid::Uuid::new_v4());
@@ -176,7 +178,8 @@ async fn sims_reflects_capturing_state() {
 
 #[tokio::test]
 async fn capture_routes_validate() {
-    let Some(state) = build_state(".smix/stream").await else {
+    let tmp = tempfile::tempdir().unwrap();
+    let Some(state) = build_state(tmp.path().to_str().unwrap()).await else {
         return;
     };
 

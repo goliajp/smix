@@ -120,7 +120,7 @@ describe('the driving surface works through the node seam; only host/wire gaps t
     const app = makeApp()
     // tap with an empty resolver fails ELEMENT_NOT_FOUND — a real failure,
     // NOT SmixNotImplementedError. That distinction is the whole point.
-    await expect(app.tap(Selector.id('x'))).rejects.not.toBeInstanceOf(SmixNotImplementedError)
+    await expect(app.tap(Selector.id('x'), { timeoutMs: 0 })).rejects.not.toBeInstanceOf(SmixNotImplementedError)
     await expect(app.snapshotTree()).resolves.toBeDefined()
     await expect(app.tree()).resolves.toBeDefined()
     await expect(app.systemPopups()).resolves.toBeDefined()

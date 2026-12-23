@@ -9,6 +9,8 @@
 use crate::outcome::{Fields, Verified};
 use smix_driver::Driver;
 use smix_driver::poll::Budget;
+use smix_error::Cause;
+use smix_runner_wire::ReadValue;
 use smix_screen::A11yNode;
 use std::time::Duration;
 
@@ -59,7 +61,7 @@ pub(crate) async fn keyboard_left(
             Err(e) => {
                 return (
                     None,
-                    Verified::No(format!(
+                    Verified::unread(format!(
                         "the screen could not be read after the keyboard was told to go: {}",
                         e.message
                     )),
@@ -76,7 +78,11 @@ pub(crate) async fn keyboard_left(
         if budget.spent_by(look) {
             return (
                 Some(Keyboard { keyboard: true }),
-                Verified::No(stayed(reads, budget.elapsed())),
+                Verified::differs(
+                    Cause::Device,
+                    ReadValue::of(true.into()),
+                    stayed(reads, budget.elapsed()),
+                ),
             );
         }
         tokio::time::sleep(budget.pause()).await;

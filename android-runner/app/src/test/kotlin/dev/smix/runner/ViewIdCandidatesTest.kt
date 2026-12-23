@@ -64,4 +64,14 @@ class ViewIdCandidatesTest {
         val candidates = RunnerWire.viewIdCandidates("submit", "jp.golia.app")
         assertTrue(candidates.contains("dev.smix.runner.test:id/submit"))
     }
+
+    @Test
+    fun onePatternMatchesBothSpellingsAndNoLongerName() {
+        val names = listOf(
+            "submit.btn", "jp.golia.app:id/submit.btn", "android:id/submit.btn",
+            "pre-submit.btn", "submit.btn-2", "jp.golia.app:id/pre-submit.btn", "submitXbtn",
+        )
+        val pattern = RunnerWire.viewIdPattern("submit.btn")
+        assertEquals(names.take(3), names.filter { pattern.matcher(it).matches() })
+    }
 }

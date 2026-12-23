@@ -3,8 +3,9 @@
 
 use super::a_device_change_is_read_back::{APP, Host, listed, read_back};
 use super::a_host_change_is_read_where_it_was_made::adb_answering_pidof;
-use super::a_push_or_an_opened_notification_is_read_back::{TITLE, once_touched, said, shade_row};
+use super::a_push_or_an_opened_notification_is_read_back::{TITLE, once_touched, shade_row};
 use super::a_read_back_looks_until_the_bound::{changing_after, count, took_the_bound};
+use super::a_read_back_says_how_long_it_looked::Looked;
 use super::a_scope_is_taken_in_turn::smix;
 use super::an_act_is_read_back::{android_runner, android_screen, ok};
 use super::every_command_answers_in_json::EMULATOR;
@@ -71,7 +72,7 @@ fn a_runner_s_process_still_on_the_device_at_the_first_look_is_looked_for_again(
 }
 
 #[test]
-fn a_runner_s_process_that_never_leaves_is_said_with_how_long_it_was_looked_for() {
+fn a_runner_still_running_reads_the_same_at_its_last_two_looks() {
     let (said, took, looks) = android_runner_down("runner-staying", u32::MAX);
     assert_eq!(said["verified"], false, "{said}");
     assert_eq!(said["after"]["running"], true, "{said}");
@@ -79,13 +80,49 @@ fn a_runner_s_process_that_never_leaves_is_said_with_how_long_it_was_looked_for(
     assert!(why.contains("is still running"), "{said}");
     took_the_bound(&said, took);
     assert!(looks > 1, "it looked once: {said}");
+    assert_eq!(said["readOutcome"], "differs", "{said}");
 }
 
 /// `sim notification tap` of a notification that leaves the list when it
 /// is touched, on an emulator whose `dumpsys activity` answers with the
 /// shell line `front`.
 pub(super) fn tapped_on_android(front: &str) -> (Host, Value, Asked) {
+    tapped_on_android_as(front, Looked::ByVerb)
+}
+
+/// [`tapped_on_android`], with `lookedMs` checked as `looked` says.
+pub(super) fn tapped_on_android_as(front: &str, looked: Looked) -> (Host, Value, Asked) {
+    let (host, port, asked) = notification_on_android(front, 0);
+    let port = port.to_string();
+    let mut line = NOTIFICATION_TAP.to_vec();
+    line.extend(["--runner-port", &port]);
+    let said = super::read_back_results::said_as(&host, &line, looked);
+    (host, said, asked)
+}
+
+/// `sim notification tap` on the emulator below, the runner's port aside.
+pub(super) const NOTIFICATION_TAP: [&str; 9] = [
+    "sim",
+    "notification",
+    "tap",
+    "--device",
+    EMULATOR,
+    "--app",
+    APP,
+    "--title",
+    TITLE,
+];
+
+/// An emulator and its runner for `sim notification tap`: the app's
+/// notification is posted from the list read `absent_looks + 1` on and
+/// leaves it when it is touched; `host.at("before")` counts every read of
+/// the list before the touch, and `host.at("again")` those of them made
+/// after a read had already found it.
+pub(super) fn notification_on_android(front: &str, absent_looks: u32) -> (Host, u16, Asked) {
     let host = Host::new("notification-android");
+    let before = host.at("before");
+    let found = host.at("found");
+    let again = host.at("again");
     let posted = host.at("posted.txt");
     std::fs::write(
         &posted,
@@ -102,38 +139,30 @@ pub(super) fn tapped_on_android(front: &str) -> (Host, Value, Asked) {
     host.adb(&format!(
         "{}\n\
          *dumpsys\\ notification*) if [ -e '{touched}' ]; then echo '  Notification List:'; \
-         else cat '{posted}'; fi; exit 0;;\n\
+         else n=$(cat '{before}' 2>/dev/null || echo 0); echo $((n + 1)) > '{before}'; \
+         if [ -e '{found}' ]; then m=$(cat '{again}' 2>/dev/null || echo 0); \
+         echo $((m + 1)) > '{again}'; cat '{posted}'; \
+         elif [ \"$n\" -lt {absent_looks} ]; then echo '  Notification List:'; \
+         else : > '{found}'; cat '{posted}'; fi; fi; exit 0;;\n\
          *dumpsys\\ window*) echo '  mCurrentFocus=Window{{1a2b3c u0 NotificationShade}}'; \
          echo '  isKeyguardShowing=false'; exit 0;;\n\
          *dumpsys\\ power*) echo '  mWakefulness=Awake'; exit 0;;\n\
+         *pidof*) echo 4242; exit 0;;\n\
          *dumpsys\\ activity*) {front};;",
         listed()
     ));
     let (port, asked) = android_runner(&[
         ("/tree", android_screen(json!([shade_row()]))),
-        ("/tap-at-norm-coord", ok()),
+        // held, so the touch is marked before smix reads the list again
+        (
+            "/tap-at-norm-coord",
+            ok().held_for(std::time::Duration::from_millis(300)),
+        ),
     ]);
     once_touched(&asked, move || {
         std::fs::write(&touched, b"").expect("the temp dir is writable");
     });
-    let port = port.to_string();
-    let said = said(
-        &host,
-        &[
-            "sim",
-            "notification",
-            "tap",
-            "--device",
-            EMULATOR,
-            "--app",
-            APP,
-            "--title",
-            TITLE,
-            "--runner-port",
-            &port,
-        ],
-    );
-    (host, said, asked)
+    (host, port, asked)
 }
 
 #[test]

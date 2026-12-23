@@ -43,6 +43,11 @@ extension SmixRunnerServer {
     /// A fill that names no field, and nothing to type into: what the
     /// looks saw, for the not-found answer to carry.
     case nothingFocused(saw: String)
+    /// A fill or a clear whose named field matched and could not be read:
+    /// refused before any key, with what the runner saw.
+    case fieldNotRead(saw: String)
+    /// A fill or a clear that read the field: what it found, and the timing.
+    case answered(FillSequence.Answer, focusMs: UInt32, daemonSendMs: UInt32)
   }
 
   // `scope` mirrors TapHandler: nil ⇒ the default focus-tap element
@@ -50,39 +55,41 @@ extension SmixRunnerServer {
   // masked by a native modal is still focus-tappable). Same `?include=`
   // query mechanism as /tree.
   public typealias FillHandler = @Sendable (
-    _ selector: String, _ text: String, _ scope: String?, _ dispatch: InputDispatchMode,
-    _ clearFirst: Bool, _ typingFrequency: Int
+    _ request: KeyboardRoute.FillRequest, _ scope: String?, _ dispatch: InputDispatchMode
   ) async -> KeyboardOutcome
 
   /// How `/fill` puts text into the app.
   ///
-  /// The wire format has documented this header since v1, the client
-  /// sends it, and `smix run --force-key-events` sets it — while no
-  /// runner read it, so the flag changed nothing. It exists for RN
-  /// apps whose hidden `<TextInput>` defeats a11y-focus lookup, which
-  /// means the callers reaching for it are the ones for whom the
-  /// default already failed.
-  public enum InputDispatchMode: String, Sendable {
-    /// Resolve the field through the accessibility tree and tap it to
-    /// take focus, then type. The default.
+  /// It exists for RN apps whose hidden `<TextInput>` defeats a11y-focus
+  /// lookup. Neither mode changes which field is looked for: a named field
+  /// is looked for and a miss types nothing.
+  public enum InputDispatchMode: String, Sendable, CaseIterable {
+    /// Ask the tree for evidence that something holds focus before
+    /// typing into it, and with a target wait for the focus in it. The default.
     case a11y
-    /// Skip focus resolution entirely and type into whatever holds
-    /// focus now. For fields the a11y tree cannot address.
+    /// Type into the focus without asking the tree for evidence of it;
+    /// with a target, look once and send the keys even when the focus is
+    /// not in it, unread. For fields the a11y tree cannot see.
     case keyEvents = "key-events"
-    /// Same as `a11y` today; reserved for a runner-side decision.
-    case auto
 
-    /// Parse the header. An unknown value is `auto` rather than an
-    /// error: a client from a future version naming a mode this runner
-    /// does not have should degrade, not fail the step.
-    public static func parse(_ raw: String?) -> InputDispatchMode {
+    /// Parse the header; nil for a value this runner does not know. No
+    /// header is `a11y`. An unknown value is refused rather than read as
+    /// one of these: a caller who misspelt `key-events` used to get the
+    /// default with no word said.
+    public static func parse(_ raw: String?) -> InputDispatchMode? {
       guard let raw, !raw.isEmpty else { return .a11y }
-      return InputDispatchMode(rawValue: raw) ?? .auto
+      return InputDispatchMode(rawValue: raw)
+    }
+
+    /// The refusal of a value `parse` does not know, naming the ones it does.
+    public static func unknown(_ raw: String) -> String {
+      let known = allCases.map { "`\($0.rawValue)`" }.joined(separator: ", ")
+      return "Input-Dispatch-Mode `\(raw)` is not a mode this runner has; "
+        + "send one of \(known), or no header for `a11y`"
     }
   }
-  public typealias ClearHandler = @Sendable (
-    _ selector: String, _ scope: String?
-  ) async -> KeyboardOutcome
+  public typealias ClearHandler =
+    @Sendable (_ request: KeyboardRoute.ClearRequest, _ scope: String?) async -> KeyboardOutcome
   public typealias PressKeyHandler = @Sendable (
     _ key: String
   ) async -> KeyboardOutcome
@@ -251,10 +258,12 @@ extension SmixRunnerServer {
   /// .alert / .confirmationDialog / .fullScreenCover binding actions —
   /// the default host-HID-at-coord tap lands on the frame but doesn't fire
   /// SwiftUI's onTap closure for modal dismiss buttons.
-  /// Returns true when the element was found and tapped, false when not
-  /// found (no element matching the identifier) or when a smixGuarded
-  /// NSException surfaces.
-  public typealias TapByIdHandler = @Sendable (_ identifier: String) async -> Bool
+  /// New looks for it go on being made for `lookBoundMs`; nil is the
+  /// handler's own waits. The answer's `ok` is true when the element was
+  /// found and tapped, false when not found (no element matching the
+  /// identifier) or when a smixGuarded NSException surfaces.
+  public typealias TapByIdHandler =
+    @Sendable (_ identifier: String, _ lookBoundMs: Int?) async -> TapByIdRoute.Answer
   public typealias HittableHandler = @Sendable (_ identifier: String) async -> HittableRoute.Answer
 
   /// POST /find-text-by-ocr handler. Apple Vision OCR (VNRecognize
@@ -298,10 +307,10 @@ extension SmixRunnerServer {
   /// POST /set-orientation handler. XCUIDevice.shared.orientation is a
   /// framework-documented public XCUI property, so the rule requiring
   /// private symbols to be resolved via dlsym does not apply here.
-  /// Returns true on dispatch, false on smixGuarded NSException.
+  /// Nil where nothing was read: XCUITest raised, or no orientation.
   public typealias SetOrientationHandler = @Sendable (
     _ orientation: String
-  ) async -> Bool
+  ) async -> SetOrientationRoute.Outcome?
 
   /// POST /rotate-crown handler: an Apple Watch's Digital Crown turned.
   public typealias CrownHandler = @Sendable (CrownRoute.Request) async -> CrownRoute.Outcome
@@ -325,13 +334,12 @@ extension SmixRunnerServer {
   public typealias HideKeyboardHandler =
     @Sendable (_ deadline: Date?) async -> HideKeyboardRoute.Outcome
 
-  // POST /input-text handler. Types the given text into the
-  // CURRENTLY FOCUSED element (no selector, no focus-tap — the caller
-  // focused the field first; FFI App.fill taps then posts /input-text).
-  // Same wire contract as the Android runner's /input-text. Returns
-  // `true` when the daemon send succeeded, `false` on send failure
-  // (surfaces as `ok:false` = refusal to the Rust OkEnvelope).
-  public typealias InputTextHandler = @Sendable (_ text: String) async -> Bool
+  // POST /input-text handler: types into the CURRENTLY FOCUSED element (no
+  // selector, no focus-tap: FFI App.fill taps, then posts /input-text), as
+  // the Android runner's /input-text does, and returns what the field read
+  // after the keys; a send that failed is answered `ok:false`.
+  public typealias InputTextHandler =
+    @Sendable (_ request: InputTextRoute.InputTextRequest) async -> FillSequence.Answer
 
   // POST /system-popup-action {popupId, buttonId} — the act side.
   // Companion to SystemPopupsHandler (sense side). The handler walks the

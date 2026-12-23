@@ -4,7 +4,7 @@ fn row(kind: DeviceKind, device_type: &str, avd_name: Option<&str>) -> Registere
     RegisteredSim {
         device_name: "d".into(),
         kind,
-        destructive_opt_in: false,
+        destructive_opt_in: Default::default(),
         udid: "emulator-6554".into(),
         runtime: String::new(),
         device_type: device_type.into(),

@@ -37,7 +37,10 @@ jobs:
     # macOS because the workspace is inseparable from the Swift runner:
     # tap_route_shape.rs / schema_negotiation.rs include_str! the Swift
     # sources, and the runner suite itself is swift-test.
-    # Ceiling, not a target: it took 13m56s–18m15s (14 runs, 2026-11-30 to 12-04).
+    # Ceiling, not a target: it took 13m56s–18m15s (14 runs, 2026-11-30 to
+    # 12-04), then 19m47s–24m43s (2026-12-12 to 12-14), when 14 fuzz crates
+    # each compiled their graph from nothing (4–6 min) and three argv tests
+    # waited a minute on a cold runner's first simulator listing.
     # Without one a hung job holds a runner for GitHub's default
     # six hours and blocks everything behind it.
     timeout-minutes: 25
@@ -82,6 +85,8 @@ jobs:
       - name: ffi bindings are what smix-ffi generates
         run: bash scripts/dev/ffi-bindings-fresh.sh
       - name: cargo test
+        env:
+          CARGO_TARGET_AARCH64_APPLE_DARWIN_RUNNER: ${{ github.workspace }}/scripts/dev/cli-suite-waits-side-by-side.sh
         run: cargo test --workspace
       # The perf_gate tests are release-only, so the debug suite above never
       # compiles them; six of eight had stopped compiling unnoticed.
@@ -91,8 +96,9 @@ jobs:
       # outside the workspace, so nothing else builds one until the
       # ship's fuzz smoke hours in -- but asking on a machine with no
       # Rust and no target dir cost that job its whole ten minutes and
-      # cancelled it three pushes running. This one has just built the
-      # workspace, so the fuzz crates' dependency graph is already there.
+      # cancelled it three pushes running. Each fuzz crate is a workspace
+      # of its own, so the script gives them one shared target directory
+      # under target/ rather than fourteen built from nothing.
       - name: fuzz targets compile
         run: python3 scripts/dev/fuzz-targets-compile.py
       - name: swift test
@@ -237,6 +243,8 @@ jobs:
     # added there take about 6 s together, the size gate's 4 s the
     # longest. The stdout tests build two test binaries of smix-cli, not
     # yet measured here, so the ceiling went from 10 to 15 minutes.
+    # It reached 899 s on 48908037251; the read-back stand-in self-tests,
+    # 452 s of that, moved to read-back-stand-ins.
     # Without one a hung job holds a runner for GitHub's default
     # six hours and blocks everything behind it.
     timeout-minutes: 15
@@ -264,6 +272,14 @@ jobs:
       # emulators; an edit without a rebuild ships the old behaviour.
       - name: the shell dex is built from its source
         run: python3 scripts/dev/the-shell-dex-is-built-from-its-source.py
+      # The native libraries are built on somebody's machine and committed;
+      # rustc wrote that person's home path into all four.
+      - name: no shipped library names a home
+        run: python3 scripts/dev/no-shipped-library-names-a-home.py
+      - name: the library-homes gate can still go red
+        run: python3 scripts/dev/no-shipped-library-names-a-home.test.py
+      - name: the sdk scripts hide build paths and keep the flags already set
+        run: bash scripts/dev/hide-build-paths.test.sh
       # A new crate joins the workspace by existing (members = crates/*)
       # and joins the release by being typed into a hand-written array.
       # Nothing compared the two, and the quiet half of that gap is a
@@ -363,6 +379,8 @@ jobs:
         run: |
           python3 scripts/dev/gen-runner-ports.py --check
           python3 scripts/dev/gen-runner-ports.test.py
+      - name: the language SDKs' usual look is the Rust table's
+        run: python3 scripts/sdk/gen-target-look.py --check
       - name: selector matrix in the guide
         run: python3 scripts/dev/gen-selector-matrix.py --check
       - name: fact scan
@@ -435,6 +453,10 @@ jobs:
         run: |
           python3 scripts/dev/wiremock-only-shrinks.py
           python3 scripts/dev/wiremock-only-shrinks.test.py
+      - name: one source for the target bound
+        run: |
+          python3 scripts/dev/one-source-for-the-target-bound.py
+          python3 scripts/dev/one-source-for-the-target-bound.test.py
       - name: the schedule says what it runs
         run: |
           python3 scripts/dev/the-schedule-says-what-it-runs.py
@@ -479,6 +501,10 @@ jobs:
       # a fixture here rather than something only a device can reach.
       - name: the A4 window verdict can still speak
         run: python3 scripts/dev/android-a4-verdict.test.py
+      # A1 judges `--force-key-events` from the wire log of a device run;
+      # its judgement is driven here from stand-in rows.
+      - name: the A1 key-events verdict can still go red
+        run: python3 scripts/dev/android-a1-verdict.test.py
       # Eight verdicts existed and one had a self-test. Seven more by hand
       # would test seven behaviours and miss the property they share, so
       # this drives all of them against inputs designed to break a parser.
@@ -669,6 +695,10 @@ jobs:
         run: python3 scripts/dev/a-run-is-judged-by-its-code.py
       - name: the run-judging gate can still go red
         run: python3 scripts/dev/a-run-is-judged-by-its-code.test.py
+      - name: a read-back says which kind it is
+        run: python3 scripts/dev/a-read-back-says-which-kind.py
+      - name: the read-back gate can still go red
+        run: python3 scripts/dev/a-read-back-says-which-kind.test.py
       # Three gates read production code through one reader that blanks each
       # `#[cfg(test)]` item rather than stopping at the first one.
       - name: the shared test-item reader can still go red
@@ -679,6 +709,12 @@ jobs:
         run: python3 scripts/dev/a-classification-names-every-variant.py
       - name: the classification gate can still go red
         run: python3 scripts/dev/a-classification-names-every-variant.test.py
+      # A handler of a runner read's error that writes its own cause says
+      # another owner than every other read does for the same error.
+      - name: a runner read's cause comes from one translation
+        run: python3 scripts/dev/a-runner-read-s-cause-is-read-in-one-place.py
+      - name: the runner read cause gate can still go red
+        run: python3 scripts/dev/a-runner-read-s-cause-is-read-in-one-place.test.py
       # A message wrapped over source lines without `\` keeps the line break
       # and its indentation; three refusals read with a hole of spaces.
       - name: a message keeps its line joins
@@ -775,17 +811,64 @@ jobs:
       - name: llms.txt freshness
         run: python3 scripts/dev/gen-llms.py --check
 
+  read-back-stand-ins:
+    # Its own job for the reason subject-sweep has one: the device
+    # measurements' stand-in self-tests were 452 s of source-gates' 896 s
+    # on 48908037251 (899 s of a 900 s ceiling), and each new measurement
+    # adds one. They need nothing but the checkout.
+    # Ceiling, not a target: about twice the 794 to 877 s six green runs
+    # took; at 15 minutes one that was only slower was cut off at 915 s.
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # Against a stand-in adb in a temporary directory; no device.
+      - name: a serial adb no longer has reads as not there
+        run: python3 scripts/dev/read-back-adb-state.test.py
+      - name: a measurement's adb call goes out only to its own emulator
+        run: python3 scripts/dev/read-back-measure-adb.test.py
+      - name: the runner-death measurement reads the fixture's count with no runner up
+        run: python3 scripts/dev/read-back-measure-android.test.py
+      - name: the stay-awake check changes the setting only on the avd it booted
+        run: python3 scripts/dev/read-back-android-awake.test.py
+      - name: every read of an avd name is timed and written down
+        run: python3 scripts/dev/avd-name-reads.test.py
+      - name: a route measurement sees a value turn back
+        run: python3 scripts/dev/read-back-measure-routes.test.py
+      - name: an ios measurement says unjudged when its control cannot read
+        run: python3 scripts/dev/read-back-measure-ios.test.py
+      - name: a read-once measurement reads what a stand-in device does
+        run: python3 scripts/dev/read-back-measure-once.test.py
+      - name: the boot and reboot measurements read what they say
+        run: python3 scripts/dev/read-back-measure-boot.test.py
+      - name: the made-device measurement reads the records come and go
+        run: python3 scripts/dev/read-back-measure-made.test.py
+      - name: the turn measurement reads a turn back only when there is one
+        run: python3 scripts/dev/read-back-measure-turn.test.py
+      - name: a turn series stops cleanly when it must
+        run: python3 scripts/dev/read-back-measure-turn-stop.test.py
+      - name: the capitals field check passes only on the settled answer
+        run: python3 scripts/dev/read-back-rewrites.test.py
+      - name: a device check that accepts an unverified answer says which kind
+        run: python3 scripts/dev/read-back-outcomes.test.py
+      - name: the smoke chain keeps what each link answered
+        run: python3 scripts/dev/smoke-chain-e2e.test.py
       # Against a stand-in xcrun; the script itself runs in portable-corpus.
       - name: the simulator-list wait goes on only after two quick answers in a row
         run: bash scripts/dev/simctl-list-answers-in-time.selftest.sh
+      # The device check's own legs against answers smix gave on a device; no device.
+      - name: every check of the device read-back script that judges an answer can go red
+        run: bash scripts/dev/v27.0-c11-what-a-command-says-is-read-back-e2e.test.sh
 
   subject-sweep:
     # Its own job because it is most of what source-gates used to spend:
     # 334 s and 348 s of a 600 s ceiling, and it grows with every gate
     # added (it runs each of them twice). Sharing that ceiling meant a
     # new gate anywhere could cancel the whole job with nothing red.
-    # Ceiling, not a target: measured 334–348 s.
-    timeout-minutes: 15
+    # Ceiling, not a target: the sweep step measured 334–348 s, then 481–500 s,
+    # then 726 s once the stand-in self-tests of the device measurements were
+    # added, and ran past 15 minutes on the next run; about twice that.
+    timeout-minutes: 30
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

@@ -1,19 +1,16 @@
-//! iOS `Driver` impl. Pure delegation layer onto the existing
-//! `IosDriver` (renamed from `SimctlDriver`) inherent methods in lib.rs,
-//! except `set_text`, which iOS refuses.
+//! iOS `Driver` impl: delegation onto `IosDriver`'s inherent methods.
 
 use async_trait::async_trait;
 use std::time::Duration;
 
-use smix_error::FailureCode;
 use smix_input::{Drag, KeyCombo, KeyName, Mouse, Pinch, SwipeDirection, WindowBounds, WindowSize};
-use smix_runner_client::{IncludeScope, OcrFrame, RunnerTransportError, SystemPopup, TapMode};
+use smix_runner_client::{IncludeScope, InputDispatchMode, OcrFrame, SystemPopup, TapMode};
 use smix_screen::A11yNode;
 use smix_selector::Selector;
-use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
+use smix_selector_resolver::failure::ExpectationFailure;
 
 use crate::traits::{Driver, Platform};
-use crate::{IosDriver, Orientation};
+use crate::{IosDriver, Orientation, key_route::KeyAsked};
 
 #[async_trait]
 impl Driver for IosDriver {
@@ -42,10 +39,6 @@ impl Driver for IosDriver {
         self.runner_mut().set_auto_activate(activate);
     }
 
-    /// iOS impl: force key-event dispatch mode on the
-    /// wrapped client. Sends `Input-Dispatch-Mode: key-events` header
-    /// on every request; runner-side dispatches via daemon key events
-    /// instead of a11y-anchored XCUIElement.typeText.
     fn set_settle(&mut self, settle: crate::settle::Settle) {
         self.settle = settle;
     }
@@ -54,11 +47,16 @@ impl Driver for IosDriver {
         self.give_up_when_still = limit;
     }
 
+    /// Sends `Input-Dispatch-Mode: key-events` on every request: the
+    /// runner's `/fill`, `/clear` and `/input-text` then look for the focus
+    /// in the target once and send the keys even when it is not there,
+    /// and the reading is unread.
     fn set_force_key_events(&mut self, force: bool) {
-        use smix_runner_client::InputDispatchMode;
         if force {
             self.runner_mut()
                 .set_input_dispatch_mode(InputDispatchMode::KeyEvents);
+        } else {
+            self.runner_mut().clear_input_dispatch_mode();
         }
     }
 
@@ -145,12 +143,13 @@ impl Driver for IosDriver {
 
     // === Act ===
 
-    async fn tap(
+    async fn tap_for(
         &self,
         selector: &Selector,
         include: Option<IncludeScope>,
+        look_for: Duration,
     ) -> Result<crate::ActOutcome, ExpectationFailure> {
-        IosDriver::tap(self, selector, include).await
+        IosDriver::tap_for(self, selector, include, look_for).await
     }
 
     async fn tap_burst(
@@ -160,8 +159,18 @@ impl Driver for IosDriver {
         interval_ms: Option<u32>,
         hold_ms: Option<u32>,
         include: Option<IncludeScope>,
+        look_for: Duration,
     ) -> Result<(), ExpectationFailure> {
-        IosDriver::tap_burst(self, selector, times, interval_ms, hold_ms, include).await
+        IosDriver::tap_burst(
+            self,
+            selector,
+            times,
+            interval_ms,
+            hold_ms,
+            include,
+            look_for,
+        )
+        .await
     }
 
     async fn tap_with_mode(
@@ -169,8 +178,9 @@ impl Driver for IosDriver {
         selector: &Selector,
         mode: TapMode,
         include: Option<IncludeScope>,
+        look_for: Duration,
     ) -> Result<(), ExpectationFailure> {
-        IosDriver::tap_with_mode(self, selector, mode, include).await
+        IosDriver::tap_with_mode(self, selector, mode, include, look_for).await
     }
 
     async fn double_tap_at_norm_coord(
@@ -198,63 +208,74 @@ impl Driver for IosDriver {
         IosDriver::tap_at_norm_coord(self, nx, ny).await
     }
 
-    async fn tap_by_id(&self, id: &str) -> Result<(), ExpectationFailure> {
-        IosDriver::tap_by_id(self, id).await
+    async fn tap_by_id(&self, id: &str, look_for: Duration) -> Result<(), ExpectationFailure> {
+        IosDriver::tap_by_id(self, id, look_for).await
     }
 
     async fn double_tap(
         &self,
         selector: &Selector,
         include: Option<IncludeScope>,
+        look_for: Duration,
     ) -> Result<(), ExpectationFailure> {
-        IosDriver::double_tap(self, selector, include).await
+        IosDriver::double_tap(self, selector, include, look_for).await
     }
 
-    async fn long_press(
+    async fn long_press_for(
         &self,
         selector: &Selector,
         duration: Duration,
         include: Option<IncludeScope>,
+        look_for: Duration,
     ) -> Result<crate::PressTiming, ExpectationFailure> {
-        IosDriver::long_press(self, selector, duration, include).await
+        IosDriver::long_press_for(self, selector, duration, include, look_for).await
     }
 
-    async fn fill(
+    async fn fill_for(
         &self,
         selector: &Selector,
         text: &str,
+        ask: &crate::TypedAsk,
         include: Option<IncludeScope>,
         clear_first: bool,
-    ) -> Result<(), ExpectationFailure> {
-        IosDriver::fill(self, selector, text, include, clear_first).await
+        look_for: Duration,
+    ) -> Result<crate::TypedRead, ExpectationFailure> {
+        IosDriver::fill_for(self, selector, text, ask, include, clear_first, look_for).await
+    }
+
+    /// [`crate::Driver::fill_at`], as [`IosDriver::fill_at`] makes it.
+    async fn fill_at(
+        &self,
+        point: (f64, f64),
+        text: &str,
+        ask: &crate::TypedAsk,
+        clear_first: bool,
+        entry: crate::Entry,
+        tap: crate::PlaceTap,
+    ) -> Result<crate::TypedRead, ExpectationFailure> {
+        IosDriver::fill_at(self, point, text, ask, clear_first, entry, tap).await
     }
 
     async fn set_text(
         &self,
         _selector: &Selector,
         _text: &str,
+        _ask: &crate::TypedAsk,
         _include: Option<IncludeScope>,
         _clear_first: bool,
-    ) -> Result<(), ExpectationFailure> {
-        // XCUITest gives a field its text only by typing it; the one way
-        // around the keyboard on a simulator is the pasteboard, which is
-        // shared with the user's Mac and their other devices.
-        Err(ExpectationFailure::new(FailureInit {
-            code: Some(FailureCode::DriverError),
-            message: "IosDriver::set_text: setting a field's text without the keyboard is \
-                      Android-only; XCUITest enters text by typing it. Use inputText without \
-                      `method: setText` on iOS."
-                .into(),
-            ..FailureInit::caused_by(smix_error::Cause::Flow)
-        }))
+        _look_for: Duration,
+    ) -> Result<crate::TypedRead, ExpectationFailure> {
+        Err(IosDriver::set_text_refused())
     }
 
     async fn clear(
         &self,
         selector: &Selector,
+        ask: &crate::TypedAsk,
         include: Option<IncludeScope>,
-    ) -> Result<(), ExpectationFailure> {
-        IosDriver::clear(self, selector, include).await
+        look_for: Duration,
+    ) -> Result<crate::Cleared, ExpectationFailure> {
+        IosDriver::clear(self, selector, ask, include, look_for).await
     }
 
     async fn press_key(&self, key: KeyName) -> Result<(), ExpectationFailure> {
@@ -296,17 +317,7 @@ impl Driver for IosDriver {
     }
 
     async fn mouse(&self, mouse: &Mouse) -> Result<(), ExpectationFailure> {
-        // XCUITest's hover is macOS-only, and a simulator's pointer is the
-        // Mac's own: moving it takes it from the person at the Mac.
-        Err(ExpectationFailure::new(FailureInit {
-            code: Some(FailureCode::DriverError),
-            message: format!(
-                "IosDriver::mouse: `{}` moves a mouse pointer, which is Android-only; \
-                 XCUITest on iOS has no pointer to hover with.",
-                mouse.kind()
-            ),
-            ..FailureInit::caused_by(smix_error::Cause::Flow)
-        }))
+        Err(IosDriver::mouse_refused(mouse))
     }
 
     async fn set_window_size(
@@ -314,30 +325,15 @@ impl Driver for IosDriver {
         _app: Option<&str>,
         size: WindowSize,
     ) -> Result<WindowSize, ExpectationFailure> {
-        Err(ExpectationFailure::new(FailureInit {
-            code: Some(FailureCode::DriverError),
-            message: format!(
-                "IosDriver::set_window_size: resizing an app's window to {size} is Android-only \
-                 (a desktop window); XCUITest on iOS has no call that sizes an app's window."
-            ),
-            ..FailureInit::caused_by(smix_error::Cause::Flow)
-        }))
+        Err(IosDriver::set_window_size_refused(size))
     }
 
     async fn window_bounds(&self, _app: Option<&str>) -> Result<WindowBounds, ExpectationFailure> {
-        Err(ExpectationFailure::new(FailureInit {
-            code: Some(FailureCode::DriverError),
-            message:
-                "IosDriver::window_bounds: a screenshot of an app's own window is Android-only \
-                      (a desktop window); an iOS app fills the screen and has no window of its own."
-                    .into(),
-            ..FailureInit::caused_by(smix_error::Cause::Flow)
-        }))
+        Err(IosDriver::window_bounds_refused())
     }
 
     async fn press_key_combo(&self, combo: &KeyCombo) -> Result<(), ExpectationFailure> {
-        self.press_routed(&crate::key_route::KeyAsked::Combo(*combo))
-            .await
+        self.press_routed(&KeyAsked::Combo(*combo)).await
     }
 
     async fn hide_keyboard(&self) -> Result<(), ExpectationFailure> {
@@ -348,12 +344,16 @@ impl Driver for IosDriver {
         IosDriver::hide_keyboard(self).await
     }
 
-    async fn back(&self) -> Result<(), ExpectationFailure> {
-        IosDriver::back(self).await
+    async fn back_saying(&self) -> Result<Option<String>, ExpectationFailure> {
+        IosDriver::back_saying(self).await
     }
 
-    async fn set_orientation(&self, orientation: Orientation) -> Result<(), ExpectationFailure> {
-        IosDriver::set_orientation(self, orientation).await
+    async fn set_orientation(
+        &self,
+        orientation: Orientation,
+    ) -> Result<crate::turn_read::TurnRead, ExpectationFailure> {
+        let answer = self.turn(orientation).await?;
+        Ok(crate::turn_read::of_ios_runner(orientation, answer))
     }
 
     async fn rotate_crown(
@@ -361,24 +361,7 @@ impl Driver for IosDriver {
         rotations: f64,
         velocity: Option<f64>,
     ) -> Result<(), ExpectationFailure> {
-        // the device says what it is when it has no crown; that sentence is
-        // the whole answer
-        let Err(e) = self.runner.rotate_crown(rotations, velocity).await else {
-            return Ok(());
-        };
-        let failed = |e| match e {
-            RunnerTransportError::RefusedNaming { kind, saw, .. }
-                if kind == "unsupported_on_platform" =>
-            {
-                ExpectationFailure::new(FailureInit {
-                    code: Some(FailureCode::DriverError),
-                    message: format!("rotateCrown: {saw}"),
-                    ..FailureInit::caused_by(smix_error::Cause::Flow)
-                })
-            }
-            e => crate::transport_to_failure(e),
-        };
-        Err(self.failed_as(e, failed).await)
+        IosDriver::rotate_crown(self, rotations, velocity).await
     }
 
     async fn foreground(&self, bundle_id: &str) -> Result<(), ExpectationFailure> {

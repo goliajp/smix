@@ -17,6 +17,8 @@ pub enum ActError {
         failure: Box<ExpectationFailure>,
         /// What the command read after it failed.
         after: Option<Object>,
+        /// The command's own fields, beside the failure's.
+        own: Object,
     },
     /// A failure no driver built, and whose it is.
     #[error("{message}")]
@@ -37,6 +39,7 @@ impl ActError {
             said: format!("runner transport: {failure}"),
             failure: Box::new(failure),
             after: None,
+            own: Object::new(),
         }
     }
 
@@ -48,6 +51,18 @@ impl ActError {
             said: format!("runner transport: {e}"),
             failure: Box::new(smix_driver::transport_to_failure(e)),
             after: None,
+            own: Object::new(),
+        }
+    }
+
+    /// A runner call that failed on `e`, said as `message`: whose it is and
+    /// whether a runner answered are read from `e`, as for [`Self::transport`].
+    pub(crate) fn transport_saying(e: &smix_driver::RunnerTransportError, message: String) -> Self {
+        ActError::Failed {
+            said: format!("runner transport: {message}"),
+            failure: Box::new(smix_driver::runner_call_failure(message, None, e)),
+            after: None,
+            own: Object::new(),
         }
     }
 
@@ -81,16 +96,29 @@ impl ActError {
             said: format!("runner transport: {}", failure.to_prompt()),
             failure: Box::new(failure),
             after: None,
+            own: Object::new(),
         }
+    }
+
+    /// This failure with `key` among the command's own fields; only a
+    /// driver's failure carries them.
+    pub(crate) fn with_own(mut self, key: &str, value: serde_json::Value) -> Self {
+        if let ActError::Failed { own, .. } = &mut self {
+            own.insert(key.to_owned(), value);
+        }
+        self
     }
 
     /// This failure with the state read after it; only a driver's failure
     /// is followed by a read.
     pub(crate) fn read_after<T: Fields>(self, read: Option<&T>) -> Self {
         match self {
-            ActError::Failed { said, failure, .. } => ActError::Failed {
+            ActError::Failed {
+                said, failure, own, ..
+            } => ActError::Failed {
                 said,
                 failure,
+                own,
                 after: read.map(|fields| {
                     match serde_json::to_value(fields).expect("a command's fields serialize") {
                         serde_json::Value::Object(object) => object,
@@ -108,14 +136,25 @@ impl From<ActError> for crate::CliError {
         let said = e.to_string();
         // read from the driver's mark, set where the runner client's error
         // was still a type
-        let no_runner =
-            matches!(&e, ActError::Failed { failure, .. } if failure.no_runner_answered);
+        let (no_runner, hung_up) = match &e {
+            ActError::Failed { failure, .. } => {
+                (failure.no_runner_answered, failure.runner_hung_up)
+            }
+            ActError::BadSelector(..) | ActError::Said { .. } | ActError::Timeout { .. } => {
+                (false, false)
+            }
+        };
         let failure = match e {
             // what was typed does not parse: nothing was sent
             ActError::BadSelector(..) => {
                 Failure::said(Cause::Flow, FailureCode::DriverError, said.clone())
             }
-            ActError::Failed { failure, after, .. } => Failure::from(*failure).after(after),
+            ActError::Failed {
+                failure,
+                after,
+                own,
+                ..
+            } => Failure::from(*failure).after(after).with(own),
             ActError::Said { cause, .. } => {
                 Failure::said(cause, FailureCode::DriverError, said.clone())
             }
@@ -133,6 +172,8 @@ impl From<ActError> for crate::CliError {
         let failure = Box::new(failure);
         if no_runner {
             crate::CliError::NoRunnerAnswered { said, failure }
+        } else if hung_up {
+            crate::CliError::RunnerHungUp { said, failure }
         } else {
             crate::CliError::Failed { said, failure }
         }

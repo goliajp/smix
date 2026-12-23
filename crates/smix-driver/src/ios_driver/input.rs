@@ -1,162 +1,10 @@
 use crate::*;
 
+mod place;
+mod reads;
+mod typing;
+
 impl IosDriver {
-    /// Rotate sim via swift `XCUIDevice.shared.orientation`. Routes to
-    /// the runner-client `set_orientation` → POST /set-orientation.
-    pub async fn set_orientation(
-        &self,
-        orientation: Orientation,
-    ) -> Result<(), ExpectationFailure> {
-        self.told(self.runner.set_orientation(orientation.as_wire()).await)
-            .await?;
-        Ok(())
-    }
-
-    /// Fill text into the focused / matched input.
-    ///
-    /// **paced fill**: the swift runner's daemon `_XCT_sendString`
-    /// path bursts every keystroke at up to 200 chars/sec, which on
-    /// real-sim outraces React Native's `onChangeText` debounce on
-    /// the main thread — only the leading 2-3 keystrokes commit
-    /// before later ones are dropped by the JS thread reconciler. The
-    /// whole text goes in one request, which the runner types at
-    /// [`smix_runner_client::FILL_PACE`] keystrokes a second.
-    ///
-    /// **selector-type dispatch** (mirrors `find()`): runner `/fill`
-    /// only accepts text selectors (`selector.text` field or the
-    /// `_focused_` magic). For Id / Label / Role / Anchor /
-    /// Text-with-modifiers selectors, host-resolve + tap the target
-    /// first to give it keyboard focus, then fill via the `_focused_`
-    /// magic. Text-without-modifiers selectors take the fast path
-    /// (direct paced fill).
-    pub async fn fill(
-        &self,
-        selector: &Selector,
-        text: &str,
-        include: Option<IncludeScope>,
-        clear_first: bool,
-    ) -> Result<(), ExpectationFailure> {
-        if can_use_find_route(selector) {
-            self.paced_fill_runner(selector, text, include, clear_first)
-                .await
-        } else if matches!(selector, Selector::Focused { .. }) {
-            // When the caller passes a Focused selector (e.g. via
-            // `Step::InputText` → `App::fill(&focused(), text)`), skip
-            // the pre-tap: `Focused` doesn't need a specific element,
-            // it's routing intent = "type into whatever is active,
-            // via key-event dispatch". The runner's `/fill` handler
-            // routes `_focused_` selector to daemon-level key event
-            // sending regardless of a11y-focus state — exactly the
-            // RN hidden-input case.
-            self.paced_fill_runner(selector, text, include, clear_first)
-                .await
-        } else {
-            self.tap(selector, include).await?;
-            // The runner waits for some element to hold focus, not for
-            // this one: with a keyboard already up for another field it
-            // proceeds at its first look, and typing sent while focus is
-            // still moving here would go into the field it is leaving.
-            sleep(Duration::from_millis(300)).await;
-            let focused = Selector::Focused {
-                focused: True(true),
-            };
-            let Err(e) = self
-                .paced_fill_sent(&focused, text, include, clear_first)
-                .await
-            else {
-                return Ok(());
-            };
-            let Some(saw) = super::focus_not_taken::runner_saw(&e) else {
-                return Err(self.failed(e).await);
-            };
-            let now = self.tree(include).await.ok();
-            Err(super::focus_not_taken::failure(
-                selector,
-                &saw,
-                now.as_ref(),
-            ))
-        }
-    }
-
-    /// Post the whole text in one request, typed at [`FILL_PACE`]
-    /// keystrokes a second.
-    ///
-    /// The pace is for React Native: the daemon types at up to 200 a
-    /// second, and a field typed that fast commits its first two or three
-    /// keys and drops the rest while its JS thread catches up. This used
-    /// to be one request per character with a 50 ms pause between them,
-    /// which paced it as well and cost a round trip per character — about
-    /// 0.33 s each on a consumer's simulator.
-    ///
-    /// [`FILL_PACE`]: smix_runner_client::FILL_PACE
-    async fn paced_fill_runner(
-        &self,
-        selector: &Selector,
-        text: &str,
-        include: Option<IncludeScope>,
-        clear_first: bool,
-    ) -> Result<(), ExpectationFailure> {
-        let sent = self
-            .paced_fill_sent(selector, text, include, clear_first)
-            .await;
-        self.told(sent).await
-    }
-
-    /// [`Self::paced_fill_runner`], with the runner's own answer.
-    async fn paced_fill_sent(
-        &self,
-        selector: &Selector,
-        text: &str,
-        include: Option<IncludeScope>,
-        clear_first: bool,
-    ) -> Result<(), smix_runner_client::RunnerTransportError> {
-        // Nothing to type, but "fill it with nothing" is a request to
-        // empty the field, and dropping it would leave the old value in
-        // place.
-        if text.is_empty() && !clear_first {
-            return Ok(());
-        }
-        self.runner
-            .fill_paced(
-                selector,
-                text,
-                include,
-                clear_first,
-                smix_runner_client::FILL_PACE,
-            )
-            .await
-            .map(|_| ())
-    }
-
-    /// Clear the focused / matched input.
-    ///
-    /// Selector-type dispatch (mirrors `fill()`).
-    ///
-    /// The runner `/clear` route only accepts text selectors (`selector.text`
-    /// field) or the `_focused_` magic. For Id / Label / Role / Anchor /
-    /// Text-with-modifiers selectors, host-resolve + tap the target first
-    /// so it owns keyboard focus, then clear via the `_focused_` magic
-    /// (single round-trip).
-    pub async fn clear(
-        &self,
-        selector: &Selector,
-        include: Option<IncludeScope>,
-    ) -> Result<(), ExpectationFailure> {
-        if can_use_find_route(selector) {
-            self.told(self.runner.clear(selector, include).await)
-                .await?;
-        } else {
-            self.tap(selector, include).await?;
-            sleep(Duration::from_millis(300)).await;
-            let focused = Selector::Focused {
-                focused: True(true),
-            };
-            self.told(self.runner.clear(&focused, include).await)
-                .await?;
-        }
-        Ok(())
-    }
-
     /// Press a named key, sent where the device's keyboard state says.
     pub async fn press_key(&self, key: KeyName) -> Result<(), ExpectationFailure> {
         self.press_routed(&crate::key_route::KeyAsked::Key(key))
@@ -204,55 +52,37 @@ impl IosDriver {
     /// `.confirmationDialog` / `.fullScreenCover` dismiss buttons need
     /// this path because the default host-HID-at-coord injects an
     /// IOKit-level touch that doesn't fire the modal's SwiftUI binding
-    /// closure. Returns `ElementNotFound` when the runner reports
+    /// closure. The runner looks for the element for `look_for`, zero
+    /// being one look. Returns `NotVisible` when the runner's last look saw
+    /// the element and reported it not hittable, `ScreenNotRead` when its time
+    /// ran out before a look was read, and `ElementNotFound` for any other
     /// `ok=false`.
-    pub async fn tap_by_id(&self, id: &str) -> Result<(), ExpectationFailure> {
-        let ok = self.told(self.runner.tap_by_id(id).await).await?;
-        if !ok {
+    pub async fn tap_by_id(&self, id: &str, look_for: Duration) -> Result<(), ExpectationFailure> {
+        let answer = self
+            .told(self.runner.tap_by_id_within(id, look_for).await)
+            .await?;
+        if let Some(failure) = crate::by_id_refused::refused(id, &answer) {
+            return Err(failure);
+        }
+        if !answer.ok {
             return Err(ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::ElementNotFound),
-                message: format!("tap_by_id: element not found — id=\"{id}\""),
+                message: format!(
+                    "tap_by_id: element not found — id=\"{id}\"{}",
+                    crate::by_id_refused::ran_out(&answer)
+                ),
                 hint: Some(
-                    "runner XCUIQuery returned no match; check id spelling or wait for screen to settle"
-                        .into(),
+                    if answer.time_ran_out {
+                        crate::by_id_refused::RAN_OUT_HINT
+                    } else {
+                        "runner XCUIQuery returned no match; check id spelling or wait for screen to settle"
+                    }
+                    .into(),
                 ),
                 ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
             }));
         }
         Ok(())
-    }
-
-    /// Eval JS via the app-side WKWebView bridge. Direct HTTP POST to
-    /// `127.0.0.1:28080/eval` (iOS sim shares host loopback) — does
-    /// NOT use the XCUITest runner. Returns the parsed JS result as a
-    /// JSON Value; surfaces bridge error / transport failure as
-    /// DriverError.
-    pub async fn webview_eval(&self, js: &str) -> Result<serde_json::Value, ExpectationFailure> {
-        self.runner.webview_eval(js).await.map_err(|e| {
-            ExpectationFailure::new(FailureInit {
-                code: Some(FailureCode::DriverError),
-                message: format!("webview_eval: {e}"),
-                no_runner_answered: crate::no_runner_answered(&e),
-                ..FailureInit::caused_by(crate::transport_cause(&e))
-            })
-        })
-    }
-
-    /// `POST /find-text-by-ocr` passthru — Apple Vision OCR over the
-    /// current XCUIScreen screenshot. Returns the matching text
-    /// observation's bounding box (UIKit normalized) or `None`.
-    pub async fn find_text_by_ocr(
-        &self,
-        text: &str,
-        locales: &[String],
-        recognition_level: &str,
-    ) -> Result<Option<OcrFrame>, ExpectationFailure> {
-        self.told(
-            self.runner
-                .find_text_by_ocr(text, locales, recognition_level)
-                .await,
-        )
-        .await
     }
 
     /// `POST /swipe-at-norm-coord {from, to}` passthru — escape hatch

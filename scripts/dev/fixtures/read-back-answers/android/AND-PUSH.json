@@ -1,0 +1,12 @@
+{
+  "ok": true,
+  "device": {
+    "id": "emulator-5990",
+    "kind": "emulator"
+  },
+  "verb": "sim push",
+  "before": null,
+  "after": null,
+  "verified": false,
+  "why": "delivery to the app is the app's to show; smix reads that the payload was accepted"
+}

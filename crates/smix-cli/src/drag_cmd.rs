@@ -84,7 +84,8 @@ pub async fn cmd_long_press(
     let verified = match sel {
         // A place, not an element: located, then pressed there.
         Selector::Point { .. } | Selector::OcrText { .. } => {
-            let (nx, ny) = smix_driver::locate(d.as_ref(), &sel)
+            let bound = smix_driver::TargetLook::for_all(&[&sel]);
+            let (nx, ny) = smix_driver::locate_for(d.as_ref(), &sel, bound)
                 .await
                 .map_err(failed)?;
             let at = d
@@ -94,7 +95,7 @@ pub async fn cmd_long_press(
             if let Some(c) = at.caveat() {
                 println!("  {c}");
             }
-            Verified::No("the press went to a place, not to a resolved element".into())
+            Verified::unread("the press went to a place, not to a resolved element")
         }
         _ => {
             // the trait's long press keeps the timing and drops the verdict
@@ -123,15 +124,14 @@ pub async fn cmd_long_press(
 pub async fn cmd_drag(args: DragArgs, port: u16, platform: Platform) -> Result<(), ActError> {
     let (from, to) = (target(&args.from)?, target(&args.to)?);
     let d = driver_for(platform, port);
-    let drag = Drag::new(
-        smix_driver::locate(d.as_ref(), &from)
-            .await
-            .map_err(failed)?,
-        smix_driver::locate(d.as_ref(), &to).await.map_err(failed)?,
-    )
-    .with_hold_ms(args.hold_ms)
-    .with_duration_ms(args.duration_ms)
-    .with_release_ms(args.release_ms);
+    let bound = smix_driver::TargetLook::for_all(&[&from, &to]);
+    let [at_from, at_to] = smix_driver::locate_all_for(d.as_ref(), [&from, &to], bound)
+        .await
+        .map_err(|e| failed(e.as_drag_end([&from, &to])))?;
+    let drag = Drag::new(at_from, at_to)
+        .with_hold_ms(args.hold_ms)
+        .with_duration_ms(args.duration_ms)
+        .with_release_ms(args.release_ms);
     drag.check()
         .map_err(|why| ActError::BadSelector(format!("{} → {}", args.from, args.to), why))?;
     d.drag(&drag).await.map_err(failed)?;
@@ -164,7 +164,7 @@ pub async fn tap_point(d: &dyn smix_driver::Driver, nx: f64, ny: f64) -> Result<
     );
     let unresolved = "this path sends a touch without resolving a target";
     changes::TAP
-        .done(acted_on(), Verified::No(unresolved.into()))
+        .done(acted_on(), Verified::unread(unresolved))
         .noted()
         .print();
     Ok(())

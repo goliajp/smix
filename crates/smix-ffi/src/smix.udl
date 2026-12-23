@@ -37,6 +37,12 @@ namespace smix {
 
     [Throws=FfiError]
     sequence<string> resolve_selector_labels(string tree_json, string selector_json);
+
+    // Whether a count of zero on this tree says anything: null when the
+    // tree read the app's windows, else the sentence saying what it did not
+    // read. toHaveCount(0) asks it before it passes.
+    [Throws=FfiError]
+    string? screen_unread(string tree_json);
 };
 
 // Only the two ways this boundary can fail. A selector that matches

@@ -16,6 +16,9 @@ pub enum AppUnsettled {
         name: String,
         /// The device.
         serial: String,
+        /// What the launcher lookup's queries answered, when it was the
+        /// lookup that found the app gone; `None` from the install check.
+        readings: Option<String>,
     },
     /// The app's launcher activity could not be looked up.
     LauncherUnread(AdbError),
@@ -32,6 +35,20 @@ pub enum AppUnsettled {
         name: String,
         /// The device.
         serial: String,
+        /// Which query got which answer, with its exit: a package manager
+        /// still starting can answer the same.
+        readings: String,
+    },
+    /// The app is installed, and the package manager described it in a
+    /// dump with no activity resolver table: whether it has a launcher
+    /// activity was not read.
+    LauncherTableAbsent {
+        /// The app.
+        name: String,
+        /// The device.
+        serial: String,
+        /// Which query got which answer, with its exit.
+        readings: String,
     },
     /// The device's package manager has not started yet.
     Starting(DeviceControlError),
@@ -68,19 +85,44 @@ impl std::fmt::Display for AppUnsettled {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             AppUnsettled::InstalledUnread(e) | AppUnsettled::NotStopped(e) => write!(f, "{e}"),
-            AppUnsettled::NotInstalled { name, serial } => write!(
-                f,
-                "{name} is not installed on {serial}. Install it first: smix sim install \
-                 --device {serial} <path-to.apk>"
-            ),
+            AppUnsettled::NotInstalled {
+                name,
+                serial,
+                readings,
+            } => {
+                write!(
+                    f,
+                    "{name} is not installed on {serial}. Install it first: smix sim install \
+                     --device {serial} <path-to.apk>"
+                )?;
+                match readings {
+                    Some(readings) => write!(f, " What was read: {readings}"),
+                    None => Ok(()),
+                }
+            }
             AppUnsettled::LauncherUnread(e) => write!(f, "{e}"),
             AppUnsettled::UserLocked { serial, name } => write!(
                 f,
                 "{serial} is locked — its PIN has not been entered since it booted, and {name} cannot start until it is"
             ),
-            AppUnsettled::NoLauncher { name, serial } => write!(
+            AppUnsettled::NoLauncher {
+                name,
+                serial,
+                readings,
+            } => write!(
                 f,
-                "{name} is installed on {serial} and has no launcher activity to start"
+                "{name} is installed on {serial} and has no launcher activity to start. \
+                 What was read: {readings}"
+            ),
+            AppUnsettled::LauncherTableAbsent {
+                name,
+                serial,
+                readings,
+            } => write!(
+                f,
+                "{name} is installed on {serial}, and the package manager described it in a \
+                 dump with no `Activity Resolver Table:` section, so whether it has a launcher \
+                 activity to start was not read. What was read: {readings}"
             ),
             AppUnsettled::Starting(e) => write!(f, "{e}"),
             AppUnsettled::WindowStayed { name, secs } => write!(
@@ -103,3 +145,28 @@ impl std::fmt::Display for AppUnsettled {
 }
 
 impl std::error::Error for AppUnsettled {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_app_the_lookup_found_gone_says_what_was_read_and_the_install_check_does_not() {
+        let gone = |readings| AppUnsettled::NotInstalled {
+            name: "example.app".into(),
+            serial: "emulator-6620".into(),
+            readings,
+        };
+        let said = gone(Some(
+            "dumpsys package exit 0: Unable to find package".into(),
+        ))
+        .to_string();
+        assert!(
+            said.ends_with(" What was read: dumpsys package exit 0: Unable to find package"),
+            "{said}"
+        );
+        let plain = gone(None).to_string();
+        assert!(plain.ends_with("<path-to.apk>"), "{plain}");
+        assert!(!plain.contains("What was read"), "{plain}");
+    }
+}

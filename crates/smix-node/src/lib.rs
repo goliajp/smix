@@ -3,18 +3,46 @@
 //! Shares the session and drive operations with the UniFFI bindings.
 
 mod rejection;
+mod resolve;
+pub use resolve::{
+    fill_identifier, resolve_selector, resolve_selector_count, resolve_selector_labels,
+    screen_unread,
+};
 mod touch;
+mod typed_read;
+pub use typed_read::TypedRead;
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use napi::Env;
 use napi::bindgen_prelude::PromiseRaw;
 use napi_derive::napi;
 use rejection::{Rejection, settle, told};
+use smix_driver::TypedAsk;
 use smix_driver::binding::{BindingDriver, BindingFailure, BindingSession};
 use smix_input::{KeyName, SwipeDirection};
-use smix_selector_resolver::json::{Query, QueryError};
 use touch::{swiped, tap};
+
+/// `lookBoundMs` as the client takes it. A JS number can be anything, and
+/// napi would wrap or truncate one that is not a `u32`.
+fn look_bound(ms: f64) -> Result<Duration, Rejection> {
+    if !ms.is_finite() || ms < 0.0 || ms.fract() != 0.0 {
+        return Err(Rejection::refused(format!(
+            "tapById: lookBoundMs {ms} is not a whole number of milliseconds from 0 up"
+        )));
+    }
+    // a whole number past u64 saturates, and the client refuses it as too long
+    Ok(Duration::from_millis(ms as u64))
+}
+
+fn asking(reads: Option<String>, secret: Option<bool>) -> TypedAsk {
+    TypedAsk {
+        reads,
+        secret: secret.unwrap_or_default(),
+        ..Default::default()
+    }
+}
 
 /// A runner on this machine. A call that fails rejects with an `Error`
 /// whose `message` is the failure's own words, beside which `code` is the
@@ -85,33 +113,92 @@ impl SmixNodeDriver {
     /// Tap the element with accessibility identifier `id`. Returns whether a
     /// matching element was found and tapped — selectors resolve to an id in
     /// the SDK layer, so no selector crosses the boundary (parity with the
-    /// UniFFI surface).
+    /// UniFFI surface). The runner looks for it for `lookBoundMs`: its last
+    /// look begins at or after that and runs whole, so zero is one look.
+    /// A bound that is not a whole number of milliseconds from zero up is
+    /// refused before any request. Rejects with code `NOT_VISIBLE` when the
+    /// runner's last look saw the element and the runner reported it not
+    /// hittable, and with `SCREEN_NOT_READ` when the runner's time ran out
+    /// before any look was read.
     #[napi(ts_return_type = "Promise<boolean>")]
     pub fn tap_by_id<'env>(
         &self,
         env: &'env Env,
         id: String,
+        look_bound_ms: f64,
     ) -> napi::Result<PromiseRaw<'env, bool>> {
         let client = Arc::clone(&self.client);
         settle(
             env,
-            async move { told(&client, client.tap_by_id(&id).await).await },
+            async move {
+                let look_for = look_bound(look_bound_ms)?;
+                client
+                    .tap_by_id(&id, look_for)
+                    .await
+                    .map_err(Rejection::from)
+            },
             Ok,
         )
     }
 
-    /// Type `text` into the focused element.
-    #[napi(ts_return_type = "Promise<void>")]
+    /// Empty the field the caller tapped, type `text` into it, and return
+    /// what the field read. `tappedId` is the identifier of that field; an
+    /// empty one is refused before any request. Nothing is typed when the
+    /// runner still saw text in the field after clearing it, or did not see
+    /// the keyboard focus in it. A runner older than this addon can type
+    /// without seeing it there: unless `focusJudged` is `in` or `inBox`, the
+    /// text may then have gone to another field, and the reading is not
+    /// `matched`.
+    #[napi(ts_return_type = "Promise<TypedRead>")]
+    pub fn fill<'env>(
+        &self,
+        env: &'env Env,
+        text: String,
+        tapped_id: String,
+        reads: Option<String>,
+        secret: Option<bool>,
+    ) -> napi::Result<PromiseRaw<'env, TypedRead>> {
+        let client = Arc::clone(&self.client);
+        let ask = asking(reads, secret);
+        settle(
+            env,
+            async move {
+                client
+                    .fill(&tapped_id, &text, &ask)
+                    .await
+                    .map_err(Rejection::from)
+            },
+            |read| Ok(TypedRead::from(read)),
+        )
+    }
+
+    /// Type `text` where the keyboard focus is, after what is there, and
+    /// return what the field read. Pass the id the caller tapped for this
+    /// text and nothing is typed when the runner did not see the keyboard
+    /// focus in it. A runner older than this addon can type without seeing it
+    /// there: unless `focusJudged` is `in` or `inBox`, the text may then have
+    /// gone to another field, and the reading is not `matched`. An empty one
+    /// is refused before any request.
+    #[napi(ts_return_type = "Promise<TypedRead>")]
     pub fn input_text<'env>(
         &self,
         env: &'env Env,
         text: String,
-    ) -> napi::Result<PromiseRaw<'env, ()>> {
+        reads: Option<String>,
+        secret: Option<bool>,
+        tapped_id: Option<String>,
+    ) -> napi::Result<PromiseRaw<'env, TypedRead>> {
         let client = Arc::clone(&self.client);
+        let ask = asking(reads, secret);
         settle(
             env,
-            async move { told(&client, client.input_text(&text).await).await },
-            Ok,
+            async move {
+                client
+                    .input_text(&text, &ask, tapped_id.as_deref())
+                    .await
+                    .map_err(Rejection::from)
+            },
+            |read| Ok(TypedRead::from(read)),
         )
     }
 
@@ -258,38 +345,4 @@ impl SmixNodeSession {
             Ok,
         )
     }
-}
-
-fn query_err(error: QueryError) -> napi::Error {
-    napi::Error::from_reason(error.to_string())
-}
-
-/// Resolve a selector against a tree and return the matched identifiers.
-/// Index modifiers pick a single result; otherwise every match's id.
-#[napi]
-pub fn resolve_selector(tree_json: String, selector_json: String) -> napi::Result<Vec<String>> {
-    Ok(Query::parse(&tree_json, &selector_json)
-        .map_err(query_err)?
-        .identifiers())
-}
-
-/// Count selector matches against a tree (ignores index modifiers, matching
-/// Playwright "match all" semantics).
-#[napi]
-pub fn resolve_selector_count(tree_json: String, selector_json: String) -> napi::Result<u32> {
-    Ok(Query::parse(&tree_json, &selector_json)
-        .map_err(query_err)?
-        .count())
-}
-
-/// Resolve a selector and return each match's accessibility label (empty
-/// string where a match has none), aligned 1:1 with the match set.
-#[napi]
-pub fn resolve_selector_labels(
-    tree_json: String,
-    selector_json: String,
-) -> napi::Result<Vec<String>> {
-    Ok(Query::parse(&tree_json, &selector_json)
-        .map_err(query_err)?
-        .labels())
 }

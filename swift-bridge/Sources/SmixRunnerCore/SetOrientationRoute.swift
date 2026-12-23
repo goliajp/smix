@@ -2,7 +2,9 @@ import FlyingFox
 import Foundation
 
 // POST /set-orientation {"orientation": "portrait|portraitUpsideDown
-// |landscapeLeft|landscapeRight"} → 200 {ok:true|false}.
+// |landscapeLeft|landscapeRight"} → 200 {ok, orientation, read,
+// previousRead?}: the orientation asked for, the one the device reported
+// at the last read and, where there was one, at the read before it.
 // Drives `XCUIDevice.shared.orientation`, a documented public framework
 // property — no private symbol needs to be dlsym'd for this route.
 public enum SetOrientationRoute {
@@ -44,6 +46,49 @@ public enum SetOrientationRoute {
       throw DecodeError.unknownOrientation(s)
     }
     return SetOrientationRequest(orientation: s)
+  }
+
+  /// What a turn read back: the orientation asked for and the one the
+  /// device reported at the last read and at the one before it, nil where
+  /// the last read was the only one.
+  public struct Outcome: Equatable, Sendable {
+    public let asked: String
+    public let read: String
+    public let previous: String?
+    public init(asked: String, read: String, previous: String?) {
+      self.asked = asked
+      self.read = read
+      self.previous = previous
+    }
+  }
+
+  /// Read the device's orientation until it is `asked`, or until a read
+  /// begun once `budget` is spent still says otherwise.
+  public static func readBack(
+    asked: String, budget: PollBudget, read: () -> String, pause: () -> Void
+  ) -> Outcome {
+    var previous: String?
+    while true {
+      let began = budget.look()
+      let now = read()
+      if now == asked || budget.spent(by: began) {
+        return Outcome(asked: asked, read: now, previous: previous)
+      }
+      previous = now
+      pause()
+    }
+  }
+
+  /// `ok` is whether the device reported the orientation asked for: the
+  /// value this route just set, which can read as asked while the app's
+  /// own layout stays as it was.
+  public static func success(_ outcome: Outcome) -> HTTPResponse {
+    let ok = outcome.read == outcome.asked
+    let asked = jsonEscape(outcome.asked)
+    let read = jsonEscape(outcome.read)
+    let previous = outcome.previous.map { #","previousRead":"\#(jsonEscape($0))""# } ?? ""
+    let body = Data(#"{"ok":\#(ok),"orientation":"\#(asked)","read":"\#(read)"\#(previous)}"#.utf8)
+    return envelope(.ok, body)
   }
 
   public static func success(ok: Bool) -> HTTPResponse {

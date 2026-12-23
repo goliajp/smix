@@ -17,9 +17,6 @@
 
 use std::time::Duration;
 
-use crate::REQUEST_TIMEOUT;
-use crate::input_text::ANSWER_MARGIN;
-
 /// `XCUIApplication.activate()` / `launch()` / `terminate()` each wait for
 /// the app up to about 30 s before XCUITest gives up on its own.
 pub const XCUI_APP_CALL_MS: u64 = 30_000;
@@ -42,6 +39,44 @@ pub const XCUI_STALL_MS: u64 = 36_000;
 /// run past it.
 pub const ANDROID_LOOK_MS: u64 = 4_000;
 
+/// How long the Android runner waits for a focused field, and how long a
+/// focus seen outside what a fill tapped is given to arrive in it
+/// (`RouteLimits.FOCUS_SETTLE_MS`).
+pub const ANDROID_FOCUS_SETTLE_MS: u64 = 6_000;
+
+/// One run of `/clear-text`'s delete keys; the run stops there
+/// (`RouteLimits.DELETE_KEYS_MS`).
+pub const ANDROID_DELETE_KEYS_MS: u64 = 2_500;
+
+/// The keys of a clear by keys: a down and an up of each of two, each held
+/// until the keyboard has answered it or 2.5 s have passed
+/// (`RouteLimits.CLEAR_KEYS_MS`). Only the first clear goes by keys.
+pub const ANDROID_CLEAR_KEYS_MS: u64 = 4 * 2_500;
+
+/// How long a cleared field is read for, sent as `clearBoundMs`
+/// (`RouteLimits.CLEAR_BOUND_MAX_MS`, the most the runner takes).
+pub const CLEAR_BOUND_MS: u64 = 2_000;
+
+/// A clear and its one repeat (`RouteLimits.CLEAR_RUNS`).
+pub const CLEAR_RUNS: u64 = 2;
+
+/// How long a field is read for after the keys, sent as `readBoundMs`.
+pub const TYPED_READ_BOUND_MS: u64 = 3_000;
+
+/// The pause between two reads of a field, sent as `readIntervalMs`; both
+/// runners refuse a value outside 1 to 1000.
+pub const TYPED_READ_REST_MS: u64 = 100;
+
+/// One delete key on iOS: the runner sends them at 200 a second.
+pub const IOS_DELETE_KEY_MS: u64 = 5;
+
+/// `/clear-text`'s own waits on Android: the focus, the keys of the
+/// first clear, two runs of delete keys and the reads of the cleared field.
+pub const CLEAR_TEXT_OWN_MS: u64 = ANDROID_FOCUS_SETTLE_MS
+    + ANDROID_CLEAR_KEYS_MS
+    + CLEAR_RUNS * ANDROID_DELETE_KEYS_MS
+    + CLEAR_BOUND_MS;
+
 /// How long the iOS runner's HTTP server lets any handler run before it
 /// answers 500 in the handler's place. It is not a second clock: the host
 /// decides how long to wait, and this only has to outlast every such wait.
@@ -58,6 +93,66 @@ pub const BURST_INTERVAL_MS: u32 = 80;
 /// The iOS runner's hold per touch when the request names none
 /// (`TouchTimeline.defaultHoldMs`).
 pub const BURST_HOLD_MS: u32 = 50;
+
+/// How long `/tap-by-id` on iOS goes on starting swipes to bring an
+/// element into view: twice the 4341 ms eight rounds of swipes took on an
+/// iOS simulator. The iOS runner stops by the same number (`limitMs`).
+pub const SCROLL_INTO_VIEW_MS: u64 = 2 * 4_341;
+
+/// How long iOS waits for those swipes to come to rest.
+pub const SCROLL_SETTLE_MS: u64 = 2_000;
+
+/// How far past its bound an iOS tap can still be looking. The looks are
+/// 0.1 s apart, and a look begun just before the bound is followed by one
+/// more; when XCUITest raises out of that last one, one more again: three
+/// looks and two pauses. One look took at most 29 ms on an idle iOS
+/// simulator with a small tree; a loaded machine or a big screen takes far
+/// longer, and the shortest `waitForExistence`, 1072 ms on a Settings row
+/// whose element was already there, stands for one look on a loaded machine. Too short a number gives up
+/// on a runner that still answers, after a tap that may have landed; too
+/// long a one only waits longer when the tap fails. This counts the looks
+/// only: a `/tap-by-id` also tries to touch what each look takes, and is
+/// held to `IOS_TAP_BY_ID_PAST_BOUND_MS`.
+pub const IOS_TAP_LOOK_PAST_BOUND_MS: u64 = 3 * 1_072 + 2 * 100;
+
+/// How long past its bound an iOS `/tap-by-id` goes on before it presses:
+/// its looks, the swipes into view and their settle. Its looks, tries,
+/// scroll steps and the reads before the press each ask XCUITest, and
+/// counted from the code their sum on a loaded machine has no small upper
+/// end, so the runner cuts there: it reads the time left between every two
+/// asks (the four reads of the layout before the press count as one) and
+/// directly before the press, and past it presses nothing and
+/// answers what its last read look saw. The iOS runner's
+/// `PastBound.pastBoundMs` is this number.
+pub const IOS_TAP_BY_ID_PAST_BOUND_MS: u64 =
+    IOS_TAP_LOOK_PAST_BOUND_MS + SCROLL_INTO_VIEW_MS + SCROLL_SETTLE_MS;
+
+/// The room the host's wait keeps for the press of an iOS `/tap-by-id`
+/// beyond `IOS_TAP_BY_ID_PAST_BOUND_MS`. The press is one call to the XCTest
+/// daemon with no limit the runner can read, and once sent it is never cut;
+/// one stall of the automation stands for it.
+pub const IOS_TAP_BY_ID_PRESS_ROOM_MS: u64 = XCUI_STALL_MS;
+
+/// What `/tap-by-id` on Android adds to its look on a screen that never goes
+/// idle: the 2 s idle waits of the last two looks, a 75 ms pause between
+/// them, and UiAutomator's 10 s idle wait in the touch lookup and again in
+/// its click (`RouteLimits.tapById`, which adds the one look past the poll).
+pub const ANDROID_TAP_AFTER_POLL_MS: u64 = 24_075;
+
+// the runners' wait for a request naming no bound (an older host); for runner-waits-fit-the-host
+
+/// How long `/tap` on iOS looks when the request names no bound.
+pub const TAP_LOOK_WITHOUT_A_BOUND: Duration = Duration::from_secs(3);
+
+/// How long `/tap-by-id` looks when the request names no bound: 2 s for a
+/// button and 3 s for any element on iOS, less on Android.
+pub const TAP_BY_ID_LOOK_WITHOUT_A_BOUND: Duration = Duration::from_secs(2 + 3);
+
+/// The longest look a tap by id is sent with, whether or not the host
+/// activates the app: a longer one is refused as outlasting the runner. The
+/// SDKs bring what is left of a caller's timeout down to it; they carry it
+/// as a generated constant.
+pub const TAP_BY_ID_LOOK_BOUND_MAX_MS: u64 = 494_924;
 
 /// How a route's longest wait is known.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -188,12 +283,11 @@ pub const ROUTES: &[Route] = &[
     // iOS: the system-popup walk's 11 s budget.
     r("/system-popups", ms(11_000), ms(0), true),
     r("/system-popup-action", ms(0), ms(500), true),
-    // iOS: waitForExistence(3 s).
-    r("/tap", ms(3_000), NONE, true),
-    // iOS: two existence waits (2 s, 3 s) and the 2 s scroll settle.
-    // Android: the 1.5 s poll, one lookup's 2 s idle wait that can start
-    // just before it ends, a 75 ms pause and a 0.5 s idle wait.
-    r("/tap-by-id", ms(7_000), ms(4_075), true).looks(1),
+    // iOS: lookBoundMs and what a look can go past it (`tap_longest`).
+    r("/tap", REQ, NONE, true),
+    // Both: lookBoundMs, then what follows the finding of the element
+    // (`tap_by_id_longest`). Android: one look past its poll.
+    r("/tap-by-id", REQ, REQ, true).looks(1),
     r("/tap-at-norm-coord", REQ, REQ, true),
     r("/double-tap-at-norm-coord", NONE, ms(650), false),
     r("/long-press-at-norm-coord", NONE, REQ, false),
@@ -218,22 +312,25 @@ pub const ROUTES: &[Route] = &[
     // before the key, then the 2 s back settle.
     r("/back", ms(20_500), ms(3_500), true).looks(2),
     r("/hide-keyboard", REQ, ms(2_500), true).looks(1),
-    r("/input-text", REQ, REQ, false).looks(2),
-    // iOS: one automation stall and every key at the request's pace.
+    // Android: the focus wait, the chunks' read-backs and the reads after
+    // the keys.
+    r("/input-text", REQ, REQ, false).looks(3),
+    // iOS: one automation stall, every key at the request's pace, the
+    // clear's bound and the read's bound.
     r("/fill", REQ, NONE, true),
-    r("/clear", ms(0), NONE, true),
-    // Android: 6 s for focus, a 0.5 s idle wait, the delete keys (sent in
-    // batches, each started only while the route's limit lasts) and 2 s for
-    // the field to empty.
-    r("/clear-text", NONE, ms(11_000), false).looks(2),
+    // iOS: the focus bound, two runs of delete keys and the clear's bound.
+    r("/clear", REQ, NONE, true),
+    // Android: the focus wait, the keys of the first clear, two runs of
+    // delete keys, the reads of the cleared field, and one look past each of its two polls.
+    r("/clear-text", NONE, ms(CLEAR_TEXT_OWN_MS), false).looks(2),
     // iOS: activate(). Android: 0.5 s idle wait and 3 s for the package to
     // come to the front.
     r("/foreground", ms(XCUI_APP_CALL_MS), ms(3_500), false).looks(1),
-    // iOS: a 0.2 s settle. Android: 0.8 s idle wait, 3 s for the
+    // iOS: 3 s of reads for the orientation asked. Android: 0.8 s idle wait, 3 s for the
     // rotation to arrive, 0.5 s for it to stay and, when it does not,
     // 2 s to read why. Two looks: a look begun past the 3 s may be the
     // first to read the rotation, and one more reads whether it stayed.
-    r("/set-orientation", ms(200), ms(6_300), true).looks(2),
+    r("/set-orientation", ms(3_000), ms(6_300), true).looks(2),
     // iOS only, Android has no crown: XCTest's 5.3 s for any turn, and the turn itself.
     r("/rotate-crown", REQ, NONE, true),
     // Android: the in-app WebView bridge's connect (5 s) and read (6 s).
@@ -277,115 +374,18 @@ pub const ROUTES: &[Route] = &[
     r("/select/resolve-labels", ms(0), NONE, true),
 ];
 
-fn route(path: &str) -> Option<&'static Route> {
-    ROUTES.iter().find(|r| r.path == path)
-}
-
-/// The longer of the two runners' fixed waits for `path`, with the
-/// activation an iOS handler may make first. `None` when the request sets
-/// the wait, or the path is not a runner route.
-fn fixed_longest(path: &str, activates: bool) -> Option<Duration> {
-    let r = route(path)?;
-    if r.ios == Some(Req) || r.android == Some(Req) {
-        return None;
-    }
-    longest_with(r, Duration::ZERO, activates)
-}
-
-/// The longer of the two runners' waits for `r`, a wait the request sets
-/// taken as `from_request`.
-fn longest_with(r: &Route, from_request: Duration, activates: bool) -> Option<Duration> {
-    let own = |l: Longest| match l {
-        Longest::Ms(n) => Duration::from_millis(n),
-        Longest::FromRequest => from_request,
-    };
-    let ios = r.ios.map(|l| own(l) + ios_extra(r, activates));
-    let android = r.android.map(|l| own(l) + android_extra(r));
-    ios.into_iter().chain(android).max()
-}
-
-/// The Android runner's longest wait for `path` as it states it: its own
-/// waits and one look past each poll. `None` when the request sets it or
-/// Android has no such route.
-pub fn android_longest(path: &str) -> Option<Duration> {
-    let r = route(path)?;
-    match r.android? {
-        Longest::Ms(n) => Some(Duration::from_millis(n) + android_extra(r)),
-        Longest::FromRequest => None,
-    }
-}
-
-/// What the Android side adds to its own waits: one look past each poll.
-fn android_extra(r: &Route) -> Duration {
-    Duration::from_millis(ANDROID_LOOK_MS.saturating_mul(r.android_looks))
-}
-
-/// What the iOS side adds to its own waits: an activation first when the
-/// host asks for one, and one automation stall.
-fn ios_extra(r: &Route, activates: bool) -> Duration {
-    let mut extra = Duration::ZERO;
-    if activates && r.ios_resolves_app {
-        extra += Duration::from_millis(XCUI_APP_CALL_MS);
-    }
-    if r.ios_queries_xcui {
-        extra += Duration::from_millis(XCUI_STALL_MS);
-    }
-    extra
-}
-
-/// How long the host waits for `path`, when the route's own waits are
-/// fixed. `None` when the request sets them: the caller passes its own
-/// wait from [`wait_for_request`].
-pub fn route_wait(path: &str, activates: bool) -> Option<Duration> {
-    fixed_longest(path, activates).map(|d| d + ANSWER_MARGIN)
-}
-
-/// The host's wait for a route whose longest wait the request sets:
-/// `from_request` is that, worked out from the request's own fields.
-///
-/// A request whose wait would reach the iOS server's handler limit is
-/// refused rather than sent: the server would answer 500 in the handler's
-/// place before the host stopped waiting, and that answer names neither
-/// the request's length nor the limit. The host cannot tell which runner
-/// it is talking to, so the limit holds for both.
-pub fn wait_for_request(
-    path: &str,
-    from_request: Duration,
-    activates: bool,
-) -> Result<Duration, crate::RunnerTransportError> {
-    let longest = route(path)
-        .and_then(|r| longest_with(r, from_request, activates))
-        .unwrap_or(from_request);
-    let wait = longest.saturating_add(ANSWER_MARGIN);
-    let limit = Duration::from_millis(SERVER_HANDLER_TIMEOUT_MS);
-    if wait >= limit {
-        return Err(crate::RunnerTransportError::OutlastsTheRunner {
-            endpoint: path.to_string(),
-            wait,
-            limit,
-        });
-    }
-    Ok(wait)
-}
-
-/// A burst's longest wait: `times` touches `interval_ms` apart, each held
-/// `hold_ms`, on the slower runner (Android adds a 0.5 s idle wait).
-pub fn burst_longest(times: u32, interval_ms: u32, hold_ms: u32) -> Duration {
-    let times = u64::from(times.max(1));
-    let span = (times - 1)
-        .saturating_mul(u64::from(interval_ms))
-        .saturating_add(times.saturating_mul(u64::from(hold_ms) + PER_TOUCH_MS));
-    Duration::from_millis(span.saturating_add(500))
-}
-
-/// The plain wait, for a route with nothing of its own.
-pub fn plain_wait() -> Duration {
-    REQUEST_TIMEOUT
-}
+mod waits;
+#[cfg(test)]
+use waits::longest_with;
+pub use waits::{
+    android_longest, burst_longest, plain_wait, route_wait, tap_by_id_longest, tap_longest,
+    wait_for_request,
+};
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::input_text::ANSWER_MARGIN;
 
     #[test]
     fn a_route_with_no_waits_keeps_the_plain_wait() {
@@ -420,6 +420,7 @@ mod tests {
     #[test]
     fn a_route_the_request_sets_has_no_fixed_wait() {
         assert_eq!(route_wait("/input-text", false), None);
+        assert_eq!(route_wait("/clear", false), None);
         assert_eq!(route_wait("/tap-at-norm-coord", false), None);
     }
 
@@ -436,8 +437,19 @@ mod tests {
     #[test]
     fn a_fill_on_ios_is_waited_for_through_one_automation_stall() {
         // the CI run: one existence check inside /fill took 17.9 s
-        let wait = wait_for_request("/fill", crate::paced_fill_budget("", 200, false), false)
-            .expect("fits");
+        let wait = wait_for_request(
+            "/fill",
+            crate::paced_fill_budget(
+                "",
+                200,
+                false,
+                Duration::from_millis(TYPED_READ_BOUND_MS),
+                Duration::from_millis(CLEAR_BOUND_MS),
+                Duration::ZERO,
+            ),
+            false,
+        )
+        .expect("fits");
         assert!(
             wait > Duration::from_millis(17_900) + ANSWER_MARGIN,
             "{wait:?}"
@@ -480,8 +492,10 @@ mod tests {
             0usize, 1, 100, 1_000, 2_000, 2_136, 2_137, 3_000, 100_000, 10_000_000,
         ] {
             let text = "x".repeat(n);
-            match crate::input_text::input_text_wait(&text) {
-                Ok(wait) => {
+            let bounds = &crate::paced_fill::ReadBounds::OF_THE_TABLE;
+            match crate::input_text::timed(&text, bounds, Duration::ZERO) {
+                Ok(sent) => {
+                    let wait = sent.wait;
                     assert!(wait < server, "{n} characters: {wait:?}");
                     last_sent = n;
                 }
@@ -512,11 +526,13 @@ mod tests {
         // one last look just before its budget ends and finish a look later
         assert_eq!(
             android_longest("/clear-text"),
-            Some(Duration::from_millis(11_000 + 2 * ANDROID_LOOK_MS))
+            Some(Duration::from_millis(
+                CLEAR_TEXT_OWN_MS + 2 * ANDROID_LOOK_MS
+            ))
         );
         assert_eq!(
             route_wait("/clear-text", false),
-            Some(Duration::from_millis(11_000 + 2 * ANDROID_LOOK_MS) + ANSWER_MARGIN)
+            Some(Duration::from_millis(CLEAR_TEXT_OWN_MS + 2 * ANDROID_LOOK_MS) + ANSWER_MARGIN)
         );
         assert_eq!(
             android_longest("/hide-keyboard"),
@@ -527,13 +543,42 @@ mod tests {
     #[test]
     fn a_request_set_wait_on_android_adds_its_looks() {
         // the iOS side of /input-text is longer, so the Android side alone
-        let android_only = r("/input-text", NONE, REQ, false).looks(2);
+        let android_only = r("/input-text", NONE, REQ, false).looks(3);
         let from_request = Duration::from_millis(1_000);
         assert_eq!(
             longest_with(&android_only, from_request, false),
-            Some(from_request + Duration::from_millis(2 * ANDROID_LOOK_MS))
+            Some(from_request + Duration::from_millis(3 * ANDROID_LOOK_MS))
         );
         assert_eq!(android_longest("/input-text"), None);
+    }
+
+    #[test]
+    fn the_pause_between_reads_is_one_both_runners_take() {
+        // both runners refuse a readIntervalMs outside 1 to 1000: every fill
+        // would be a 400
+        assert!(
+            (1..=1000).contains(&TYPED_READ_REST_MS),
+            "{TYPED_READ_REST_MS}"
+        );
+    }
+
+    #[test]
+    fn the_longest_look_of_a_tap_by_id_is_the_longest_the_host_sends() {
+        let most = Duration::from_millis(TAP_BY_ID_LOOK_BOUND_MAX_MS);
+        let sent = |look: Duration, activates| {
+            wait_for_request("/tap-by-id", tap_by_id_longest(look), activates)
+        };
+        for activates in [false, true] {
+            assert!(sent(most, activates).is_ok(), "activates: {activates}");
+        }
+        let past = sent(most + Duration::from_millis(1), true);
+        assert!(
+            matches!(
+                past,
+                Err(crate::RunnerTransportError::OutlastsTheRunner { .. })
+            ),
+            "{past:?}"
+        );
     }
 
     #[test]

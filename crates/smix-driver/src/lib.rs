@@ -12,9 +12,10 @@
 //!
 //! # Implicit wait
 //!
-//! `tap` includes a 5s poll-and-retry loop: if the first
+//! `tap` includes a poll-and-retry loop: if the first
 //! `resolve_selector` returns None, sleep 250 ms then re-fetch tree +
-//! re-resolve, up to a 5s total budget. Once a candidate is found we
+//! re-resolve, up to [`TargetLook::usual`] in total (`tap_for` takes the
+//! caller's bound instead). Once a candidate is found we
 //! tap **the same frame** to avoid a split-fetch race.
 
 #![doc(html_root_url = "https://docs.smix.dev/smix-driver")]
@@ -30,16 +31,16 @@ use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
 use smix_selector_resolver::{
     ResolverContext, resolve_selector, resolve_selector_all, resolve_selector_compiled,
 };
-use std::time::{Duration, Instant};
-use tokio::time::sleep;
+use std::time::Duration;
+use tokio::time::{Instant, sleep};
 
 mod orientation;
 pub mod tv_swipe;
-pub use orientation::{Orientation, Turn};
+pub use orientation::{Orientation, Turn, turn_read};
 
 pub use smix_runner_client::{
-    HttpRunnerClient, IncludeScope, NEVER_ANSWERED, OcrFrame, RunnerTransportError, SystemPopup,
-    TapMode,
+    Earlier, HttpRunnerClient, IncludeScope, NEVER_ANSWERED, OcrFrame, Resized,
+    RunnerTransportError, SystemPopup, TapMode, TurnAnswer,
 };
 /// Which device a runner port actually reaches. Lives with the client
 /// because that is the layer that opens the connection.
@@ -47,7 +48,11 @@ pub use smix_target::port_owner::{self, OwnerProbe};
 
 use smix_runner_client::TouchVerdict;
 
-const TOTAL_TIMEOUT_MS: u64 = 5000;
+/// How long a read that failed in transport is asked again (a runner still
+/// starting, re-attaching): `find`'s `/find` and `/tree` reads and
+/// `perceived_with_retry`'s `/tree`. Nothing else waits on it; a wait for a
+/// target, a daemonProxy tap included, reads [`TargetLook::usual`].
+const TRANSPORT_RETRY_FOR: Duration = Duration::from_millis(5000);
 
 /// Driver wrapping `HttpRunnerClient` with host-side resolve dispatch.
 ///
@@ -113,14 +118,23 @@ pub use smix_selector::match_text_compiled as _match_text_compiled_reexport;
 
 // Cross-platform Driver trait + Android-ready architecture
 
+pub mod absence;
 mod aim;
+pub mod anchored;
 mod android;
 mod android_aim;
+mod android_field_tap;
 mod android_input;
+mod android_note_root;
 mod android_notes;
 mod android_point;
 mod app_away;
 pub mod binding;
+pub mod chain;
+mod cleared_first;
+mod field_first;
+mod focus_moved;
+mod focus_not_taken;
 mod ios_space;
 mod landing;
 mod locate;
@@ -133,21 +147,40 @@ pub mod poll;
 mod system_ui;
 pub(crate) use aim::{RunnerFrame, aim_in, element_not_found, hit_element, settle_reading};
 pub use landing::{Aimed, ChainCoverage, landing_outcome, tap_landed_within, verdict_reader};
-pub use locate::locate;
+pub use locate::{
+    NotThere, Places, locate_all_for, locate_for, locate_pinch_for, locate_tree_centre_for,
+};
+mod by_id_refused;
 mod ios;
 mod ios_point;
 mod refusal_hint;
 mod scroll_until;
 pub mod settle;
+mod shared_name;
 pub use point_settle::{ScreenAtTouch, ScreenRegion};
 pub mod still;
+mod tapped_field;
+mod target_look;
+pub use target_look::TargetLook;
+mod landed;
 mod touch_aimed;
 mod traits;
+mod typed;
+#[doc(hidden)]
+pub use landed::landed;
+pub use smix_runner_wire::bring_up;
+pub use smix_runner_wire::typed::{
+    ClearRead, Cleared, ClearedBy, FocusJudged, FocusNotJudged, Held, IdentifiedBy, TypedAsk,
+    TypedRead,
+};
+pub use smix_runner_wire::{ReadOutcome, ReadValue};
 
 pub use android::AndroidDriver;
+pub use android_input::Entry;
 pub use scroll_until::{DEFAULT_SCROLL_TIMEOUT, ScrollUntil, scroll_until};
 /// What a scroll-until-visible asks of its target; part of [`ScrollUntil`].
 pub use smix_host_coord_resolver::Reach;
+pub use tapped_field::PlaceTap;
 pub use traits::{Driver, Platform, crown_turn_check};
 mod act_outcome;
 mod press_timing;
@@ -155,19 +188,29 @@ mod transport_cause;
 mod transport_failure;
 pub use act_outcome::*;
 pub use press_timing::*;
-pub use transport_cause::{no_runner_answered, transport_cause};
+pub use transport_cause::{
+    no_runner_answered, runner_call_failure, the_runner_hung_up, transport_cause,
+};
 pub use transport_failure::*;
+mod key_read;
 pub mod key_route;
+pub use ios_driver::key_asks::KeyAsks;
 pub use ios_driver::keyboard_record::KeyboardRecord;
 pub use ios_driver::keys::{AfterKey, HostKeys, KeyPressed};
+pub use key_read::{BackPressed, KeyRead, press_key_read};
 mod ios_driver {
-    mod focus_not_taken;
+    mod android_only;
+    mod crown;
     mod input;
+    pub(crate) mod key_asks;
     pub(crate) mod keyboard_record;
     pub(crate) mod keys;
     mod long_press;
     mod read;
+    mod set_text;
+    mod tap_mode;
     mod touch;
+    mod turn;
     mod wait;
 }
 

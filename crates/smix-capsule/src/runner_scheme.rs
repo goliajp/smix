@@ -5,6 +5,9 @@
 //! cannot be one of a multiplatform target's destinations, so the watch
 //! runner is its own pair of targets under `SmixRunnerWatch`.
 
+/// The scheme a phone's runner is built with.
+pub const PHONE: &str = "SmixRunner";
+
 /// The scheme for `udid`: `SmixRunnerWatch` for a watchOS simulator,
 /// `SmixRunner` for everything else — including a device simctl does not
 /// list, such as a phone, which the other scheme has always built.
@@ -22,7 +25,7 @@ fn scheme(runtime: Option<&str>) -> &'static str {
     if runtime.is_some_and(|runtime| runtime.contains("SimRuntime.watchOS")) {
         "SmixRunnerWatch"
     } else {
-        "SmixRunner"
+        PHONE
     }
 }
 

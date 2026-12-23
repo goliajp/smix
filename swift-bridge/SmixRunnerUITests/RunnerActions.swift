@@ -10,8 +10,6 @@ struct RunnerActions {
     { req, scope in
       // Per-request target-app rebind.
       let app = await resolveApp()
-      // Tap navigates / changes focus; invalidate keyboard cache.
-      invalidateKeyboardFocus()
       return SmixRunnerUITests.tapElement(on: app, request: req, scope: scope, cachedAppFrame: cachedAppFrame)
     }
   }
@@ -39,21 +37,24 @@ struct RunnerActions {
     // (XCTRunnerDaemonSession.sharedSession.daemonProxy._XCT_sendString...).
     // Daemon proxy types into whatever element is currently focused — much
     // faster than XCUIElement.typeText (which does per-char roundtrips
-    // through the test target's main thread). For a non-`_focused_`
-    // selector, the handler first taps the matching typable element to
-    // give it focus, then submits the string to the daemon.
+    // through the test target's main thread). For a selector that names a
+    // field, the handler first taps the matching typable element to give it
+    // focus and, unless the host sent `tapped`, takes that element as the
+    // target: the string goes to the daemon only once the focus is seen in
+    // it. With no matching element it answers not found and types nothing.
+    // `/clear` does the same with delete keys; the request's
+    // `Input-Dispatch-Mode` reaches both in `request.ask.keyEvents`.
   var fillHandler: SmixRunnerServer.FillHandler {
-    { selectorText, text, scope, dispatch, clearFirst, typingFrequency in
+    { request, scope, dispatch in
       let app = await resolveApp()  // Per-request target-app rebind.
-      return await smixFill(on: app, selectorText: selectorText, text: text, scope: scope,
-                            dispatch: dispatch, clearFirst: clearFirst, typingFrequency: typingFrequency)
+      return await smixFill(on: app, request: request, scope: scope, dispatch: dispatch)
     }
   }
 
   var clearHandler: SmixRunnerServer.ClearHandler {
-    { selectorText, scope in
+    { request, scope in
       let app = await resolveApp()  // Per-request target-app rebind.
-      return await smixClear(on: app, selectorText: selectorText, scope: scope)
+      return await smixClear(on: app, request: request, scope: scope)
     }
   }
 

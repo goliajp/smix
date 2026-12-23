@@ -77,8 +77,20 @@ object RunnerWire {
     fun decodeSetOrientation(payload: String): String =
         JSONObject(payload).getString("orientation")
 
-    fun decodeTapById(payload: String): String =
-        JSONObject(payload).getString("id")
+    /// `lookBoundMs` is how long new looks for the id go on being made:
+    /// absent leaves the route's own bound, zero is one look.
+    fun decodeTapById(payload: String): TapById.Request {
+        val req = JSONObject(payload)
+        val bound = when (val raw = req.opt("lookBoundMs")) {
+            null -> null
+            is Int -> raw.toLong().takeIf { it >= 0 } ?: throw lookBoundRefused(raw)
+            else -> throw lookBoundRefused(raw)
+        }
+        return TapById.Request(req.getString("id"), bound)
+    }
+
+    private fun lookBoundRefused(raw: Any) =
+        IllegalArgumentException("lookBoundMs must be a whole number of milliseconds from 0 to ${Int.MAX_VALUE}, not $raw")
 
     data class LongPressReq(val nx: Double, val ny: Double, val durationMs: Long)
 
@@ -91,52 +103,12 @@ object RunnerWire {
         )
     }
 
-    /// What to type, and — when the caller named a field — where they
-    /// tapped to focus it.
-    ///
-    /// `focusAt` absent means "wherever focus is". That is what a bare
-    /// `inputText` step means, and what a client older than this field
-    /// sends, so it is a decision rather than an omission; see
-    /// `focusAccepts`.
-    /// `budgetMs` is how long the host will wait for the answer, less the
-    /// time it keeps for the answer to arrive; null from a caller that
-    /// named none, which leaves the typing unbounded as before.
-    /// `setText` puts the text in with `ACTION_SET_TEXT` whatever it is;
-    /// otherwise text `input text` can type is typed.
-    data class InputTextRequest(
-        val text: String,
-        val focusIn: NormRect?,
-        val budgetMs: Long?,
-        val setText: Boolean = false,
-    )
-
     /// The named element's own box, viewport-normalized.
     data class NormRect(val nx: Double, val ny: Double, val nw: Double, val nh: Double)
 
-    fun decodeInputText(payload: String): InputTextRequest {
-        val req = JSONObject(payload)
-        val budgetMs = if (req.has("budgetMs")) req.getLong("budgetMs") else null
-        val setText = when (val method = req.optString("method", "type")) {
-            "type" -> false
-            "setText" -> true
-            else -> throw IllegalArgumentException("method must be type or setText, not $method")
-        }
-        return InputTextRequest(req.getString("text"), focusRect(req), budgetMs, setText)
-    }
+    fun decodeInputText(payload: String): TypedRequest.InputText = TypedRequest.decodeInputText(payload)
 
-    /// The clear that precedes a fill needs the same target, or it
-    /// empties the field that happened to have focus — measured on
-    /// emulator-5554, a fill naming one field erased another.
-    fun decodeClearText(payload: String): NormRect? =
-        if (payload.isBlank()) null else focusRect(JSONObject(payload))
-
-    private fun focusRect(req: JSONObject): NormRect? =
-        if (req.has("focusRect")) {
-            val a = req.getJSONArray("focusRect")
-            NormRect(a.getDouble(0), a.getDouble(1), a.getDouble(2), a.getDouble(3))
-        } else {
-            null
-        }
+    fun decodeClearText(payload: String): TypedRequest.ClearText = TypedRequest.decodeClearText(payload)
 
     /// Screen-pixel containment, edges included. A tap on the boundary
     /// focuses the field, so a point on the boundary belongs to it.
@@ -301,8 +273,8 @@ object RunnerWire {
     fun displayBody(width: Int, height: Int, pixelsPerPoint: Float): String =
         GestureWire.displayBody(width, height, pixelsPerPoint)
 
-    fun healthBody(version: String): String =
-        GestureWire.healthBody(version)
+    fun healthBody(version: String, startedAtMs: Long): String =
+        GestureWire.healthBody(version, startedAtMs)
 
     fun tapAtNormCoordBody(
         ok: Boolean,
@@ -311,8 +283,9 @@ object RunnerWire {
         x: Int,
         y: Int,
         landing: HitChain.Reading,
+        fieldNote: Long? = null,
     ): String =
-        GestureWire.tapAtNormCoordBody(ok, displayWidth, displayHeight, x, y, landing)
+        GestureWire.tapAtNormCoordBody(ok, displayWidth, displayHeight, x, y, landing, fieldNote)
 
     fun decodeAimedBy(payload: String): HitChain.Reader =
         GestureWire.decodeAimedBy(payload)
@@ -326,8 +299,14 @@ object RunnerWire {
     fun mouseBody(ok: Boolean, kind: MouseGesture.Kind, injected: Boolean): String =
         GestureWire.mouseBody(ok, kind, injected)
 
-    fun windowSizeBody(ok: Boolean, widthDp: Int, heightDp: Int, pkg: String): String =
-        GestureWire.windowSizeBody(ok, widthDp, heightDp, pkg)
+    fun windowSizeBody(
+        ok: Boolean,
+        widthDp: Int,
+        heightDp: Int,
+        pkg: String,
+        previous: EarlierWindow? = null,
+    ): String =
+        GestureWire.windowSizeBody(ok, widthDp, heightDp, pkg, previous)
 
     fun windowBoundsBody(pkg: String, window: WindowResize.Box, display: WindowResize.Box): String =
         GestureWire.windowBoundsBody(pkg, window, display)
@@ -338,31 +317,26 @@ object RunnerWire {
     fun swipeOnceBody(ok: Boolean, direction: String, q: SwipeQuad): String =
         GestureWire.swipeOnceBody(ok, direction, q)
 
-    fun probePresentBody(
-        app: String,
-        version: String,
-        roots: Int,
-        quietMs: Long,
-        library: String? = null,
-        sampleLateMs: Long? = null,
-        framesPending: Boolean? = null,
-    ): String =
-        GestureWire.probePresentBody(app, version, roots, quietMs, library, sampleLateMs, framesPending)
-
     fun pressKeyBody(ok: Boolean, key: String, keyCode: Int): String =
         GestureWire.pressKeyBody(ok, key, keyCode)
 
     fun backBody(ok: Boolean, settledBy: String, saw: String, injected: Boolean): String =
         GestureWire.backBody(ok, settledBy, saw, injected)
 
-    fun hideKeyboardBody(ok: Boolean): String =
-        GestureWire.hideKeyboardBody(ok)
+    fun hideKeyboardBody(ok: Boolean, saw: String): String =
+        GestureWire.hideKeyboardBody(ok, saw)
 
     fun statusOkBody(): String =
         GestureWire.statusOkBody()
 
-    fun setOrientationBody(ok: Boolean, orientation: String, rotation: Int, saw: String? = null): String =
-        GestureWire.setOrientationBody(ok, orientation, rotation, saw)
+    fun setOrientationBody(
+        ok: Boolean,
+        orientation: String,
+        rotation: Int,
+        saw: String? = null,
+        previousRotation: Int? = null,
+    ): String =
+        GestureWire.setOrientationBody(ok, orientation, rotation, saw, previousRotation)
 
     fun tapByIdBody(
         ok: Boolean,
@@ -370,8 +344,10 @@ object RunnerWire {
         path: String,
         sawNode: Boolean,
         sawActionClick: Boolean,
+        lookedMs: Long,
+        timeRanOut: Boolean = false,
     ): String =
-        GestureWire.tapByIdBody(ok, id, path, sawNode, sawActionClick)
+        GestureWire.tapByIdBody(ok, id, path, sawNode, sawActionClick, lookedMs, timeRanOut)
 
     fun doubleTapBody(ok: Boolean, x: Int, y: Int, landing: HitChain.Reading): String =
         GestureWire.doubleTapBody(ok, x, y, landing)
@@ -379,26 +355,11 @@ object RunnerWire {
     fun longPressBody(ok: Boolean, x: Int, y: Int, durationMs: Long, landing: HitChain.Reading): String =
         GestureWire.longPressBody(ok, x, y, durationMs, landing)
 
-    fun inputTextBody(
-        ok: Boolean,
-        text: String,
-        before: String,
-        held: String,
-        masked: Boolean,
-        chunks: Int = 1,
-        retyped: Int = 0,
-        method: String = "type",
-    ): String =
-        GestureWire.inputTextBody(ok, text, before, held, masked, chunks, retyped, method)
-
     fun deleteKeysCommand(count: Int): String =
         SessionWire.deleteKeysCommand(count)
 
-    fun clearTextBody(ok: Boolean, method: String, deletes: Int, held: Int): String =
-        SessionWire.clearTextBody(ok, method, deletes, held)
-
-    fun clearTextSpentBody(ok: Boolean, method: String, deletes: Int, saw: String): String =
-        SessionWire.clearTextSpentBody(ok, method, deletes, saw)
+    fun clearTextSpentBody(ok: Boolean, method: String, deletes: Int, saw: String, clearedRect: List<Double>? = null): String =
+        SessionWire.clearTextSpentBody(ok, method, deletes, saw, clearedRect)
 
     fun foregroundBody(ok: Boolean, bundleId: String, saw: String, error: String? = null): String =
         SessionWire.foregroundBody(ok, bundleId, saw, error)
@@ -459,6 +420,9 @@ object RunnerWire {
 
     fun viewIdCandidates(shortId: String, targetPackage: String?): List<String> =
         FieldWire.viewIdCandidates(shortId, targetPackage)
+
+    fun viewIdPattern(shortId: String): java.util.regex.Pattern =
+        FieldWire.viewIdPattern(shortId)
 
     fun viewIdMatchKind(matched: String?, shortId: String, targetPackage: String?): String =
         FieldWire.viewIdMatchKind(matched, shortId, targetPackage)

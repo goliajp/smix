@@ -9,9 +9,8 @@
 //!     release: 300                   # ms resting before the lift
 //! ```
 
-use std::time::Duration;
-
 use serde_norway::{Mapping, Value};
+use smix_driver::Places;
 use smix_input::Drag;
 use smix_selector::Selector;
 
@@ -91,39 +90,75 @@ pub(crate) fn parse(v: &Value) -> Result<Step, ParseError> {
     }))
 }
 
-/// The centre of the element `sel` names, looked for until `budget` runs
-/// out, as every tree-based verb waits.
-pub(crate) async fn element_centre<A: AppLike + ?Sized>(
-    app: &A,
-    sel: &Selector,
-    end: &str,
-    budget: Duration,
-) -> Result<(f64, f64), ExpectationFailure> {
-    match sel {
-        // Read as points before this is reached; here, nothing matched.
-        Selector::OcrText { .. } | Selector::AnchorRelative { .. } => {
-            return Err(not_found(sel, end, "nothing on screen read as it"));
-        }
-        Selector::Text { .. }
-        | Selector::Id { .. }
-        | Selector::Label { .. }
-        | Selector::Role { .. }
-        | Selector::Focused { .. }
-        | Selector::Anchor { .. }
-        | Selector::LocalizedText { .. }
-        | Selector::Point { .. }
-        | Selector::Fallback { .. } => {}
+/// A flow's app as what a place is read through.
+pub(crate) struct Through<'a, A: AppLike + ?Sized>(pub(crate) &'a A);
+
+#[async_trait::async_trait]
+impl<A: AppLike + ?Sized> Places for Through<'_, A> {
+    async fn tree(&self) -> Result<smix_sdk::A11yNode, ExpectationFailure> {
+        self.0.place_tree().await
     }
-    let budget = smix_driver::poll::Budget::new(budget);
+    async fn text_by_ocr(
+        &self,
+        text: &str,
+        locales: &[String],
+    ) -> Result<Option<smix_sdk::OcrFrame>, ExpectationFailure> {
+        self.0.find_by_text_ocr(text, locales).await
+    }
+}
+
+/// Where a flow drag's two ends are, looked for together.
+///
+/// A tree without an app frame is read again within the bound, including
+/// when it contains the anchor of an end.
+pub(crate) async fn ends_at<A: AppLike + ?Sized>(
+    app: &A,
+    ends: &[Selector; 2],
+) -> Result<[(f64, f64); 2], ExpectationFailure> {
+    let budget = smix_driver::poll::Budget::new(looked_for(ends));
     loop {
         let look = budget.look();
-        let tree = app.tree().await?;
-        match smix_host_coord_resolver::resolve_to_norm_point_in_box(&tree, sel, (0.5, 0.5)) {
+        let left = budget.limit().saturating_sub(budget.elapsed());
+        match smix_driver::locate_all_for(&Through(app), [&ends[0], &ends[1]], left).await {
             Ok(at) => return Ok(at),
-            Err(e) if budget.spent_by(look) => return Err(not_found(sel, end, &format!("{e:?}"))),
-            Err(_) => tokio::time::sleep(Duration::from_millis(250)).await,
+            Err(e)
+                if e.no_app_frame
+                    && e.failure.code == FailureCode::DriverError
+                    && smix_driver::TargetLook::of(&ends[e.which])
+                        == Some(smix_driver::TargetLook::Tree) =>
+            {
+                if budget.spent_by(look) {
+                    let end = if e.which == 0 { "from" } else { "to" };
+                    return Err(not_found(&ends[e.which], end, "UnknownAppFrame"));
+                }
+                tokio::time::sleep(budget.pause()).await;
+            }
+            Err(e) => return Err(end_not_found(ends, e)),
         }
     }
+}
+
+/// How long a flow's drag looks for its ends: the usual bound when either
+/// end is looked for, an `ocrText:` one included; zero for two points.
+fn looked_for(ends: &[Selector; 2]) -> std::time::Duration {
+    if ends
+        .iter()
+        .all(|e| smix_driver::TargetLook::of(e).is_none())
+    {
+        std::time::Duration::ZERO
+    } else {
+        smix_driver::TargetLook::usual()
+    }
+}
+
+/// A drag's end that was not there named as that end; any other failure
+/// (a read that failed, an anchored point off the screen) as it is.
+fn end_not_found(ends: &[Selector; 2], e: smix_driver::NotThere) -> ExpectationFailure {
+    if e.failure.code != FailureCode::ElementNotFound {
+        return e.failure;
+    }
+    let end = if e.which == 0 { "from" } else { "to" };
+    not_found(&ends[e.which], end, &e.failure.message)
 }
 
 fn not_found(sel: &Selector, end: &str, why: &str) -> ExpectationFailure {

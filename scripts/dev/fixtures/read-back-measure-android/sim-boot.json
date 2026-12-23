@@ -1,0 +1,14 @@
+{
+  "ok": true,
+  "device": {
+    "id": "emulator-5610",
+    "kind": "emulator"
+  },
+  "verb": "sim boot",
+  "before": null,
+  "after": {
+    "bootId": "4553413a-3cbb-4f4e-81ff-5a4e78e5ec8d"
+  },
+  "verified": true,
+  "why": null
+}

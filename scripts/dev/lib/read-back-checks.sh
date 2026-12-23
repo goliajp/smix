@@ -1,6 +1,5 @@
 # shellcheck shell=bash
-# DEV, PORT, POPUP, BUTTON and APPEARANCE_WAS belong to the script that sources this
-# shellcheck disable=SC2034,SC2153
+# shellcheck disable=SC2034,SC2153  # DEV, PORT, POPUP, BUTTON and APPEARANCE_WAS are the sourcing script's
 # Sourced by the script that holds what a command says about its change
 # against the device: how one check is run, judged and printed.
 #
@@ -13,8 +12,7 @@
 # A failed check does not end the run: the next command is still asked,
 # and the script's last line counts the failures.
 #
-# Needs $SMIX, $WORK (with an empty $WORK/verbs) and `with_deadline`
-# (scripts/lib/deadline.sh).
+# Needs $SMIX, $WORK (with an empty $WORK/verbs) and `with_deadline` (scripts/lib/deadline.sh).
 
 PASSES=0 FAILS=0 SKIPS=0 RC=0 SAW=""
 
@@ -29,6 +27,8 @@ left_out() { SKIPS=$((SKIPS + 1)); line "$1" SKIP "$2"; keep "$1" >/dev/null; }
 source "$(dirname "${BASH_SOURCE[0]}")/read-back-evidence.sh"
 # shellcheck source=read-back-popups.sh
 source "$(dirname "${BASH_SOURCE[0]}")/read-back-popups.sh"
+# shellcheck source=read-back-rewrites.sh
+source "$(dirname "${BASH_SOURCE[0]}")/read-back-rewrites.sh"
 
 # timed <file> <seconds> <command…>: run it with a deadline, its status
 # kept (142 when the deadline passed), the seconds it took in <file>
@@ -79,14 +79,13 @@ tell() {
 # whole <tag> <json|out|err>: all the command printed there, for a line
 whole() { tr '\n' ' ' <"$WORK/$1.$2"; }
 
-# said <tag>: the answer's result fields on one line, or what was printed instead
+# said <tag>: the answer's result fields it has, on one line, or what was printed instead
 said() {
   python3 -c '
 import json, sys
-text = open(sys.argv[1]).read()
 try:
-    r = json.loads(text)
-    print(json.dumps({k: r.get(k) for k in ("ok", "verified", "why", "before", "after")}, ensure_ascii=False)[:700])
+    text = open(sys.argv[1]).read(); r = json.loads(text)
+    print(json.dumps({k: r[k] for k in ("ok", "verified", "readOutcome", "readOnce", "cause", "read", "why", "before", "after") if k in r}, ensure_ascii=False)[:700])
 except ValueError:
     print("stdout is not one JSON object: %r" % text[:200])' "$WORK/$1.json"
   [ ! -s "$WORK/$1.err" ] || printf ' stderr: %s' "$(tail -2 "$WORK/$1.err" | cut -c1-300)"
@@ -127,16 +126,17 @@ verified() {
 }
 
 # unverified <tag> <what was asked> <the command's name in the table>:
-# exit 0, ok, not verified, and `why` is the table's sentence word for word
+# exit 0, ok, not verified because nothing was read, and `why` is the
+# table's sentence word for word
 unverified() {
   local want
   want="$(why_of "$3")"
   if [ -z "$want" ]; then
     flunk "$1" "$2: the table of commands has no reason for \`$3\`"
-  elif [ "$RC" = 0 ] && is "$1" 'r["ok"] is True and r["verified"] is False and r["why"] == a' "$want"; then
-    pass "$1" "$2: exit 0, ok, not verified, why is the table's sentence :: $(said "$1")"
+  elif [ "$RC" = 0 ] && is "$1" 'r["ok"] is True and r["verified"] is False and r["readOutcome"] == "unread" and r["why"] == a' "$want"; then
+    pass "$1" "$2: exit 0, ok, not verified, unread, why is the table's sentence :: $(said "$1")"
   else
-    flunk "$1" "$2: exit $RC, expected ok, verified false and why \"$want\" :: $(said "$1")"
+    flunk "$1" "$2: exit $RC, expected ok, verified false, readOutcome unread and why \"$want\" :: $(said "$1")"
   fi
 }
 
@@ -185,7 +185,7 @@ table_read() {
 import re, sys
 src = open(sys.argv[1]).read()
 body = src[src.index("changes! {"):]
-row = re.compile(r"(\w+)\s*=\s*(Read|Unread|ReadInPart)\(\s*\"([^\"]*)\"\s*(?:,\s*(?:\"([^\"]*)\"|smix_input::unread::(\w+))\s*)?\)\s*;")
+row = re.compile(r"(\w+)\s*=\s*(Read|ReadAt|ReadAtOneOf|Unread|ReadInPart)\(\s*\"([^\"]*)\"\s*(?:,\s*(?:\"([^\"]*)\"|smix_input::unread::(\w+)|ReadFrom::\w+|&\[[^]]*\])\s*)?\)\s*;")
 # a reason the table takes from smix-input is read where it is written
 named = dict(re.findall(r"pub const (\w+): &str =\s*\"([^\"]*)\";", open(sys.argv[3]).read()))
 out = open(sys.argv[2], "w")

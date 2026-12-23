@@ -1,23 +1,31 @@
 //! An emulator that is on this machine while adb will not carry a command
 //! to it.
 //!
-//! A guest that restarts after a boot from a snapshot leaves adb for some
-//! seconds while its process stays. `sim boot` used to start a second
-//! emulator of the same AVD then, and `sim shutdown` exited 1 and left the
-//! process holding the machine's device budget. Both wait a bounded time
-//! for it to return; a shutdown it does not return to ends the process,
-//! and only the process this machine's ledger says smix started.
+//! After `sim boot` has returned, adb can stop listing an emulator's serial
+//! for some seconds while its process stays; one such gap was read as a
+//! kernel restart (a new boot id), and what started it was not read.
+//! `sim boot` used to start a second emulator of the same AVD then, and
+//! `sim shutdown` exited 1 and left the process holding the machine's
+//! device budget. Both wait a bounded time for it to return; a shutdown
+//! it does not return to ends the process, and only the process this
+//! machine's ledger says smix started.
 
 use crate::CliError;
 use crate::device_resolve::not_answering;
 use crate::outcome::Verified;
+use smix_error::Cause;
 use smix_lease::holder::{self, Refusal};
 use smix_lease::{Lease, ProcIdentity, Resource};
+use smix_runner_wire::ReadValue;
 use smix_simctl::registry::{DeviceKind, EmulatorAddress, RegisteredSim, Unanswering};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 mod end;
 use end::{end, still_there};
+mod refuse;
+use refuse::{refusal, to_end, wait_for_return};
+#[cfg(test)]
+mod after_the_wait_tests;
 
 /// How long an emulator that left adb is given to return.
 const RETURN_WAIT: Duration = Duration::from_secs(30);
@@ -49,11 +57,19 @@ fn waiting_for(avd: &str, seen: &Unanswering) -> String {
         Unanswering::Listed { serial, state } => {
             format!("adb lists {serial} as `{state}`")
         }
-        Unanswering::Unnamed { serial, state, pid } => {
+        Unanswering::Unnamed {
+            serial,
+            state,
+            pid,
+            unread,
+        } => {
             let pid = pid.map_or_else(String::new, |pid| format!(" (pid {pid})"));
+            let why = unread
+                .as_ref()
+                .map_or_else(String::new, |why| format!(" ({why})"));
             format!(
                 "adb lists {serial} as `{state}` and the emulator{pid} did not say which AVD \
-                 it runs"
+                 it runs{why}"
             )
         }
         Unanswering::Unlisted { pid, .. } => {
@@ -67,25 +83,26 @@ fn waiting_for(avd: &str, seen: &Unanswering) -> String {
 }
 
 /// Where the emulator `sim` is once it has been given [`RETURN_WAIT`] to
-/// return to adb; `first` unchanged when it was not away.
-async fn after_the_wait(sim: &RegisteredSim, first: EmulatorAddress) -> EmulatorAddress {
+/// return to adb; `first` unchanged when it was not away. An error when the
+/// last list of the wait was not read.
+async fn after_the_wait(
+    device: &str,
+    sim: &RegisteredSim,
+    first: EmulatorAddress,
+) -> Result<EmulatorAddress, CliError> {
     let EmulatorAddress::NotAnswering { avd, seen } = &first else {
-        return first;
+        return Ok(first);
     };
     if !is_here(seen) {
-        return first;
+        return Ok(first);
     }
     eprintln!("{}", waiting_for(avd, seen));
     let cwd = std::env::current_dir().unwrap_or_else(|_| ".".into());
-    let until = Instant::now() + RETURN_WAIT;
-    let mut last = first;
-    while Instant::now() < until {
-        tokio::time::sleep(POLL).await;
-        last = smix_target::Host::open(&cwd).emulator_address(sim);
-        if !away(&last) {
-            break;
-        }
-    }
+    let last = wait_for_return(first, || {
+        let found = smix_target::Host::open(&cwd).alias_address(device, sim);
+        found.map_err(crate::cmd::runner::whose::not_dialled)
+    })
+    .await;
     // this command's own look was taken before the wait
     crate::host::forget();
     last
@@ -99,7 +116,7 @@ pub(crate) async fn returned_for_boot(
     sim: &RegisteredSim,
     first: EmulatorAddress,
 ) -> Result<EmulatorAddress, CliError> {
-    match after_the_wait(sim, first).await {
+    match after_the_wait(device, sim, first).await? {
         EmulatorAddress::NotAnswering { avd, seen } if is_here(&seen) => {
             // the emulator is here and does not answer adb
             Err(CliError::said(
@@ -135,11 +152,11 @@ pub(crate) async fn shutdown(device: &str) -> Result<Option<Ended>, CliError> {
     else {
         return Ok(None);
     };
-    let first = crate::emulator_alias_address(&sim);
+    let first = crate::emulator_alias_address(device, &sim)?;
     if !away(&first) {
         return Ok(None);
     }
-    let (avd, pid, serial) = match after_the_wait(&sim, first).await {
+    let (avd, pid, serial) = match after_the_wait(device, &sim, first).await? {
         EmulatorAddress::NotAnswering {
             avd,
             seen: Unanswering::Unlisted { pid, serial },
@@ -153,48 +170,16 @@ pub(crate) async fn shutdown(device: &str) -> Result<Option<Ended>, CliError> {
         | EmulatorAddress::NotRunning { .. }
         | EmulatorAddress::NoIdentityRecorded { .. } => return Ok(None),
     };
-    let named = format!(
-        "{device} names the AVD `{avd}`, whose emulator process is running (pid {pid}) and \
-         adb lists no device for it {}s after smix began waiting",
-        RETURN_WAIT.as_secs()
-    );
-    // each refusal below is a ledger, a holder or a process of this machine's
-    let refuse = |why: String| CliError::host(format!("{named}. {why}"));
     let leases = smix_capsule::runner::machine_leases().map_err(CliError::host)?;
-    let lease = smix_lease::store::read(&leases, &serial).map_err(|e| {
-        refuse(format!(
-            "The ledger of {serial} could not be read ({e}), so nothing was ended."
-        ))
-    })?;
-    let Some(recorded) = lease.as_ref().and_then(|l| started_by_smix(l, &avd)) else {
-        return Err(refuse(
-            "This machine's ledger has no record that smix started this process, so nothing \
-             was ended: whoever started it stops it."
-                .to_string(),
-        ));
-    };
-    // ending the process ends whatever runs on the device
-    holder_allows(&serial, holder::foreign_holder(&leases, &serial)).map_err(&refuse)?;
-    let live = holder::probe_checked(recorded).map_err(|e| {
-        refuse(format!(
-            "The process table could not be read ({e}), so nothing was ended."
-        ))
-    })?;
-    if !is_the_recorded(pid, recorded, live) {
-        return Err(refuse(format!(
-            "pid {pid} is not the process smix recorded starting for `{avd}` (pid {}, started \
-             {}), so nothing was ended.",
-            recorded.pid, recorded.started_at
-        )));
-    }
-    let signal = end(recorded).map_err(&refuse)?;
+    let recorded = to_end(device, &avd, pid, &serial, &leases)?;
+    let signal = end(&recorded).map_err(|why| refusal(device, &avd, pid, why))?;
     println!(
         "shutdown: {serial}: emulator process {pid} ended with {signal}; adb did not list \
          it, so no snapshot was saved"
     );
     crate::sim_shutdown::forget_the_boot(&serial);
     crate::sim_shutdown::end_the_keeper(&serial);
-    let verified = read_gone(recorded, &serial).await;
+    let verified = read_gone(&recorded, &serial).await;
     Ok(Some(Ended {
         serial,
         pid,
@@ -263,10 +248,18 @@ fn gone<E: std::fmt::Display>(
 ) -> Verified {
     match (&process, &listed) {
         (Ok(false), Ok(false)) => Verified::read_as_asked(&listed),
-        (Ok(true), _) => Verified::No(format!("pid {pid} is still running")),
-        (_, Ok(true)) => Verified::No(format!("adb lists {serial}")),
-        (Err(e), _) => Verified::No(e.clone()),
-        (_, Err(e)) => Verified::No(format!("adb's device list was not read: {e}")),
+        (Ok(true), _) => Verified::differs(
+            Cause::Host,
+            ReadValue::flag(true),
+            format!("pid {pid} is still running"),
+        ),
+        (_, Ok(true)) => Verified::differs(
+            Cause::Device,
+            ReadValue::flag(true),
+            format!("adb lists {serial}"),
+        ),
+        (Err(e), _) => Verified::unread(e.clone()),
+        (_, Err(e)) => Verified::unread(format!("adb's device list was not read: {e}")),
     }
 }
 
@@ -284,6 +277,7 @@ mod tests {
             serial: "emulator-6556".into(),
             state: "device".into(),
             pid,
+            unread: None,
         };
         assert!(is_here(&unlisted));
         assert!(is_here(&unnamed(Some(7))));
@@ -304,19 +298,23 @@ mod tests {
         );
         assert_eq!(
             gone(7, "emulator-6556", Ok(true), adb(false)),
-            Verified::No("pid 7 is still running".into())
+            Verified::differs(Cause::Host, ReadValue::flag(true), "pid 7 is still running")
         );
         assert_eq!(
             gone(7, "emulator-6556", Ok(false), adb(true)),
-            Verified::No("adb lists emulator-6556".into())
+            Verified::differs(
+                Cause::Device,
+                ReadValue::flag(true),
+                "adb lists emulator-6556"
+            )
         );
         assert_eq!(
             gone(7, "emulator-6556", Err("no table".into()), adb(false)),
-            Verified::No("no table".into())
+            Verified::unread("no table")
         );
         assert_eq!(
             gone(7, "emulator-6556", Ok(false), Err::<bool, _>("no adb")),
-            Verified::No("adb's device list was not read: no adb".into())
+            Verified::unread("adb's device list was not read: no adb")
         );
     }
 
@@ -405,5 +403,14 @@ mod tests {
         assert!(!is_the_recorded(78, &recorded, probe(true, true)));
         assert!(!is_the_recorded(77, &recorded, probe(true, false)));
         assert!(!is_the_recorded(77, &recorded, probe(false, false)));
+    }
+
+    #[test]
+    fn a_process_still_running_after_the_end_fails_it() {
+        let verified = gone(4100, "emulator-5998", Ok(true), Ok::<bool, String>(false));
+        crate::outcome::held::result_fails_on_what_it_read(
+            crate::outcome::changes::SIM_SHUTDOWN.done(None, verified),
+            "sim shutdown",
+        );
     }
 }

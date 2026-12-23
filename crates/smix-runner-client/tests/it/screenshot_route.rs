@@ -13,9 +13,9 @@
 //! nothing.
 
 use std::io::{Read, Write};
-use std::net::TcpListener;
 use std::sync::{Arc, Mutex};
 
+use crate::plain_runner::stand_in::serving;
 use smix_runner_client::HttpRunnerClient;
 
 /// A PNG header plus a little tail — enough that "the bytes came back"
@@ -30,12 +30,10 @@ enum Reply {
 
 /// Bind an ephemeral port, answer one request, hand back the request line.
 fn serve(reply: Reply) -> (u16, Arc<Mutex<String>>) {
-    let listener = TcpListener::bind("127.0.0.1:0").expect("bind ephemeral port");
-    let port = listener.local_addr().expect("local addr").port();
     let heard = Arc::new(Mutex::new(String::new()));
     let write_down = Arc::clone(&heard);
-    std::thread::spawn(move || {
-        let Ok((mut sock, _)) = listener.accept() else {
+    let port = serving(move |mut incoming| {
+        let Some(mut sock) = incoming.next() else {
             return;
         };
         let mut scratch = [0u8; 2048];

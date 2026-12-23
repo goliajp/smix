@@ -29,6 +29,7 @@ mod apk;
 mod down;
 mod instrumentation;
 mod not_recorded;
+mod sees;
 mod step_error;
 mod unfinished;
 mod up;
@@ -37,6 +38,7 @@ pub(crate) use apk::*;
 pub use down::*;
 pub use instrumentation::EndedBecause;
 use instrumentation::*;
+use sees::*;
 pub use step_error::{
     Abandoned, ApkError, BuildError, StartError, TakenBack, Unwritable, ViewBehind,
 };
@@ -244,56 +246,21 @@ pub fn runner_view_is_current(port: u16, foreground_package: &str) -> Result<(),
     })
 }
 
-/// Does the runner's automation see any application window at all?
-///
-/// Read from `/windows`, which is the route that exists to tell "not
-/// attached" from "attached but unreadable" apart. A runner too old to
-/// serve it is not judged — an unknown answer is not a failing one.
-fn automation_sees_an_app(port: u16) -> Result<(), NoApp> {
-    // The crate's own socket read rather than an HTTP client crate:
-    // `read_health_bytes` next door does exactly this, and a dependency
-    // for one GET is a dependency for something already written.
-    //
-    // A runner too old to serve the route, or any transport hiccup,
-    // answers nothing — and an unknown answer is not a failing one.
-    let Ok(body) = get_body(port, "/windows") else {
-        return Ok(());
-    };
-    let Some(windows) = crate::android_foreground::parse_windows(&body) else {
-        return Ok(());
-    };
-    if windows
+/// Is this serial attached and ready in what adb `listed`? An adb that gave
+/// no list did not say.
+fn device_present(
+    serial: &str,
+    listed: Result<Vec<(String, String, String)>, smix_adb::AdbError>,
+) -> Result<bool, AndroidUpError> {
+    let listed = smix_adb::listing::empty_without_adb(listed).map_err(|error| {
+        AndroidUpError::ListNotRead {
+            serial: serial.to_string(),
+            error,
+        }
+    })?;
+    Ok(listed
         .iter()
-        .any(|w| w.kind == WINDOW_TYPE_APPLICATION && w.readable)
-    {
-        return Ok(());
-    }
-    Err(NoApp {
-        why: format!(
-            "no readable application window is attached — the windows are {}. \
-             Every tree it serves would carry those and nothing else",
-            crate::android_foreground::describe(&windows)
-        ),
-        in_front: windows
-            .iter()
-            .find(|w| w.focused)
-            .map(|w| w.package.clone())
-            .filter(|p| !p.is_empty() && p != "com.android.systemui"),
-    })
-}
-
-/// Why the automation sees no application, and what holds the focus
-/// instead when the runner could name it.
-struct NoApp {
-    why: String,
-    in_front: Option<String>,
-}
-
-/// Is this serial actually attached and ready?
-fn device_present(serial: &str) -> bool {
-    smix_adb::listing::devices()
-        .iter()
-        .any(|(listed, state, _)| listed == serial && state == "device")
+        .any(|(listed, state, _)| listed == serial && state == "device"))
 }
 
 #[cfg(test)]

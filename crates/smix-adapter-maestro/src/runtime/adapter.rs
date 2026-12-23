@@ -30,13 +30,16 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             output: std::collections::BTreeMap::new(),
             remembered_bounds: std::collections::BTreeMap::new(),
             secrets: Vec::new(),
+            typing_warnings: Default::default(),
             environment: Default::default(),
             env: std::collections::BTreeMap::new(),
             debug_output: None,
             debug_records: Vec::new(),
             timing: vec![Vec::new()],
             step_index: 0,
+            running_step: 0,
             failed_after_the_steps: false,
+            read_failed: None,
             last_locale: "en".to_string(),
             metro_tail: None,
             step_ms_cursors: vec![0],
@@ -47,7 +50,24 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             ai_cfg: smix_ai_tier::AiTierConfig::default(),
             quiescence: smix_sdk::quiescence::QuiescenceParams::default(),
             warn: std::sync::Arc::new(|w| eprintln!("WARN: {w}")),
+            chains_walked: Vec::new(),
+            chain_bound: smix_driver::chain::usual(),
         }
+    }
+
+    /// How long a `fallback:` chain is walked. For tests; a run uses the
+    /// usual bound.
+    #[doc(hidden)]
+    pub fn with_chain_bound(mut self, bound: Duration) -> Self {
+        self.chain_bound = bound;
+        self
+    }
+
+    /// How each `fallback:` chain the run walked ended, with the number of
+    /// the step that walked it, in the order walked: a hit, a miss and a
+    /// chain a layer's failure ended alike.
+    pub fn chains_walked(&self) -> &[(usize, smix_driver::chain::Ended)] {
+        &self.chains_walked
     }
 
     /// Send each step's warnings to `warn` as the step ends.
@@ -87,16 +107,18 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         warnings: &mut Vec<String>,
     ) -> (Result<RunStepReport, RunError>, u64) {
         self.timing.push(Vec::new());
+        self.read_failed = None;
         let started = std::time::Instant::now();
         let (result, phases) = smix_driver::phases::record(self.run_step(step, warnings)).await;
         let result = match result {
             Err(RunError::Sdk(e)) => Err(RunError::Sdk(self.without_secrets(e))),
             other => other,
         };
+        let failed = self.read_failed.take().filter(|_| result.is_err());
         let wall_ms = started.elapsed().as_millis() as u64;
         let steps = self.timing.pop().expect("pushed above");
         let summary = crate::entry::summarize_step(step);
-        let timing = crate::StepTiming::of(index, summary, &result, wall_ms, phases, steps);
+        let timing = crate::StepTiming::of(index, summary, &result, failed, wall_ms, phases, steps);
         self.timing
             .last_mut()
             .expect("the flow's own level is never popped")
@@ -327,6 +349,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         let mut times = 0;
         let mut windows = 0;
         let mut moved = false;
+        let mut unread: Option<String>;
         let mut before = self.anchor_of(&target).await;
         loop {
             if !moved {
@@ -338,8 +361,10 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 times += 1;
             }
             windows += 1;
-            if self.effect_shows(until, until_visible, within).await {
-                return Ok(RunStepReport::Ok);
+            match self.effect_shows(until, until_visible, within).await {
+                Ok(true) => return Ok(RunStepReport::Ok),
+                Ok(false) => unread = None,
+                Err(said) => unread = Some(said),
             }
             if !moved {
                 let now = self.anchor_of(&target).await;
@@ -369,6 +394,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             within_ms * u64::from(windows),
             times,
             moved,
+            unread.as_deref(),
         );
         let hint = self.capture_timeout_dump(&verb).await;
         let err = match self.app.tree().await {
@@ -393,31 +419,26 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         })
     }
 
-    /// Whether `until` shows (or is gone) within `within`.
+    /// Whether `until` shows (or is gone) within `within`: `Err` with the
+    /// sentence when a wait for it to go ended on a screen not read.
     pub(crate) async fn effect_shows(
         &self,
         until: &Selector,
         visible: bool,
         within: Duration,
-    ) -> bool {
+    ) -> Result<bool, String> {
         if visible {
-            self.app.wait_for(until, within).await.is_ok()
-        } else {
-            self.app.wait_for_not_visible(until, within).await.is_ok()
+            return Ok(self.app.wait_for(until, within).await.is_ok());
+        }
+        match self.app.absent(until, within).await {
+            Err(e) if e.code == FailureCode::ScreenNotRead => Err(e.message),
+            gone => Ok(gone.is_ok()),
         }
     }
 
     /// `e` with every secret this run has typed masked.
     pub(crate) fn without_secrets(&self, e: ExpectationFailure) -> ExpectationFailure {
         self.secrets.iter().fold(e, |e, s| e.without_secret(s))
-    }
-
-    /// Text about to be written out, with every secret this run has typed
-    /// masked, quoted pieces of one included.
-    pub(crate) fn scrubbed(&self, text: String) -> String {
-        self.secrets
-            .iter()
-            .fold(text, |t, s| smix_sdk::mask_secret(&t, s))
     }
 
     /// A secret's value: `--env` first, then the process environment. The

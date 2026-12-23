@@ -125,6 +125,7 @@ settle_idle "$IDLE" 3 150
 printf 'before: %s\n' "$(idle_line before "$IDLE")"
 idle_sampler_start "$IDLE"
 test_rc=0
+# the hardware keyboard tests are absent from a release build: their stand-in for CoreSimulator exists in debug builds only, and the debug `cargo test` counts them (the_debug_only_tests_run_in_a_debug_build)
 cargo test --release "${pkgs[@]}" --test it perf_gate -- --test-threads=1 >"$WORK/test.log" 2>&1 || test_rc=$?
 idle_sampler_stop "$IDLE"
 idle_sample after "$IDLE"

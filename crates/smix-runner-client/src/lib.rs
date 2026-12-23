@@ -49,16 +49,20 @@ pub use acts::{
 pub use response_headers::AimChecks;
 mod combo;
 mod device;
+pub use device::{Turn, TurnAnswer};
 mod drag;
 mod hide_keyboard;
 mod hittable;
 mod input_text;
+pub use input_text::input_text_fits;
 mod keyboard_state;
 pub use keyboard_state::{Focus, FocusedElement, HardwareKeyboard, KeyboardDevice, KeyboardState};
 mod mouse;
 mod paced_fill;
+pub mod typed_answer;
 mod window;
-pub use paced_fill::{FILL_PACE, paced_fill_budget};
+pub use paced_fill::{FILL_PACE, ReadBounds, clear_budget, paced_fill_budget};
+pub use window::{Earlier, Resized};
 mod get;
 pub mod identity;
 mod pinch;
@@ -69,7 +73,7 @@ mod screen_read;
 mod soft_cycle;
 pub use soft_cycle::{CyclePlan, SoftCycleProbe, soft_cycle_plan};
 mod unanswered;
-pub use unanswered::{NEVER_ANSWERED, recorded_and_unanswered};
+pub use unanswered::{NEVER_ANSWERED, NO_ANSWER_NEXT, recorded_and_unanswered};
 mod liveness;
 mod perception;
 mod transport_error;
@@ -77,13 +81,20 @@ use liveness::*;
 pub use perception::*;
 pub use transport_error::*;
 mod client {
+    mod clear_text;
     mod config;
     mod input;
+    mod post;
+    pub(crate) use post::PerRequest;
+    mod record;
     pub(crate) mod scroll;
     mod session;
+    pub use session::AppLaunched;
     mod touch;
     mod transport;
 }
+
+pub use client::AppLaunched;
 
 type SharedError = Arc<dyn std::error::Error + Send + Sync>;
 
@@ -188,16 +199,17 @@ impl OcrFrame {
 // should depend on smix-runner-wire directly.
 
 pub use smix_runner_wire::{
-    DiagnosticDumpResponse, FindRequest, FindResponse, HealthProcessInfo, HealthResponse,
-    HealthTestHostInfo, IncludeScope, KeyboardStages, PressResult, RecordEventsResponse,
-    RecordedEvent, RunnerIncludeOpts, RunnerKeyboardResult, SessionAppLifecycleRequest,
-    SessionAppLifecycleResponse, SessionCloseAllResponse, SessionCloseRequest,
-    SessionCloseResponse, SessionListResponse, SessionOpenRequest, SessionOpenResponse,
-    SessionRelaunchAppRequest, SessionRelaunchAppResponse, SessionRenewActivationRequest,
-    SessionRenewActivationResponse, SessionSummary, SimHealthWireState,
-    SubprocessRecord as WireSubprocessRecord, SystemPopup, SystemPopupActionRequest,
-    SystemPopupActionResponse, SystemPopupButton, SystemPopupsResponse, TapAtCoordResult,
-    TapAtNormCoordRequest, TapMode, TapRequest, TapResult, TapStages,
+    BroughtIntoView, DiagnosticDumpResponse, FindRequest, FindResponse, HealthProcessInfo,
+    HealthResponse, HealthTestHostInfo, IncludeScope, KeyboardStages, PressResult,
+    RecordEventsResponse, RecordedEvent, RunnerIncludeOpts, RunnerKeyboardResult,
+    SessionAppLifecycleRequest, SessionAppLifecycleResponse, SessionCloseAllResponse,
+    SessionCloseRequest, SessionCloseResponse, SessionListResponse, SessionOpenRequest,
+    SessionOpenResponse, SessionRelaunchAppRequest, SessionRelaunchAppResponse,
+    SessionRenewActivationRequest, SessionRenewActivationResponse, SessionSummary,
+    SimHealthWireState, SubprocessRecord as WireSubprocessRecord, SystemPopup,
+    SystemPopupActionRequest, SystemPopupActionResponse, SystemPopupButton, SystemPopupsResponse,
+    TapAtCoordResult, TapAtNormCoordRequest, TapByIdAnswer, TapMode, TapRequest, TapResult,
+    TapStages,
 };
 
 // -------------------- Transport retry constants -------------------------
@@ -337,18 +349,18 @@ pub fn webview_bridge_url(port: u16) -> String {
     format!("http://127.0.0.1:{port}/eval")
 }
 
-/// Input dispatch mode for the `Input-Dispatch-Mode` header.
-/// Runner-side interpretation lives in `SmixRunnerCore/FillRoute.swift`.
+/// Input dispatch mode for the `Input-Dispatch-Mode` header. Both runners
+/// read it on the routes that type, and answer 400 to a value they do not
+/// know rather than typing some other way.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InputDispatchMode {
     /// a11y-anchored dispatch (default; XCUIElement.typeText).
     A11y,
-    /// Raw key events via IOHID / daemon; skip a11y-focus resolution.
-    /// Covers the RN hidden-input case where a11y-focus lookup returns
-    /// nothing.
+    /// Send the characters only as key events; a named field is still
+    /// looked for first. On iOS the keys are then sent even when the tree
+    /// does not show the focus in it, which covers a React Native hidden
+    /// input the tree cannot report as focused.
     KeyEvents,
-    /// Try a11y first; on ElementNotFound fall back to key-events.
-    Auto,
 }
 
 impl InputDispatchMode {
@@ -356,7 +368,6 @@ impl InputDispatchMode {
         match self {
             InputDispatchMode::A11y => "a11y",
             InputDispatchMode::KeyEvents => "key-events",
-            InputDispatchMode::Auto => "auto",
         }
     }
 }
@@ -414,20 +425,12 @@ impl OkEnvelope {
                     saw: self.saw.unwrap_or_else(|| "no detail given".to_string()),
                 });
             }
-            return Err(RunnerTransportError::Refused {
-                endpoint: endpoint.to_string(),
-            });
+            return Err(RunnerTransportError::refused(endpoint));
         }
         Ok(())
     }
 }
 
-/// The answer `/clear-text` gives, in one declaration.
-///
-/// `ok` since the Android runner began reading the field back (C6);
-/// `status` is what a runner built before that sends. Both optional,
-/// because a runner that answers neither has not been asked this
-/// question and must not read as a success.
 /// What `GET /display` answers.
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -438,20 +441,6 @@ pub struct DisplayInfo {
     pub height: u32,
     /// How many pixels make one device-independent point.
     pub pixels_per_point: f64,
-}
-
-#[derive(Deserialize)]
-struct ClearTextRes {
-    #[serde(default)]
-    ok: Option<bool>,
-    #[serde(default)]
-    status: Option<String>,
-    #[serde(default)]
-    method: Option<String>,
-    #[serde(default)]
-    saw: Option<String>,
-    #[serde(default)]
-    held: Option<i64>,
 }
 
 /// `{ "events": [ <IRAction JSON>, ... ] }` — the Android `/record/stop` body,

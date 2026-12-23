@@ -142,7 +142,7 @@ mod tests {
         RegisteredSim {
             device_name: "fixture".into(),
             kind,
-            destructive_opt_in: false,
+            destructive_opt_in: Default::default(),
             udid: "00000000-0000000000000C11".into(),
             runtime: String::new(),
             device_type: String::new(),

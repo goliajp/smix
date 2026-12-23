@@ -71,11 +71,7 @@ impl Machine {
         let log = at("spawned.log");
         let tools = quiet(self.root.path(), &log, &["xcrun", "lsof", "pgrep"]);
         let sdk = empty_sdk(self.root.path(), &log);
-        let path = format!(
-            "{}:{}",
-            tools.display(),
-            std::env::var("PATH").expect("a PATH")
-        );
+        let path = format!("{}:{}", tools.display(), super::xcrun_stand_in::host_path());
         super::the_smix_binary::smix()
             .args(args)
             .current_dir(at("cwd/nested"))
@@ -84,7 +80,6 @@ impl Machine {
             .env("ANDROID_HOME", sdk)
             .env_remove("ANDROID_SDK_ROOT")
             .env("SMIX_MACHINE_DIR", at("machine"))
-            .env_remove("SMIX_RUNNER_PORT")
             .env_remove("SMIX_LEASE_HOLDER")
             .env_remove("SMIX_OWNER")
             .env_remove("SMIX_HOST")

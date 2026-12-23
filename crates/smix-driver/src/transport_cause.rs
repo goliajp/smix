@@ -40,6 +40,8 @@ pub fn transport_cause(e: &RunnerTransportError) -> Cause {
             }
         }
         RunnerTransportError::OutlastsTheRunner { .. } => Cause::Flow,
+        // a read this side stopped waiting for, every try it is allowed
+        RunnerTransportError::NoAnswerWithin { .. } => Cause::Host,
         RunnerTransportError::SentWithoutAnswer { .. } => {
             if e.unanswered_because_the_host_stopped_waiting() == Some(true)
                 || e.the_runner_reset_the_connection()
@@ -50,6 +52,9 @@ pub fn transport_cause(e: &RunnerTransportError) -> Cause {
             }
         }
         RunnerTransportError::RefusedNaming { .. } => Cause::Unknown,
+        // a refusal that says what it read is the device reporting another
+        // state than the one asked for, the orientation of a turn
+        RunnerTransportError::Refused { saw: Some(_), .. } => Cause::Device,
         RunnerTransportError::AppUnavailable { category, .. } => {
             code_for_unavailable(category.as_deref()).usual_cause()
         }
@@ -59,7 +64,7 @@ pub fn transport_cause(e: &RunnerTransportError) -> Cause {
         | RunnerTransportError::NonJsonBody { .. }
         | RunnerTransportError::MalformedBody { .. }
         | RunnerTransportError::Preflight { .. }
-        | RunnerTransportError::Refused { .. }
+        | RunnerTransportError::Refused { saw: None, .. }
         | RunnerTransportError::RunnerDegraded { .. } => FailureCode::DriverError.usual_cause(),
         // a variant added after this match was written: smix not
         // understanding its own runner, until it is named above
@@ -68,14 +73,15 @@ pub fn transport_cause(e: &RunnerTransportError) -> Cause {
 }
 
 /// Whether `e` is the runner client saying no runner ever answered on the
-/// port: the one error a command exits 6 for.
+/// port. A command exits 6 for it and for [`the_runner_hung_up`].
 pub fn no_runner_answered(e: &RunnerTransportError) -> bool {
     match e {
         RunnerTransportError::Unreachable { .. } => true,
-        // a runner that answered, or a request not sent: exit 1
+        // a runner that answered, took the request, or was not sent it
         RunnerTransportError::FetchFailed { .. }
         | RunnerTransportError::SentWithoutAnswer { .. }
         | RunnerTransportError::OutlastsTheRunner { .. }
+        | RunnerTransportError::NoAnswerWithin { .. }
         | RunnerTransportError::NonSuccessStatus { .. }
         | RunnerTransportError::NonJsonBody { .. }
         | RunnerTransportError::MalformedBody { .. }
@@ -85,8 +91,58 @@ pub fn no_runner_answered(e: &RunnerTransportError) -> bool {
         | RunnerTransportError::RunnerDegraded { .. }
         | RunnerTransportError::RunnerDied { .. }
         | RunnerTransportError::RefusedNaming { .. } => false,
+        // a variant added after this match was written is not this one
+        // until it is named above
+        _ => false,
+    }
+}
+
+/// Whether `e` is a runner that answered and is gone: it took the request
+/// and closed the connection without answering it, or it refused the
+/// connection at every try with `/health` not answering healthy (2xx)
+/// within a second. A command exits 6 for it as for a port no runner
+/// answered on. A wait this side gave up on is not it: the runner may still
+/// be working on the request. Nor is a refusal while `/health` still
+/// answers healthy: the runner is there.
+pub fn the_runner_hung_up(e: &RunnerTransportError) -> bool {
+    match e {
+        RunnerTransportError::SentWithoutAnswer { .. } => {
+            e.unanswered_because_the_host_stopped_waiting() == Some(false)
+        }
+        RunnerTransportError::RunnerDied { .. } => true,
+        // never answered, answered, or not sent: not a runner that left
+        // with a request in hand
+        RunnerTransportError::Unreachable { .. }
+        | RunnerTransportError::FetchFailed { .. }
+        | RunnerTransportError::OutlastsTheRunner { .. }
+        | RunnerTransportError::NoAnswerWithin { .. }
+        | RunnerTransportError::NonSuccessStatus { .. }
+        | RunnerTransportError::NonJsonBody { .. }
+        | RunnerTransportError::MalformedBody { .. }
+        | RunnerTransportError::Preflight { .. }
+        | RunnerTransportError::Refused { .. }
+        | RunnerTransportError::AppUnavailable { .. }
+        | RunnerTransportError::RunnerDegraded { .. }
+        | RunnerTransportError::RefusedNaming { .. } => false,
         // a variant added after this match was written exits 1 until it is
         // named above
         _ => false,
     }
+}
+
+/// The failure of a runner call, said as `message` with `hint`: whose it
+/// is, and the two marks a command reads exit 6 from, all read from `e`.
+pub fn runner_call_failure(
+    message: String,
+    hint: Option<String>,
+    e: &RunnerTransportError,
+) -> ExpectationFailure {
+    ExpectationFailure::new(FailureInit {
+        code: Some(FailureCode::DriverError),
+        message,
+        hint,
+        no_runner_answered: no_runner_answered(e),
+        runner_hung_up: the_runner_hung_up(e),
+        ..FailureInit::caused_by(transport_cause(e))
+    })
 }

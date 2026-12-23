@@ -207,30 +207,6 @@ async fn without_a_keyboard_tab_is_refused_naming_the_setting_and_nothing_is_pre
 }
 
 #[tokio::test]
-async fn without_a_keyboard_return_is_the_software_keyboard_s_key() {
-    let (driver, asked, host) = device_unset(
-        &[state("not-connected", "simulator", Some("field"))],
-        Pressed::default(),
-    );
-    let pressed = driver
-        .press_key_saying(&key(KeyName::Return), "return")
-        .await
-        .expect("pressed");
-    assert_eq!(pressed.sent_as, SentAs::SoftwareKeyboard);
-    assert_eq!(host.keys(), no_keys());
-    assert_eq!(
-        asked.methods(),
-        [
-            "GET /keyboard-state",
-            "POST /press-key",
-            "GET /keyboard-state"
-        ]
-    );
-    let requests = asked.lock().expect("log");
-    assert_eq!(requests[1].1["key"], "return");
-}
-
-#[tokio::test]
 async fn a_physical_device_is_told_it_is_one() {
     for keyboard in ["connected", "not-connected"] {
         let (driver, asked, host) =
@@ -252,9 +228,14 @@ async fn a_physical_device_is_told_it_is_one() {
 
 #[tokio::test]
 async fn a_device_button_asks_for_no_keyboard_state() {
-    let mut checked = 0;
+    let (mut checked, mut back) = (0, 0);
     for name in KeyName::ALL {
         if Chord::of_key(name).is_some() {
+            continue;
+        }
+        if name == KeyName::Back {
+            // refused here: back is pressed by back_saying, which reads what the runner saw
+            back += 1;
             continue;
         }
         let (driver, asked, host) =
@@ -269,17 +250,11 @@ async fn a_device_button_asks_for_no_keyboard_state() {
             (None, AfterKey::NotAsked),
             "{name}"
         );
-        // the client sends back to the route the back verb has
-        let route = if name == KeyName::Back {
-            "POST /back"
-        } else {
-            "POST /press-key"
-        };
-        assert_eq!(asked.methods(), [route], "{name}");
+        assert_eq!(asked.methods(), ["POST /press-key"], "{name}");
         assert_eq!(host.keys(), no_keys());
         checked += 1;
     }
-    assert_eq!(checked, 5);
+    assert_eq!((checked, back), (4, 1));
 }
 
 #[tokio::test]

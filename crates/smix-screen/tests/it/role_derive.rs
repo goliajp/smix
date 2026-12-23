@@ -27,6 +27,8 @@ fn mk(raw_type: &str, role: Option<Role>, children: Vec<A11yNode>) -> A11yNode {
         hittable: None,
         window: None,
         unreadable_windows: None,
+        unreadable_application_windows: None,
+        window_frame: None,
         raw_type: raw_type.into(),
         element_type_raw: 1,
         role,
@@ -89,6 +91,8 @@ fn role_from_raw_type_name_mismatches() {
         role_from_raw_type("progressIndicator"),
         Some(Role::ProgressBar)
     );
+    // an iOS multi-line field takes text like a one-line one
+    assert_eq!(role_from_raw_type("textView"), Some(Role::TextField));
 }
 
 #[test]

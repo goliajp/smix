@@ -40,6 +40,7 @@ pub use parse::{
     CAPABILITY_PASTEBOARD, ScreenshotResult, parse_screenshot_result, pasteboard_text,
 };
 use recording::*;
+mod capture;
 mod client;
 mod control;
 

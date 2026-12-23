@@ -10,8 +10,9 @@ use std::process::Command;
 fn smix_maestro(dir: &std::path::Path, args: &[&str]) -> std::process::Output {
     Command::new(env!("CARGO_BIN_EXE_smix-maestro"))
         // nothing listens on port 1 and the only adb fails: no adb server
-        // of the machine is asked, and none is started
+        // or runner of the machine is asked, and no adb server is started
         .env("ANDROID_ADB_SERVER_PORT", "1")
+        .env("SMIX_RUNNER_PORT", "1")
         .env("ANDROID_HOME", super::no_adb_sdk::no_adb_sdk())
         .env_remove("ANDROID_SDK_ROOT")
         .args(args)
@@ -19,7 +20,6 @@ fn smix_maestro(dir: &std::path::Path, args: &[&str]) -> std::process::Output {
         .env("SMIX_MACHINE_DIR", dir.join("machine"))
         .env_remove("SMIX_BUNDLE_ID")
         .env_remove("SMIX_UDID")
-        .env_remove("SMIX_RUNNER_PORT")
         .env_remove("SMIX_PLATFORM")
         .env_remove("SMIX_APPS_CONFIG")
         .output()

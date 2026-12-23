@@ -1,5 +1,6 @@
 //! A command that sets something on a device reads it afterwards, and a
-//! read that disagrees or fails is said by a command that still exits 0.
+//! read that disagrees fails the command with what it read, and a read that
+//! fails is said by a command that still exits 0.
 //!
 //! `sim lock` on an emulator exited 1 when the keyguard had not come up in
 //! five seconds, `sim wake` when the screen had not lit in two, and
@@ -10,10 +11,20 @@
 
 use super::a_json_answer_is_one_object::object;
 use super::a_scope_is_taken_in_turn::{machine, smix, text};
+use super::an_act_is_read_back::{ended_as_read, fails_on_what_it_read, without_failure_keys};
 use super::every_command_answers_in_json::{EMULATOR, executable};
 use std::path::Path;
 
-const RESULT_KEYS: [&str; 7] = ["after", "before", "device", "ok", "verb", "verified", "why"];
+const RESULT_KEYS: [&str; 8] = [
+    "after",
+    "before",
+    "device",
+    "ok",
+    "readOutcome",
+    "verb",
+    "verified",
+    "why",
+];
 
 /// A stand-in `adb` that knows one emulator, takes every write, and answers
 /// the reads named in `arms`: lines of a shell `case` over its arguments.
@@ -34,11 +45,7 @@ pub(super) fn adb_answering(dir: &Path, arms: &str) -> (String, std::path::PathB
             log = dir.join("adb.log").display()
         ),
     );
-    let path = format!(
-        "{}:{}",
-        tools.display(),
-        std::env::var("PATH").expect("PATH is set")
-    );
+    let path = format!("{}:{}", tools.display(), super::xcrun_stand_in::host_path());
     (path, sdk)
 }
 
@@ -62,22 +69,10 @@ pub(super) fn result_with(tag: &str, arms: &str, args: &[&str]) -> (serde_json::
         .expect("smix runs");
     let asked = std::fs::read_to_string(bin.path().join("adb.log")).unwrap_or_default();
     let what = format!("smix {}", line.join(" "));
-    assert_eq!(
-        out.status.code(),
-        Some(0),
-        "`{what}` did what it was asked and did not exit 0: {}\nadb was asked:\n{asked}",
-        text(&out)
-    );
-    let said = object(&out, &what);
-    let mut keys: Vec<&str> = said
-        .as_object()
-        .expect("checked")
-        .keys()
-        .map(String::as_str)
-        .collect();
-    keys.sort_unstable();
+    let said = ended_as_read(&out, &what, &format!("\nadb was asked:\n{asked}"));
+    let mut keys = super::a_read_back_says_how_long_it_looked::result_keys(&said);
+    without_failure_keys(&mut keys, &said);
     assert_eq!(keys, RESULT_KEYS, "`{what}`: {said}");
-    assert_eq!(said["ok"], true, "`{what}`: {said}");
     assert_eq!(said["verb"], format!("sim {}", args[0]), "`{what}`: {said}");
     std::fs::remove_dir_all(&m).unwrap();
     (said, asked)
@@ -94,7 +89,7 @@ pub(super) fn why(said: &serde_json::Value) -> &str {
 }
 
 #[test]
-fn a_screen_that_did_not_come_on_is_said_by_a_wake_that_exits_0() {
+fn a_screen_that_did_not_come_on_fails_the_wake() {
     let args = ["wake", "--device", EMULATOR];
     let (said, asked) = result_with(
         "wake-asleep",
@@ -107,6 +102,7 @@ fn a_screen_that_did_not_come_on_is_said_by_a_wake_that_exits_0() {
     );
     assert_eq!(said["device"], emulator(), "{said}");
     assert_eq!(said["verified"], false, "{said}");
+    fails_on_what_it_read(&said, "sim wake");
     assert!(
         why(&said).contains("mWakefulness=Asleep"),
         "the reason does not say what was read: {said}"
@@ -139,7 +135,7 @@ fn a_screen_that_did_not_come_on_is_said_by_a_wake_that_exits_0() {
 }
 
 #[test]
-fn a_screen_still_on_is_said_by_a_lock_that_exits_0() {
+fn a_screen_still_on_fails_the_lock() {
     let args = ["lock", "--device", EMULATOR];
     let (said, asked) = result_with(
         "lock-awake",
@@ -152,6 +148,7 @@ fn a_screen_still_on_is_said_by_a_lock_that_exits_0() {
     );
     assert_eq!(said["device"], emulator(), "{said}");
     assert_eq!(said["verified"], false, "{said}");
+    fails_on_what_it_read(&said, "sim lock");
     assert!(
         why(&said).contains("the screen is still on"),
         "the reason does not say what was read: {said}"
@@ -201,14 +198,14 @@ fn a_reverse_port_is_read_from_the_device_s_list() {
         "adb reverse --list does not show tcp:8081",
         "{said}"
     );
-    assert_eq!(said["after"], serde_json::json!({ "open": [] }), "{said}");
+    assert_eq!(said["after"]["open"], serde_json::json!([]), "{said}");
 
     let listed = "*reverse*--list*) echo 'UsbFfs tcp:8081 tcp:9000';;";
     let (said, _) = result_with("reverse-listed", listed, &open);
     assert_eq!(said["verified"], true, "{said}");
     assert_eq!(
-        said["after"],
-        serde_json::json!({ "open": [{ "devicePort": 8081, "hostPort": 9000 }] }),
+        said["after"]["open"],
+        serde_json::json!([{ "devicePort": 8081, "hostPort": 9000 }]),
         "{said}"
     );
 
@@ -235,7 +232,7 @@ fn a_reverse_port_is_read_from_the_device_s_list() {
 }
 
 #[test]
-fn a_navigation_that_did_not_switch_is_said_by_a_command_that_exits_0() {
+fn a_navigation_that_did_not_switch_fails_the_command() {
     let gesture = "*navigation_mode*) echo 2;;";
     let (said, asked) = result_with(
         "navigation-already",
@@ -263,6 +260,7 @@ fn a_navigation_that_did_not_switch_is_said_by_a_command_that_exits_0() {
         "the switch was not sent:\n{asked}"
     );
     assert_eq!(said["verified"], false, "{said}");
+    fails_on_what_it_read(&said, "sim navigation");
     assert!(
         why(&said).contains("the setting reads gesture"),
         "the reason does not say what was read: {said}"
@@ -289,9 +287,10 @@ fn defaults_written_are_read_from_their_file() {
             "device": null,
             "verb": "sim settings",
             "before": { "defaults": {} },
-            "after": { "defaults": { "language": "en" } },
+            "after": { "defaults": { "language": "en" }, "read": "settings-store" },
             "verified": true,
             "why": null,
+            "readOutcome": "matched",
         })
     );
     // reading them changes nothing and prints them where it always did

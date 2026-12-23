@@ -1,7 +1,9 @@
 //! The port forward a phone's runner is reached through, as `runner down`
 //! reads it before and after the stop.
 
+use super::runner::forward_still_recorded;
 use super::{Object, Runner, device};
+use crate::RunPlatform;
 use crate::outcome::{Verified, changes, fields};
 use smix_capsule::runner_rows::{forwards_on, recorded_forward};
 use smix_error::Cause;
@@ -59,7 +61,7 @@ impl Forward {
 
     fn read_after(self, runner: Runner) -> crate::outcome::Outcome {
         let now = recorded(self.id.as_deref(), self.port).map(|now| now.map(|(_, pid)| pid));
-        let (after, verified) = gone(runner.host_side(), self.port, now);
+        let (after, verified) = gone(runner.host_side(RunPlatform::Ios), self.port, now);
         let was = self.was.as_ref().ok().and_then(|was| was.as_ref());
         let on = runner.id.as_deref().or(was.map(|(id, _)| id.as_str()));
         let result = changes::RUNNER_DOWN.done(on.and_then(device), verified);
@@ -85,15 +87,13 @@ fn gone(
         "forward".into(),
         now.as_ref().ok().copied().flatten().into(),
     );
-    let verified = match (verified, now) {
-        (Verified::No(why), _) => Verified::No(why),
-        (Verified::Yes(_), Err(e)) => Verified::No(format!(
+    let verified = match (verified.split(), now) {
+        (Err(kept), _) => kept.into(),
+        (Ok(_), Err(e)) => Verified::unread(format!(
             "whether a port forward is still recorded on port {port} could not be read: {e}"
         )),
-        (Verified::Yes(_), Ok(Some(pid))) => Verified::No(format!(
-            "the ledger still records a port forward on port {port} (pid {pid}) after the stop"
-        )),
-        (seen @ Verified::Yes(_), Ok(None)) => seen,
+        (Ok(_), Ok(Some(pid))) => forward_still_recorded(port, pid),
+        (Ok(seen), Ok(None)) => seen.into(),
     };
     (Some(after), verified)
 }
@@ -102,6 +102,7 @@ fn gone(
 mod tests {
     use super::*;
     use serde_json::json;
+    use smix_runner_wire::{ReadOutcome, ReadValue};
 
     fn runner_gone() -> (Option<Object>, Verified) {
         (
@@ -122,14 +123,18 @@ mod tests {
         let (after, verified) = gone(runner_gone(), 22095, Ok(Some(4242)));
         assert_eq!(after.expect("read")["forward"], 4242);
         assert!(
-            matches!(&verified, Verified::No(why) if why.contains("pid 4242") && why.contains("port 22095")),
+            verified.read_outcome() == ReadOutcome::Differs
+                && verified
+                    .why()
+                    .is_some_and(|why| why.contains("pid 4242") && why.contains("port 22095")),
             "{verified:?}"
         );
 
         let (after, verified) = gone(runner_gone(), 22095, Err("not JSON".into()));
         assert!(after.expect("read")["forward"].is_null());
         assert!(
-            matches!(&verified, Verified::No(why) if why.contains("not JSON")),
+            verified.read_outcome() == ReadOutcome::Unread
+                && verified.why().is_some_and(|why| why.contains("not JSON")),
             "{verified:?}"
         );
     }
@@ -138,14 +143,22 @@ mod tests {
     fn what_the_runner_s_side_found_wrong_is_said_first() {
         let runner_left = (
             Some(fields!({ "port": 22095, "recorded": true, "answers": false })),
-            Verified::No("the ledger still records a runner".into()),
+            Verified::differs(
+                Cause::Smix,
+                ReadValue::flag(true),
+                "the ledger still records a runner",
+            ),
         );
         let (_, verified) = gone(runner_left, 22095, Ok(Some(4242)));
         assert_eq!(
             verified,
-            Verified::No("the ledger still records a runner".into())
+            Verified::differs(
+                Cause::Smix,
+                ReadValue::flag(true),
+                "the ledger still records a runner"
+            )
         );
-        let unread = (None, Verified::No("the ledger could not be read".into()));
+        let unread = (None, Verified::unread("the ledger could not be read"));
         let (after, _) = gone(unread, 22095, Ok(None));
         assert!(after.is_none());
     }

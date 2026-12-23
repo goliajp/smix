@@ -1,65 +1,16 @@
 //! Wiremock-based driver integration tests.
 
-use smix_driver::{HttpRunnerClient, SimctlDriver};
+use smix_driver::{HttpRunnerClient, SimctlDriver, TargetLook};
 use smix_error::FailureCode;
 use smix_input::{KeyName, SwipeDirection};
+use smix_screen::A11yNode;
 use smix_screen::Role;
-use smix_screen::{A11yNode, Rect};
 use smix_selector::{Modifiers, Pattern, Selector};
 use std::time::Duration;
 use wiremock::matchers::{body_json, body_partial_json, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-fn mk_node(label: Option<&str>, bounds: Rect, children: Vec<A11yNode>) -> A11yNode {
-    A11yNode {
-        visible_bounds: None,
-        touch_bounds: None,
-        hittable: None,
-        window: None,
-        unreadable_windows: None,
-        raw_type: "other".into(),
-        element_type_raw: 1,
-        role: None,
-        identifier: None,
-        label: label.map(String::from),
-        title: None,
-        placeholder_value: None,
-        value: None,
-        text: None,
-        bounds,
-        enabled: true,
-        selected: false,
-        checked: None,
-        has_focus: false,
-        visible: true,
-        children,
-    }
-}
-
-fn rect(x: f64, y: f64, w: f64, h: f64) -> Rect {
-    Rect { x, y, w, h }
-}
-
-fn tree_with_login() -> A11yNode {
-    let mut root = mk_node(
-        None,
-        rect(0.0, 0.0, 390.0, 844.0),
-        vec![mk_node(
-            Some("Login"),
-            rect(50.0, 100.0, 200.0, 40.0),
-            vec![],
-        )],
-    );
-    root.raw_type = "application".into();
-    root
-}
-
-fn text_sel(t: &str) -> Selector {
-    Selector::Text {
-        text: Pattern::text(t),
-        modifiers: Modifiers::default(),
-    }
-}
+use crate::driver_trees::{focused, mk_node, rect, text_sel, tree_with_login};
 
 fn driver_for(server: &MockServer) -> SimctlDriver {
     SimctlDriver::new(HttpRunnerClient::with_base(server.uri()))
@@ -184,8 +135,9 @@ async fn tap_resolves_then_tap_at_norm_coord() {
     server.verify().await;
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn tap_miss_returns_element_not_found_after_implicit_wait() {
+    crate::time_runs_faster::time_runs_faster();
     let server = MockServer::start().await;
     // Empty tree — selector "DoesNotExist" never resolves.
     let empty_tree = mk_node(None, rect(0.0, 0.0, 390.0, 844.0), vec![]);
@@ -195,20 +147,18 @@ async fn tap_miss_returns_element_not_found_after_implicit_wait() {
         .mount(&server)
         .await;
     let d = driver_for(&server);
-    // Override implicit wait via clock: 5s default. Since timer is real,
-    // we shorten by calling tap with a selector that fast-fails (root
-    // tree empty → all candidates fail). The poll loop sleeps 250ms but
-    // returns ELEMENT_NOT_FOUND after the 5s budget; we accept that wall
-    // time here (test takes ~5s).
+    let began = tokio::time::Instant::now();
     let err = d.tap(&text_sel("DoesNotExist"), None).await.unwrap_err();
     assert_eq!(err.code, FailureCode::ElementNotFound);
     assert!(err.message.contains("element not found"));
+    crate::time_runs_faster::looked_the_tap_bound(began);
 }
 
 // A list row held below the screen is in the tree and not on screen; the
 // miss says so and says to scroll, rather than "matched 0 nodes".
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn tap_miss_on_an_element_held_off_screen_says_to_scroll_to_it() {
+    crate::time_runs_faster::time_runs_faster();
     let server = MockServer::start().await;
     let tree = mk_node(
         None,
@@ -246,10 +196,13 @@ async fn fill_posts_the_whole_text_once_at_the_pace() {
     Mock::given(method("POST"))
         .and(path("/fill"))
         .and(body_json(serde_json::json!({
-            "selector": {"text": "Email"},
+            "selector": {"focused": true},
             "text": "u@x.com",
             "clearFirst": true,
-            "typingFrequency": smix_runner_client::FILL_PACE
+            "typingFrequency": smix_runner_client::FILL_PACE,
+            "readIntervalMs": smix_runner_client::route_limits::TYPED_READ_REST_MS,
+            "readBoundMs": smix_runner_client::route_limits::TYPED_READ_BOUND_MS,
+            "clearBoundMs": smix_runner_client::route_limits::CLEAR_BOUND_MS
         })))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
             "tree": null, "stages": null
@@ -258,9 +211,15 @@ async fn fill_posts_the_whole_text_once_at_the_pace() {
         .mount(&server)
         .await;
     let d = driver_for(&server);
-    d.fill(&text_sel("Email"), "u@x.com", None, true)
-        .await
-        .unwrap();
+    d.fill(
+        &focused(),
+        "u@x.com",
+        &smix_driver::TypedAsk::default(),
+        None,
+        true,
+    )
+    .await
+    .unwrap();
 }
 
 #[tokio::test]
@@ -296,29 +255,15 @@ async fn fill_with_id_selector_focus_taps_then_fills_focused() {
         .mount(&server)
         .await;
     let d = driver_for(&server);
-    d.fill(&id_sel("login-btn"), "Hello", None, true)
-        .await
-        .unwrap();
-}
-
-#[tokio::test]
-async fn clear_with_text_selector_takes_fast_path() {
-    // Pure Text selector hits /clear directly (mirroring fill
-    // fast path). No /tree, no /tap.
-    let server = MockServer::start().await;
-    Mock::given(method("POST"))
-        .and(path("/clear"))
-        .and(body_partial_json(serde_json::json!({
-            "selector": {"text": "Email"}
-        })))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
-            "tree": null, "stages": null
-        })))
-        .expect(1)
-        .mount(&server)
-        .await;
-    let d = driver_for(&server);
-    d.clear(&text_sel("Email"), None).await.unwrap();
+    d.fill(
+        &id_sel("login-btn"),
+        "Hello",
+        &smix_driver::TypedAsk::default(),
+        None,
+        true,
+    )
+    .await
+    .unwrap();
 }
 
 #[tokio::test]
@@ -351,7 +296,14 @@ async fn clear_with_id_selector_focus_taps_then_clears_focused() {
         .mount(&server)
         .await;
     let d = driver_for(&server);
-    d.clear(&id_sel("login-btn"), None).await.unwrap();
+    d.clear(
+        &id_sel("login-btn"),
+        &smix_driver::TypedAsk::default(),
+        None,
+        TargetLook::usual(),
+    )
+    .await
+    .unwrap();
 }
 
 #[tokio::test]
@@ -867,17 +819,14 @@ async fn system_popup_action_returns_false_on_runner_404_not_found() {
 async fn android_dispatch_override_explains_itself() {
     use smix_driver::AndroidDriver;
     use smix_runner_client::{HttpRunnerClient, TapMode};
-    use smix_selector::Selector;
 
     let driver = AndroidDriver::new(HttpRunnerClient::new(1));
     let err = smix_driver::Driver::tap_with_mode(
         &driver,
-        &Selector::Id {
-            id: "x".into(),
-            modifiers: Default::default(),
-        },
+        &id_sel("x"),
         TapMode::Resolve,
         None,
+        TargetLook::usual(),
     )
     .await
     .expect_err("dispatch has no meaning on Android");
@@ -897,26 +846,20 @@ async fn android_dispatch_override_explains_itself() {
     );
 }
 
-/// `--force-key-events` must actually change what Android does.
+/// `--force-key-events` changes how Android sends the characters, never
+/// which field they go to.
 ///
-/// The flag set a header for iOS and nothing at all for Android:
-/// `set_force_key_events` had an empty default on the trait and
-/// AndroidDriver never overrode it. So on Android the flag was inert
-/// twice over — no header to send, and no behaviour to change.
-///
-/// What it means here is skipping host-side focus resolution, since
-/// `/input-text` already types into the focused field. Resolving is
-/// precisely what fails for the callers who reach for this mode.
+/// The flag once made AndroidDriver skip resolving the named field and
+/// type into whatever held focus, so a field id that was not on screen
+/// passed and the text went elsewhere. Resolution now runs in both modes:
+/// against a port that answers nothing, both fail at the same stage with
+/// the same words.
 #[tokio::test]
-async fn android_key_events_mode_skips_focus_resolution() {
+async fn android_key_events_mode_still_resolves_the_named_field() {
     use smix_driver::{AndroidDriver, Driver};
     use smix_runner_client::HttpRunnerClient;
     use smix_selector::Selector;
 
-    // Port 1 answers nothing. With resolution ON, fill fails while
-    // resolving the selector; with it OFF, it fails at input_text.
-    // The two errors name different stages, which is the observable
-    // difference between the modes without a device.
     let selector = Selector::Id {
         id: "hidden-input".into(),
         modifiers: Default::default(),
@@ -924,25 +867,37 @@ async fn android_key_events_mode_skips_focus_resolution() {
 
     let resolving = AndroidDriver::new(HttpRunnerClient::new(1));
     let resolved_err = resolving
-        .fill(&selector, "hello", None, true)
+        .fill(
+            &selector,
+            "hello",
+            &smix_driver::TypedAsk::default(),
+            None,
+            true,
+        )
         .await
         .expect_err("no runner");
 
     let mut key_events = AndroidDriver::new(HttpRunnerClient::new(1));
     key_events.set_force_key_events(true);
     let key_err = key_events
-        .fill(&selector, "hello", None, true)
+        .fill(
+            &selector,
+            "hello",
+            &smix_driver::TypedAsk::default(),
+            None,
+            true,
+        )
         .await
         .expect_err("no runner");
 
-    assert!(
-        key_err.message.contains("key-events"),
-        "key-events mode must take its own path: {}",
-        key_err.message
-    );
-    assert_ne!(
+    assert_eq!(
         resolved_err.message, key_err.message,
-        "the flag changed nothing — both modes failed at the same stage"
+        "the flag took the fill down another path than resolving its field"
+    );
+    assert!(
+        !key_err.message.contains("key-events"),
+        "{}",
+        key_err.message
     );
 }
 
@@ -974,7 +929,9 @@ async fn android_sends_the_target_package_to_the_runner() {
 
     let mut driver = AndroidDriver::new(HttpRunnerClient::new(port));
     driver.set_target_bundle_id("jp.golia.app");
-    let _ = driver.tap_by_id("submit").await;
+    let _ = driver
+        .tap_by_id("submit", smix_driver::TargetLook::usual())
+        .await;
 
     let request = recorder.join().expect("recorder");
     let header = request
@@ -1005,7 +962,15 @@ async fn clear_first_is_asked_once_for_the_whole_text() {
         .mount(&server)
         .await;
     let d = driver_for(&server);
-    d.fill(&text_sel("Email"), "abc", None, true).await.unwrap();
+    d.fill(
+        &focused(),
+        "abc",
+        &smix_driver::TypedAsk::default(),
+        None,
+        true,
+    )
+    .await
+    .unwrap();
 }
 
 /// A live confirmation that could not be asked is not a confirmation.
@@ -1077,8 +1042,9 @@ fn tree_with_covered_login() -> A11yNode {
 /// The tree's "covered" is geometry; the runner's hit test on the element
 /// decides. A layer drawn on top that lets touches through must not cost a
 /// tap, and one that does not must refuse it without touching.
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_covered_target_is_tapped_only_when_the_runner_says_a_touch_reaches_it() {
+    crate::time_runs_faster::time_runs_faster();
     for (reaches, taps) in [(true, 1u64), (false, 0u64)] {
         let server = MockServer::start().await;
         Mock::given(method("GET"))

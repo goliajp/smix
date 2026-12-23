@@ -1,0 +1,12 @@
+{
+  "ok": true,
+  "device": {
+    "id": "emulator-5990",
+    "kind": "emulator"
+  },
+  "verb": "sim clear-data",
+  "before": null,
+  "after": null,
+  "verified": false,
+  "why": "an app's data is not readable from outside on Android without run-as on a debuggable build; the iOS sandbox is read back"
+}

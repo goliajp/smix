@@ -77,7 +77,7 @@ class PollTest {
         val clock = Clock()
         val (looks, display) = turned(clock, 0, 0, 1, 0)
         val held = Poll.untilItStays(3000, 50, 500, display, { it == 1 }, { clock.now }, { clock.advance(it) })
-        assertEquals(Poll.Held(0, stayed = false, left = 1), held)
+        assertEquals(Poll.Held(0, stayed = false, left = 1, before = 0), held)
         // looks begin every 55 ms; the first begun at or past 3000 ends it
         assertEquals(56, looks())
     }
@@ -87,7 +87,7 @@ class PollTest {
         val clock = Clock()
         val (looks, display) = turned(clock, 0, 0, 1)
         val held = Poll.untilItStays(3000, 50, 500, display, { it == 1 }, { clock.now }, { clock.advance(it) })
-        assertEquals(Poll.Held(1, stayed = true, left = 0), held)
+        assertEquals(Poll.Held(1, stayed = true, left = 0, before = 1), held)
         // first read as asked by the look begun at 110; the look begun at
         // 660 is the first one 500 ms after it
         assertEquals(13, looks())
@@ -99,7 +99,7 @@ class PollTest {
         val clock = Clock()
         val (looks, display) = turned(clock, 1, 1, 0, 1)
         val held = Poll.untilItStays(3000, 50, 500, display, { it == 1 }, { clock.now }, { clock.advance(it) })
-        assertEquals(Poll.Held(1, stayed = true, left = 1), held)
+        assertEquals(Poll.Held(1, stayed = true, left = 1, before = 1), held)
         // the second arrival is the look begun at 165; 500 ms on is 715
         assertEquals(14, looks())
     }
@@ -110,7 +110,7 @@ class PollTest {
         var looks = 0
         val display: (Long) -> Int = { _ -> looks += 1; clock.advance(5); if (clock.now > 2990) 1 else 0 }
         val held = Poll.untilItStays(3000, 50, 500, display, { it == 1 }, { clock.now }, { clock.advance(it) })
-        assertEquals(Poll.Held(1, stayed = true, left = 0), held)
+        assertEquals(Poll.Held(1, stayed = true, left = 0, before = 1), held)
         assertTrue("ended at ${clock.now}", clock.now in 3500L..3600L)
     }
 
@@ -119,7 +119,7 @@ class PollTest {
         val clock = Clock()
         val (looks, display) = turned(clock, 0)
         val held = Poll.untilItStays(200, 50, 500, display, { it == 1 }, { clock.now }, { clock.advance(it) })
-        assertEquals(Poll.Held(0, stayed = false, left = 0), held)
+        assertEquals(Poll.Held(0, stayed = false, left = 0, before = 0), held)
         assertEquals(5, looks())
     }
 }

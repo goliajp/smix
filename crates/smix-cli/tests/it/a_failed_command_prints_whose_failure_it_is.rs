@@ -123,7 +123,7 @@ fn a_failure_its_type_names() {
             code: "DRIVER_ERROR",
         })
         .collect();
-    assert_eq!(cases.len(), 16);
+    assert_eq!(cases.len(), 18);
     cases.push(Case {
         line: vec![
             "sim",
@@ -145,7 +145,7 @@ fn a_failure_its_type_names() {
         code: "DRIVER_ERROR",
         verb: "sim terminate".into(),
     });
-    assert_eq!(cases.len(), 18);
+    assert_eq!(cases.len(), 20);
     drive(&host, "typed", &cases);
 }
 

@@ -27,6 +27,7 @@ mod budget_cmd;
 mod cleanup_cmd;
 mod command_devices;
 mod footprint;
+mod front;
 mod host;
 mod host_files;
 mod host_remote;
@@ -34,6 +35,7 @@ mod host_view;
 mod process_entry;
 mod settings_cmd;
 mod sim_device;
+mod values_ahead;
 use sim_device::sim_action_device;
 mod accessibility_cmd;
 mod annotation_spec;
@@ -57,6 +59,7 @@ mod keyboard_cmd;
 mod locale_cmd;
 mod lock_cmd;
 mod log_sources;
+mod metro_config;
 mod navigation_cmd;
 mod not_for_this_kind;
 mod notification_cmd;
@@ -80,6 +83,7 @@ mod tree_note;
 mod window_cmd;
 use platform::RunPlatform;
 mod departures;
+mod destructive_consent;
 mod device_for;
 mod device_hub;
 mod device_in_use;
@@ -132,9 +136,9 @@ mod error;
 mod sim_guard;
 
 pub(crate) use args::{
-    AuthoringAction, CapsuleAction, Cli, Cmd, DiagnosticAction, FillArgs, FindArgs, PressKeyArgs,
-    RecordAction, RunArgs, RunnerAction, ScrollArgs, SimAction, TapArgs, TreeArgs, WaitForArgs,
-    parse_kv_pair, parse_on_off,
+    AuthoringAction, CapsuleAction, ClearArgs, Cli, Cmd, DiagnosticAction, FillArgs, FindArgs,
+    PressKeyArgs, RecordAction, RunArgs, RunnerAction, ScrollArgs, SimAction, TapArgs, TreeArgs,
+    WaitForArgs, parse_kv_pair, parse_on_off,
 };
 use cmd::diagnostic::cmd_diagnostic;
 use cmd::yaml::cmd_annotate;
@@ -172,7 +176,7 @@ async fn run_main() -> ExitCode {
         return host_remote::run(host, &cli, &std::env::args().collect::<Vec<_>>());
     }
     let (code, failure) = match run(cli).await {
-        Ok(code) => (code, None),
+        Ok(code) => (outcome::exit(code), None),
         Err(e) => e.exit(),
     };
     outcome::finish(code, failure.as_deref());
@@ -250,6 +254,7 @@ async fn run(cli: Cli) -> Result<ExitCode, CliError> {
         Cmd::Find(args) => return cmd::act::find(args).await,
         Cmd::WaitFor(args) => return cmd::act::wait_for(args).await,
         Cmd::Fill(args) => return cmd::act::fill(args).await,
+        Cmd::Clear(args) => return cmd::act::clear(args).await,
         Cmd::PressKey(args) => return cmd::act::press_key(args).await,
         Cmd::Scroll(args) => return cmd::act::scroll(args).await,
         Cmd::Pinch(args) => return cmd::act::pinch(args).await,
@@ -265,11 +270,9 @@ async fn run(cli: Cli) -> Result<ExitCode, CliError> {
         Cmd::SystemPopups { json, target } => {
             return cmd::screen::system_popups(json, target).await;
         }
-        Cmd::SystemPopupAction {
-            popup_id,
-            button_id,
-            target,
-        } => return cmd::screen::system_popup_action(popup_id, button_id, target).await,
+        Cmd::SystemPopupAction { popup, target } => {
+            return cmd::screen::system_popup_action(popup, target).await;
+        }
         Cmd::Run(args) => return cmd::run::run(args).await,
         Cmd::Migrate { paths, in_place } => {
             return migrate_cmd::cmd_migrate(paths, in_place).await;

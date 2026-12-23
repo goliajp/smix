@@ -13,6 +13,9 @@ use std::path::PathBuf;
 
 const ROSTER: &[&str] = &[
     "back",
+    // back with the reading the runner settled it by: the SDK holds a
+    // `dyn Driver` and judges back the way the command line does
+    "back_saying",
     "clear",
     // Replaced `scroll` in v10.2-C5. The scroll loop moved out of the
     // drivers into `smix_driver::scroll_until`, one for both platforms;
@@ -24,6 +27,11 @@ const ROSTER: &[&str] = &[
     // screen or launcher needs before an item comes loose.
     "drag",
     "fill",
+    // a fill whose target is a place: the flow's point, OCR and anchor forms
+    "fill_at",
+    // `fill` and `long_press` with how long to look for the target said by
+    // the caller, as `tap_for` is for `tap`.
+    "fill_for",
     "find",
     "find_all",
     "find_norm_coord",
@@ -34,6 +42,10 @@ const ROSTER: &[&str] = &[
     "hide_keyboard_saying",
     "long_press",
     "long_press_at_norm_coord",
+    "long_press_for",
+    // one look for a target that says whether the screen it read held the app,
+    // so an absence is judged only on a screen that was read
+    "look",
     // Mouse events, not touches (v20.0-C3): a desktop window's hover and
     // menus. Defaulted to a refusal, so a driver without a pointer says so.
     "mouse",
@@ -66,6 +78,9 @@ const ROSTER: &[&str] = &[
     "tap_at_norm_coord",
     "tap_burst",
     "tap_by_id",
+    // `tap` with how long to look for the target said by the caller;
+    // `tap` itself looks for the table's default and calls this.
+    "tap_for",
     "tap_with_mode",
     "tree",
     "wait_for",

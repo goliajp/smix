@@ -22,6 +22,8 @@ fn mk_node(label: &str, bounds: Rect) -> A11yNode {
         hittable: None,
         window: None,
         unreadable_windows: None,
+        unreadable_application_windows: None,
+        window_frame: None,
         raw_type: "other".into(),
         element_type_raw: 1,
         role: None,
@@ -88,6 +90,7 @@ fn bench_tap_request(c: &mut Criterion) {
             modifiers: Modifiers::default(),
         },
         mode: TapMode::Resolve,
+        look_bound_ms: None,
     };
     let json = serde_json::to_string(&req).unwrap();
     c.bench_function("TapRequest encode", |b| {

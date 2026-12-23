@@ -7,8 +7,6 @@
 //! - hoverAway
 //! ```
 
-use std::time::Duration;
-
 use serde_norway::Value;
 use smix_input::Mouse;
 use smix_sdk::{ExpectationFailure, FailureCode, FailureInit, Selector};
@@ -16,10 +14,6 @@ use smix_sdk::{ExpectationFailure, FailureCode, FailureInit, Selector};
 use crate::parser::selector_under;
 use crate::runtime::AppLike;
 use crate::{ParseError, Step};
-
-/// How long `hoverOn` waits for its element to appear, as `assertNotVisible`
-/// waits for one to leave.
-const APPEAR_WITHIN: Duration = Duration::from_secs(5);
 
 pub(crate) fn parse_on(v: &Value) -> Result<Step, ParseError> {
     match v {
@@ -41,7 +35,8 @@ pub(crate) async fn run_on<A: AppLike + ?Sized>(
     app: &A,
     selector: &Selector,
 ) -> Result<(), ExpectationFailure> {
-    app.wait_for(selector, APPEAR_WITHIN).await?;
+    app.wait_for(selector, smix_driver::TargetLook::usual())
+        .await?;
     let tree = app.tree().await?;
     let at = smix_host_coord_resolver::resolve_to_norm_point_in_box(&tree, selector, (0.5, 0.5))
         .map_err(|e| {

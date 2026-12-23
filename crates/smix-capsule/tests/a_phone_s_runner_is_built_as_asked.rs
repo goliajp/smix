@@ -1,11 +1,13 @@
 //! The `xcodebuild` a bring-up on a phone starts is given the team and
-//! the bundle id prefix it was asked for, and a refused install is said
-//! from what the build wrote.
+//! the bundle id prefix it was asked for, and a refused install or a
+//! phone that would not turn on automation mode is said from what the
+//! build wrote.
 //!
 //! Each case runs the real bring-up in a process of its own, under a
 //! disposable machine directory, with stand-ins on `PATH` for the port
-//! forwarder and for `xcodebuild`, which writes down what it was given.
-//! No device is asked anything.
+//! forwarder, for `xcodebuild`, which writes down what it was given, and
+//! for `xcrun`, which writes down every call and lists the one made-up
+//! simulator. No device is asked anything.
 #![cfg(unix)]
 
 mod standins;
@@ -13,11 +15,12 @@ mod standins;
 use smix_capsule::runner::{
     BringUpForwardingThrough, RunnerTarget, UpOptions, build_record, machine_leases, up_on_with,
 };
+use smix_lease::Resource;
 use smix_lease::store::LeaseDir;
-use smix_lease::{ProcIdentity, Resource};
 use standins::{
-    CASE, Started, WAITS, a_port_answering_now, a_port_answering_once, bring_up_in, executable,
-    forwards, gone_within, pids_in,
+    CASE, RECORDS_AND_LISTS, Started, WAITS, a_port_answering_now, a_port_answering_once,
+    bring_up_in, ended, executable, forwards, gone_within, listing, pids_in, rows, xcrun_calls,
+    xcrun_never_asked,
 };
 use std::path::Path;
 use std::time::Duration;
@@ -29,6 +32,10 @@ const PREFIX: &str = "SMIX_TEST_BUNDLE_PREFIX";
 
 /// What the device is known to say when it refuses the install.
 const REFUSED_INSTALL: &str = include_str!("data/a-refused-install.txt");
+
+/// What a phone's test runner is known to say when it gave up turning on
+/// automation mode.
+const AUTOMATION_MODE: &str = include_str!("data/automation-mode-timed-out.txt");
 
 /// Writes its arguments one to a line beside itself, says what the file
 /// beside it holds, and fails as a build does. It takes a moment to fail:
@@ -59,7 +66,7 @@ fn the_bring_up() {
         },
     );
     match result {
-        Ok(()) => println!("bring-up ended: up"),
+        Ok(_) => println!("bring-up ended: up"),
         Err(why) => println!("bring-up error: {why}"),
     }
 }
@@ -71,6 +78,8 @@ fn a_phone_checkout() -> (tempfile::TempDir, Started) {
     executable(&root.join("forwarder"), WAITS);
     executable(&root.join("xcodebuild"), RECORDS_AND_FAILS);
     std::fs::write(root.join("xcodebuild.says"), REFUSED_INSTALL).expect("what the build says");
+    executable(&root.join("xcrun"), RECORDS_AND_LISTS);
+    std::fs::write(root.join("xcrun.lists"), listing(SIMULATOR)).expect("what the listing says");
     let started = Started {
         pid_files: vec![root.join("forwarder.pids")],
         children: Vec::new(),
@@ -130,6 +139,7 @@ fn a_prefix_reaches_xcodebuild_once_and_a_refused_install_is_said_first() {
         "phone",
         &[(PREFIX, "com.example.team")],
     );
+    xcrun_never_asked(root, &said);
 
     let argv = argv_given(root, &said);
     signed_for_the_phone(&argv);
@@ -183,6 +193,37 @@ fn a_prefix_reaches_xcodebuild_once_and_a_refused_install_is_said_first() {
     );
 }
 
+/// The phone's test runner gave up turning on automation mode: the
+/// failure says the switch is the likely reason, and keeps the line.
+#[test]
+fn a_phone_that_would_not_turn_on_automation_mode_names_the_switch_as_likely() {
+    if std::env::var(CASE).is_ok() {
+        return the_bring_up();
+    }
+    let (dir, _started) = a_phone_checkout();
+    let root = dir.path();
+    std::fs::write(root.join("xcodebuild.says"), AUTOMATION_MODE).expect("what the build says");
+    let said = bring_up_in(
+        root,
+        "a_phone_that_would_not_turn_on_automation_mode_names_the_switch_as_likely",
+        "phone",
+        &[],
+    );
+    xcrun_never_asked(root, &said);
+    let leads = format!(
+        "bring-up error: likely: UI Automation is off on {PHONE} (Settings → Developer → \
+         Enable UI Automation)."
+    );
+    assert!(said.contains(&leads), "{said}");
+    assert!(
+        said.contains(
+            "xcodebuild said: The test runner failed to initialize for UI testing. \
+             (Underlying Error: Timed out while enabling automation mode.)"
+        ),
+        "the line xcodebuild wrote is not kept:\n{said}"
+    );
+}
+
 #[test]
 fn a_build_with_no_prefix_is_given_none() {
     if std::env::var(CASE).is_ok() {
@@ -195,6 +236,7 @@ fn a_build_with_no_prefix_is_given_none() {
         "phone",
         &[],
     );
+    xcrun_never_asked(dir.path(), &said);
     let argv = argv_given(dir.path(), &said);
     signed_for_the_phone(&argv);
     assert_eq!(
@@ -220,6 +262,7 @@ fn a_port_somebody_already_holds_stops_the_bring_up_before_a_forwarder_is_starte
         "held",
         &[],
     );
+    xcrun_never_asked(root, &said);
     assert!(
         said.contains("bring-up error: port ") && said.contains(" already takes connections"),
         "the bring-up did not refuse by naming the port that is held:\n{said}"
@@ -235,18 +278,6 @@ fn a_port_somebody_already_holds_stops_the_bring_up_before_a_forwarder_is_starte
     );
     let rows = forwards(&LeaseDir::at(root.join("leases")), PHONE);
     assert!(rows.is_empty(), "{rows:?}\n{said}");
-}
-
-/// A process that has ended, for a row to name.
-fn ended() -> ProcIdentity {
-    let mut child = std::process::Command::new("true").spawn().expect("true");
-    let pid = child.id();
-    child.wait().expect("reap");
-    ProcIdentity {
-        pid,
-        started_at: "Thu Jan  1 00:00:00 1970".into(),
-        cmd: "xcodebuild test".into(),
-    }
 }
 
 /// A hard cycle, in the process `bring_up_in` started: the ledger the
@@ -294,15 +325,6 @@ fn the_cycle(case: &str) {
     }
 }
 
-fn rows(root: &Path, device: &str, is: impl Fn(&Resource) -> bool) -> usize {
-    smix_lease::store::read(&LeaseDir::at(root.join("leases")), device)
-        .expect("read the ledger")
-        .iter()
-        .flat_map(|l| l.known_resources())
-        .filter(|r| is(r))
-        .count()
-}
-
 /// A hard cycle built the runner for a simulator destination with the
 /// phone's id, signed by nobody.
 #[test]
@@ -318,6 +340,7 @@ fn a_hard_cycle_on_a_phone_builds_the_runner_as_it_was_recorded_built() {
         "built",
         &[],
     );
+    xcrun_never_asked(root, &said);
     let argv = argv_given(root, &said);
     signed_for_the_phone(&argv);
     assert_eq!(
@@ -345,6 +368,7 @@ fn a_hard_cycle_on_a_phone_with_no_record_of_how_it_was_built_is_refused_by_name
         "unsaid",
         &[],
     );
+    xcrun_never_asked(root, &said);
     assert!(
         !root.join("xcodebuild.argv").exists(),
         "a build was started for a phone nobody said how to sign:\n{said}"
@@ -353,7 +377,7 @@ fn a_hard_cycle_on_a_phone_with_no_record_of_how_it_was_built_is_refused_by_name
         "cycle error: the runner on ".to_string(),
         "does not say which team signed it".to_string(),
         format!("smix runner down --device {PHONE}"),
-        format!("smix runner up --device {PHONE} --team <TEAM>"),
+        format!("smix runner up --device {PHONE} --app <bundle-id> --team <TEAM>"),
     ] {
         assert!(said.contains(&part), "{part:?} is missing:\n{said}");
     }
@@ -388,6 +412,18 @@ fn a_hard_cycle_on_a_simulator_is_built_unsigned_for_its_id() {
         destination.and_then(|at| argv.get(at + 1)),
         Some(&format!("id={SIMULATOR}")),
         "{argv:#?}"
+    );
+    let scheme = argv.iter().position(|a| a == "-scheme");
+    assert_eq!(
+        scheme.and_then(|at| argv.get(at + 1)).map(String::as_str),
+        Some("SmixRunnerWatch"),
+        "the scheme is not the one the listing's watch runtime picks: {argv:#?}"
+    );
+    let calls = xcrun_calls(root);
+    assert_eq!(
+        calls,
+        ["simctl list devices -j"],
+        "simctl was not asked for the device listing exactly once:\n{said}"
     );
     assert_eq!(
         count(&argv, |a| a.starts_with("DEVELOPMENT_TEAM=")

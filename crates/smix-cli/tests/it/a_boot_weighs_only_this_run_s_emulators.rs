@@ -29,18 +29,28 @@ impl Drop for Others {
 /// Start `OTHERS` stand-in emulators whose AVDs are not in `host`'s AVD
 /// home, and wait until the process table shows each one's command line.
 pub(super) fn another_run_s_emulators(host: &Host, prefix: &str) -> Others {
+    let base = 30_000 + u16::try_from(std::process::id() % 1000).expect("under 1000") * 10;
+    let wanted: Vec<_> = (0..OTHERS)
+        .map(|i| (format!("{prefix}-{i}"), base + i))
+        .collect();
+    emulators_in_the_process_table(host, &wanted)
+}
+
+/// Start a stand-in emulator for each AVD and port, and wait until the
+/// process table shows each one's command line.
+pub(super) fn emulators_in_the_process_table(host: &Host, wanted: &[(String, u16)]) -> Others {
     // read by the shell, never executed itself: its path is what makes the
     // command line an emulator's
     let stand_in = host.dir.path().join("qemu-system-stand-in");
     std::fs::write(&stand_in, "while :; do sleep 1; done\n").expect("the temp dir is writable");
-    let base = 30_000 + u16::try_from(std::process::id() % 1000).expect("under 1000") * 10;
     let others = Others(
-        (0..OTHERS)
-            .map(|i| {
+        wanted
+            .iter()
+            .map(|(avd, port)| {
                 Command::new("/bin/sh")
                     .arg(&stand_in)
-                    .args(["-avd", &format!("{prefix}-{i}"), "-port"])
-                    .arg((base + i).to_string())
+                    .args(["-avd", avd, "-port"])
+                    .arg(port.to_string())
                     .spawn()
                     .expect("sh runs")
             })
@@ -50,14 +60,15 @@ pub(super) fn another_run_s_emulators(host: &Host, prefix: &str) -> Others {
     loop {
         let seen = smix_adb::emulator_processes()
             .iter()
-            .filter(|p| p.avd.starts_with(prefix) && p.serial().is_some())
+            .filter(|p| wanted.iter().any(|(avd, _)| *avd == p.avd) && p.serial().is_some())
             .count();
-        if seen == usize::from(OTHERS) {
+        if seen == wanted.len() {
             return others;
         }
         assert!(
             Instant::now() < until,
-            "the process table shows {seen} of the {OTHERS} stand-in emulators"
+            "the process table shows {seen} of the {} stand-in emulators",
+            wanted.len()
         );
         std::thread::sleep(Duration::from_millis(10));
     }

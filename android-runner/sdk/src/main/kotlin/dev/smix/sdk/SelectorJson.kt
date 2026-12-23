@@ -12,9 +12,3 @@ import kotlinx.serialization.json.Json
  */
 internal fun encodeSelectorJson(selector: Selector): String =
     Json.encodeToString(SelectorSerializer, selector)
-
-/**
- * Encode an [A11yNode] tree to JSON for the FFI boundary.
- */
-internal fun encodeTreeJson(tree: A11yNode): String =
-    Json.encodeToString(A11yNode.serializer(), tree)

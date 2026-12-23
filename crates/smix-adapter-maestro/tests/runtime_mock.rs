@@ -20,10 +20,15 @@ use smix_adapter_maestro::{
     Adapter, AppLike, RunError, RunStepReport, parse_flow_file, parse_flow_yaml,
 };
 use smix_sdk::{ExpectationFailure, FailureCode, FailureInit, KeyName, Selector, SwipeDirection};
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::Duration;
+
+#[path = "runtime_mock/flow_typing.rs"]
+mod flow_typing;
+#[path = "runtime_mock/flow_typing_place.rs"]
+mod flow_typing_place;
 
 // --------------------------------------------------------------------
 // MockApp — hand-rolled AppLike capturing call sequence.
@@ -41,8 +46,6 @@ enum MockCall {
     ClearUserDefaults(String, Vec<String>),
     /// `App::find_by_text_ocr(text, locales)` (OCR sense layer).
     FindByTextOcr(String, Vec<String>),
-    /// `App::find_norm_coord(selector)` (anchor resolution).
-    FindNormCoord(Selector),
     /// `App::webview_eval(js)` (Option A debug bridge).
     WebViewEval(String),
     /// `App::go_back` — navigation back, NOT a keystroke.
@@ -50,6 +53,10 @@ enum MockCall {
     TapAtCoord(f64, f64),
     Fill(Selector, String),
     SetText(Selector, String),
+    /// `App::fill_at(point, text)`: typed at a place.
+    FillAt((f64, f64), String),
+    /// `App::set_text_at(point, text)`.
+    SetTextAt((f64, f64), String),
     PressKey(KeyName),
     Scroll(Selector, SwipeDirection, smix_driver::ScrollUntil),
     WaitFor(Selector, Duration),
@@ -79,17 +86,13 @@ enum MockCall {
     KeyCombo(smix_input::KeyCombo),
     /// `App::scroll_screen(direction)`.
     ScrollScreen(SwipeDirection),
-    /// `App::assert_not_visible(selector)`. Adapter only records
-    /// the call; the per-selector pass/fail is injected via
-    /// `with_assert_not_visible_failure`.
-    AssertNotVisible(Selector),
     /// `App::hide_keyboard`.
     HideKeyboard,
     /// `App::screenshot`.
     Screenshot,
-    /// `App::foreground(bundle)`.
+    /// `App::foreground_and_read(bundle, front)`.
     Foreground(String),
-    /// `App::launch_app_with_options(opts)`.
+    /// `App::launch_and_read(opts)`.
     LaunchAppWithOptions(smix_sdk::LaunchAppOptions),
     /// `App::set_clipboard(text)`.
     SetClipboard(String),
@@ -101,7 +104,7 @@ enum MockCall {
     DoubleTap(Selector),
     /// `App::tap_burst(selector, times, intervalMs, holdMs)`.
     TapBurst(Selector, u32, Option<u32>, Option<u32>),
-    /// `App::long_press(selector, duration)`.
+    /// `AppLike::long_press(selector, duration)`.
     LongPress(Selector, Duration),
     LongPressCapturing(Selector, Duration),
     /// `App::set_location(lat, lng)`.
@@ -135,33 +138,11 @@ enum MockCall {
     GetClipboard,
 }
 
-/// A flat grayscale PNG, standing in for a device screenshot.
-fn mock_png(shade: u8) -> Vec<u8> {
-    mock_png_sized(64, 64, |_, _| shade)
-}
-
-/// A grayscale PNG built from a pixel callback — the frame fixtures for
-/// quiescence, where what matters is which samples differ between frames.
-fn mock_png_sized(width: u32, height: u32, mut pixel: impl FnMut(u32, u32) -> u8) -> Vec<u8> {
-    let mut out = Vec::new();
-    {
-        let mut encoder = png::Encoder::new(&mut out, width, height);
-        encoder.set_color(png::ColorType::Grayscale);
-        encoder.set_depth(png::BitDepth::Eight);
-        let mut writer = encoder.write_header().unwrap();
-        let mut data = Vec::with_capacity((width * height) as usize);
-        for y in 0..height {
-            for x in 0..width {
-                data.push(pixel(x, y));
-            }
-        }
-        writer.write_image_data(&data).unwrap();
-    }
-    out
-}
-
 struct MockApp {
     calls: Mutex<Vec<MockCall>>,
+    typing_asks: Mutex<Vec<smix_sdk::TypedAsk>>,
+    typing_masks: bool,
+    typing_answers: Mutex<VecDeque<Result<smix_sdk::TypedRead, ExpectationFailure>>>,
     /// When set, `fill` fails quoting what it was given, the way the
     /// Android runner's refusal quotes the typed text and what the field held.
     fill_quotes_its_text: Mutex<bool>,
@@ -188,7 +169,7 @@ struct MockApp {
     /// target_fail_count, current_call_count). tap() returns fail while
     /// current < target, then success. Used to model retry semantics.
     tap_failures_n_times: Mutex<HashMap<String, (FailureCode, u32, u32)>>,
-    /// Describe_selector-keyed: if present, assert_not_visible
+    /// Describe_selector-keyed: if present, wait_for_not_visible
     /// raises AssertionFailed for that selector. Missing key = Ok.
     assert_not_visible_failures: Mutex<HashMap<String, ()>>,
     /// `wait_for` on these selectors (by description) times out this many
@@ -208,10 +189,14 @@ struct MockApp {
     /// Canned return for `find_by_text_ocr`. None = OCR miss
     /// (default). Tests set via `set_ocr_result(Some(OcrFrame{...}))`.
     ocr_result: Mutex<Option<smix_sdk::OcrFrame>>,
-    /// Canned return for `find_norm_coord` (used by
-    /// AnchorRelative). Default `Some((0.5, 0.5))` (center) so adapter
-    /// dispatch always finds an anchor unless tests override.
-    anchor_coord: Mutex<Option<(f64, f64)>>,
+    /// How many `find_by_text_ocr` calls read nothing before `ocr_result`.
+    ocr_misses: Mutex<usize>,
+    /// When set, what `find_by_text_ocr` answers once a place was tapped:
+    /// words that moved, or are no longer read, after the tap.
+    ocr_after_tap: Mutex<Option<Option<smix_sdk::OcrFrame>>>,
+    /// How long after a tap at a place `ocr_after_tap` is on the screen.
+    ocr_moves_for: Mutex<std::time::Duration>,
+    tapped_at: Mutex<Option<tokio::time::Instant>>,
     /// Canned return for `webview_eval`. Defaults to JSON
     /// `null`; tests set via `with_webview_result(serde_json::json!(...))`.
     webview_result: Mutex<serde_json::Value>,
@@ -239,8 +224,8 @@ struct MockApp {
     /// where it starts. A tap on `move-it` adds `move_by` to it.
     input_shift: Mutex<f64>,
     move_by: Mutex<f64>,
-    /// A tap on `fixture-input` itself moves it by `move_by`: a tap that
-    /// landed and started a transition.
+    /// A tap on `fixture-input` itself, by its id or at a place, moves it by
+    /// `move_by`: a tap that landed and started a transition.
     input_moves_when_tapped: Mutex<bool>,
     /// `fab`, a 100-wide button wholly on the 1000-wide screen until this
     /// long after the mock was made, then docked with 40 of it past the
@@ -259,12 +244,30 @@ struct MockApp {
     last_screenshot_check: Mutex<Option<(smix_sdk::ScreenshotCompare, Option<smix_sdk::CropTo>)>>,
     /// When set, `scroll` fails with this code.
     scroll_failure: Mutex<Option<FailureCode>>,
+    /// How many times `tree` was read.
+    tree_reads: Mutex<usize>,
+    /// The read of `tree` `fixture-input` is first in; earlier ones are
+    /// without it.
+    input_from_read: Mutex<usize>,
+    /// When set, the tree's root has no area: the app frame is unknown.
+    app_frame_from_read: Mutex<usize>,
+    /// How long each `tap` was told to look for its target, in order.
+    tap_look_fors: Mutex<Vec<Duration>>,
+    /// When set, `tap_at_coord` fails with this code.
+    tap_at_coord_failure: Mutex<Option<FailureCode>>,
+    /// When set, the tree holds `cut`, a 400-wide row whose box runs from
+    /// x 900 past the 1000-wide screen's right edge: 100 of it shows, and
+    /// the middle of its box is off the screen.
+    cut_by_the_edge: Mutex<bool>,
 }
 
 impl MockApp {
     fn new() -> Self {
         Self {
             calls: Mutex::new(Vec::new()),
+            typing_asks: Mutex::default(),
+            typing_masks: false,
+            typing_answers: Mutex::default(),
             fill_quotes_its_text: Mutex::new(false),
             find_returns: Mutex::new(HashMap::new()),
             find_error_selectors: Mutex::new(std::collections::HashSet::new()),
@@ -278,7 +281,10 @@ impl MockApp {
             find_visible_n_times: Mutex::new(HashMap::new()),
             clipboard: Mutex::new(String::new()),
             ocr_result: Mutex::new(None),
-            anchor_coord: Mutex::new(Some((0.5, 0.5))),
+            ocr_misses: Mutex::new(0),
+            ocr_after_tap: Mutex::new(None),
+            ocr_moves_for: Mutex::new(std::time::Duration::ZERO),
+            tapped_at: Mutex::new(None),
             webview_result: Mutex::new(serde_json::Value::Null),
             screenshot_frames: Mutex::new(Vec::new()),
             screenshot_calls: Mutex::new(0),
@@ -295,7 +301,37 @@ impl MockApp {
             last_masks: Mutex::new(Vec::new()),
             last_screenshot_check: Mutex::new(None),
             scroll_failure: Mutex::new(None),
+            tree_reads: Mutex::new(0),
+            input_from_read: Mutex::new(1),
+            app_frame_from_read: Mutex::new(1),
+            tap_look_fors: Mutex::new(Vec::new()),
+            tap_at_coord_failure: Mutex::new(None),
+            cut_by_the_edge: Mutex::new(false),
         }
+    }
+
+    fn typing_answer(
+        &self,
+        ask: &smix_sdk::TypedAsk,
+    ) -> Result<smix_sdk::TypedRead, ExpectationFailure> {
+        self.typing_asks.lock().unwrap().push(ask.clone());
+        self.typing_answers
+            .lock()
+            .unwrap()
+            .pop_front()
+            .unwrap_or_else(|| Ok(smix_sdk::TypedRead::unread("a stand-in reads nothing")))
+    }
+
+    /// The tap a fill at a place makes itself, recorded as the flow's are.
+    async fn tap_the_place(
+        &self,
+        (nx, ny): (f64, f64),
+        tap: smix_sdk::PlaceTap,
+    ) -> Result<(), ExpectationFailure> {
+        if tap == smix_sdk::PlaceTap::Make {
+            AppLike::tap_at_coord(self, nx, ny).await?;
+        }
+        Ok(())
     }
 
     fn with_scroll_failure(self, code: FailureCode) -> Self {
@@ -424,6 +460,11 @@ impl MockApp {
         self
     }
 
+    fn with_tap_at_coord_failure(self, code: FailureCode) -> Self {
+        *self.tap_at_coord_failure.lock().unwrap() = Some(code);
+        self
+    }
+
     fn with_platform(self, p: smix_driver::Platform) -> Self {
         *self.platform.lock().unwrap() = p;
         self
@@ -431,6 +472,19 @@ impl MockApp {
 
     fn calls(&self) -> Vec<MockCall> {
         self.calls.lock().unwrap().clone()
+    }
+}
+
+/// A launch read back with `app` in front.
+fn in_front(app: &str) -> smix_sdk::lifecycle_read::LaunchRead {
+    smix_sdk::lifecycle_read::LaunchRead {
+        verdict: Ok(()),
+        running: Some(app.to_string()),
+        front: Some(app.to_string()),
+        read_through: vec!["the mock"],
+        over: None,
+        took: Duration::ZERO,
+        read_once: false,
     }
 }
 
@@ -442,7 +496,8 @@ impl AppLike for MockApp {
     async fn pixels_per_point(&self) -> Result<f64, ExpectationFailure> {
         Ok(*self.pixels_per_point.lock().unwrap())
     }
-    async fn tap(&self, selector: &Selector) -> Result<(), ExpectationFailure> {
+    async fn tap(&self, selector: &Selector, look_for: Duration) -> Result<(), ExpectationFailure> {
+        self.tap_look_fors.lock().unwrap().push(look_for);
         if matches!(selector, Selector::Id { id, .. }
             if id == "move-it"
                 || (id == "fixture-input" && *self.input_moves_when_tapped.lock().unwrap()))
@@ -490,7 +545,7 @@ impl AppLike for MockApp {
         }
         Ok(())
     }
-    async fn tap_xcui(&self, id: &str) -> Result<(), ExpectationFailure> {
+    async fn tap_xcui(&self, id: &str, _: Duration) -> Result<(), ExpectationFailure> {
         self.calls
             .lock()
             .unwrap()
@@ -535,17 +590,18 @@ impl AppLike for MockApp {
                 ..FailureInit::caused_by(code.usual_cause())
             }));
         }
+        let tapped = *self.tapped_at.lock().unwrap();
+        if let Some(after) = *self.ocr_after_tap.lock().unwrap()
+            && tapped.is_some_and(|at| at.elapsed() >= *self.ocr_moves_for.lock().unwrap())
+        {
+            return Ok(after);
+        }
+        let mut misses = self.ocr_misses.lock().unwrap();
+        if *misses > 0 {
+            *misses -= 1;
+            return Ok(None);
+        }
         Ok(*self.ocr_result.lock().unwrap())
-    }
-    async fn find_norm_coord(
-        &self,
-        selector: &Selector,
-    ) -> Result<Option<(f64, f64)>, ExpectationFailure> {
-        self.calls
-            .lock()
-            .unwrap()
-            .push(MockCall::FindNormCoord(selector.clone()));
-        Ok(*self.anchor_coord.lock().unwrap())
     }
     async fn webview_eval(&self, js: &str) -> Result<serde_json::Value, ExpectationFailure> {
         self.calls
@@ -563,6 +619,17 @@ impl AppLike for MockApp {
             .lock()
             .unwrap()
             .push(MockCall::TapAtCoord(nx, ny));
+        *self.tapped_at.lock().unwrap() = Some(tokio::time::Instant::now());
+        if *self.input_moves_when_tapped.lock().unwrap() {
+            *self.input_shift.lock().unwrap() += *self.move_by.lock().unwrap();
+        }
+        if let Some(code) = *self.tap_at_coord_failure.lock().unwrap() {
+            return Err(ExpectationFailure::new(FailureInit {
+                code: Some(code),
+                message: format!("mock tap_at_coord failure {code:?}"),
+                ..FailureInit::caused_by(code.usual_cause())
+            }));
+        }
         Ok(smix_driver::ScreenAtTouch::Unseen)
     }
     async fn double_tap_at_coord(
@@ -584,7 +651,12 @@ impl AppLike for MockApp {
             .push(MockCall::LongPressAtCoord(nx, ny, duration_ms));
         Ok(smix_driver::ScreenAtTouch::Unseen)
     }
-    async fn fill(&self, selector: &Selector, text: &str) -> Result<(), ExpectationFailure> {
+    async fn fill(
+        &self,
+        selector: &Selector,
+        text: &str,
+        ask: &smix_sdk::TypedAsk,
+    ) -> Result<smix_sdk::TypedRead, ExpectationFailure> {
         self.calls
             .lock()
             .unwrap()
@@ -600,14 +672,47 @@ impl AppLike for MockApp {
                 ..FailureInit::caused_by(FailureCode::DriverError.usual_cause())
             }));
         }
-        Ok(())
+        self.typing_answer(ask)
     }
-    async fn set_text(&self, selector: &Selector, text: &str) -> Result<(), ExpectationFailure> {
+    async fn set_text(
+        &self,
+        selector: &Selector,
+        text: &str,
+        ask: &smix_sdk::TypedAsk,
+    ) -> Result<smix_sdk::TypedRead, ExpectationFailure> {
         self.calls
             .lock()
             .unwrap()
             .push(MockCall::SetText(selector.clone(), text.to_string()));
-        Ok(())
+        self.typing_answer(ask)
+    }
+    async fn fill_at(
+        &self,
+        point: (f64, f64),
+        text: &str,
+        ask: &smix_sdk::TypedAsk,
+        tap: smix_sdk::PlaceTap,
+    ) -> Result<smix_sdk::TypedRead, ExpectationFailure> {
+        self.tap_the_place(point, tap).await?;
+        self.calls
+            .lock()
+            .unwrap()
+            .push(MockCall::FillAt(point, text.to_string()));
+        self.typing_answer(ask)
+    }
+    async fn set_text_at(
+        &self,
+        point: (f64, f64),
+        text: &str,
+        ask: &smix_sdk::TypedAsk,
+        tap: smix_sdk::PlaceTap,
+    ) -> Result<smix_sdk::TypedRead, ExpectationFailure> {
+        self.tap_the_place(point, tap).await?;
+        self.calls
+            .lock()
+            .unwrap()
+            .push(MockCall::SetTextAt(point, text.to_string()));
+        self.typing_answer(ask)
     }
     async fn press_key(&self, key: KeyName) -> Result<(), ExpectationFailure> {
         self.calls.lock().unwrap().push(MockCall::PressKey(key));
@@ -661,6 +766,27 @@ impl AppLike for MockApp {
             }));
         }
         Ok(())
+    }
+    async fn absent(
+        &self,
+        selector: &Selector,
+        bound: Duration,
+    ) -> Result<smix_driver::absence::Gone, ExpectationFailure> {
+        let key = smix_sdk::describe_selector(selector);
+        let fails = self
+            .assert_not_visible_failures
+            .lock()
+            .unwrap()
+            .contains_key(&key);
+        let first_read_look = !fails && !self.find(selector).await?;
+        if !first_read_look {
+            self.wait_for_not_visible(selector, bound).await?;
+        }
+        Ok(smix_driver::absence::Gone {
+            first_read_look,
+            application_windows: None,
+            unread_looks: 0,
+        })
     }
     async fn wait_for_not_visible(
         &self,
@@ -755,12 +881,20 @@ impl AppLike for MockApp {
             .push(MockCall::Launch(bundle_id.to_string()));
         Ok(())
     }
-    async fn terminate(&self, bundle_id: &str) -> Result<(), ExpectationFailure> {
+    async fn stop_and_read(
+        &self,
+        bundle_id: &str,
+    ) -> Result<smix_sdk::lifecycle_read::StopRead, ExpectationFailure> {
         self.calls
             .lock()
             .unwrap()
             .push(MockCall::Terminate(bundle_id.to_string()));
-        Ok(())
+        Ok(smix_sdk::lifecycle_read::StopRead {
+            verdict: Ok(()),
+            read_through: "the mock",
+            took: Duration::ZERO,
+            read_once: true,
+        })
     }
     async fn launch_fresh(
         &self,
@@ -801,6 +935,9 @@ impl AppLike for MockApp {
             .push(MockCall::OpenUrl(url.to_string()));
         Ok(())
     }
+    async fn reset_app_data_at(&self, url: &str) -> Result<(), ExpectationFailure> {
+        self.open_url(url).await
+    }
     async fn system_popups(&self) -> Result<Vec<smix_sdk::SystemPopup>, ExpectationFailure> {
         Ok(self.popups.lock().unwrap().clone())
     }
@@ -811,22 +948,29 @@ impl AppLike for MockApp {
     ) -> Result<bool, ExpectationFailure> {
         Ok(true)
     }
-    async fn foreground(&self, bundle_id: &str) -> Result<(), ExpectationFailure> {
+    async fn foreground_and_read(
+        &self,
+        bundle_id: &str,
+        _front: Option<&str>,
+    ) -> Result<smix_sdk::lifecycle_read::LaunchRead, ExpectationFailure> {
         self.calls
             .lock()
             .unwrap()
             .push(MockCall::Foreground(bundle_id.to_string()));
-        Ok(())
+        Ok(in_front(bundle_id))
     }
-    async fn launch_app_with_options(
+    async fn launch_and_read(
         &self,
         opts: &smix_sdk::LaunchAppOptions,
-    ) -> Result<Vec<String>, ExpectationFailure> {
+    ) -> Result<smix_sdk::lifecycle_read::Launched, ExpectationFailure> {
         self.calls
             .lock()
             .unwrap()
             .push(MockCall::LaunchAppWithOptions(opts.clone()));
-        Ok(Vec::new())
+        Ok(smix_sdk::lifecycle_read::Launched {
+            warnings: Vec::new(),
+            read: in_front(&opts.bundle_id),
+        })
     }
     async fn set_window_size(
         &self,
@@ -894,27 +1038,6 @@ impl AppLike for MockApp {
             .push(MockCall::ScrollScreen(direction));
         Ok(())
     }
-    async fn assert_not_visible(&self, selector: &Selector) -> Result<(), ExpectationFailure> {
-        self.calls
-            .lock()
-            .unwrap()
-            .push(MockCall::AssertNotVisible(selector.clone()));
-        let key = smix_sdk::describe_selector(selector);
-        if self
-            .assert_not_visible_failures
-            .lock()
-            .unwrap()
-            .contains_key(&key)
-        {
-            return Err(ExpectationFailure::new(FailureInit {
-                code: Some(FailureCode::AssertionFailed),
-                message: format!("mock assert_not_visible failure for {key}"),
-                selector: Some(selector.clone()),
-                ..FailureInit::caused_by(FailureCode::AssertionFailed.usual_cause())
-            }));
-        }
-        Ok(())
-    }
     async fn hide_keyboard(&self) -> Result<(), ExpectationFailure> {
         self.calls.lock().unwrap().push(MockCall::HideKeyboard);
         Ok(())
@@ -961,6 +1084,11 @@ impl AppLike for MockApp {
     /// backend", which says the mock is thin rather than that the verb
     /// is wrong. The two look the same from a red test.
     async fn tree(&self) -> Result<smix_sdk::A11yNode, ExpectationFailure> {
+        let read = {
+            let mut reads = self.tree_reads.lock().unwrap();
+            *reads += 1;
+            *reads
+        };
         fn node(
             id: Option<&str>,
             b: smix_sdk::Rect,
@@ -972,6 +1100,8 @@ impl AppLike for MockApp {
                 hittable: None,
                 window: None,
                 unreadable_windows: None,
+                unreadable_application_windows: None,
+                window_frame: None,
                 raw_type: if id.is_some() {
                     "textField".into()
                 } else {
@@ -1005,11 +1135,29 @@ impl AppLike for MockApp {
             ),
             vec![],
         )];
+        if self.typing_masks {
+            children[0].has_focus = true;
+            children[0].role = Some(smix_sdk::Role::SecureTextField);
+        }
+        if read < *self.input_from_read.lock().unwrap() {
+            children.clear();
+        }
         if let Some((made, after)) = *self.fab_docks_after.lock().unwrap() {
             let x = if made.elapsed() < after { 880.0 } else { 940.0 };
             children.push(node(Some("fab"), r(x, 800.0, 100.0, 100.0), vec![]));
         }
-        Ok(node(None, r(0.0, 0.0, 1000.0, 1000.0), children))
+        if *self.cut_by_the_edge.lock().unwrap() {
+            // a runner reports the part that shows beside the box
+            let mut cut = node(Some("cut"), r(900.0, 400.0, 400.0, 100.0), vec![]);
+            cut.visible_bounds = Some(r(900.0, 400.0, 100.0, 100.0));
+            children.push(cut);
+        }
+        let side = if read < *self.app_frame_from_read.lock().unwrap() {
+            0.0
+        } else {
+            1000.0
+        };
+        Ok(node(None, r(0.0, 0.0, side, side), children))
     }
 
     async fn get_clipboard(&self) -> Result<String, ExpectationFailure> {
@@ -1023,12 +1171,16 @@ impl AppLike for MockApp {
             .push(MockCall::SetClipboard(text.to_string()));
         Ok(())
     }
-    async fn paste_text(&self, text: Option<&str>) -> Result<(), ExpectationFailure> {
+    async fn paste_text(
+        &self,
+        text: Option<&str>,
+        ask: &smix_sdk::TypedAsk,
+    ) -> Result<smix_sdk::TypedRead, ExpectationFailure> {
         self.calls
             .lock()
             .unwrap()
             .push(MockCall::PasteText(text.map(str::to_string)));
-        Ok(())
+        self.typing_answer(ask)
     }
     async fn copy_text_from(&self, selector: &Selector) -> Result<(), ExpectationFailure> {
         self.calls
@@ -1218,6 +1370,16 @@ fn parse_inline(yaml: &str) -> smix_adapter_maestro::Flow {
     parse_flow_yaml(yaml).expect("parse_flow_yaml")
 }
 
+#[path = "runtime_mock_chain/point.rs"]
+mod chain_point;
+#[path = "runtime_mock_chain/walk.rs"]
+mod chain_walk;
+#[path = "runtime_mock/png.rs"]
+mod mock_png;
+use mock_png::{mock_png, mock_png_sized};
+#[path = "runtime_mock/swipe_over.rs"]
+mod swipe_over;
+
 // --------------------------------------------------------------------
 // 13 fixture/mock-driven cases
 // --------------------------------------------------------------------
@@ -1259,7 +1421,7 @@ async fn mock_run_tap_id_optional_swallows_not_found() {
         .expect("optional should swallow ElementNotFound");
     assert_eq!(report.steps.len(), 1);
     match &report.steps[0] {
-        RunStepReport::Skipped { reason } => {
+        RunStepReport::Skipped { reason, .. } => {
             assert!(
                 reason.contains("optional") || reason.contains("not found"),
                 "skip reason should mention optional/not found, got {reason:?}"
@@ -1311,6 +1473,20 @@ async fn tapon_non_modal_id_uses_default_tap() {
         MockCall::Tap(Selector::Id { id, .. }) => assert_eq!(id, "v2-form-submit-btn"),
         other => panic!("expected Tap(Id), got {other:?}"),
     }
+}
+
+/// A `tapOn` with no bound of its own looks for its target for the usual
+/// bound, read from the table.
+#[tokio::test]
+async fn tapon_looks_for_its_target_for_the_usual_bound() {
+    let flow = parse_inline("appId: x\n---\n- tapOn:\n    id: \"go\"\n");
+    let app = MockApp::new();
+    let mut adapter = Adapter::new(&app, fixtures_dir());
+    adapter.run(&flow).await.expect("run ok");
+    assert_eq!(
+        *app.tap_look_fors.lock().unwrap(),
+        vec![smix_sdk::TargetLook::usual()]
+    );
 }
 
 #[tokio::test]
@@ -1778,11 +1954,10 @@ async fn mock_run_assert_not_visible_pass() {
         .await
         .expect("assertNotVisible PASS (mock returns Ok)");
     assert!(matches!(report.steps[0], RunStepReport::Ok));
+    // one look that read the screen and found nothing ends it
     let calls = app.calls();
     assert_eq!(calls.len(), 1);
-    // Adapter dispatches assertNotVisible through wait_for_not_visible
-    // (5s implicit timeout) to match maestro CLI's settle-then-check semantics.
-    assert!(matches!(calls[0], MockCall::WaitForNotVisible(_, _)));
+    assert!(matches!(calls[0], MockCall::Find(_)));
 }
 
 #[tokio::test]
@@ -1811,7 +1986,7 @@ async fn mock_run_kill_app() {
     let app = MockApp::new();
     let mut adapter = Adapter::new(&app, fixtures_dir());
     let report = adapter.run(&flow).await.expect("killApp dispatch");
-    assert!(matches!(report.steps[0], RunStepReport::Ok));
+    assert!(matches!(report.steps[0], RunStepReport::Read(_)));
     assert_eq!(
         app.calls(),
         vec![MockCall::Terminate("com.target.app".to_string())]
@@ -1867,7 +2042,7 @@ async fn mock_run_clear_keychain_after_launch() {
         .await
         .expect("clearKeychain after launch");
     assert_eq!(report.steps.len(), 2);
-    assert!(matches!(report.steps[0], RunStepReport::Ok));
+    assert!(matches!(report.steps[0], RunStepReport::Read(_)));
     assert!(matches!(report.steps[1], RunStepReport::Ok));
     let calls = app.calls();
     assert_eq!(calls.len(), 2, "two LaunchFresh calls, got {calls:?}");
@@ -2004,7 +2179,7 @@ async fn mock_run_launch_app_stop_app_true_default_uses_options() {
         .run(&flow)
         .await
         .expect("launchApp default dispatch");
-    assert!(matches!(report.steps[0], RunStepReport::Ok));
+    assert!(matches!(report.steps[0], RunStepReport::Read(_)));
     let calls = app.calls();
     assert_eq!(calls.len(), 1);
     match &calls[0] {
@@ -2033,7 +2208,7 @@ async fn mock_run_launch_app_stop_app_false_uses_foreground() {
         .run(&flow)
         .await
         .expect("launchApp stopApp=false dispatch");
-    assert!(matches!(report.steps[0], RunStepReport::Ok));
+    assert!(matches!(report.steps[0], RunStepReport::Read(_)));
     assert_eq!(
         app.calls(),
         vec![MockCall::Foreground("com.target.app".to_string())]
@@ -2057,7 +2232,7 @@ async fn mock_run_launch_app_with_arguments() {
         .run(&flow)
         .await
         .expect("launchApp arguments dispatch");
-    assert!(matches!(report.steps[0], RunStepReport::Ok));
+    assert!(matches!(report.steps[0], RunStepReport::Read(_)));
     match &app.calls()[0] {
         MockCall::LaunchAppWithOptions(opts) => {
             assert_eq!(opts.arguments, vec!["-debug".to_string(), "1".to_string()]);
@@ -2087,7 +2262,7 @@ async fn mock_run_launch_app_with_arguments_mapping_form() {
         .run(&flow)
         .await
         .expect("launchApp arguments mapping-form dispatch");
-    assert!(matches!(report.steps[0], RunStepReport::Ok));
+    assert!(matches!(report.steps[0], RunStepReport::Read(_)));
     match &app.calls()[0] {
         MockCall::LaunchAppWithOptions(opts) => {
             // Mapping iteration order is yaml insertion order (serde_yaml
@@ -2144,7 +2319,7 @@ async fn mock_run_launch_app_with_permissions() {
         .run(&flow)
         .await
         .expect("launchApp permissions dispatch");
-    assert!(matches!(report.steps[0], RunStepReport::Ok));
+    assert!(matches!(report.steps[0], RunStepReport::Read(_)));
     match &app.calls()[0] {
         MockCall::LaunchAppWithOptions(opts) => {
             assert_eq!(opts.permissions.len(), 3);
@@ -2211,7 +2386,7 @@ async fn mock_run_paste_text_literal() {
         .run(&flow)
         .await
         .expect("pasteText literal dispatch");
-    assert!(matches!(report.steps[0], RunStepReport::Ok));
+    assert!(matches!(report.steps[0], RunStepReport::Typed(_)));
     assert_eq!(
         app.calls(),
         vec![MockCall::PasteText(Some("x".to_string()))]
@@ -2224,7 +2399,7 @@ async fn mock_run_paste_text_bare_reads_clipboard() {
     let app = MockApp::new();
     let mut adapter = Adapter::new(&app, fixtures_dir());
     let report = adapter.run(&flow).await.expect("pasteText bare dispatch");
-    assert!(matches!(report.steps[0], RunStepReport::Ok));
+    assert!(matches!(report.steps[0], RunStepReport::Typed(_)));
     assert_eq!(app.calls(), vec![MockCall::PasteText(None)]);
 }
 
@@ -3127,7 +3302,7 @@ async fn run_flow_inline_when_false_swallows_find_error() {
     // Outer flow: 1 step, outcome Skipped (not Failed).
     assert_eq!(report.steps.len(), 1);
     match &report.steps[0] {
-        RunStepReport::Skipped { reason } => {
+        RunStepReport::Skipped { reason, .. } => {
             assert!(
                 reason.contains("when.visible=false"),
                 "expected skip reason to mention when.visible=false, got {reason:?}"
@@ -3175,7 +3350,11 @@ async fn run_flow_conditional_when_false_swallows_find_error() {
         RunStepReport::ExpandedSubflow { .. } => {
             panic!("subflow should NOT have expanded when when.visible=false")
         }
-        RunStepReport::Skipped { .. } | RunStepReport::Ok | RunStepReport::Set(_) => (),
+        RunStepReport::Skipped { .. }
+        | RunStepReport::Ok
+        | RunStepReport::Typed(_)
+        | RunStepReport::Read(_)
+        | RunStepReport::Set(_) => (),
     }
 }
 
@@ -3570,89 +3749,6 @@ async fn a_capture_error_that_is_not_backpressure_still_fails_the_step() {
 
 // --- swipe over an element ---------------------------------------------
 //
-// A consumer with a nameable timeline still had to measure it: 45.3–50.5%
-// of screen height on Android, 47.7–53.2% on iOS, 49% taken as the
-// overlap, and a note that a device of a different shape would need
-// measuring again. `swipe --from/--to` is documented as the hatch for
-// screens with nothing nameable to swipe between; theirs had a name and
-// no way to use it.
-
-#[tokio::test]
-async fn swipe_over_lands_inside_the_named_element() {
-    let app = MockApp::new();
-    let flow = parse_flow_yaml(
-        "appId: com.t\n---\n- swipe: { over: { id: \"fixture-input\" }, from: 0.3, to: 0.8 }\n",
-    )
-    .unwrap();
-
-    let mut adapter = Adapter::new(&app, fixtures_dir());
-    adapter.run(&flow).await.expect("run ok");
-
-    let calls = app.calls.lock().unwrap().clone();
-    let swipes: Vec<_> = calls
-        .iter()
-        .filter_map(|c| match c {
-            MockCall::SwipeAtCoord(from, to) => Some((*from, *to)),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(swipes.len(), 1, "one swipe: {calls:?}");
-    let (from, to) = swipes[0];
-    // The mock's tree puts `fixture-input` somewhere; whatever its box,
-    // both ends must sit inside it and in the order asked for.
-    assert!(from.1 < to.1, "0.3 → 0.8 runs downward: {from:?} → {to:?}");
-    assert!(
-        (0.0..=1.0).contains(&from.0) && (0.0..=1.0).contains(&from.1),
-        "start is on the screen: {from:?}"
-    );
-}
-
-#[tokio::test]
-async fn swipe_over_something_that_is_not_there_refuses_rather_than_sweeping_the_screen() {
-    // The failure that matters. Falling back to shares of the display
-    // would swipe across the middle of whatever is showing and report
-    // the step done — which is the form `over:` exists to replace.
-    let app = MockApp::new();
-    let flow = parse_flow_yaml(
-        "appId: com.t\n---\n- swipe: { over: { id: \"no-such-thing\" }, from: 0.3, to: 0.8 }\n",
-    )
-    .unwrap();
-
-    let mut adapter = Adapter::new(&app, fixtures_dir());
-    let err = adapter
-        .run(&flow)
-        .await
-        .expect_err("must not report a swipe it did not aim");
-
-    let calls = app.calls.lock().unwrap().clone();
-    assert!(
-        !calls
-            .iter()
-            .any(|c| matches!(c, MockCall::SwipeAtCoord(..))),
-        "it swiped anyway: {calls:?}"
-    );
-    let text = format!("{err:?}");
-    assert!(
-        text.contains("no-such-thing"),
-        "the refusal names what could not be found: {text}"
-    );
-}
-
-#[tokio::test]
-async fn a_percent_string_is_refused_because_it_means_the_other_thing() {
-    // `"30%"` of an element and `"30%"` of the screen are exactly what
-    // this form exists to keep apart.
-    let e = parse_flow_yaml(
-        "appId: com.t\n---\n- swipe: { over: { id: \"x\" }, from: \"30%\", to: \"80%\" }\n",
-    )
-    .expect_err("must not parse");
-    let text = format!("{e:?}");
-    assert!(
-        text.contains("share"),
-        "says which spelling belongs where: {text}"
-    );
-}
-
 // --------------------------------------------------------------------
 // Conditions (`runFlow.when`, `repeat.while`) and block options
 // (`env` / `label` / `optional`). Order and falsy rules follow maestro's
@@ -3675,7 +3771,7 @@ fn finds(app: &MockApp) -> usize {
 
 fn skip_reason(report: &smix_adapter_maestro::RunReport) -> String {
     match &report.steps[0] {
-        RunStepReport::Skipped { reason } => reason.clone(),
+        RunStepReport::Skipped { reason, .. } => reason.clone(),
         other => panic!("expected the block to be skipped, got {other:?}"),
     }
 }
@@ -3925,6 +4021,32 @@ async fn scroll_until_visible_hands_the_flows_reach_to_the_one_loop() {
 }
 
 #[tokio::test]
+async fn scroll_until_visible_passes_zero_to_the_shared_scroll_loop() {
+    let body = "- scrollUntilVisible: { element: { id: row }, timeout: 0 }\n";
+    let visible = MockApp::new();
+    let absent = MockApp::new().with_scroll_failure(FailureCode::ElementNotFound);
+
+    run_with(&visible, body)
+        .await
+        .expect("target wholly in view");
+    run_with(&absent, body).await.expect_err("target absent");
+
+    for app in [&visible, &absent] {
+        let got = scrolls(app);
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].1.timeout, Duration::ZERO);
+        assert_eq!(
+            app.calls()
+                .iter()
+                .filter(|c| matches!(c, MockCall::ScrollScreen(_)))
+                .count(),
+            0,
+            "the adapter delegates the look and sends no swipe",
+        );
+    }
+}
+
+#[tokio::test]
 async fn an_ocr_text_target_goes_through_the_same_loop_with_the_session_locale() {
     let app = MockApp::new();
     run_with(
@@ -4086,7 +4208,7 @@ async fn a_run_script_for_another_platform_is_skipped_not_failed() {
     let mut adapter = Adapter::new(&app, fixtures_dir());
     let report = adapter.run(&flow).await.expect("skipped, not failed");
     match &report.steps[0] {
-        RunStepReport::Skipped { reason } => {
+        RunStepReport::Skipped { reason, .. } => {
             assert!(reason.contains("platform"), "reason: {reason}");
         }
         other => panic!("expected Skipped, got {other:?}"),
@@ -4337,7 +4459,7 @@ async fn an_optional_watch_that_saw_it_is_skipped_with_the_verdict() {
     .await
     .expect("an optional watch failed the flow");
     match &report.steps[0] {
-        RunStepReport::Skipped { reason } => {
+        RunStepReport::Skipped { reason, .. } => {
             assert!(reason.contains("neverVisible"), "{reason}");
         }
         other => panic!("expected the watch skipped, got {other:?}"),
@@ -4386,8 +4508,9 @@ async fn crop_on_hands_the_comparison_the_element_and_the_root() {
     );
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn crop_on_an_element_that_is_not_there_says_so_and_shows_the_screen() {
+    let began = tokio::time::Instant::now();
     let flow = parse_inline(
         "appId: x\n---\n- assertScreenshot:\n    path: cropped.png\n    cropOn: { id: no-such-thing }\n",
     );
@@ -4410,6 +4533,7 @@ async fn crop_on_an_element_that_is_not_there_says_so_and_shows_the_screen() {
         app.last_screenshot_check.lock().unwrap().is_none(),
         "the comparison ran without its crop"
     );
+    crate::looked_for_the_usual_bound(began);
 }
 
 /// `thresholdPercentage` is maestro's measure, a share of pixels; it is
@@ -4755,17 +4879,82 @@ async fn pinch_over_an_element_meets_at_its_centre() {
     assert_eq!((sent[0].from_span, sent[0].to_span), (0.5, 0.25));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn pinch_over_a_missing_element_sends_nothing() {
+    let began = tokio::time::Instant::now();
     let app = MockApp::new();
     let flow = parse_flow_yaml(
         "appId: com.t\n---\n- pinch: { over: { id: \"no-such-thing\" }, from: 1, to: 3 }\n",
     )
     .unwrap();
-    assert!(Adapter::new(&app, fixtures_dir()).run(&flow).await.is_err());
+    let err = Adapter::new(&app, fixtures_dir())
+        .run(&flow)
+        .await
+        .unwrap_err();
+    let RunError::Sdk(failure) = err else {
+        panic!("an sdk failure, got {err:?}");
+    };
+    assert_eq!(failure.code, FailureCode::ElementNotFound, "{failure:?}");
     assert!(
         pinches(&app).is_empty(),
         "no pinch at the middle of the screen instead"
+    );
+    let reads = *app.tree_reads.lock().unwrap();
+    assert!(reads > 1, "looked again before giving up: {reads}");
+    crate::looked_for_the_usual_bound(began);
+}
+
+#[tokio::test]
+async fn pinch_over_waits_for_an_element_that_comes_at_the_third_read() {
+    let app = MockApp::new();
+    *app.input_from_read.lock().unwrap() = 3;
+    let flow = parse_flow_yaml(
+        "appId: com.t\n---\n- pinch: { over: { id: \"fixture-input\" }, from: 1, to: 3 }\n",
+    )
+    .unwrap();
+    let ran = Adapter::new(&app, fixtures_dir()).run(&flow).await;
+    let sent = pinches(&app);
+    assert_eq!(sent.len(), 1, "one pinch: {ran:?}");
+    assert_eq!(sent[0].centre, (0.5, 0.4));
+    assert_eq!(*app.tree_reads.lock().unwrap(), 3);
+}
+
+/// A chain is resolved in the tree, layer by layer, as it was before the
+/// centre was waited for.
+#[tokio::test]
+async fn pinch_over_a_chain_meets_at_the_layer_that_is_there() {
+    let app = MockApp::new();
+    *app.app_frame_from_read.lock().unwrap() = 2;
+    let flow = parse_flow_yaml(
+        "appId: com.t\n---\n- pinch: { over: { fallback: [ { id: \"gone\" }, { id: \"fixture-input\" } ] }, from: 1, to: 3 }\n",
+    )
+    .unwrap();
+    Adapter::new(&app, fixtures_dir())
+        .run(&flow)
+        .await
+        .expect("run ok");
+    assert_eq!(*app.tree_reads.lock().unwrap(), 2);
+    let sent = pinches(&app);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].centre, (0.5, 0.4));
+}
+
+/// An element cut by the screen's edge is pinched about the middle of the
+/// part that shows.
+#[tokio::test]
+async fn pinch_over_an_element_cut_by_the_edge_meets_inside_what_shows() {
+    let app = MockApp::new();
+    *app.cut_by_the_edge.lock().unwrap() = true;
+    let flow =
+        parse_flow_yaml("appId: com.t\n---\n- pinch: { over: { id: \"cut\" }, from: 1, to: 3 }\n")
+            .unwrap();
+    let ran = Adapter::new(&app, fixtures_dir()).run(&flow).await;
+    let sent = pinches(&app);
+    assert_eq!(sent.len(), 1, "one pinch: {ran:?}");
+    let (x, y) = sent[0].centre;
+    assert!(
+        (x - 0.95).abs() < 1e-9 && (y - 0.45).abs() < 1e-9,
+        "{x} {y}"
     );
 }
 
@@ -4803,8 +4992,37 @@ async fn drag_from_an_element_to_a_point_sends_one_touch_with_its_timing() {
     assert_eq!((d.hold_ms, d.duration_ms, d.release_ms), (600, 800, 0));
 }
 
+/// An element more than half past the screen's edge is dragged from the
+/// middle of the part that shows, not from the middle of its box, which
+/// is off the screen.
 #[tokio::test]
+async fn a_drag_from_an_element_cut_by_the_edge_starts_inside_what_shows() {
+    let app = MockApp::new();
+    *app.cut_by_the_edge.lock().unwrap() = true;
+    let flow =
+        parse_flow_yaml("appId: com.t\n---\n- drag: { from: { id: \"cut\" }, to: \"50%,8%\" }\n")
+            .unwrap();
+    Adapter::new(&app, fixtures_dir())
+        .run(&flow)
+        .await
+        .expect("run ok");
+    let sent = drags(&app);
+    assert_eq!(sent.len(), 1, "one drag: {:?}", app.calls.lock().unwrap());
+    let (x, y) = sent[0].from;
+    assert!(
+        (0.9..1.0).contains(&x),
+        "inside the 0.9..1.0 that shows: {x}"
+    );
+    assert!(
+        (x - 0.95).abs() < 1e-9 && (y - 0.45).abs() < 1e-9,
+        "{:?}",
+        sent[0].from
+    );
+}
+
+#[tokio::test(start_paused = true)]
 async fn drag_from_a_missing_element_sends_nothing() {
+    let began = tokio::time::Instant::now();
     let app = MockApp::new();
     let flow = parse_flow_yaml(
         "appId: com.t\n---\n- drag: { from: { id: \"no-such-thing\" }, to: \"50%,8%\" }\n",
@@ -4818,6 +5036,153 @@ async fn drag_from_a_missing_element_sends_nothing() {
     assert!(
         drags(&app).is_empty(),
         "no drag from the middle of the screen instead"
+    );
+    crate::looked_for_the_usual_bound(began);
+}
+
+/// A flow drag over a tree without an app frame looks for the usual bound
+/// and then says its end was not found, the flow's own failure, as it did
+/// before the ends were read in one look; the one look alone would fail at
+/// once with a driver error.
+#[tokio::test(start_paused = true)]
+async fn a_drag_over_a_tree_without_an_app_frame_is_an_end_not_found_after_the_bound() {
+    let app = MockApp::new();
+    *app.app_frame_from_read.lock().unwrap() = usize::MAX;
+    let flow = parse_flow_yaml(
+        "appId: com.t\n---\n- drag: { from: { id: \"fixture-input\" }, to: \"50%,8%\" }\n",
+    )
+    .unwrap();
+    let began = tokio::time::Instant::now();
+    let err = Adapter::new(&app, fixtures_dir())
+        .run(&flow)
+        .await
+        .unwrap_err();
+    let RunError::Sdk(failure) = err else {
+        panic!("an sdk failure, got {err:?}");
+    };
+    assert_eq!(
+        (failure.code, failure.cause),
+        (FailureCode::ElementNotFound, smix_sdk::Cause::Flow),
+        "{}",
+        failure.message
+    );
+    assert!(
+        failure
+            .message
+            .ends_with("drag from { id=\"fixture-input\" }: UnknownAppFrame"),
+        "{}",
+        failure.message
+    );
+    assert!(
+        began.elapsed() >= smix_driver::TargetLook::usual(),
+        "looked for {:?}",
+        began.elapsed()
+    );
+    assert!(*app.tree_reads.lock().unwrap() > 1);
+    assert!(drags(&app).is_empty());
+}
+
+#[tokio::test]
+async fn an_anchored_drag_waits_for_the_app_frame() {
+    let app = MockApp::new();
+    *app.app_frame_from_read.lock().unwrap() = 2;
+    let flow = parse_flow_yaml(
+        "appId: com.t\n---\n- drag: { from: { anchored: { anchor: { id: fixture-input }, dx: 0.1, dy: 0.05 } }, to: \"50%,8%\" }\n",
+    )
+    .unwrap();
+    Adapter::new(&app, fixtures_dir()).run(&flow).await.unwrap();
+    assert_eq!(*app.tree_reads.lock().unwrap(), 2);
+    let sent = drags(&app);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].from, (0.6, 0.45));
+    assert_eq!(sent[0].to, (0.5, 0.08));
+}
+
+/// Two `ocrText` ends are looked for for the usual bound, as before the
+/// drag read both ends in one pass: the text first read at the fifth
+/// recognition is still dragged between.
+#[tokio::test]
+async fn a_drag_between_two_texts_waits_for_a_text_that_comes_late() {
+    let app = MockApp::new().with_ocr_result(Some(smix_sdk::OcrFrame {
+        nx: 0.2,
+        ny: 0.2,
+        w: 0.1,
+        h: 0.1,
+    }));
+    *app.ocr_misses.lock().unwrap() = 4;
+    let flow = parse_flow_yaml(
+        "appId: com.t\n---\n- drag: { from: { ocrText: \"Remove\" }, to: { ocrText: \"Bin\" } }\n",
+    )
+    .unwrap();
+    Adapter::new(&app, fixtures_dir())
+        .run(&flow)
+        .await
+        .expect("the late text is waited for");
+    assert_eq!(drags(&app).len(), 1);
+}
+
+/// Both ends are read in every pass: an `ocrText` end that is there is
+/// read again with every tree read for the end that is not.
+#[tokio::test(start_paused = true)]
+async fn a_drag_reads_both_ends_in_every_pass_until_the_bound() {
+    let began = tokio::time::Instant::now();
+    let app = MockApp::new().with_ocr_result(Some(smix_sdk::OcrFrame {
+        nx: 0.2,
+        ny: 0.2,
+        w: 0.1,
+        h: 0.1,
+    }));
+    let flow = parse_flow_yaml(
+        "appId: com.t\n---\n- drag: { from: { ocrText: \"Remove\" }, to: { id: \"never-there\" } }\n",
+    )
+    .unwrap();
+    let err = Adapter::new(&app, fixtures_dir())
+        .run(&flow)
+        .await
+        .unwrap_err();
+    assert!(err.to_string().contains("drag to"), "{err}");
+    let ocr_reads = app
+        .calls
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|c| matches!(c, MockCall::FindByTextOcr(..)))
+        .count();
+    let tree_reads = *app.tree_reads.lock().unwrap();
+    assert!(tree_reads > 1, "{tree_reads}");
+    assert_eq!(ocr_reads, tree_reads);
+    assert!(drags(&app).is_empty());
+    crate::looked_for_the_usual_bound(began);
+}
+
+/// The anchor is read from the tree: `fixture-input`'s centre is
+/// (0.5, 0.4) of the mock's screen.
+#[tokio::test]
+async fn an_anchored_tap_touches_the_anchor_s_centre_moved_by_the_offset() {
+    let app = MockApp::new();
+    let flow = parse_flow_yaml(
+        "appId: com.t\n---\n- tapOn: { anchored: { anchor: { id: fixture-input }, dx: 0.1, dy: 0.05 } }\n",
+    )
+    .unwrap();
+    Adapter::new(&app, fixtures_dir())
+        .run(&flow)
+        .await
+        .expect("run ok");
+    let touched: Vec<(f64, f64)> = app
+        .calls
+        .lock()
+        .unwrap()
+        .iter()
+        .filter_map(|c| match c {
+            MockCall::TapAtCoord(x, y) => Some((*x, *y)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(touched.len(), 1, "{touched:?}");
+    let (nx, ny) = touched[0];
+    assert!(
+        (nx - 0.6).abs() < 1e-9 && (ny - 0.45).abs() < 1e-9,
+        "{nx} {ny}"
     );
 }
 
@@ -5010,6 +5375,129 @@ async fn a_secret_is_typed_and_never_said() {
     assert!(said.contains("***"), "{said}");
 }
 
+/// What was typed, as the selector each was typed into, and where was
+/// touched first.
+fn typed_and_touched(app: &MockApp) -> (Vec<Selector>, usize) {
+    let calls = app.calls();
+    let typed = calls
+        .iter()
+        .filter_map(|c| match c {
+            MockCall::Fill(into, _) | MockCall::SetText(into, _) => Some(into.clone()),
+            MockCall::FillAt((nx, ny), _) | MockCall::SetTextAt((nx, ny), _) => {
+                Some(Selector::Point { nx: *nx, ny: *ny })
+            }
+            _ => None,
+        })
+        .collect();
+    let touched = calls
+        .iter()
+        .filter(|c| matches!(c, MockCall::TapAtCoord(..)))
+        .count();
+    (typed, touched)
+}
+
+fn with_password() -> std::collections::BTreeMap<String, String> {
+    [("E2E_PW".to_string(), "hunter2-secret".to_string())].into()
+}
+
+/// A secret typed into words the tree cannot read: the words are touched,
+/// then the value goes to the place they are read at, the target the
+/// runner judges the focus by.
+#[tokio::test]
+async fn a_secret_into_words_read_by_ocr_is_typed_where_the_touch_put_the_focus() {
+    let app = MockApp::new().with_ocr_result(Some(smix_sdk::OcrFrame {
+        nx: 0.2,
+        ny: 0.2,
+        w: 0.1,
+        h: 0.1,
+    }));
+    let flow = parse_flow_yaml(
+        "appId: com.t\n---\n- inputText: { ocrText: \"Password\", secret: E2E_PW }\n",
+    )
+    .unwrap();
+    Adapter::new(&app, fixtures_dir())
+        .with_env(with_password())
+        .run(&flow)
+        .await
+        .expect("run ok");
+    let (typed, touched) = typed_and_touched(&app);
+    assert_eq!(touched, 1);
+    assert_eq!(typed, [Selector::Point { nx: 0.25, ny: 0.25 }]);
+}
+
+/// A named place that is not there by the bound ends the step: nothing is
+/// typed into it or into whatever holds the focus, and nothing is touched.
+#[tokio::test(start_paused = true)]
+async fn typing_into_words_that_never_come_types_nothing() {
+    let mut ran = 0;
+    for (step, verb) in [
+        (
+            "inputText: { ocrText: \"hunter2-secret\", secret: E2E_PW }",
+            "inputSecret: ",
+        ),
+        (
+            "inputText: { ocrText: \"Email\", text: \"a@b.test\" }",
+            "inputText: ",
+        ),
+        (
+            "inputText: { ocrText: \"Email\", text: \"a@b.test\", method: setText }",
+            "setText: ",
+        ),
+    ] {
+        let began = tokio::time::Instant::now();
+        let app = MockApp::new();
+        let flow = parse_flow_yaml(&format!("appId: com.t\n---\n- {step}\n")).unwrap();
+        let err = Adapter::new(&app, fixtures_dir())
+            .with_env(with_password())
+            .run(&flow)
+            .await
+            .expect_err("the words never come");
+        let RunError::Sdk(failure) = err else {
+            panic!("an sdk failure, got {err:?}");
+        };
+        assert_eq!(failure.code, FailureCode::ElementNotFound, "{failure:?}");
+        assert!(
+            failure.message.contains(verb) && failure.message.ends_with("nothing was typed"),
+            "{}",
+            failure.message
+        );
+        assert!(
+            !failure.message.contains("hunter2-secret"),
+            "{}",
+            failure.message
+        );
+        assert_eq!(typed_and_touched(&app), (Vec::new(), 0), "{step}");
+        crate::looked_for_the_usual_bound(began);
+        ran += 1;
+    }
+    assert_eq!(ran, 3);
+}
+
+/// An element the tree resolves is typed into by its own selector, with no
+/// text recognition and no touch first.
+#[tokio::test]
+async fn a_secret_into_an_element_is_typed_into_that_element() {
+    let app = MockApp::new();
+    let flow =
+        parse_flow_yaml("appId: com.t\n---\n- inputText: { id: pw, secret: E2E_PW }\n").unwrap();
+    Adapter::new(&app, fixtures_dir())
+        .with_env(with_password())
+        .run(&flow)
+        .await
+        .expect("run ok");
+    let (typed, touched) = typed_and_touched(&app);
+    assert_eq!(touched, 0);
+    assert!(
+        matches!(&typed[..], [Selector::Id { id, .. }] if id == "pw"),
+        "{typed:?}"
+    );
+    assert!(
+        !app.calls()
+            .iter()
+            .any(|c| matches!(c, MockCall::FindByTextOcr(..)))
+    );
+}
+
 #[tokio::test]
 async fn a_secret_that_is_not_set_names_the_variable() {
     let app = MockApp::new();
@@ -5158,8 +5646,9 @@ async fn every_step_is_timed_and_a_repeat_holds_the_steps_it_ran() {
     );
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_failed_run_keeps_the_times_up_to_the_step_that_failed() {
+    let began = tokio::time::Instant::now();
     let app = MockApp::new();
     let flow = parse_flow_yaml(
         "appId: com.t\n---\n- tapOn: \"A\"\n- pinch: { over: { id: \"no-such-thing\" }, from: 1, to: 3 }\n- tapOn: \"C\"\n",
@@ -5171,6 +5660,17 @@ async fn a_failed_run_keeps_the_times_up_to_the_step_that_failed() {
     assert_eq!(
         t.iter().map(|s| s.verdict).collect::<Vec<_>>(),
         ["ok", "failed"]
+    );
+    crate::looked_for_the_usual_bound(began);
+}
+
+/// A wait for something never there ran the usual bound on the paused
+/// clock before it said so.
+fn looked_for_the_usual_bound(began: tokio::time::Instant) {
+    let took = began.elapsed();
+    assert!(
+        took >= smix_driver::TargetLook::usual(),
+        "looked for {took:?}, not the usual bound"
     );
 }
 
@@ -5303,7 +5803,7 @@ async fn an_optional_assertion_is_skipped_at_the_top_and_inside_a_run_flow() {
             let report = report
                 .unwrap_or_else(|e| panic!("optional assertion failed the flow:\n{body}\n{e:?}"));
             let reason = match &report.steps[0] {
-                RunStepReport::Skipped { reason } => reason.clone(),
+                RunStepReport::Skipped { reason, .. } => reason.clone(),
                 _ => report.warnings.join("\n"),
             };
             assert!(

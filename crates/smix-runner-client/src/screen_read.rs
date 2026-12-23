@@ -8,7 +8,7 @@ mod probe_answer;
 mod probe_source;
 
 use probe_answer::{NO_SEMANTICS, absent, said};
-use probe_source::probe_version_note;
+use probe_source::say_probe_notes;
 
 use crate::{HttpRunnerClient, IncludeScope, PerceivedTree, RunnerTransportError, TreeSource};
 
@@ -217,13 +217,10 @@ impl HttpRunnerClient {
         if let Some(why) = absent(&raw) {
             return Err(why);
         }
-        if let Some(note) = probe_version_note(
+        say_probe_notes(
             raw.get("library").and_then(|v| v.as_str()),
-            env!("CARGO_PKG_VERSION"),
-        ) {
-            static SAID: std::sync::Once = std::sync::Once::new();
-            SAID.call_once(|| eprintln!("{note}"));
-        }
+            raw.get("unread").and_then(|v| v.as_str()),
+        );
         Ok(raw.get("app").and_then(|a| a.as_str()).map(str::to_owned))
     }
 

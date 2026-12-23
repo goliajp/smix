@@ -14,7 +14,9 @@ use crate::store::{self, LeaseDir};
 
 pub mod keeper;
 mod me;
+mod unread;
 pub use me::identify_self;
+pub use unread::UnreadDevice;
 
 /// What the process table said about a pid, apart from the judgement
 /// ("`ps` answered, so it is alive" was wrong: a `<defunct>` one answers).
@@ -86,47 +88,76 @@ pub fn probe_checked(recorded: &ProcIdentity) -> Result<HolderProbe, ProcUnreada
 }
 
 /// A command line as a ledger keeps and shows it: the values of `--env`
-/// (an app's environment, often an account and its password) and of
-/// `--unlock-pin` left out. Ledgers are files any session on the machine
-/// reads, and `smix status` prints them.
+/// and `--child-env` (an app's environment, often an account and its
+/// password) keep their names only, and `--unlock-pin` and, for `fill`,
+/// `--text` and `--reads` (what is typed and what the field should read)
+/// are left out. Ledgers are files any session on the machine reads, and
+/// `smix status` prints them.
 #[must_use]
 pub fn redacted(cmd: &str) -> String {
+    redacted_args(cmd.split(' '))
+}
+
+/// [`redacted`] for a command line still in its arguments: joined by
+/// spaces, a value with a space in it is several words, and only its first
+/// would be left out.
+pub(crate) fn redacted_args<'a>(args: impl Iterator<Item = &'a str> + Clone) -> String {
+    let fill = args.clone().any(|w| w == "fill");
+    let named = |flag: &str| flag == "--env" || flag == "--child-env";
+    let hidden =
+        |flag: &str| flag == "--unlock-pin" || (fill && (flag == "--text" || flag == "--reads"));
+    let name_of = |v: &str| {
+        v.split_once('=')
+            .map_or_else(|| "…".into(), |(k, _)| format!("{k}=…"))
+    };
     let mut out: Vec<String> = Vec::new();
-    let mut next_is = None::<&str>;
-    for w in cmd.split(' ') {
-        match next_is.take() {
-            Some("--env") => {
-                out.push(
-                    w.split_once('=')
-                        .map_or_else(|| "…".into(), |(k, _)| format!("{k}=…")),
-                );
+    // the word after a flag above: whether its name is kept
+    let mut next = None::<bool>;
+    for w in args {
+        if let Some(keep_name) = next.take() {
+            out.push(if keep_name { name_of(w) } else { "…".into() });
+            continue;
+        }
+        // a whole command line in one argument (`sh -c '…'`): where a value
+        // in it ends is for that shell to say, so the rest goes with it
+        let cut = flags_of_values()
+            .filter(|_| w.contains(' '))
+            .filter(|f| named(f) || *f == "--unlock-pin" || w.contains("fill "))
+            .filter_map(|f| {
+                w.match_indices(f)
+                    .map(|(at, _)| at + f.len())
+                    .find(|after| w[*after..].starts_with([' ', '=']))
+            })
+            .min();
+        // a flag with its value in one argument is the next branch's
+        let is_one =
+            flags_of_values().any(|f| w.strip_prefix(f).is_some_and(|v| v.starts_with('=')));
+        if let Some(after) = cut.filter(|_| !is_one) {
+            out.push(format!("{} …", &w[..after]));
+            continue;
+        }
+        if let Some((flag, v)) = w.split_once('=').filter(|(f, _)| f.starts_with("--")) {
+            if named(flag) {
+                out.push(format!("{flag}={}", name_of(v)));
                 continue;
             }
-            Some(_) => {
-                out.push("…".into());
+            if hidden(flag) {
+                out.push(format!("{flag}=…"));
                 continue;
             }
-            None => {}
         }
-        if w == "--env" || w == "--unlock-pin" {
-            next_is = Some(if w == "--env" {
-                "--env"
-            } else {
-                "--unlock-pin"
-            });
-            out.push(w.into());
-        } else if let Some(v) = w.strip_prefix("--env=") {
-            out.push(
-                v.split_once('=')
-                    .map_or_else(|| "--env=…".into(), |(k, _)| format!("--env={k}=…")),
-            );
-        } else if w.starts_with("--unlock-pin=") {
-            out.push("--unlock-pin=…".into());
-        } else {
-            out.push(w.into());
+        if named(w) {
+            next = Some(true);
+        } else if hidden(w) {
+            next = Some(false);
         }
+        out.push(w.into());
     }
     out.join(" ")
+}
+
+fn flags_of_values() -> impl Iterator<Item = &'static str> {
+    ["--env", "--child-env", "--unlock-pin", "--text", "--reads"].into_iter()
 }
 
 /// Who a recorded holder is now.
@@ -197,8 +228,8 @@ fn is_self_or_ancestor(pid: u32) -> Result<bool, ProcUnreadable> {
 /// A device whose holder could not be read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HolderUnreadable {
-    /// The device.
-    pub device: String,
+    /// The device, or the port it was looked up by.
+    pub device: UnreadDevice,
     /// Why it could not be read.
     pub why: String,
     /// The ledger that was being read, when one was found.
@@ -217,9 +248,12 @@ impl HolderUnreadable {
     /// The sentence `verb` stops with.
     #[must_use]
     pub fn refusal(&self, verb: &str) -> String {
-        let mut check = vec![format!("smix status --device {}", self.device)];
+        let mut check = vec![self.device.status_command()];
         if let Some(path) = &self.ledger {
-            check.push(format!("cat {}", path.display()));
+            check.push(format!(
+                "cat {}",
+                unread::typed(&path.display().to_string())
+            ));
         }
         if let Some(pid) = self.pid {
             check.push(format!("ps -o pid,lstart,command -p {pid}"));
@@ -244,7 +278,7 @@ pub fn foreign_holder(
     device: &str,
 ) -> Result<Option<ProcIdentity>, HolderUnreadable> {
     let unreadable = |why: String, pid| HolderUnreadable {
-        device: device.to_string(),
+        device: device.into(),
         why,
         ledger: store::lease_path(dir, device).ok(),
         pid,

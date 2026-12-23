@@ -23,17 +23,24 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
         SimAction::Launch {
             device,
             app: bundle_id,
+            front,
             child_env,
             launch_args,
         } => {
-            let launched =
-                sim_launch::launch(&simctl, &device, &bundle_id, &child_env, &launch_args).await?;
+            let child_env: Vec<_> = child_env.into_iter().map(|(k, v)| (k, v.0)).collect();
+            let launched = sim_launch::launch(
+                &simctl,
+                &device,
+                &bundle_id,
+                front.as_deref(),
+                &child_env,
+                &launch_args,
+            )
+            .await?;
             let acted_on = sim_read_back::device(&device, &launched.id);
             match launched.read {
-                Ok(through) => changes::SIM_LAUNCH
-                    .done(acted_on, Verified::read_as_asked(&through))
-                    .after(&fields!({ "running": bundle_id, "readThrough": through })),
-                Err(why) => changes::SIM_LAUNCH.done(acted_on, Verified::No(why)),
+                Ok(read) => launch_said(acted_on, read),
+                Err(not) => changes::SIM_LAUNCH.done(acted_on, not.into()),
             }
             .print();
         }
@@ -64,7 +71,7 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
                 Ok(app) => changes::SIM_INSTALL
                     .done(acted_on, Verified::read_as_asked(&app))
                     .after(&fields!({ "app": app })),
-                Err(why) => changes::SIM_INSTALL.done(acted_on, Verified::No(why)),
+                Err(not) => changes::SIM_INSTALL.done(acted_on, not.into()),
             }
             .print();
             if let Some(was) = before {
@@ -152,4 +159,63 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
         _ => unreachable!("cmd::sim routes only this family's verbs here"),
     }
     Ok(ExitCode::SUCCESS)
+}
+
+/// A launch's result from its read: the verdict, and in `after` each thing
+/// the read told, whatever the verdict.
+fn launch_said(
+    acted_on: Option<crate::outcome::Device>,
+    read: smix_sdk::lifecycle_read::LaunchRead,
+) -> crate::outcome::Outcome {
+    let after = read.told();
+    let verified = match read.verdict {
+        Ok(()) => Verified::read_as_asked(&read.front),
+        Err(not) => not.into(),
+    };
+    let said = changes::SIM_LAUNCH.done(acted_on, verified);
+    let said = if after.is_empty() {
+        said
+    } else {
+        said.after(&after)
+    };
+    // only a verdict of in front is read once, at the look that saw it
+    let said = if read.read_once {
+        said.read_at(crate::outcome::read_once::ReadOnceAt::SimLaunchWithRunner)
+    } else {
+        said
+    };
+    said.looked(Some(read.took))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use smix_driver::looked::Unverified;
+    use smix_runner_wire::ReadValue;
+    use smix_sdk::lifecycle_read::LaunchRead;
+
+    fn read(verdict: Result<(), Unverified>) -> LaunchRead {
+        LaunchRead {
+            verdict,
+            running: None,
+            front: Some("com.example.other".into()),
+            read_through: vec!["adb dumpsys activity"],
+            over: None,
+            took: std::time::Duration::from_millis(500),
+            read_once: false,
+        }
+    }
+
+    #[test]
+    fn a_launch_read_that_differs_fails_the_launch() {
+        let not = Unverified::differs(
+            smix_error::Cause::App,
+            ReadValue::of(serde_json::json!({ "resumed": null })),
+            "no activity is resumed",
+        );
+        crate::outcome::held::result_fails_on_what_it_read(
+            launch_said(None, read(Err(not))),
+            "sim launch",
+        );
+    }
 }

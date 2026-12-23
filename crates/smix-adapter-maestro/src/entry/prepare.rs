@@ -113,13 +113,6 @@ fn app_under_test(flag: Option<&str>, flow: &mut crate::Flow) -> Option<String> 
     Some(flag.map_or_else(|| flow.app_id.clone(), str::to_string))
 }
 
-/// The exit code of a run stopped before it had a runner to drive through:
-/// 6 only when no runner answered on the port, 1 for a port that reaches
-/// another device and for a runner that answered and opened no session.
-fn exit_with_no_session(e: &smix_sdk::ExpectationFailure) -> u8 {
-    if e.no_runner_answered { 6 } else { 1 }
-}
-
 /// What the runner on `port` says its version is, beside this CLI's.
 async fn runner_version_said(port: u16) -> String {
     let ours = env!("CARGO_PKG_VERSION");
@@ -141,51 +134,32 @@ async fn runner_version_said(port: u16) -> String {
 
 pub(super) async fn connect_runner(
     args: &FlowArgs,
+    seen: Option<Seen>,
     bundle_id: String,
-) -> Result<(App, Option<(DeviceKind, bool)>, String), Stopped> {
+) -> Result<(App, String), Stopped> {
     // 2. connect runner — iOS swift smix-runner OR Android Kotlin runner.
     //
     // A phone's sense and act go through the runner exactly like a
     // simulator's; its *device tooling* does not — `simctl` answers
     // "Invalid device" for a physical UDID, which is how the first full flow
     // ever run against one died on step 1's launchApp. Which world the
-    // device lives in is a registry fact, and this crate already depends on
-    // the registry — so it asks, rather than making every caller thread the
-    // answer through. The same row says whether the phone was opted in to
-    // having its own state changed (clipboard, location, photos,
-    // animations); without that, those steps are refused on it.
-    let registered = args.udid.as_deref().and_then(registered_device);
-    let guarded = |inner: Box<dyn smix_sdk::DeviceControl>, opted_in: bool| {
-        Box::new(smix_sdk::user_state::UserStateGuard::new(
-            inner,
-            args.udid.as_deref().unwrap_or_default(),
-            opted_in,
-        ))
-    };
+    // device lives in is a registry fact, read once for the flow before
+    // this. Whether the phone was opted in is not read here: the `App` asks
+    // when a step would change it.
     let app = match args.platform {
         FlowPlatform::Ios => App::connect_to_runner(args.runner_port, args.udid.as_deref())
             .await
-            .map(|app| match registered {
-                Some((smix_simctl::registry::DeviceKind::PhysicalIos, opted_in)) => {
+            .map(|app| match seen {
+                Some(Seen::Registered(DeviceKind::PhysicalIos)) => {
                     let udid = args.udid.as_deref().unwrap_or_default();
-                    app.with_device_control(guarded(
-                        Box::new(smix_sdk::devicectl_device::DevicectlClient::new(udid)),
-                        opted_in,
+                    app.with_device_control(Box::new(
+                        smix_sdk::devicectl_device::DevicectlClient::new(udid),
                     ))
                 }
                 _ => app,
             }),
         FlowPlatform::Android => {
-            App::connect_to_runner_android(args.runner_port, args.udid.as_deref())
-                .await
-                .map(|app| match registered {
-                    Some((smix_simctl::registry::DeviceKind::PhysicalAndroid, opted_in)) => app
-                        .with_device_control(guarded(
-                            Box::new(smix_sdk::android_device::AndroidDeviceControl::new()),
-                            opted_in,
-                        )),
-                    _ => app,
-                })
+            App::connect_to_runner_android(args.runner_port, args.udid.as_deref()).await
         }
     };
     let app = match app {
@@ -230,7 +204,7 @@ pub(super) async fn connect_runner(
             .with_launch_fresh_force_reinstall(args.launch_fresh_force_reinstall)
     };
     let app = configure(app);
-    Ok((app, registered, bundle_id))
+    Ok((app, bundle_id))
 }
 
 // Session lifecycle. On iOS `smix run` opens a runner-side session at
@@ -271,21 +245,25 @@ pub(super) async fn open_session(
         FlowPlatform::Ios => match app.open_session(&bundle_id, args.auto_activate).await {
             Ok(s) => AppHolder::Session(s),
             Err(e) => {
-                let never_answered = e.no_runner_answered;
-                let version = if never_answered {
-                    String::new()
+                // a runner gone before it answered is not one too old to open a session
+                let said = if e.no_runner_answered || e.runner_hung_up {
+                    format!("error: /session/open failed ({e}).")
                 } else {
-                    runner_version_said(args.runner_port).await
+                    let version = runner_version_said(args.runner_port).await;
+                    format!(
+                        "error: /session/open failed ({e}).{version} smix drives iOS through a \
+                         runner session; a runner too old to open one cannot be driven. \
+                         Fix: `smix runner install --force` to re-extract the runner this \
+                         CLI ships with, then retry."
+                    )
                 };
-                let said = format!(
-                    "error: /session/open failed ({e}).{version} smix drives iOS through a \
-                     runner session; a runner too old to open one cannot be driven. \
-                     Fix: `smix runner install --force` to re-extract the runner this \
-                     CLI ships with, then retry."
-                );
                 // a runner that answered and opens no session is one this machine
                 // installed: neither the device nor the app was asked anything
-                let cause = if never_answered { e.cause } else { Cause::Host };
+                let cause = if e.no_runner_answered {
+                    e.cause
+                } else {
+                    Cause::Host
+                };
                 return Err(Stopped::new(cause, exit_with_no_session(&e), said));
             }
         },
@@ -303,7 +281,7 @@ pub(super) async fn open_session(
 pub(super) async fn prepare_device(
     args: &FlowArgs,
     holder: &AppHolder,
-    registered: &Option<(DeviceKind, bool)>,
+    seen: Option<Seen>,
     bundle_id: &str,
 ) -> Result<bool, (Stopped, bool)> {
     // 3. Quieten the device's animations, unless asked not to, before the
@@ -315,11 +293,9 @@ pub(super) async fn prepare_device(
         args.udid.as_deref(),
         args.animations,
         matches!(
-            registered,
-            Some((
-                smix_simctl::registry::DeviceKind::PhysicalIos
-                    | smix_simctl::registry::DeviceKind::PhysicalAndroid,
-                _
+            seen,
+            Some(Seen::Registered(
+                DeviceKind::PhysicalIos | DeviceKind::PhysicalAndroid
             ))
         ),
     )
@@ -335,7 +311,7 @@ pub(super) async fn prepare_device(
         && let Err(e) = holder.app().foreground(&bundle_id).await
     {
         let said = format!("error: foreground({}) failed: {e}", bundle_id);
-        return Err((Stopped::new(e.cause, 3, said), holds_animations));
+        return Err((Stopped::new(e.cause, step_exit(&e), said), holds_animations));
     }
     Ok(holds_animations)
 }

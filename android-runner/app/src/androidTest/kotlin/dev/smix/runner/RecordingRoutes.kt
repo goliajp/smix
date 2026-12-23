@@ -4,7 +4,7 @@ import fi.iki.elonen.NanoHTTPD.Response
 import fi.iki.elonen.NanoHTTPD.newFixedLengthResponse
 
 internal fun SmixHttpServer.serveHealth(): Response {
-    val body = RunnerWire.healthBody(SmixRunner.VERSION)
+    val body = RunnerWire.healthBody(SmixRunner.VERSION, startedAtMs)
     return newFixedLengthResponse(Response.Status.OK, "application/json", body)
 }
 

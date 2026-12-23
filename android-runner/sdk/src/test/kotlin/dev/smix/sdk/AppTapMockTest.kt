@@ -10,6 +10,8 @@ package dev.smix.sdk
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 class AppTapMockTest {
 
@@ -19,7 +21,7 @@ class AppTapMockTest {
     fun tapByIdEmptyTreeThrowsNotFound() = runBlocking {
         val app = mockApp(resolver = MockSelectorResolver())  // returns [] for everything
         try {
-            app.tap(Selector.Id("btn-missing"))
+            app.tap(Selector.Id("btn-missing"), Duration.ZERO)
             fail("empty resolver result must yield ELEMENT_NOT_FOUND")
         } catch (e: ExpectationFailure) {
             assertEquals(FailureCode.ELEMENT_NOT_FOUND, e.code)
@@ -32,7 +34,7 @@ class AppTapMockTest {
     fun tapByTextAbsentThrowsNotFound() = runBlocking {
         val app = mockApp(resolver = MockSelectorResolver())
         try {
-            app.tap(Selector.Text(Pattern.Literal("Nope")))
+            app.tap(Selector.Text(Pattern.Literal("Nope")), Duration.ZERO)
             fail("text miss must yield ELEMENT_NOT_FOUND")
         } catch (e: ExpectationFailure) {
             assertEquals(FailureCode.ELEMENT_NOT_FOUND, e.code)
@@ -104,7 +106,7 @@ class AppTapMockTest {
         val app = mockApp(resolver = resolver)
 
         try {
-            app.tap(Selector.Id("btn-x"))
+            app.tap(Selector.Id("btn-x"), Duration.ZERO)
         } catch (_: ExpectationFailure) { /* expected */ }
 
         assertEquals(1, resolver.calls.size)
@@ -126,8 +128,80 @@ class AppTapMockTest {
             fail("resolver raise must surface as ExpectationFailure")
         } catch (e: ExpectationFailure) {
             assertEquals(FailureCode.DRIVER_ERROR, e.code)
+            assertEquals("only a missing element is looked for again", 1, resolver.calls.size)
             assertTrue("message must include resolver error", e.message.contains("simulated FFI parse error"))
         }
+    }
+
+    // MARK: - Not tapped
+
+    @Test
+    fun tapRefusesAnElementWithoutAnIdentifierBeforeTheTap() = runBlocking {
+        val session = MockSession()
+        val resolver = MockSelectorResolver().apply { registerHit("""{"label":"Submit"}""", "") }
+
+        val refused = refusalOf(mockApp(session = session, resolver = resolver), Selector.Label("Submit"))
+
+        assertEquals(
+            "tap: the element that matched has no identifier, and this binding taps by identifier",
+            refused.message,
+        )
+        assertEquals("""{"label":"Submit"}""", refused.selectorJson)
+        assertTrue(session.tapByIdCalls.isEmpty())
+    }
+
+    @Test
+    fun tapThrowsWhenTheRunnerDidNotTapTheElement() = runBlocking {
+        val session = MockSession(tapByIdResult = false)
+        val resolver = MockSelectorResolver().apply { registerHit("""{"label":"Submit"}""", "submit_button") }
+
+        val refused = refusalOf(mockApp(session = session, resolver = resolver), Selector.Label("Submit"))
+
+        assertEquals(
+            """tap: {"label":"Submit"} was found in the tree and the runner did not find it in its last look, also when its time past the timeout ran out after that look""",
+            refused.message,
+        )
+        assertEquals("""{"label":"Submit"}""", refused.selectorJson)
+        assertEquals(listOf("submit_button"), session.tapByIdCalls)
+    }
+
+    private suspend fun refusalOf(app: App, selector: Selector): ExpectationFailure {
+        try {
+            app.tap(selector, Duration.ZERO)
+        } catch (e: ExpectationFailure) {
+            assertEquals(FailureCode.ELEMENT_NOT_FOUND, e.code)
+            return e
+        }
+        throw AssertionError("tap must refuse")
+    }
+
+    // MARK: - How long it looks
+
+    @Test
+    fun tapWithZeroLooksOnceAndTapsNothing() = runBlocking {
+        val session = MockSession()
+        val resolver = LateSelectorResolver("late", from = 3)
+        val app = mockApp(session = session, resolver = resolver)
+        try {
+            app.tap(Selector.Id("late"), Duration.ZERO)
+            fail("a target that is not there is a failure")
+        } catch (e: ExpectationFailure) {
+            assertEquals(FailureCode.ELEMENT_NOT_FOUND, e.code)
+        }
+        assertEquals(1, resolver.calls)
+        assertEquals(emptyList<String>(), session.tapByIdCalls)
+    }
+
+    @Test
+    fun tapWaitsForATargetThatComesLate() = runBlocking {
+        val session = MockSession()
+        val resolver = LateSelectorResolver("late", from = 3)
+        val app = mockApp(session = session, resolver = resolver)
+
+        app.tap(Selector.Id("late"), 2.seconds)
+
+        assertEquals(3, resolver.calls)
+        assertEquals(listOf("late"), session.tapByIdCalls)
     }
 
     // MARK: - Lifecycle

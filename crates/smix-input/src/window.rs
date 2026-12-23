@@ -89,8 +89,7 @@ impl WindowSize {
             return Ok(());
         }
         Err(format!(
-            "the window was asked to be {self} and reads back at {got}: the app or the \
-             system kept it at another size"
+            "the window was asked to be {self} and reads back at {got}"
         ))
     }
 }
@@ -162,9 +161,10 @@ mod tests {
     fn another_size_read_back_names_both() {
         assert_eq!(size(1024, 768).read_back(size(1024, 768)), Ok(()));
         let e = size(100, 100).read_back(size(220, 220)).unwrap_err();
-        assert!(
-            e.contains("asked to be 100x100 dp and reads back at 220x220 dp"),
-            "{e}"
+        // which of the app and the system kept it there is not read
+        assert_eq!(
+            e,
+            "the window was asked to be 100x100 dp and reads back at 220x220 dp"
         );
     }
 }

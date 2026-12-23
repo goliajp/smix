@@ -3,17 +3,19 @@
 use smix_host_coord_resolver::{Covering, Touchable, touch_point};
 use smix_screen::{A11yNode, Rect, WindowInfo, WindowKind};
 
-fn r(x: f64, y: f64, w: f64, h: f64) -> Rect {
+pub(super) fn r(x: f64, y: f64, w: f64, h: f64) -> Rect {
     Rect { x, y, w, h }
 }
 
-fn node(raw: &str, bounds: Rect, children: Vec<A11yNode>) -> A11yNode {
+pub(super) fn node(raw: &str, bounds: Rect, children: Vec<A11yNode>) -> A11yNode {
     A11yNode {
         visible_bounds: None,
         touch_bounds: None,
         hittable: None,
         window: None,
         unreadable_windows: None,
+        unreadable_application_windows: None,
+        window_frame: None,
         raw_type: raw.into(),
         element_type_raw: 0,
         role: None,
@@ -33,7 +35,7 @@ fn node(raw: &str, bounds: Rect, children: Vec<A11yNode>) -> A11yNode {
     }
 }
 
-fn window(
+pub(super) fn window(
     kind: WindowKind,
     package: &str,
     layer: Option<i32>,
@@ -61,7 +63,7 @@ const SCREEN: Rect = Rect {
 
 /// An Android screen: the status bar (0..136) over an app drawn edge to
 /// edge, with `field` in the app.
-fn android(field: A11yNode, bar_layer: Option<i32>, app_layer: Option<i32>) -> A11yNode {
+pub(super) fn android(field: A11yNode, bar_layer: Option<i32>, app_layer: Option<i32>) -> A11yNode {
     node(
         "root",
         SCREEN,
@@ -88,7 +90,7 @@ fn field_of(tree: &A11yNode) -> &A11yNode {
     &tree.children[1].children[0]
 }
 
-fn at(t: Touchable<'_>) -> (f64, f64) {
+pub(super) fn at(t: Touchable<'_>) -> (f64, f64) {
     match t {
         Touchable::At(x, y) => (x, y),
         Touchable::Covered(c) => panic!("expected a point, got covered by {c:?}"),

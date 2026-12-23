@@ -34,7 +34,7 @@ fn every_leaf_command_takes_json_but_four() {
         .collect();
     assert!(unexpected.is_empty(), "{}", unexpected.join("\n"));
     assert_eq!(without, NO_JSON, "the commands without --json");
-    assert_eq!(leaves.len() - without.len(), 94, "commands with --json");
+    assert_eq!(leaves.len() - without.len(), 96, "commands with --json");
 }
 
 /// Write `script` at `path` as an executable.
@@ -83,11 +83,7 @@ pub(super) fn host_tools(dir: &Path) -> (String, std::path::PathBuf) {
              \"deviceTypeIdentifier\":\"com.apple.CoreSimulator.SimDeviceType.iPhone-16\"}}]}}}}'\n"
         ),
     );
-    let path = format!(
-        "{}:{}",
-        dir.display(),
-        std::env::var("PATH").expect("PATH is set")
-    );
+    let path = format!("{}:{}", dir.display(), super::xcrun_stand_in::host_path());
     (path, sdk)
 }
 
@@ -314,7 +310,6 @@ fn a_run_answers_in_one_object_without_underscored_keys() {
         &nobody,
     ];
     let out = smix(&m, &args)
-        .env_remove("SMIX_RUNNER_PORT")
         .env_remove("SMIX_DEVICE")
         .output()
         .expect("smix runs");
@@ -342,10 +337,13 @@ fn a_run_answers_in_one_object_without_underscored_keys() {
     assert!(said.get("verb").is_none(), "{said}");
     let mut all = Vec::new();
     keys(&said, "", &mut all);
-    // four until a flow stopped before its first step said whose failure
-    // it is: `cause` is the fifth
     assert_eq!(said["cause"], "host", "{said}");
-    assert_eq!(all.len(), 5, "{said}");
+    assert_eq!(
+        said[smix_driver::chain::FIELD],
+        serde_json::json!([]),
+        "{said}"
+    );
+    assert_eq!(all.len(), 6, "{said}");
     let snake: Vec<&String> = all.iter().filter(|k| k.contains('_')).collect();
     assert!(snake.is_empty(), "keys that are not camelCase: {snake:?}");
 

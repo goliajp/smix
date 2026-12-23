@@ -1,0 +1,5 @@
+Testing started
+Testing failed:
+	The test runner failed to initialize for UI testing. (Underlying Error: Timed out while enabling automation mode.)
+
+** TEST FAILED **

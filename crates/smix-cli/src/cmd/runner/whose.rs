@@ -17,10 +17,11 @@ pub(crate) fn not_dialled(e: TargetError) -> CliError {
         | TargetError::MissingPort { .. }
         | TargetError::BadEnvPort(_) => Cause::Flow,
         TargetError::NoPlatform(none) => no_platform_cause(&none),
-        // a ledger of this machine, or its simctl, did not answer; a port
+        // a ledger of this machine, or its simctl or adb, did not answer; a port
         // that reaches another device is held by somebody else here
         TargetError::PortUnreadable { .. }
         | TargetError::SimctlUnanswered { .. }
+        | TargetError::AdbUnanswered { .. }
         | TargetError::PortOwner { .. } => Cause::Host,
         TargetError::Emulator { address, .. } => emulator_cause(&address),
     };
@@ -29,9 +30,11 @@ pub(crate) fn not_dialled(e: TargetError) -> CliError {
 
 /// A device nothing classifies is a name the caller typed; so is a line
 /// with no device for a port two platforms' devices are registered on.
-fn no_platform_cause(e: &NoPlatform) -> Cause {
+pub(crate) fn no_platform_cause(e: &NoPlatform) -> Cause {
     match e {
         NoPlatform::Device(_) | NoPlatform::MixedPort(_) => Cause::Flow,
+        // this machine's adb or simctl did not say whether it lists the device
+        NoPlatform::AdbUnanswered { .. } | NoPlatform::SimctlUnanswered { .. } => Cause::Host,
     }
 }
 
@@ -71,7 +74,8 @@ pub(crate) fn usbmux(e: smix_usbmux::UsbmuxError) -> CliError {
 }
 
 /// What the pieces of an adb teardown say together: with none that adb
-/// itself ended in failure, every failure is this machine not running adb.
+/// itself ended in failure, every failure is this machine not running adb,
+/// or its adb not coming back.
 pub(crate) fn adb_said_no<'a>(
     parts: impl IntoIterator<Item = &'a smix_adb::NoAnswer>,
     said: String,
@@ -92,8 +96,10 @@ pub(crate) fn not_uninstalled(e: smix_capsule::runner_android::UninstallError) -
     use smix_capsule::runner_android::UninstallError as E;
     let said = e.to_string();
     match &e {
-        // the adb of this machine does not start
-        E::Adb(_) | E::NotRemoved(NotRemoved::NotRun { .. }) => CliError::host(said),
+        // the adb of this machine does not start, or did not come back
+        E::Adb(_) | E::NotRemoved(NotRemoved::NotRun { .. } | NotRemoved::TimedOut { .. }) => {
+            CliError::host(said)
+        }
         E::NotStopped(part) | E::PackagesUnread(part) | E::ForwardsUnread { why: part, .. } => {
             adb_said_no([part], said)
         }
@@ -185,6 +191,14 @@ mod tests {
                 Cause::Host,
             ),
             (
+                UninstallError::NotRemoved(NotRemoved::TimedOut {
+                    package: "a.b".into(),
+                    serial: serial(),
+                    after: std::time::Duration::from_secs(300),
+                }),
+                Cause::Host,
+            ),
+            (
                 UninstallError::NotRemoved(NotRemoved::Refused {
                     package: "a.b".into(),
                     serial: serial(),
@@ -205,7 +219,7 @@ mod tests {
             assert_eq!(judged.to_string(), said);
             read += 1;
         }
-        assert_eq!(read, 11);
+        assert_eq!(read, 12);
     }
 
     #[test]
@@ -310,6 +324,27 @@ mod tests {
                 Cause::Flow,
             ),
             (
+                TargetError::AdbUnanswered {
+                    alias: "pixel".into(),
+                    why: "adb devices exited 1".into(),
+                },
+                Cause::Host,
+            ),
+            (
+                TargetError::NoPlatform(NoPlatform::SimctlUnanswered {
+                    device: "00000000-0000-4000-8000-0000000005A1".into(),
+                    why: "simctl list devices exited 1".into(),
+                }),
+                Cause::Host,
+            ),
+            (
+                TargetError::NoPlatform(NoPlatform::AdbUnanswered {
+                    device: "emulator-5996".into(),
+                    why: "adb devices did not answer in 30 s".into(),
+                }),
+                Cause::Host,
+            ),
+            (
                 TargetError::Registry(smix_simctl::registry::RegistryError::UnknownDevice {
                     device_ref: "made-up".into(),
                     known: Vec::new(),
@@ -325,7 +360,7 @@ mod tests {
             assert_eq!(judged.to_string(), said);
             read += 1;
         }
-        assert_eq!(read, 5);
+        assert_eq!(read, 8);
         let no_avd = EmulatorAddress::NoIdentityRecorded {
             serial: "emulator-5996".into(),
         };

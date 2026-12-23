@@ -90,6 +90,16 @@ pub fn resolve_selector_labels(
     Ok(Query::parse(&tree_json, &selector_json)?.labels())
 }
 
+/// What `tree_json` did not read of the app, or `None` when it read it: a
+/// count of zero on a tree that did not read it says nothing about the
+/// screen, and `Locator.toHaveCount(0)` refuses to pass on one.
+///
+/// # Errors
+/// - [`FfiError::InvalidTreeJson`] when `tree_json` fails to deserialize.
+pub fn screen_unread(tree_json: String) -> Result<Option<String>, FfiError> {
+    Ok(smix_selector_resolver::json::screen_unread(&tree_json)?)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

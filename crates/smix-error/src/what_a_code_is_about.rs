@@ -1,6 +1,6 @@
 use super::*;
 
-/// The eight codes that say something about the screen, and the five
+/// The eight codes that say something about the screen, and the six
 /// that say smix could not look. Named rather than counted: a code
 /// moved from one side to the other has to be moved here too.
 #[test]
@@ -21,6 +21,7 @@ fn a_verdict_is_about_the_screen_and_a_driver_failure_is_not() {
         FailureCode::DriverError,
         FailureCode::CaptureBackpressure,
         FailureCode::AppNotInForeground,
+        FailureCode::ScreenNotRead,
     ];
     for c in about_the_screen {
         assert!(c.judges_the_screen(), "{c:?} is a verdict about the screen");

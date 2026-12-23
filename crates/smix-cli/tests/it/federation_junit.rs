@@ -8,7 +8,7 @@ use super::a_scope_is_taken_in_turn::text;
 use super::every_command_answers_in_json::executable;
 use std::path::Path;
 
-const FAILED: &str = "<testsuite name=\"smix\" tests=\"1\" failures=\"1\" errors=\"0\" \
+pub(super) const FAILED: &str = "<testsuite name=\"smix\" tests=\"1\" failures=\"1\" errors=\"0\" \
     skipped=\"0\" time=\"1.500\">\n  <testcase name=\"a\" classname=\"smix.flow\" \
     time=\"1.500\">\n      <failure type=\"smix.sdk\" message=\"m\"><![CDATA[m]]></failure>\n  \
     </testcase>\n</testsuite>\n";
@@ -16,40 +16,75 @@ const FAILED: &str = "<testsuite name=\"smix\" tests=\"1\" failures=\"1\" errors
 /// A stand-in `ssh`: every node passes the readiness check, the node at
 /// host `lost` is not reached, and any other, asked for `--junit` and not
 /// for `--json`, prints the document in `near.xml` and exits `exit`.
-fn ssh(host: &Host, document: &str, exit: u8) {
+/// Each call is a line of [`asked`]: the host and the command.
+pub(super) fn ssh(host: &Host, document: &str, exit: u8) {
     let printed = host.at("near.xml");
     std::fs::write(&printed, document).expect("write a node's document");
+    let (calls, input) = (host.at("ssh-calls"), host.at("ssh-input"));
     let bin = host.dir.path().join("bin");
     std::fs::create_dir_all(&bin).expect("the temp dir is writable");
     executable(
         &bin.join("ssh"),
         &format!(
             "#!/bin/sh\n\
+             printf '%s\\n' \"$3 $4\" >> '{calls}'\n\
              case \"$3 $4\" in\n\
              *'test -f'*) exit 0;;\n\
              lost*) exit 255;;\n\
              *--json*) echo 'asked for --json' >&2; exit 9;;\n\
-             *--junit) cat '{printed}'; exit {exit};;\n\
+             *--junit) cat > '{input}'-\"$3\"; cat '{printed}'; exit {exit};;\n\
              *) echo 'asked for no format' >&2; exit 9;;\n\
              esac\n"
         ),
     );
 }
 
+/// The commands the stand-in `ssh` was asked to run flows with, without
+/// the readiness checks.
+pub(super) fn asked(host: &Host) -> Vec<String> {
+    std::fs::read_to_string(host.at("ssh-calls"))
+        .expect("the stand-in was called")
+        .lines()
+        .filter(|call| !call.contains("test -f"))
+        .map(str::to_string)
+        .collect()
+}
+
+/// The values the node at `node` was sent on ssh's input, one a line.
+pub(super) fn sent_to(host: &Host, node: &str) -> String {
+    let input = std::fs::read_to_string(host.at(&format!("ssh-input-{node}")))
+        .expect("the node was asked to run its flows");
+    let value = |line: &str| -> String {
+        let bytes = line
+            .split('\\')
+            .skip(1)
+            .map(|o| u8::from_str_radix(o, 8).expect("three octal digits"))
+            .collect();
+        String::from_utf8(bytes).expect("what was sent is text")
+    };
+    let values: Vec<String> = input.lines().take_while(|l| *l != ".").map(value).collect();
+    values.join("\n")
+}
+
 fn run_on_nodes(host: &Host, roster: &str) -> std::process::Output {
+    run_on_nodes_with(host, roster, &[])
+}
+
+pub(super) fn run_on_nodes_with(host: &Host, roster: &str, extra: &[&str]) -> std::process::Output {
     for flow in ["a.yaml", "b.yaml"] {
         std::fs::write(host.at(flow), "appId: com.example.app\n---\n- launchApp\n")
             .expect("write a flow");
     }
     std::fs::write(host.at("nodes.yaml"), roster).expect("write a roster");
-    host.run(&[
+    let line = [
         "run",
         "a.yaml",
         "b.yaml",
         "--nodes",
         "nodes.yaml",
         "--junit",
-    ])
+    ];
+    host.run(&[&line, extra].concat())
 }
 
 /// The `<testsuite …>` opening tags of `document`, in order.

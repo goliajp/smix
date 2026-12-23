@@ -25,6 +25,8 @@ fn login_tree() -> A11yNode {
         hittable: None,
         window: None,
         unreadable_windows: None,
+        unreadable_application_windows: None,
+        window_frame: None,
         raw_type: "application".into(),
         element_type_raw: 1,
         role: None,
@@ -51,6 +53,8 @@ fn login_tree() -> A11yNode {
             hittable: None,
             window: None,
             unreadable_windows: None,
+            unreadable_application_windows: None,
+            window_frame: None,
             raw_type: "button".into(),
             element_type_raw: 1,
             role: Some(Role::Button),
@@ -169,7 +173,9 @@ async fn app_tap_full_pipeline() {
         .mount(&server)
         .await;
     let app = mk_app_for(&server);
-    app.tap(&text("Login")).await.expect("tap ok");
+    app.tap(&text("Login"), smix_sdk::TargetLook::usual())
+        .await
+        .expect("tap ok");
 }
 
 // ---- App.wait_for + assert_visible ------------------------------------
@@ -199,7 +205,9 @@ async fn app_assert_visible_passes_on_hit() {
         .mount(&server)
         .await;
     let app = mk_app_for(&server);
-    app.assert_visible(&text("Login")).await.expect("visible");
+    app.assert_visible(&text("Login"), smix_sdk::TargetLook::usual())
+        .await
+        .expect("visible");
 }
 
 #[tokio::test]
@@ -282,6 +290,7 @@ fn an_uninstalled_app_reads_as_app_not_installed_not_a_subprocess_error() {
     let e = smix_simctl::DeviceControlError::AppNotInstalled {
         bundle_id: "com.example.app".into(),
         udid: "5D087114-ECB3-443C-8DDB-40EEF9CFB90C".into(),
+        readings: None,
     };
     let f = smix_sdk::simctl_to_failure(e);
     assert_eq!(f.code, smix_sdk::FailureCode::AppNotRunning);

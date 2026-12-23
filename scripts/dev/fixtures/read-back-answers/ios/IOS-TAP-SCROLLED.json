@@ -1,0 +1,12 @@
+{
+  "ok": true,
+  "device": {
+    "id": "5EED0000-0000-4000-8000-00000000C11A",
+    "kind": "simulator"
+  },
+  "verb": "tap",
+  "before": null,
+  "after": null,
+  "verified": true,
+  "why": null
+}

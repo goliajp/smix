@@ -67,6 +67,7 @@ impl IosDriver {
             // reason at all.
             summary: String::new(),
             captured_at: captured_at_unix_millis(),
+            unread: smix_screen::unread_note(&tree),
         })
     }
 
@@ -82,9 +83,9 @@ impl IosDriver {
 
     /// Resolve selector → its centroid as viewport-normalized
     /// `(nx, ny)` in `[0, 1]`. `None` when selector resolves no node OR
-    /// the matched node has an empty / offscreen frame. Used by adapter
-    /// AnchorRelative dispatch to find an anchor's center before adding
-    /// a `(dx, dy)` shift.
+    /// the matched node has an empty / offscreen frame. An anchored
+    /// point's anchor is not read here: it is read through
+    /// [`crate::locate_for`].
     pub async fn find_norm_coord(
         &self,
         selector: &Selector,
@@ -128,7 +129,7 @@ impl IosDriver {
     ///   `/find` route only knows how to query by text predicate, so
     ///   anything richer has to ride on the full tree snapshot.
     ///
-    /// Both dispatch branches poll within `TOTAL_TIMEOUT_MS` on
+    /// Both dispatch branches poll within `TRANSPORT_RETRY_FOR` on
     /// `/find` 500 or `/tree` 500 (sim still launching, runner
     /// re-attach, etc.), matching the `wait_for` transient-retry
     /// pattern.
@@ -139,7 +140,7 @@ impl IosDriver {
     ) -> Result<bool, ExpectationFailure> {
         if can_use_find_route(selector) {
             let start = Instant::now();
-            let timeout = Duration::from_millis(TOTAL_TIMEOUT_MS);
+            let timeout = TRANSPORT_RETRY_FOR;
             let mut last_transport_err: Option<ExpectationFailure> = None;
             loop {
                 // The live route asks for on-screen (frame ∩
@@ -237,7 +238,7 @@ impl IosDriver {
         Ok(!had_handle)
     }
 
-    /// `/tree`, with transport errors retried within `TOTAL_TIMEOUT_MS`
+    /// `/tree`, with transport errors retried within `TRANSPORT_RETRY_FOR`
     /// and only the last one surfaced — the transport half of `wait_for`'s
     /// loop, for `find_one` / `find_all` / `find`.
     pub(crate) async fn tree_with_retry(
@@ -253,7 +254,7 @@ impl IosDriver {
         include: Option<IncludeScope>,
     ) -> Result<smix_runner_client::PerceivedTree, ExpectationFailure> {
         let start = Instant::now();
-        let timeout = Duration::from_millis(TOTAL_TIMEOUT_MS);
+        let timeout = TRANSPORT_RETRY_FOR;
         let mut last_transport_err: Option<ExpectationFailure> = None;
         let mut in_background = app_away::Away::default();
         loop {

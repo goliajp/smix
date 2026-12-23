@@ -1,0 +1,9 @@
+[
+  {"name": "read empty", "last": "", "placeholder": null, "clearsSent": 1, "sinceFirst": 0.1, "expect": "empty"},
+  {"name": "reads its placeholder", "last": "Email", "placeholder": "Email", "clearsSent": 1, "sinceFirst": 0.1, "expect": "empty"},
+  {"name": "not empty half a second after the first clear", "last": "zq-he", "placeholder": null, "clearsSent": 1, "sinceFirst": 0.5, "expect": "clearAgain(9)"},
+  {"name": "not empty after the second clear", "last": "zq-he", "placeholder": null, "clearsSent": 2, "sinceFirst": 1.0, "expect": "lookAgain"},
+  {"name": "not empty at the bound with one clear sent", "last": "zq-he", "placeholder": null, "clearsSent": 1, "sinceFirst": 2.0, "expect": "residue"},
+  {"name": "not empty, too early for a second clear", "last": "zq-he", "placeholder": null, "clearsSent": 1, "sinceFirst": 0.2, "expect": "lookAgain"},
+  {"name": "read empty after the bound", "last": "", "placeholder": null, "clearsSent": 1, "sinceFirst": 2.4, "expect": "empty"}
+]

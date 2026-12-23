@@ -36,8 +36,12 @@ for target in aarch64-linux-android x86_64-linux-android; do
     || { echo "build-android-aar: missing rust target $target — rustup target add $target" >&2; exit 1; }
 done
 
+. "$ROOT/scripts/sdk/hide-build-paths.sh"
+hide_build_paths "$ROOT" aarch64-linux-android x86_64-linux-android
+
 echo "build-android-aar: building smix-ffi for both ABIs"
-cargo ndk -t arm64-v8a -t x86_64 -o "$JNI_LIBS" build -p smix-ffi --release
+cargo ndk -t arm64-v8a -t x86_64 -o "$JNI_LIBS" build \
+  ${HIDE_BUILD_PATHS[@]+"${HIDE_BUILD_PATHS[@]}"} -p smix-ffi --release
 
 # cargo emits libsmix_ffi.so; the Kotlin bindings load libuniffi_smix. Rename
 # in place, so what ships is what the bindings look for.

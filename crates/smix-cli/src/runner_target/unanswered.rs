@@ -13,8 +13,8 @@ pub(crate) const CAUSE: Cause = Cause::Host;
 
 /// Print the failure of a command no runner answered, with how to start
 /// one on the device the command named, and give its exit code, 6. Only
-/// `CliError::NoRunnerAnswered` ends here: the code is read from the type
-/// of the error, and no sentence can ask for it.
+/// `CliError::NoRunnerAnswered` and `CliError::RunnerHungUp` end here: the
+/// code is read from the type of the error, and no sentence can ask for it.
 pub(crate) fn exit(error: &str) -> std::process::ExitCode {
     let start = super::start_for_the_named_device()
         .map(|command| format!("\n  start it with: {command}"))

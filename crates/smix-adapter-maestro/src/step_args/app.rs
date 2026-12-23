@@ -1,3 +1,5 @@
+use std::fmt;
+
 use crate::*;
 
 /// Arguments for [`Step::LaunchApp`].
@@ -33,10 +35,14 @@ pub struct LaunchAppArgs {
     /// and return as soon as the app reaches foreground.
     #[serde(default)]
     pub wait_for_interactive_ms: Option<u64>,
+    /// `front: <appId>`: the app expected in front after the launch, when
+    /// the launched one hands over to it. `None` expects the launched app.
+    #[serde(default)]
+    pub front: Option<String>,
 }
 
 /// Arguments for [`Step::ClearAppData`].
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct ClearAppDataArgs {
     /// launchArguments forwarded to the cooperative runner-side
     /// launch. Empty vec = no arguments.
@@ -44,6 +50,20 @@ pub struct ClearAppDataArgs {
     /// launchEnvironment forwarded to the cooperative runner-side
     /// launch. Empty map = no environment overrides.
     pub launch_env: std::collections::BTreeMap<String, String>,
+}
+
+/// A variable's value can be a secret: `launch_env` is said by its names.
+impl fmt::Debug for ClearAppDataArgs {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let ClearAppDataArgs {
+            launch_args,
+            launch_env,
+        } = self;
+        f.debug_struct("ClearAppDataArgs")
+            .field("launch_args", launch_args)
+            .field("launch_env", &launch_env.keys().collect::<Vec<_>>())
+            .finish()
+    }
 }
 
 /// Arguments for [`Step::ResetAppData`].

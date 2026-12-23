@@ -3,9 +3,17 @@
 //! as each is confirmed stopped.
 
 use crate::runner::build_record;
-use smix_lease::Resource;
+use crate::runner_state::{RecordedRunner, runner_rows};
 use smix_lease::holder::identify_checked;
 use smix_lease::store::{self, LeaseDir, proc_row};
+use smix_lease::{Lease, ProcIdentity, Resource};
+
+mod forward_stop;
+mod on_port;
+pub(crate) use forward_stop::stop_forward_rows;
+pub use forward_stop::stop_forwards;
+pub(crate) use on_port::gives_way;
+pub use on_port::{Beside, OnPort, OtherRow, RowKind, UnreadLedger, live_on_port_except};
 
 /// Record the port forwarder this process just started, and give back
 /// the process the row names.
@@ -17,7 +25,7 @@ pub(crate) fn record_forward_lease(
     udid: &str,
     port: u16,
     pid: u32,
-) -> Result<smix_lease::ProcIdentity, String> {
+) -> Result<ProcIdentity, String> {
     let proc = proc_row(pid, identify_checked(pid))?;
     let row = Resource::PortForward {
         local_port: port,
@@ -40,10 +48,7 @@ pub(crate) fn record_supervisor_lease(
     udid: &str,
     pid: u32,
 ) -> Result<(), String> {
-    let recorded = proc_row(pid, identify_checked(pid)).and_then(|proc| {
-        store::add_resource(leases, udid, Resource::Supervisor { proc }).map_err(|e| e.to_string())
-    });
-    let Err(e) = recorded else {
+    let Err(e) = add_supervisor(leases, udid, pid) else {
         return Ok(());
     };
     let stopped = match crate::runner::signal(pid, "-TERM") {
@@ -55,17 +60,77 @@ pub(crate) fn record_supervisor_lease(
     ))
 }
 
+fn add_supervisor(leases: &LeaseDir, udid: &str, pid: u32) -> Result<(), String> {
+    let proc = proc_row(pid, identify_checked(pid))?;
+    store::add_resource(leases, udid, Resource::Supervisor { proc }).map_err(|e| e.to_string())
+}
+
+/// Record this process as the supervisor of the runner it just started on
+/// `udid`, in the place of one `holder` had there.
+///
+/// Starting the runner can have made this process the device's holder, and it
+/// goes on running: left there, a `runner down` typed elsewhere would be
+/// refused as ending somebody's run. So the holder is put back, after the
+/// supervisor is there to be found.
+pub(crate) fn record_this_supervisor(
+    leases: &LeaseDir,
+    udid: &str,
+    holder: &ProcIdentity,
+) -> Result<(), String> {
+    let pid = std::process::id();
+    let ends = "so it ends: the runner is up and nothing watches it";
+    add_supervisor(leases, udid, pid).map_err(|e| {
+        format!(
+            "this supervisor (pid {pid}) could not be recorded in the device ledger ({e}), {ends}"
+        )
+    })?;
+    put_back(leases, udid, pid, holder).map_err(|e| {
+        format!(
+            "this supervisor (pid {pid}) is recorded in the device ledger, but the device's \
+             holder before it, pid {}, could not be put back there ({e}), {ends}",
+            holder.pid
+        )
+    })
+}
+
+/// Make `holder` the device's holder again where `pid` is it. Judged on the
+/// lease that is written: somebody can have taken the device meanwhile.
+fn put_back(
+    leases: &LeaseDir,
+    udid: &str,
+    pid: u32,
+    holder: &ProcIdentity,
+) -> Result<(), store::LeaseError> {
+    let Some(mut lease) = store::read(leases, udid)?.filter(|l| l.holder.pid == pid) else {
+        return Ok(());
+    };
+    lease.holder = holder.clone();
+    lease.heartbeat_at = store::now_rfc3339();
+    store::write(leases, &lease)
+}
+
 /// Stop a child this process just started and could not record, and say
 /// why in one sentence.
 pub(crate) fn abandon(child: &mut std::process::Child, why: &str) -> String {
-    let pid = child.id();
-    match child.kill().and_then(|()| child.wait()) {
-        Ok(_) => format!("{why}; pid {pid} was stopped rather than left unrecorded"),
-        Err(e) => format!("{why}; and pid {pid} could not be stopped: {e}"),
+    match end_started(child) {
+        Ok(()) => format!(
+            "{why}; pid {} was stopped rather than left unrecorded",
+            child.id()
+        ),
+        Err(e) => format!("{why}; and {e}"),
     }
 }
 
-/// Record the runner in the device's lease ledger.
+fn end_started(child: &mut std::process::Child) -> Result<(), String> {
+    child
+        .kill()
+        .and_then(|()| child.wait())
+        .map(drop)
+        .map_err(|e| format!("pid {} could not be stopped: {e}", child.id()))
+}
+
+/// Record the runner in the device's lease ledger, and give back the
+/// process the row names.
 ///
 /// `smix runner up` returns as soon as the runner is healthy, so the
 /// process that wrote this row is gone within seconds while the
@@ -85,7 +150,7 @@ pub(crate) fn record_runner_lease(
     bundle: Option<&str>,
     log: &std::path::Path,
     target: crate::runner::RunnerTarget<'_>,
-) -> Result<(), String> {
+) -> Result<ProcIdentity, String> {
     let proc = proc_row(pid, identify_checked(pid))?;
     // how a phone's runner was signed, before the row a rebuild starts from:
     // in a file of its own, the ledger's kinds being what every smix here reads
@@ -100,60 +165,20 @@ pub(crate) fn record_runner_lease(
         };
         build_record::write_for(leases, udid, &signed, &proc)?;
     }
-    store::add_resource(
-        leases,
-        udid,
-        Resource::Runner {
-            port,
-            proc,
-            bundle: bundle.map(str::to_string),
-            log: Some(log.display().to_string()),
-        },
-    )
-    .map_err(|e| e.to_string())
-}
-
-/// Stop the port forwarder the device's ledger records, and drop its row
-/// once it is confirmed stopped.
-///
-/// The forwarder is its own process on purpose — `up` exits and the pipe
-/// must not — which means nothing dies with the runner: the one that
-/// outlived a passing e2e by five hours was still forwarding to a phone
-/// whose runner was long gone. A ledger that cannot be read, or a
-/// forwarder that did not stop, is an `Err` and its row stays, so the
-/// next `down` or reconcile finds it.
-pub fn stop_forwards(leases: &LeaseDir, udid: &str) -> Result<Vec<String>, String> {
-    let lease = store::read(leases, udid)
-        .map_err(|e| format!("the port forward on {udid} was left alone: {e}"))?;
-    let mut said = Vec::new();
-    let mut left = Vec::new();
-    for r in lease.iter().flat_map(|l| l.known_resources()) {
-        if let Resource::PortForward {
-            local_port, proc, ..
-        } = r
-        {
-            said.push(format!(
-                "stopping port forward on {local_port}: pid={}",
-                proc.pid
-            ));
-            let outcome = crate::reconcile::stop_port_forward(*local_port, proc);
-            if outcome.is_clean() {
-                said.push(format!("  {}", outcome.line()));
-            } else {
-                left.push(outcome.line().to_string());
-            }
-        }
+    let row = Resource::Runner {
+        port,
+        proc: proc.clone(),
+        bundle: bundle.map(str::to_string),
+        log: Some(log.display().to_string()),
+    };
+    if let Err(e) = store::add_resource(leases, udid, row) {
+        // the caller ends a runner with no row, and its build goes with it
+        return Err(match build_record::forget_for(leases, udid, &proc) {
+            Ok(()) => e.to_string(),
+            Err(left) => format!("{e}; {}", signing_still_recorded(udid, &left)),
+        });
     }
-    if !left.is_empty() {
-        return Err(format!(
-            "{}; its ledger row is kept so the next `runner down` sees it",
-            left.join("; ")
-        ));
-    }
-    store::drop_resource_kind(leases, udid, &forward_sample()).map_err(|e| {
-        format!("the port forward on {udid} stopped, but its ledger row was not dropped: {e}")
-    })?;
-    Ok(said)
+    Ok(proc)
 }
 
 /// The port forward `udid`'s ledger records: the host port it listens on
@@ -161,49 +186,104 @@ pub fn stop_forwards(leases: &LeaseDir, udid: &str) -> Result<Vec<String>, Strin
 pub fn recorded_forward(
     leases: &LeaseDir,
     udid: &str,
-) -> Result<Option<(u16, smix_lease::ProcIdentity)>, String> {
+) -> Result<Option<(u16, ProcIdentity)>, String> {
     let lease = store::read(leases, udid).map_err(|e| e.to_string())?;
-    Ok(lease
-        .iter()
-        .flat_map(|l| l.known_resources())
-        .find_map(|r| {
-            if let Resource::PortForward {
-                local_port, proc, ..
-            } = r
-            {
-                Some((*local_port, proc.clone()))
-            } else {
-                None
-            }
-        }))
+    Ok(match lease.as_ref().and_then(first_forward) {
+        Some(Resource::PortForward {
+            local_port, proc, ..
+        }) => Some((*local_port, proc.clone())),
+        _ => None,
+    })
 }
 
 /// Every device whose ledger records a port forward on host port `port`,
 /// with the process its row names.
-pub fn forwards_on(
+pub fn forwards_on(leases: &LeaseDir, port: u16) -> Result<Vec<(String, ProcIdentity)>, String> {
+    Ok(forward_entries_on(leases, port)?
+        .into_iter()
+        .filter_map(|entry| match entry.row {
+            Resource::PortForward { proc, .. } => Some((entry.udid, proc)),
+            _ => None,
+        })
+        .collect())
+}
+
+fn first_forward(lease: &Lease) -> Option<&Resource> {
+    lease
+        .known_resources()
+        .find(|row| matches!(row, Resource::PortForward { .. }))
+}
+
+pub(crate) struct ForwardEntry {
+    pub udid: String,
+    pub lease: Lease,
+    pub row: Resource,
+}
+
+pub(crate) fn forward_entries_on(
     leases: &LeaseDir,
     port: u16,
-) -> Result<Vec<(String, smix_lease::ProcIdentity)>, String> {
+) -> Result<Vec<ForwardEntry>, String> {
     let ids = leases
         .device_ids()
         .map_err(|e| format!("list the device ledgers: {e}"))?;
     let mut on = Vec::new();
     for id in ids {
-        if let Some((at, proc)) = recorded_forward(leases, &id)?
-            && at == port
+        if let Some(entry) = forward_entry_of(leases, &id)?
+            && matches!(&entry.row, Resource::PortForward { local_port, .. } if *local_port == port)
         {
-            on.push((id, proc));
+            on.push(entry);
         }
     }
     Ok(on)
 }
 
-fn forward_sample() -> Resource {
-    Resource::PortForward {
-        local_port: 0,
-        device_port: 0,
-        proc: store::identify_self(),
+/// The port forward `udid`'s ledger records, with the ledger it was read in.
+pub(crate) fn forward_entry_of(
+    leases: &LeaseDir,
+    udid: &str,
+) -> Result<Option<ForwardEntry>, String> {
+    let Some(lease) = store::read(leases, udid).map_err(|e| e.to_string())? else {
+        return Ok(None);
+    };
+    let Some(row) = first_forward(&lease).cloned() else {
+        return Ok(None);
+    };
+    Ok(Some(ForwardEntry {
+        udid: udid.to_string(),
+        lease,
+        row,
+    }))
+}
+
+/// Whether two rows name one process. A start time that could not be read is
+/// no answer, so a pid alone never says yes.
+pub(crate) fn same_process(a: &ProcIdentity, b: &ProcIdentity) -> bool {
+    !another_process(a, b) && !a.started_at.is_empty()
+}
+
+/// Whether two readings of one device's row name different processes. A start
+/// time that was empty in both is the same row, where [`same_process`] has no
+/// answer.
+pub(crate) fn another_process(a: &ProcIdentity, b: &ProcIdentity) -> bool {
+    (a.pid, &a.started_at) != (b.pid, &b.started_at)
+}
+
+pub(crate) fn pid_and_start(proc: &ProcIdentity) -> String {
+    match proc.started_at.as_str() {
+        "" => format!("pid {}, start time not recorded", proc.pid),
+        at => format!("pid {}, started {at}", proc.pid),
     }
+}
+
+pub(crate) fn same_lease(expected: &Lease, current: &Lease) -> bool {
+    current.device_id.eq_ignore_ascii_case(&expected.device_id)
+        && current.holder == expected.holder
+        && current.acquired_at == expected.acquired_at
+}
+
+pub(crate) fn same_runner_lease(expected: &Lease, current: &Lease) -> bool {
+    same_lease(expected, current) && runner_rows(expected) == runner_rows(current)
 }
 
 /// Drop the runner and supervisor rows once `down` has stopped both, and
@@ -216,50 +296,76 @@ fn forward_sample() -> Resource {
 /// # Errors
 ///
 /// The record of how the runner was signed is still there.
-pub(crate) fn forget_runner_lease(leases: &LeaseDir, udid: &str) -> Result<(), String> {
-    // Both rows, because `down` stops both: the supervisor first, then
-    // the runner. Leaving the supervisor row behind would have the next
-    // reconcile try to stop a sidecar that is already gone.
-    for sample in [
-        Resource::Runner {
-            port: 0,
-            bundle: None,
-            log: None,
-            proc: store::identify_self(),
-        },
-        Resource::Supervisor {
-            proc: store::identify_self(),
-        },
-    ] {
-        if let Err(e) = store::drop_resource_kind(leases, udid, &sample) {
-            eprintln!("runner down: lease ledger not updated: {e}");
-        }
+pub(crate) fn forget_runner_lease(
+    leases: &LeaseDir,
+    original: &RecordedRunner,
+) -> Result<(), String> {
+    let udid = &original.state.udid;
+    let processed = runner_rows(&original.lease);
+    match store::retain_resources_if(
+        leases,
+        udid,
+        |current| same_runner_lease(&original.lease, current),
+        |row| !processed.contains(&Some(row)),
+    ) {
+        Ok(false) => return Ok(()),
+        Ok(true) => {}
+        Err(e) => eprintln!("runner down: lease ledger not updated: {e}"),
     }
-    forget_build(leases, udid)
+    build_record::forget_for(leases, udid, &original.proc)
+        .map_err(|e| signing_still_recorded(udid, &e))
 }
 
-/// The runner is gone, so nothing should still say how it was signed.
-fn forget_build(leases: &LeaseDir, udid: &str) -> Result<(), String> {
-    build_record::write(leases, udid, None).map_err(|e| {
-        format!("the record of how the runner on {udid} was signed is still there: {e}")
-    })
+fn signing_still_recorded(udid: &str, why: &str) -> String {
+    format!("the record of how the runner on {udid} was signed is still there: {why}")
 }
 
-/// Drop this device's runner row, and the record of how it was built,
-/// after a bring-up that did not finish. Reported rather than discarded:
-/// a stale row makes the next `up` believe a runner is already there. On
-/// stderr, because the caller is already returning why the bring-up failed.
-pub(crate) fn forget_runner_row(ledger: &LeaseDir, udid: &str) {
-    let runner = Resource::Runner {
-        port: 0,
-        proc: store::identify_self(),
-        bundle: None,
-        log: None,
-    };
-    if let Err(e) = store::drop_resource_kind(ledger, udid, &runner) {
-        eprintln!("runner: the ledger still holds a runner row for {udid}: {e}");
-    }
-    if let Err(e) = forget_build(ledger, udid) {
+/// Drop the row of `started`, the runner of a bring-up that did not finish,
+/// and the record of how it was built. Another runner's row stays, and so
+/// does one that cannot be told to be its own. Reported rather than
+/// discarded: a stale row makes the next `up` believe a runner is already
+/// there. On stderr, because the caller is already returning why the
+/// bring-up failed.
+pub(crate) fn forget_runner_row(ledger: &LeaseDir, udid: &str, started: &ProcIdentity) {
+    if let Err(e) = take_back_runner_row(ledger, udid, started) {
         eprintln!("runner: {e}");
+    }
+}
+
+/// [`forget_runner_row`], with what is still there handed back.
+pub(crate) fn take_back_runner_row(
+    ledger: &LeaseDir,
+    udid: &str,
+    started: &ProcIdentity,
+) -> Result<(), String> {
+    let own = |row: &Resource| match row {
+        Resource::Runner { proc, .. } => same_process(proc, started),
+        _ => false,
+    };
+    let another = std::cell::Cell::new(false);
+    let row = match store::retain_resources_if(
+        ledger,
+        udid,
+        |now| {
+            let is = |row: &Resource| matches!(row, Resource::Runner { .. });
+            another.set(now.known_resources().any(|row| is(row) && !own(row)));
+            now.known_resources().any(own)
+        },
+        |row| !own(row),
+    ) {
+        // the record can be that runner's, when it names none
+        Ok(false) if another.get() => return Ok(()),
+        Ok(_) => Ok(()),
+        Err(e) => Err(format!(
+            "the ledger still holds a runner row for {udid}: {e}"
+        )),
+    };
+    let build = build_record::forget_for(ledger, udid, started)
+        .map_err(|e| signing_still_recorded(udid, &e));
+    // asked even when the row stayed: the two are separate files
+    match (row, build) {
+        (Ok(()), build) => build,
+        (Err(row), Ok(())) => Err(row),
+        (Err(row), Err(build)) => Err(format!("{row}; {build}")),
     }
 }

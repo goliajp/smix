@@ -7,7 +7,15 @@
 //! selector grammar: each becomes the `kind:value` it stands for.
 
 /// The verbs that take one selector, and the flags that name one.
-const VERBS: &[&str] = &["tap", "find", "wait-for", "fill", "scroll", "long-press"];
+const VERBS: &[&str] = &[
+    "tap",
+    "find",
+    "wait-for",
+    "fill",
+    "clear",
+    "scroll",
+    "long-press",
+];
 const FLAGS: &[(&str, &str)] = &[
     ("--id", "id"),
     ("--text", "text"),
@@ -105,7 +113,6 @@ fn looks_like_a_selector(a: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::rewrite;
-    use clap::Parser;
 
     fn argv(s: &str) -> Vec<String> {
         s.split(' ').map(str::to_string).collect()
@@ -128,6 +135,10 @@ mod tests {
         assert_eq!(
             rewrite(argv("smix wait-for --role button --timeout-ms 5000")).unwrap(),
             argv("smix wait-for role:button --timeout-ms 5000")
+        );
+        assert_eq!(
+            rewrite(argv("smix clear --text OK")).unwrap(),
+            argv("smix clear text:OK")
         );
     }
 
@@ -166,7 +177,7 @@ mod tests {
     #[test]
     fn the_rewritten_line_parses() {
         let line = rewrite(argv("smix tap --text OK --device sim-a")).unwrap();
-        let cli = crate::Cli::try_parse_from(&line).expect("parses");
+        let cli = crate::args::parsed::cli(&line).expect("parses");
         assert!(
             matches!(cli.cmd, crate::Cmd::Tap(crate::TapArgs { ref selector, .. }) if selector == "text:OK")
         );

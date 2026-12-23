@@ -19,12 +19,15 @@ internal object GestureWire {
         .put("pixelsPerPoint", pixelsPerPoint.toDouble())
         .toString()
 
-    fun healthBody(version: String): String = JSONObject()
+    /// `startedAtMs` is when the HTTP service began serving, in
+    /// milliseconds since the epoch: another start is another value.
+    fun healthBody(version: String, startedAtMs: Long): String = JSONObject()
         .put("ok", true)
         .put("status", "ok")
         .put("runner", "smix-android-runner")
         .put("version", version)
         .put("runnerVersion", version)
+        .put("startedAtMs", startedAtMs)
         .toString()
 
     // `ok` AND `status`, and the first of those is new. These bodies
@@ -39,6 +42,7 @@ internal object GestureWire {
         x: Int,
         y: Int,
         landing: HitChain.Reading,
+        fieldNote: Long? = null,
     ): String =
         JSONObject()
             .put("ok", ok)
@@ -47,6 +51,7 @@ internal object GestureWire {
             .put("displayHeight", displayHeight)
             .put("x", x)
             .put("y", y)
+            .putOpt("fieldNote", fieldNote)
             .withChain(landing)
             .toString()
 
@@ -73,11 +78,25 @@ internal object GestureWire {
         .put("injected", injected)
         .toString()
 
-    fun windowSizeBody(ok: Boolean, widthDp: Int, heightDp: Int, pkg: String): String = JSONObject()
+    // `previous` is the window at the look before the last, absent where
+    // that look read none: its size and whether its bounds were the last's
+    fun windowSizeBody(
+        ok: Boolean,
+        widthDp: Int,
+        heightDp: Int,
+        pkg: String,
+        previous: EarlierWindow? = null,
+    ): String = JSONObject()
         .put("ok", ok)
         .put("widthDp", widthDp)
         .put("heightDp", heightDp)
         .put("package", pkg)
+        .putOpt(
+            "previous",
+            previous?.let {
+                JSONObject().put("widthDp", it.widthDp).put("heightDp", it.heightDp).put("sameBounds", it.sameBounds)
+            },
+        )
         .toString()
 
     fun windowBoundsBody(pkg: String, window: WindowResize.Box, display: WindowResize.Box): String = JSONObject()
@@ -105,34 +124,6 @@ internal object GestureWire {
         .put("from", JSONObject().put("x", q.x1).put("y", q.y1))
         .put("to", JSONObject().put("x", q.x2).put("y", q.y2))
         .toString()
-
-    /// `app` is the package the probe answered for — the one the caller
-    /// named, or the one holding the focus when it named none. The host
-    /// needs it to tell the app's windows from everyone else's.
-    /// `library` is the smix release the app's probe was built from; null
-    /// for a probe too old to say.
-    /// `sampleLateMs` is how long ago the probe's sampler last looked, and
-    /// `framesPending` whether a Compose root has work waiting for a frame;
-    /// each null for a probe too old to say.
-    fun probePresentBody(
-        app: String,
-        version: String,
-        roots: Int,
-        quietMs: Long,
-        library: String? = null,
-        sampleLateMs: Long? = null,
-        framesPending: Boolean? = null,
-    ): String =
-        JSONObject()
-            .put("present", true)
-            .put("app", app)
-            .put("version", version)
-            .put("roots", roots)
-            .put("quietMs", quietMs)
-            .apply { if (library != null) put("library", library) }
-            .apply { if (sampleLateMs != null) put("sampleLateMs", sampleLateMs) }
-            .apply { if (framesPending != null) put("framesPending", framesPending) }
-            .toString()
 
     fun pressKeyBody(ok: Boolean, key: String, keyCode: Int): String = JSONObject()
         .put("ok", ok)
@@ -162,35 +153,53 @@ internal object GestureWire {
             .put("injected", injected)
             .toString()
 
-    fun hideKeyboardBody(ok: Boolean): String = JSONObject()
+    // `saw` is the field the iOS runner says the same in
+    fun hideKeyboardBody(ok: Boolean, saw: String): String = JSONObject()
         .put("ok", ok)
         .put("status", if (ok) "ok" else "press_back_returned_false")
+        .put("saw", saw)
         .toString()
 
     fun statusOkBody(): String = JSONObject().put("status", "ok").toString()
 
     // the rotation the display was left in, and whether it is the one
-    // asked for; the rotation rules are in [Orientation]
-    fun setOrientationBody(ok: Boolean, orientation: String, rotation: Int, saw: String? = null): String = JSONObject()
+    // asked for; `previousRotation` is what the look before the last read,
+    // absent where there was none. The rotation rules are in [Orientation]
+    fun setOrientationBody(
+        ok: Boolean,
+        orientation: String,
+        rotation: Int,
+        saw: String? = null,
+        previousRotation: Int? = null,
+    ): String = JSONObject()
         .put("ok", ok)
         .put("status", if (ok) "ok" else "rotation_did_not_take")
         .put("orientation", orientation)
         .put("rotation", rotation)
+        .putOpt("previousRotation", previousRotation)
         .apply { if (!ok) put("error", "rotation_did_not_take").put("saw", saw ?: "no detail given") }
         .toString()
 
+    /**
+     * With [timeRanOut] the element was found and nothing was pressed, which
+     * is what `seen: "not-hittable"` says on the iOS runner's answer too.
+     */
     fun tapByIdBody(
         ok: Boolean,
         id: String,
         path: String,
         sawNode: Boolean,
         sawActionClick: Boolean,
+        lookedMs: Long,
+        timeRanOut: Boolean = false,
     ): String = JSONObject()
         .put("ok", ok)
         .put("id", id)
         .put("path", path)
         .put("saw_node", sawNode)
         .put("saw_action_click", sawActionClick)
+        .put("lookedMs", lookedMs)
+        .apply { if (timeRanOut) put("seen", "not-hittable").put("timeRanOut", true) }
         .toString()
 
     fun doubleTapBody(ok: Boolean, x: Int, y: Int, landing: HitChain.Reading): String = JSONObject()
@@ -209,31 +218,7 @@ internal object GestureWire {
         .put("durationMs", durationMs)
         .withChain(landing)
         .toString()
-
-    /// What the field held before and after, beside the verdict. A masked
-    /// field is reported by length only: its node shows bullets, and the
-    /// wire is no place to start carrying what a password field holds.
-    fun inputTextBody(
-        ok: Boolean,
-        text: String,
-        before: String,
-        held: String,
-        masked: Boolean,
-        chunks: Int = 1,
-        retyped: Int = 0,
-        method: String = "type",
-    ): String {
-        val obj = JSONObject()
-            .put("ok", ok)
-            .put("status", if (ok) "ok" else "text_did_not_land")
-            .put("method", method)
-            .put("chunks", chunks)
-            .put("retyped", retyped)
-        if (masked) {
-            obj.put("textLength", text.length).put("beforeLength", before.length).put("heldLength", held.length)
-        } else {
-            obj.put("text", text).put("before", before).put("held", held)
-        }
-        return obj.toString()
-    }
 }
+
+/** A window at the look before the last: its size, and whether its bounds were the last look's. */
+data class EarlierWindow(val widthDp: Int, val heightDp: Int, val sameBounds: Boolean)

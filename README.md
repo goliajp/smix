@@ -80,7 +80,7 @@ the order above is what it walks you through rather than something to memorise.
 Equivalent Rust SDK:
 
 ```rust
-use smix_sdk::{App, text, KeyName};
+use smix_sdk::{App, TargetLook, text, KeyName};
 use std::time::Duration;
 
 let udid = std::env::var("SMIX_UDID").expect("SMIX_UDID env var required");
@@ -88,10 +88,10 @@ let app = App::connect_to_runner(22087, Some(&udid)).await?
     .with_bundle_id("com.example.app");
 app.launch("com.example.app").await?;
 app.wait_for(&text("Dashboard"), Duration::from_secs(5)).await?;
-app.tap(&text("Sign In")).await?;
-app.fill(&text("Email"), "user@example.com").await?;
+app.tap(&text("Sign In"), TargetLook::usual()).await?;
+app.fill(&text("Email"), "user@example.com", TargetLook::usual()).await?;
 app.press_key(KeyName::Return).await?;
-app.assert_visible(&text("Dashboard")).await?;
+app.assert_visible(&text("Dashboard"), TargetLook::usual()).await?;
 ```
 
 The TypeScript package declares the same shape and drives through the
@@ -114,11 +114,14 @@ smix runner up --device phone --app com.example.app     # --team <TEAM_ID> if yo
 smix sim screenshot --device phone shot.png                # Xcode 27: straight from devicectl, no runner needed; Xcode <= 26: through the runner
 ```
 
-Erasing, uninstalling and keychain resets are refused on it until
+Erasing, uninstalling, clearing an app's data and keychain resets are refused on
+it, from a command, a flow or the SDK, until
 `smix sim allow-destructive --device phone` — recorded once, not confirmed per command,
-because a confirmation typed every time ends up pasted into a script. So are
+because a confirmation typed every time ends up pasted into a script; it holds for
+the phone under all its names, and no checkout's old book gives it — and again after `smix sim revoke-destructive --device phone`. So are
 the flow steps that change the phone's own state and outlive the test:
 `setClipboard`, `setLocation`, `travel`, `addMedia` and quieting animations.
+A flow's `clearState` and a forced reinstall do not ask for it.
 
 Full surface: [docs/ai-guide/05-cli.md](docs/ai-guide/05-cli.md#physical-devices).
 

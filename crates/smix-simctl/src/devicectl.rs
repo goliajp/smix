@@ -273,7 +273,9 @@ fn pasteboard_argv(
 
 fn command(args: &[String]) -> Command {
     let mut cmd = Command::new("xcrun");
-    cmd.arg("devicectl").args(args);
+    cmd.arg("devicectl")
+        .args(args)
+        .stdin(std::process::Stdio::null());
     cmd
 }
 

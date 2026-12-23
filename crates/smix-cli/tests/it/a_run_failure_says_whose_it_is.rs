@@ -45,7 +45,7 @@ fn across(dir: &Path, roster: &str) -> Vec<String> {
     ]
 }
 
-const ROWS: [Row; 7] = [
+const ROWS: [Row; 8] = [
     Row {
         name: "a roster that is not there",
         arrange: |dir| {
@@ -100,8 +100,18 @@ const ROWS: [Row; 7] = [
         says: "the device ",
     },
     Row {
-        name: "a device nobody registered",
+        name: "a registry that does not read, asked for a device by name",
         arrange: |dir| vec![flow(dir), "--device".into(), "no-such-alias".into()],
+        path: Tools::Unchanged,
+        cause: "host",
+        says: "the device registry ",
+    },
+    Row {
+        name: "a device nobody registered",
+        arrange: |dir| {
+            write(dir, "sims.json", r#"{"sims":{}}"#);
+            vec![flow(dir), "--device".into(), "no-such-alias".into()]
+        },
         path: Tools::Unchanged,
         cause: "flow",
         says: "",
@@ -111,15 +121,21 @@ const ROWS: [Row; 7] = [
 fn failed(row: &Row) -> serde_json::Value {
     let dir = scratch("run-whose");
     let words = (row.arrange)(&dir);
-    let registry = write(&dir, "sims.json", "not a registry");
+    let registry = dir.join("sims.json");
+    if !registry.exists() {
+        write(&dir, "sims.json", "not a registry");
+    }
     let mut smix = super::the_smix_binary::smix();
     smix.arg("run")
         .args(&words)
         .arg("--json")
         .env("SMIX_MACHINE_DIR", dir.join("machine"))
         .env("SMIX_SIMS_JSON", registry)
-        .env_remove("SMIX_DEVICE")
-        .env_remove("SMIX_RUNNER_PORT");
+        .env_remove("SMIX_DEVICE");
+    let runner = super::nobody_listens::nobody_listens();
+    if !words.iter().any(|word| word == "--nodes") {
+        smix.args(["--runner-port", &*runner]);
+    }
     let tools = dir.join("tools");
     std::fs::create_dir(&tools).expect("a directory for tools");
     match row.path {
@@ -130,7 +146,7 @@ fn failed(row: &Row) -> serde_json::Value {
                 .expect("a fake ssh");
             std::fs::set_permissions(&ssh, std::fs::Permissions::from_mode(0o755))
                 .expect("it can run");
-            let rest = std::env::var("PATH").expect("a PATH");
+            let rest = super::xcrun_stand_in::host_path();
             smix.env("PATH", format!("{}:{rest}", tools.display()));
         }
         Tools::None => {
@@ -174,5 +190,5 @@ fn a_run_that_never_starts_a_flow_says_whose_failure_it_is() {
         driven += 1;
     }
     assert_eq!(driven, ROWS.len());
-    assert_eq!(driven, 7);
+    assert_eq!(driven, 8);
 }

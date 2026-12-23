@@ -191,9 +191,10 @@ fn every_constructor_of_an_init_or_a_failure_is_given_a_cause() {
         Vec::<String>::new(),
         "an init or a failure made without a cause handed in"
     );
-    // `caused_by(cause)` and `new(init)`; `with_screen`, `with_screen_from`
-    // and `without_secret` change one that exists
-    assert_eq!((given, from_itself), (2, 3));
+    // `caused_by(cause)` and `new(init)`; `with_screen`, `with_screen_from`,
+    // `without_secret`, `without_typed` and `without_what_is_left` change one
+    // that exists
+    assert_eq!((given, from_itself), (2, 5));
 }
 
 /// Whether a literal's fields say whose failure it is: `Ok(true)` by
@@ -234,7 +235,7 @@ fn every_init_literal_states_a_cause_or_spreads_one_that_was_given() {
     let sources = production();
     let mut problems = Vec::new();
     let (mut named, mut spread, mut asked, mut imported) = (0, 0, 0, 0);
-    let (mut declared, mut implemented, mut received) = (0, 0, 0);
+    let (mut declared, mut implemented, mut received, mut forwarded) = (0, 0, 0, 0);
     for file in &sources {
         let home = file.rel == HOME;
         for at in mentions(&file.code, "FailureInit") {
@@ -265,6 +266,12 @@ fn every_init_literal_states_a_cause_or_spreads_one_that_was_given() {
                 implemented += 1;
             } else if home && after.starts_with(')') && lead.ends_with("(init:") {
                 received += 1;
+            } else if file.rel == "smix-driver/src/focus_not_taken.rs"
+                && enclosing_fn(&file.code, at) == "with_screen"
+                && lead.ends_with("(init:")
+                && after.starts_with(',')
+            {
+                forwarded += 1;
             } else if after.starts_with('{') && !lead.ends_with("->") && !lead.ends_with("for") {
                 let open = at + file.code[at..].find('{').expect("the literal");
                 let inside = &file.code[open + 1..closing(&file.code, open) - 1];
@@ -284,16 +291,53 @@ fn every_init_literal_states_a_cause_or_spreads_one_that_was_given() {
         "an init that does not take its cause from `FailureInit::caused_by` or name it"
     );
     assert_eq!(
-        (declared, implemented, received),
-        (1, 1, 1),
-        "the struct, its one impl, and `ExpectationFailure::new(init)`"
+        (declared, implemented, received, forwarded),
+        (1, 1, 1, 1),
+        "the struct, its impl, its constructor, and the focus refusal that adds a screen"
     );
     // exact, so a walk that read nothing cannot pass; a literal added or
     // removed changes the second number
     // 182: the 181 counted when the cause was added, and the failure for a
     // tapped field that took no keyboard focus, which spreads `Unknown`
+    // 184: one more when one look for every gesture's places replaced the
+    // per-gesture loops, and the failure for a place read from a tree
+    // without an app frame, which spreads `Unknown` as the per-driver
+    // centre did
+    // 183: one fewer when a place missed in the last pass is built where
+    // the pass holds the tree it read, so no arm is left for a tree target
+    // without one
+    // 184: one more when a place typed into and not there became a failure
+    // of its own
+    // 178: eight unsupported-driver literals moved into one helper, and
+    // waiting for an element to vanish gained one not-visible failure
+    // 177: copy_text_from reuses the lookup failure on a miss
+    // 167: eleven runner calls that built the same failure from a transport
+    // error build it through one function
+    // 169: a phone's frame taken by its runner fails with the runner's
+    // reason or, with no runner, as the flow's
+    // 170: an app still running after it was stopped is the device's
+    // 172: a fill's reading that differs, and one that is unread, each
+    // fail with the cause of an assertion that failed
+    // 173: a focus refusal for a tap on something that does not take text
+    // 174: a fill whose own clear lost the field, so nothing was typed
+    // 173: the three failures of a place tap build through one function, and
+    // a focus refusal for a name that does not tell its target gained one
     assert_eq!(
         (named, spread),
+        // 174: a fill refused where its request left the name out; the selector
+        // named what is no field, which is the flow's
+        // 175: the same, refused before the tap for a language SDK
+        // 176: an absence on a screen without the app is the device's
+        // 177: an effect meant to go whose last look read no screen is the
+        // device's, not an assertion that failed
+        // 178: a change an app method read back otherwise is the cause the
+        // read carried
+        // 179: a flow app step read otherwise fails with the cause its read
+        // carried, and a launch read otherwise in the MCP server is the
+        // device's, while the moved report tests are counted where they are
+        // 182: a tap by id seen and not hittable, or whose time past its bound
+        // ran out, is the app's; one that ran out before any look was read is
+        // the device's
         (1, 182),
         "literals that name the cause, and that spread it"
     );

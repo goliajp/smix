@@ -4,12 +4,31 @@
 //! A command prints its result through the constant that carries its name.
 //! The constant's type is the promise: [`Read`] has to say whether the read
 //! agreed, [`Unread`] can only give the reason written here, and
-//! [`ReadInPart`] gives that reason for the cases it cannot read.
+//! [`ReadInPart`] gives that reason for the cases it cannot read, and
+//! [`ReadAt`] and [`ReadAtOneOf`] say in `after.read` where they read the
+//! setting they wrote.
+
+use super::read_from::ReadFrom;
 
 /// A change the command reads back. Its fields are private, so the rows
 /// written in this file are the only ones there are.
 pub(crate) struct Read {
     verb: &'static str,
+}
+
+/// A setting the command wrote itself and reads back, and where that read
+/// is made: every `after` its result has carries the word as `read`.
+pub(crate) struct ReadAt {
+    verb: &'static str,
+    from: ReadFrom,
+}
+
+/// [`ReadAt`] for a command whose read is made in one of several places,
+/// by the path it took: the command names the place of each result, one
+/// of the words listed here.
+pub(crate) struct ReadAtOneOf {
+    verb: &'static str,
+    from: &'static [ReadFrom],
 }
 
 /// A change nothing can read back, and why.
@@ -44,6 +63,8 @@ said_by! {
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Readback {
     Read,
+    ReadAt(ReadFrom),
+    ReadAtOneOf(&'static [ReadFrom]),
     Unread(&'static str),
     InPart(&'static str),
 }
@@ -51,6 +72,18 @@ pub(crate) enum Readback {
 impl Read {
     const fn readback(&self) -> Readback {
         Readback::Read
+    }
+}
+
+impl ReadAt {
+    const fn readback(&self) -> Readback {
+        Readback::ReadAt(self.from)
+    }
+}
+
+impl ReadAtOneOf {
+    const fn readback(&self) -> Readback {
+        Readback::ReadAtOneOf(self.from)
     }
 }
 
@@ -63,6 +96,20 @@ impl Unread {
 impl ReadInPart {
     const fn readback(&self) -> Readback {
         Readback::InPart(self.why)
+    }
+}
+
+/// What the help of a command that reads nothing back, or not always, says
+/// of its result.
+pub(crate) fn help_of(readback: &Readback) -> Option<String> {
+    match readback {
+        Readback::Read | Readback::ReadAt(_) | Readback::ReadAtOneOf(_) => None,
+        Readback::Unread(why) => Some(format!(
+            "Nothing is read back, so the result says verified: false: {why}."
+        )),
+        Readback::InPart(why) => Some(format!(
+            "Not every use is read back; one that is not says verified: false: {why}."
+        )),
     }
 }
 
@@ -80,8 +127,8 @@ pub(crate) struct Row {
 }
 
 macro_rules! changes {
-    ($($name:ident = $kind:ident($verb:literal $(, $why:expr)?);)*) => {
-        $(pub(crate) const $name: $kind = $kind { verb: $verb $(, why: $why)? };)*
+    ($($name:ident = $kind:ident($verb:literal $(, $said:expr)?);)*) => {
+        $(pub(crate) const $name: $kind = $kind::row($verb $(, $said)?);)*
         /// Every command that changes state, in the order written here.
         #[allow(
             dead_code,
@@ -91,6 +138,56 @@ macro_rules! changes {
             $(Row { name: stringify!($name), verb: $verb, readback: $name.readback() }),*
         ];
     };
+}
+
+impl Read {
+    const fn row(verb: &'static str) -> Self {
+        Self { verb }
+    }
+}
+
+impl ReadAt {
+    const fn row(verb: &'static str, from: ReadFrom) -> Self {
+        Self { verb, from }
+    }
+
+    pub(crate) const fn verb(&self) -> &'static str {
+        self.verb
+    }
+
+    pub(crate) const fn from(&self) -> ReadFrom {
+        self.from
+    }
+}
+
+impl ReadAtOneOf {
+    const fn row(verb: &'static str, from: &'static [ReadFrom]) -> Self {
+        Self { verb, from }
+    }
+
+    pub(crate) const fn verb(&self) -> &'static str {
+        self.verb
+    }
+
+    #[allow(
+        dead_code,
+        reason = "read by the tests that hold each word the command chooses to its row"
+    )]
+    pub(crate) const fn from(&self) -> &'static [ReadFrom] {
+        self.from
+    }
+}
+
+impl Unread {
+    const fn row(verb: &'static str, why: &'static str) -> Self {
+        Self { verb, why }
+    }
+}
+
+impl ReadInPart {
+    const fn row(verb: &'static str, why: &'static str) -> Self {
+        Self { verb, why }
+    }
 }
 
 changes! {
@@ -103,6 +200,7 @@ changes! {
     CAPSULE_DOWN = Read("capsule down");
     CAPSULE_UP = Read("capsule up");
     CLEANUP = Read("cleanup");
+    CLEAR = Read("clear");
     DOWN = Read("down");
     DRAG = Unread("drag", smix_input::unread::DRAG);
     FILL = Read("fill");
@@ -153,7 +251,7 @@ changes! {
         "a keychain is not readable from outside the app that wrote it"
     );
     SIM_LAUNCH = Read("sim launch");
-    SIM_LOCALE = Read("sim locale");
+    SIM_LOCALE = ReadAt("sim locale", ReadFrom::SettingsStore);
     SIM_LOCK = Read("sim lock");
     SIM_NAVIGATION = Read("sim navigation");
     SIM_NOTIFICATION_TAP = Read("sim notification tap");
@@ -161,8 +259,11 @@ changes! {
         "sim openurl",
         "what a URL opens is the app's or the system's choice; on Android smix reports the app in front afterwards as after"
     );
-    SIM_ORIENTATION = Read("sim orientation");
-    SIM_PERMISSION = Read("sim permission");
+    SIM_ORIENTATION = ReadAtOneOf(
+        "sim orientation",
+        &[ReadFrom::RunnerSetValue, ReadFrom::DevicectlDisplay]
+    );
+    SIM_PERMISSION = ReadAt("sim permission", ReadFrom::GrantRecord);
     SIM_POSTURE = ReadInPart(
         "sim posture",
         "open and half-open light the same panel, so on a device already unfolded neither can be read; closed, and any change of the lit panel, is read back"
@@ -173,11 +274,12 @@ changes! {
     );
     SIM_REGISTER = Read("sim register");
     SIM_REPAIR = Read("sim repair");
-    SIM_REVERSE = Read("sim reverse");
-    SIM_SETTINGS = Read("sim settings");
+    SIM_REVERSE = ReadAt("sim reverse", ReadFrom::ForwardList);
+    SIM_REVOKE_DESTRUCTIVE = Read("sim revoke-destructive");
+    SIM_SETTINGS = ReadAt("sim settings", ReadFrom::SettingsStore);
     SIM_SHUTDOWN = Read("sim shutdown");
     SIM_SPLIT = Read("sim split");
-    SIM_STAY_AWAKE = Read("sim stay-awake");
+    SIM_STAY_AWAKE = ReadAt("sim stay-awake", ReadFrom::SettingsStore);
     SIM_TERMINATE = Read("sim terminate");
     SIM_UNINSTALL = Read("sim uninstall");
     SIM_UNREGISTER = Read("sim unregister");
@@ -185,5 +287,5 @@ changes! {
     SWIPE = Unread("swipe", smix_input::unread::SWIPE);
     SYSTEM_POPUP_ACTION = Read("system-popup-action");
     TAP = Read("tap");
-    WINDOW_SIZE = Read("window-size");
+    WINDOW_SIZE = ReadAt("window-size", ReadFrom::RunnerSetValue);
 }

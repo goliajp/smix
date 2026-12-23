@@ -10,6 +10,7 @@
 use super::one_name_per_meaning::{has_long, leaves};
 use super::source_tree;
 use std::path::Path;
+use std::sync::OnceLock;
 
 #[allow(
     dead_code,
@@ -17,6 +18,9 @@ use std::path::Path;
 )]
 #[path = "../../src/outcome/changes.rs"]
 pub(super) mod changes;
+#[allow(dead_code, reason = "the table names its words; the tests read them")]
+#[path = "../../src/outcome/read_from.rs"]
+pub(super) mod read_from;
 #[path = "result_call_sites.rs"]
 mod result_call_sites;
 
@@ -24,7 +28,8 @@ use changes::{ALL, Readback, Row};
 
 /// The commands of the act family: the ones that touch, type and gesture
 /// through a runner.
-const ACT: [&str; 13] = [
+const ACT: [&str; 14] = [
+    "clear",
     "drag",
     "fill",
     "hide-keyboard",
@@ -46,9 +51,19 @@ const HANDS_THROUGH: &str = "sim exec";
 
 #[test]
 fn the_table_names_every_command_that_changes_state_once() {
-    assert_eq!(ALL.len(), 71, "commands that change state");
+    assert_eq!(ALL.len(), 73, "commands that change state");
     let count = |want: fn(&Readback) -> bool| ALL.iter().filter(|r| want(&r.readback)).count();
-    assert_eq!(count(|r| matches!(r, Readback::Read)), 50, "read back");
+    assert_eq!(count(|r| matches!(r, Readback::Read)), 45, "read back");
+    assert_eq!(
+        count(|r| matches!(r, Readback::ReadAt(_))),
+        6,
+        "read back where a setting the command wrote is kept"
+    );
+    assert_eq!(
+        count(|r| matches!(r, Readback::ReadAtOneOf(_))),
+        1,
+        "read back where the path taken says"
+    );
     assert_eq!(
         count(|r| matches!(r, Readback::Unread(_))),
         17,
@@ -92,18 +107,24 @@ fn the_table_names_every_command_that_changes_state_once() {
 
 /// The rows no command prints through yet, [`HANDS_THROUGH`] aside.
 fn not_printing() -> Vec<&'static Row> {
+    static READ: OnceLock<Vec<&'static Row>> = OnceLock::new();
+    READ.get_or_init(read_not_printing).clone()
+}
+
+fn read_not_printing() -> Vec<&'static Row> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let src = source_tree::files(&root, "rs");
     assert!(src.len() > 100, "only {} files read under src/", src.len());
-    let call_sites = |src, name| result_call_sites::in_tree(&root, src, name);
+    let code = result_call_sites::command_code(&root, &src);
+    let call_sites = |name| result_call_sites::printed_from(&code, name);
     assert_eq!(
-        call_sites(&src, "SIM_EXEC"),
+        call_sites("SIM_EXEC"),
         0,
         "`smix {HANDS_THROUGH}` takes no --json and has no result to print"
     );
     ALL.iter()
         .filter(|row| row.verb != HANDS_THROUGH)
-        .filter(|row| call_sites(&src, row.name) == 0)
+        .filter(|row| call_sites(row.name) == 0)
         .collect()
 }
 
@@ -124,7 +145,7 @@ fn said_missing(rows: &[&Row]) -> String {
 fn every_command_that_changes_state_prints_through_the_one_result_type() {
     let missing = not_printing();
     assert!(missing.is_empty(), "{}", said_missing(&missing));
-    assert_eq!(ALL.len() - missing.len(), 71);
+    assert_eq!(ALL.len() - missing.len(), 73);
 }
 
 #[test]
@@ -133,7 +154,7 @@ fn the_act_family_prints_through_the_one_result_type() {
         .iter()
         .filter(|verb| ALL.iter().any(|row| row.verb == **verb))
         .count();
-    assert_eq!(listed, 13, "act commands in the table");
+    assert_eq!(listed, 14, "act commands in the table");
     let missing: Vec<&Row> = not_printing()
         .into_iter()
         .filter(|row| ACT.contains(&row.verb))
@@ -148,7 +169,9 @@ pub(super) fn reason_of(verb: &str) -> &'static str {
         .unwrap_or_else(|| panic!("`{verb}` is not in the table"));
     match row.readback {
         Readback::Unread(why) | Readback::InPart(why) => why,
-        Readback::Read => panic!("`{verb}` is read back and has no reason"),
+        Readback::Read | Readback::ReadAt(_) | Readback::ReadAtOneOf(_) => {
+            panic!("`{verb}` is read back and has no reason")
+        }
     }
 }
 

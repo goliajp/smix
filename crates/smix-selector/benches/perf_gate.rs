@@ -29,6 +29,8 @@ fn make_node(text: &str) -> A11yNode {
         hittable: None,
         window: None,
         unreadable_windows: None,
+        unreadable_application_windows: None,
+        window_frame: None,
         raw_type: "any".into(),
         element_type_raw: 1,
         role: None,

@@ -29,6 +29,17 @@ class MockSelectorResolver : SelectorResolver {
     }
 }
 
+/** A screen that shows [id] from the [from]th time it is looked at. */
+class LateSelectorResolver(private val id: String, private val from: Int) : SelectorResolver {
+    var calls: Int = 0
+        private set
+
+    override fun resolve(treeJson: String, selectorJson: String): List<String> {
+        calls++
+        return if (calls < from) emptyList() else listOf(id)
+    }
+}
+
 /**
  * JVM test helper: mock LabelResolver for Locator.toHaveCount /
  * toHaveLabel tests. Pre-seed `returnMap` with selectorJson →

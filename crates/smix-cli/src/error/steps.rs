@@ -1,6 +1,7 @@
 //! A failure built from several failed steps: whose it is, is the first
 //! failed step's, and every step keeps its own cause in `steps`.
 
+use crate::CliError;
 use smix_error::Cause;
 
 /// One failed step: its name, whose failure it is, and its own sentence.
@@ -27,10 +28,21 @@ pub(crate) fn listed(steps: &[FailedStep]) -> serde_json::Map<String, serde_json
     crate::outcome::fields!({ "steps": listed })
 }
 
+impl CliError {
+    /// This failure with `steps` beside it: a failure built from several
+    /// failed steps is the first one's, and each keeps its own cause there.
+    ///
+    /// # Panics
+    ///
+    /// As [`CliError::beside`].
+    pub(crate) fn with_steps(self, steps: &[FailedStep]) -> Self {
+        self.beside(listed(steps))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::CliError;
 
     fn steps() -> Vec<FailedStep> {
         vec![

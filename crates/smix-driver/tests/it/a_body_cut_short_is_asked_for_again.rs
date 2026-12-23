@@ -59,7 +59,12 @@ async fn a_tap_by_selector_whose_404_was_cut_short_is_sent_again() {
         Answer::new("404 Not Found", ""),
     );
     let tapped = ios(port)
-        .tap_with_mode(&email(), TapMode::DaemonProxySynthesize, None)
+        .tap_with_mode(
+            &email(),
+            TapMode::DaemonProxySynthesize,
+            None,
+            smix_driver::TargetLook::usual(),
+        )
         .await;
     assert!(tapped.is_ok(), "the tap was not made again: {tapped:?}");
     assert_eq!(times(&asked, "/tap"), 2, "the cut answer, then the whole");

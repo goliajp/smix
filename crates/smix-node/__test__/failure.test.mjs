@@ -35,7 +35,7 @@ test('a route the runner lacks rejects with the code, the cause and what /health
   const port = await listening(server)
   try {
     const { SmixNodeDriver } = await import('../index.js')
-    const err = await new SmixNodeDriver(port).tapById('save').then(
+    const err = await new SmixNodeDriver(port).tapById('save', 0).then(
       () => assert.fail('no /tap-by-id route'),
       (e) => e,
     )

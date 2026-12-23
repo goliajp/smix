@@ -64,7 +64,7 @@ impl Place {
         let path = format!(
             "{}:{}",
             self.tools.path().display(),
-            std::env::var("PATH").expect("PATH is set")
+            super::xcrun_stand_in::host_path()
         );
         let mut c = smix(&self.machine, args);
         c.env("PATH", path)
@@ -208,15 +208,16 @@ fn a_setting_put_back_is_counted_gone_by_the_look_taken_afterwards() {
         json!({
             "ok": true, "device": null, "verb": "cleanup", "before": null,
             "after": { "devices": 0, "settings": 0 },
-            "verified": true, "why": null, "settingsLeft": [],
+            "verified": true, "why": null, "readOutcome": "matched", "settingsLeft": [],
         }),
     );
-    // once for the cleanup, once for the look afterwards
-    assert_eq!(place.listings(), LISTINGS, "{said}");
+    // for the cleanup alone: afterwards no ledger has a setting left to ask about
+    assert_eq!(place.listings(), 1, "{said}");
 }
 
 /// How often one `cleanup --orphans` that reclaims no device (the idle
-/// limit is off) asks for the list: before it acts, and after.
+/// limit is off) and leaves a simulator's settings as they are asks for the
+/// list: before it acts, and after.
 pub(super) const LISTINGS: usize = 2;
 
 /// The list answers for the cleanup, which finds the simulator off and
@@ -283,6 +284,7 @@ fn a_list_that_fails_for_the_cleanup_prints_the_failure_object() {
             "before": null, "after": null,
             "verified": false,
             "why": "1 thing(s) could not be closed or put back; each is said above",
+            "readOutcome": "unread",
             "settingsLeft": [{
                 "device": SIMULATOR, "kind": "simulator", "reason": "running-unread",
                 "why": null,

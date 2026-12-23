@@ -23,11 +23,12 @@ impl HttpRunnerClient {
 
     /// Construct with an explicit base URL (test / non-localhost cases).
     pub fn with_base<S: Into<String>>(base: S) -> Self {
-        // No pooled connections. The iOS runner's server closes a
-        // connection once it has answered unless the request asked for
-        // keep-alive, and does not say so; a pooled connection could have
-        // the next action written onto it as it closed, and that action
-        // never arrives. A loopback connect costs well under a millisecond.
+        // No pooled connections. The iOS runner's server keeps an HTTP/1.1
+        // connection open until the client ends it; a pooled connection could
+        // have the next action written onto it as the server gave it up, and
+        // that action never arrives. So every connection carries one request
+        // and the client ends it after the answer. A loopback connect costs
+        // well under a millisecond.
         let client = reqwest::Client::builder()
             .timeout(REQUEST_TIMEOUT)
             .pool_max_idle_per_host(0)
@@ -131,16 +132,23 @@ impl HttpRunnerClient {
     }
 
     /// Set the input dispatch mode header.
-    /// Sent as `Input-Dispatch-Mode: <mode>` on every request that
-    /// touches text input (currently `/fill` + `/clear`). Runner routes:
-    /// - `a11y` (default) — resolve focus via a11y tree, dispatch to
-    ///   XCUIElement.typeText
-    /// - `key-events` — skip a11y-focus resolution, send raw key events
-    ///   via IOHID / daemon
-    /// - `auto` — try a11y first, fall back to key-events on
-    ///   ElementNotFound
+    /// Sent as `Input-Dispatch-Mode: <mode>` on every request; the routes
+    /// that type read it (`/fill`, `/clear` and `/input-text` on iOS,
+    /// `/input-text` on Android):
+    /// - `a11y` (default) — iOS types only once it saw the focus in the
+    ///   target; with no target, `/fill` first needs a focused element or a
+    ///   keyboard; Android types with `input text`, or sets text `input text`
+    ///   cannot type on the field
+    /// - `key-events` — the characters go only as key events: iOS looks for
+    ///   the focus in a target once and sends the keys even when it is not
+    ///   there, answering unread, and with no target types into the focus
+    ///   without asking the tree for evidence of it; Android never sets the
+    ///   typed text on the field and refuses with 400, entering nothing,
+    ///   text it would have had to set
     ///
-    /// `--force-key-events` on `smix run` sets this to `key-events`.
+    /// Neither mode changes which field is looked for: a named field is
+    /// looked for first and a miss types nothing. `--force-key-events` on
+    /// `smix run` sets this to `key-events`.
     #[must_use]
     pub fn with_input_dispatch_mode(mut self, mode: InputDispatchMode) -> Self {
         self.input_dispatch_mode = Some(mode);
@@ -150,6 +158,17 @@ impl HttpRunnerClient {
     /// Mutable variant.
     pub fn set_input_dispatch_mode(&mut self, mode: InputDispatchMode) {
         self.input_dispatch_mode = Some(mode);
+    }
+
+    /// Back to sending no `Input-Dispatch-Mode`.
+    pub fn clear_input_dispatch_mode(&mut self) {
+        self.input_dispatch_mode = None;
+    }
+
+    /// The input dispatch mode set on this client; `None` sends no header.
+    #[must_use]
+    pub fn input_dispatch_mode(&self) -> Option<InputDispatchMode> {
+        self.input_dispatch_mode
     }
 
     /// Accessor for the current target bundle. Used by callers
@@ -247,6 +266,15 @@ impl HttpRunnerClient {
         &self,
         builder: reqwest::RequestBuilder,
     ) -> reqwest::RequestBuilder {
+        self.apply_context_in(self.input_dispatch_mode, builder)
+    }
+
+    /// [`Self::apply_context`] with the dispatch mode of this one request.
+    pub(crate) fn apply_context_in(
+        &self,
+        mode: Option<InputDispatchMode>,
+        builder: reqwest::RequestBuilder,
+    ) -> reqwest::RequestBuilder {
         let mut b = builder;
         if let Some(bundle) = &self.target_bundle_id {
             b = b.header("App-Bundle-Id", bundle);
@@ -254,7 +282,7 @@ impl HttpRunnerClient {
         if self.auto_activate {
             b = b.header("App-Activate", "true");
         }
-        if let Some(mode) = self.input_dispatch_mode {
+        if let Some(mode) = mode {
             b = b.header("Input-Dispatch-Mode", mode.header_value());
         }
         if let Some(sid) = &self.session_id {
@@ -266,6 +294,16 @@ impl HttpRunnerClient {
     /// Base URL accessor.
     pub fn base(&self) -> &str {
         &self.base
+    }
+
+    /// The port of [`Self::base`], when it names one.
+    pub fn port(&self) -> Option<u16> {
+        self.base
+            .rsplit_once(':')?
+            .1
+            .trim_end_matches('/')
+            .parse()
+            .ok()
     }
 
     // ---- low-level helpers ----

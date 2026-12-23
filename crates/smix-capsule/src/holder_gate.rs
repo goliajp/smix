@@ -11,14 +11,24 @@ use smix_lease::holder::{self, Refusal};
 use smix_lease::store::LeaseDir;
 
 use crate::runner::RunnerState;
-use crate::runner_state::{self, Lookup};
+use crate::runner_rows::ForwardEntry;
+use crate::runner_state::{self, Lookup, LookupError, RecordedRunner};
 
 /// Why a teardown did not happen.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DownError {
-    /// Stopped before acting: somebody else's run is on the device, or
-    /// whose it is could not be read. Nothing was ended.
-    Refused(String),
+    /// Stopped: somebody else's run is on the device, or whose it is could
+    /// not be read. Whoever reads it does nothing more against that device;
+    /// what this teardown had already ended or failed to end goes before the
+    /// refusal in `why`.
+    Refused {
+        /// The device the refusal is about, or `None` when none can be
+        /// named, as when the machine's ledgers cannot be read: then no
+        /// device may be taken for safe.
+        device: Option<String>,
+        /// What was refused and why.
+        why: String,
+    },
     /// Something was attempted and did not finish.
     Failed(String),
 }
@@ -26,12 +36,37 @@ pub enum DownError {
 impl std::fmt::Display for DownError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            DownError::Refused(s) | DownError::Failed(s) => f.write_str(s),
+            DownError::Refused { why: s, .. } | DownError::Failed(s) => f.write_str(s),
         }
     }
 }
 
 impl std::error::Error for DownError {}
+
+impl DownError {
+    /// A refusal about `device`.
+    pub fn refused(device: Option<&str>, why: impl Into<String>) -> Self {
+        DownError::Refused {
+            device: device.map(str::to_string),
+            why: why.into(),
+        }
+    }
+
+    /// The same answer, with the `problems` a teardown met before it first.
+    pub(crate) fn after(self, problems: &[String]) -> Self {
+        if problems.is_empty() {
+            return self;
+        }
+        let first = problems.join("\n");
+        match self {
+            DownError::Refused { device, why } => DownError::Refused {
+                device,
+                why: format!("{first}\n{why}"),
+            },
+            DownError::Failed(why) => DownError::Failed(format!("{first}\n{why}")),
+        }
+    }
+}
 
 impl From<DownError> for String {
     fn from(e: DownError) -> Self {
@@ -53,8 +88,10 @@ pub fn android_gate(
     verb: &str,
 ) -> Result<(), DownError> {
     holder::may_end(holder::foreign_holder(leases, serial), take_over).map_err(|r| match r {
-        Refusal::Foreign(h) => DownError::Refused(android_refusal(serial, &h, verb)),
-        Refusal::Unreadable(u) => DownError::Refused(u.refusal(&format!("`runner {verb}`"))),
+        Refusal::Foreign(h) => DownError::refused(Some(serial), android_refusal(serial, &h, verb)),
+        Refusal::Unreadable(u) => {
+            DownError::refused(Some(serial), u.refusal(&format!("`runner {verb}`")))
+        }
     })
 }
 
@@ -65,17 +102,70 @@ pub fn ios_gate(
     port: u16,
     take_over: bool,
 ) -> Result<Option<RunnerState>, DownError> {
-    let found = runner_state::find(leases, Lookup::Port(port)).map_err(|why| {
-        DownError::Refused(unreadable_port(leases, port, why).refusal("`runner down`"))
-    })?;
-    let Some(st) = found else {
+    let Some(st) = ios_recorded_on(leases, port)? else {
         return Ok(None);
     };
-    holder::may_end(holder::foreign_holder(leases, &st.udid), take_over).map_err(|r| match r {
-        Refusal::Foreign(h) => DownError::Refused(ios_refusal(port, &h)),
-        Refusal::Unreadable(u) => DownError::Refused(u.refusal("`runner down`")),
-    })?;
-    Ok(Some(st))
+    ios_runner_holder(leases, port, &st.state.udid, take_over)?;
+    Ok(Some(st.state))
+}
+
+pub(crate) fn ios_recorded_on(
+    leases: &LeaseDir,
+    port: u16,
+) -> Result<Option<RecordedRunner>, DownError> {
+    runner_state::find_recorded(leases, Lookup::Port(port)).map_err(|e| match e {
+        LookupError::Unread(why) => DownError::refused(
+            None,
+            unreadable_port(leases, port, why).refusal("`runner down`"),
+        ),
+        // the rows were read, and their sentence names each way out
+        LookupError::SeveralRunning(why) => DownError::refused(None, why),
+    })
+}
+
+/// The runner `udid`'s own ledger records. One that does not read is refused
+/// with that file named, whatever another device's holds.
+pub(crate) fn ios_recorded_for(
+    leases: &LeaseDir,
+    udid: &str,
+) -> Result<Option<RecordedRunner>, DownError> {
+    runner_state::find_recorded(leases, Lookup::Device(udid))
+        .map_err(|e| unreadable_device(leases, udid, e.to_string()))
+}
+
+/// The port forward `udid`'s own ledger records, and the port it is on.
+pub(crate) fn ios_forward_of(
+    leases: &LeaseDir,
+    udid: &str,
+) -> Result<Option<(u16, ForwardEntry)>, DownError> {
+    let entry = crate::runner_rows::forward_entry_of(leases, udid)
+        .map_err(|why| unreadable_device(leases, udid, why))?;
+    Ok(entry.and_then(|entry| match entry.row {
+        smix_lease::Resource::PortForward { local_port, .. } => Some((local_port, entry)),
+        _ => None,
+    }))
+}
+
+fn unreadable_device(leases: &LeaseDir, udid: &str, why: String) -> DownError {
+    let unreadable = holder::HolderUnreadable {
+        device: udid.into(),
+        why,
+        ledger: Some(leases.path().join(format!("{udid}.json"))),
+        pid: None,
+    };
+    DownError::refused(Some(udid), unreadable.refusal("`runner down`"))
+}
+
+pub(crate) fn ios_runner_holder(
+    leases: &LeaseDir,
+    port: u16,
+    udid: &str,
+    take_over: bool,
+) -> Result<(), DownError> {
+    holder::may_end(holder::foreign_holder(leases, udid), take_over).map_err(|r| match r {
+        Refusal::Foreign(h) => DownError::refused(Some(udid), ios_refusal(port, &h)),
+        Refusal::Unreadable(u) => DownError::refused(Some(udid), u.refusal("`runner down`")),
+    })
 }
 
 /// May `runner down` stop the port forward recorded on `port`, when no
@@ -89,18 +179,46 @@ pub fn ios_forward_gate(
     port: u16,
     take_over: bool,
 ) -> Result<Vec<String>, DownError> {
-    let on = crate::runner_rows::forwards_on(leases, port).map_err(|why| {
-        DownError::Refused(unreadable_port(leases, port, why).refusal("`runner down`"))
-    })?;
-    let mut devices = Vec::with_capacity(on.len());
-    for (udid, _) in on {
-        holder::may_end(holder::foreign_holder(leases, &udid), take_over).map_err(|r| match r {
-            Refusal::Foreign(h) => DownError::Refused(ios_forward_refusal(port, &udid, &h)),
-            Refusal::Unreadable(u) => DownError::Refused(u.refusal("`runner down`")),
-        })?;
-        devices.push(udid);
+    Ok(ios_forward_entries_gate(leases, port, take_over)?
+        .into_iter()
+        .map(|entry| entry.udid)
+        .collect())
+}
+
+pub(crate) fn ios_forward_entries_gate(
+    leases: &LeaseDir,
+    port: u16,
+    take_over: bool,
+) -> Result<Vec<ForwardEntry>, DownError> {
+    let entries = ios_forwards_on(leases, port)?;
+    for entry in &entries {
+        ios_forward_holder(leases, port, &entry.udid, take_over)?;
     }
-    Ok(devices)
+    Ok(entries)
+}
+
+pub(crate) fn ios_forwards_on(
+    leases: &LeaseDir,
+    port: u16,
+) -> Result<Vec<ForwardEntry>, DownError> {
+    crate::runner_rows::forward_entries_on(leases, port).map_err(|why| {
+        DownError::refused(
+            None,
+            unreadable_port(leases, port, why).refusal("`runner down`"),
+        )
+    })
+}
+
+pub(crate) fn ios_forward_holder(
+    leases: &LeaseDir,
+    port: u16,
+    udid: &str,
+    take_over: bool,
+) -> Result<(), DownError> {
+    holder::may_end(holder::foreign_holder(leases, udid), take_over).map_err(|r| match r {
+        Refusal::Foreign(h) => DownError::refused(Some(udid), ios_forward_refusal(port, udid, &h)),
+        Refusal::Unreadable(u) => DownError::refused(Some(udid), u.refusal("`runner down`")),
+    })
 }
 
 /// The refusal `runner down` gives for a port forward on a device
@@ -129,13 +247,10 @@ fn unreadable_port(leases: &LeaseDir, port: u16, mut why: String) -> holder::Hol
         }
     };
     holder::HolderUnreadable {
-        device: format!(
-            "the device behind port {port}{}",
-            broken
-                .as_ref()
-                .map(|id| format!(" (ledger {id})"))
-                .unwrap_or_default()
-        ),
+        device: holder::UnreadDevice::BehindPort {
+            port,
+            ledger: broken.clone(),
+        },
         why,
         ledger: broken.and_then(|id| smix_lease::store::lease_path(leases, &id).ok()),
         pid: None,

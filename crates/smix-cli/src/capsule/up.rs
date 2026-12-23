@@ -12,7 +12,10 @@ use smix_capsule::left::Left;
 /// directly rather than spinning up a new runtime in the cement layer.
 pub(crate) async fn up(opts: UpOptions<'_>) -> Result<(), CapsuleUpError> {
     let simctl = smix_simctl::SimctlClient::new();
-    let devices = simctl.list_devices().await.unwrap_or_default();
+    let devices = simctl
+        .list_devices()
+        .await
+        .map_err(CapsuleUpError::SimulatorsUnread)?;
     let name = devices
         .iter()
         .find(|d| d.udid.eq_ignore_ascii_case(opts.udid))
@@ -155,6 +158,10 @@ pub(crate) enum CapsuleUpError {
     /// A window is on screen and a hard capsule was required; the hint.
     #[error("{0}")]
     Guard(String),
+    /// simctl gave no list to find the simulator in, so whether a window
+    /// shows it was not asked.
+    #[error("the simulators of this machine were not read, so nothing was started: {0}")]
+    SimulatorsUnread(smix_simctl::DeviceControlError),
     /// The runner was not brought up, and the capture it started was
     /// rolled back or could not be.
     #[error("{error}{}", rolled_back(.udid, .rollback.as_ref()))]

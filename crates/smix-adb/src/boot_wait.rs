@@ -2,7 +2,9 @@
 
 use std::time::{Duration, Instant};
 
-use crate::{AdbClient, AdbError, wait};
+use crate::{AdbClient, AdbError};
+
+mod hold;
 
 /// How long the device has to keep answering "booted", from the same
 /// kernel, before it is handed on.
@@ -28,10 +30,65 @@ pub enum BootReading {
     Answer { booted: bool, boot_id: String },
 }
 
+/// A system service the wait asks to answer before it hands a device on.
+///
+/// A kernel that says it has booted, and holds, may still be bringing up
+/// the services the first commands on the device go through.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Service {
+    /// `dumpsys power`.
+    Power,
+    /// `dumpsys window`.
+    Window,
+}
+
+impl Service {
+    /// Every service the wait asks, in the order it asks them.
+    pub const ALL: [Service; 2] = [Service::Power, Service::Window];
+
+    /// The name `dumpsys` takes.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Service::Power => "power",
+            Service::Window => "window",
+        }
+    }
+
+    /// The shell command that asks it: the head of its dump.
+    #[must_use]
+    pub fn read(self) -> String {
+        format!("dumpsys {} | head -3", self.name())
+    }
+
+    /// Whether `out`, what [`Service::read`] printed, is the service's own
+    /// dump, whose header names it. One not up yet prints `Can't find
+    /// service: <name>`.
+    #[must_use]
+    pub fn answered_in(self, out: &str) -> bool {
+        let out = out.to_ascii_lowercase();
+        let name = self.name();
+        out.contains(&format!("{name} manager")) || out.contains(&format!("dumpsys {name}"))
+    }
+}
+
+/// What the wait hands on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Held {
+    /// The kernel that held the boot.
+    pub boot_id: String,
+    /// The services that had not answered under that kernel when the
+    /// wait's time ran out, in [`Service::ALL`]'s order; empty once all did.
+    pub unanswered: Vec<Service>,
+}
+
 /// Whether a run of readings has gone on long enough to trust.
 #[derive(Debug, Default)]
 pub struct Steadiness {
     run: Option<(Instant, String)>,
+    // services that answered under the run; an answer from a kernel that
+    // has since restarted says nothing of the one running now
+    heard: Vec<Service>,
 }
 
 impl Steadiness {
@@ -46,7 +103,10 @@ impl Steadiness {
             } => {
                 match &self.run {
                     Some((_, id)) if id == boot_id => {}
-                    _ => self.run = Some((at, boot_id.clone())),
+                    _ => {
+                        self.run = Some((at, boot_id.clone()));
+                        self.heard.clear();
+                    }
                 }
                 self.run
                     .as_ref()
@@ -54,9 +114,40 @@ impl Steadiness {
             }
             BootReading::Answer { booted: false, .. } | BootReading::NoAnswer => {
                 self.run = None;
+                self.heard.clear();
                 false
             }
         }
+    }
+
+    /// `service` answered after the latest reading.
+    pub fn heard(&mut self, service: Service) {
+        if self.run.is_some() && !self.heard.contains(&service) {
+            self.heard.push(service);
+        }
+    }
+
+    /// The services that have not answered under the current run; none
+    /// while there is no run, as a device not booted is not asked.
+    #[must_use]
+    pub fn unheard(&self) -> Vec<Service> {
+        if self.run.is_none() {
+            return Vec::new();
+        }
+        Service::ALL
+            .into_iter()
+            .filter(|s| !self.heard.contains(s))
+            .collect()
+    }
+
+    /// Whether the wait hands the device on after the reading `observe`
+    /// judged `held`: once every service has answered under the run, or,
+    /// when its time has run out, with the ones that did not. `None` while
+    /// it waits on.
+    #[must_use]
+    pub fn hand_on(&self, held: bool, out_of_time: bool) -> Option<Vec<Service>> {
+        let unheard = self.unheard();
+        (held && (unheard.is_empty() || out_of_time)).then_some(unheard)
     }
 }
 
@@ -116,39 +207,45 @@ impl AdbClient {
         Ok(parse_reading(&out))
     }
 
+    /// Whether `service` answers now with its own dump. A read that fails
+    /// is a service not heard yet, which the wait asks again.
+    pub async fn service_answers(&self, serial: &str, service: Service) -> bool {
+        self.run_capture(Some(serial), "shell", &[&service.read()])
+            .await
+            .is_ok_and(|(out, _)| service.answered_in(&out))
+    }
+
+    /// The services that do not answer now, each asked once, in
+    /// [`Service::ALL`]'s order.
+    pub async fn unanswered_services(&self, serial: &str) -> Vec<Service> {
+        let mut unanswered = Vec::new();
+        for service in Service::ALL {
+            if !self.service_answers(serial, service).await {
+                unanswered.push(service);
+            }
+        }
+        unanswered
+    }
+
     /// Poll until Android has said it finished booting, from one kernel,
-    /// for `STEADY_FOR` without a break; the answer is that kernel's boot
-    /// id.
+    /// for `STEADY_FOR` without a break, and every [`Service`] has answered
+    /// under that kernel; the answer is that kernel's boot id. When the
+    /// boot holds and a service has not answered by `within`, the device
+    /// is handed on naming it.
     ///
     /// Not the first `sys.boot_completed=1`: after a snapshot restore the
     /// kernel may restart seconds later, and a command sent in between
-    /// fails in ways that read like the app's fault.
-    pub async fn wait_for_boot(&self, serial: &str, within: Duration) -> Result<String, AdbError> {
-        let deadline = wait::Deadline::after(within);
-        let mut steady = Steadiness::default();
-        loop {
-            let look = deadline.look();
-            let reading = self
-                .boot_reading(serial)
-                .await
-                .unwrap_or(BootReading::NoAnswer);
-            if steady.observe(Instant::now(), &reading)
-                && let BootReading::Answer { boot_id, .. } = &reading
-            {
-                return Ok(boot_id.clone());
-            }
-            if deadline.passed_by(look) {
-                return Err(AdbError::Malformed {
-                    subcommand: "getprop sys.boot_completed".to_string(),
-                    detail: format!(
-                        "{serial} did not report a completed boot that held for {}s \
-                         (last reading: {reading:?})",
-                        STEADY_FOR.as_secs()
-                    ),
-                });
-            }
-            tokio::time::sleep(Duration::from_secs(1)).await;
-        }
+    /// fails in ways that read like the app's fault. The services are
+    /// asked during the same readings, so one that is up costs the wait no
+    /// more than its read.
+    pub async fn wait_for_boot(&self, serial: &str, within: Duration) -> Result<Held, AdbError> {
+        hold::hold(
+            serial,
+            within,
+            || self.boot_reading(serial),
+            |service| self.service_answers(serial, service),
+        )
+        .await
     }
 }
 
@@ -220,6 +317,90 @@ mod tests {
             })
             .collect();
         assert_eq!(handed_on_at(&r), None);
+    }
+
+    // replays readings one second apart, each service in `answering`
+    // answering when asked at that second; the wait's time is out from
+    // second `out_of_time_at`. The second it hands on, with what had not
+    // answered
+    fn hand_on_at(
+        steps: &[(BootReading, &[Service])],
+        out_of_time_at: usize,
+    ) -> Option<(usize, Vec<Service>)> {
+        let t0 = Instant::now();
+        let mut s = Steadiness::default();
+        steps.iter().enumerate().find_map(|(i, (r, answering))| {
+            let held = s.observe(t0 + Duration::from_secs(i as u64), r);
+            for service in s.unheard() {
+                if answering.contains(&service) {
+                    s.heard(service);
+                }
+            }
+            s.hand_on(held, i >= out_of_time_at).map(|left| (i, left))
+        })
+    }
+
+    const ALL: &[Service] = &Service::ALL;
+    const NONE: &[Service] = &[];
+
+    #[test]
+    fn services_that_answer_from_the_first_booted_reading_do_not_delay_the_hand_on() {
+        let steps: Vec<_> = (0..20).map(|_| (booted("a"), ALL)).collect();
+        assert_eq!(hand_on_at(&steps, 180), Some((10, vec![])));
+    }
+
+    #[test]
+    fn a_service_that_answers_after_the_steady_window_is_waited_for() {
+        let steps: Vec<_> = (0..20)
+            .map(|i| {
+                let answering: &[Service] = if i >= 14 { ALL } else { &[Service::Window] };
+                (booted("a"), answering)
+            })
+            .collect();
+        assert_eq!(hand_on_at(&steps, 180), Some((14, vec![])));
+    }
+
+    #[test]
+    fn an_answer_under_a_kernel_that_restarted_does_not_count() {
+        let mut steps: Vec<_> = (0..3).map(|_| (booted("a"), ALL)).collect();
+        steps.extend((0..17).map(|_| (booted("b"), &[Service::Window][..])));
+        assert_eq!(hand_on_at(&steps, 19), Some((19, vec![Service::Power])));
+    }
+
+    #[test]
+    fn a_boot_held_when_the_time_runs_out_is_handed_on_naming_what_did_not_answer() {
+        let steps: Vec<_> = (0..20).map(|_| (booted("a"), NONE)).collect();
+        assert_eq!(
+            hand_on_at(&steps, 15),
+            Some((15, vec![Service::Power, Service::Window]))
+        );
+        let window_only: Vec<_> = (0..20)
+            .map(|_| (booted("a"), &[Service::Power][..]))
+            .collect();
+        assert_eq!(
+            hand_on_at(&window_only, 15),
+            Some((15, vec![Service::Window]))
+        );
+    }
+
+    #[test]
+    fn a_boot_not_held_when_the_time_runs_out_is_not_handed_on() {
+        let steps: Vec<_> = (0..20).map(|_| (BootReading::NoAnswer, ALL)).collect();
+        assert_eq!(hand_on_at(&steps, 5), None);
+    }
+
+    #[test]
+    fn a_service_answered_when_its_own_dump_heads_the_output() {
+        let power = "POWER MANAGER (dumpsys power)\n\nPower Manager State:\n";
+        let window = "WINDOW MANAGER LAST ANR (dumpsys window lastanr)\n  <no ANR has occurred since boot>\n";
+        let missing = |name: &str| format!("Can't find service: {name}\n");
+        assert!(Service::Power.answered_in(power));
+        assert!(Service::Window.answered_in(window));
+        assert!(!Service::Power.answered_in(window));
+        assert!(!Service::Window.answered_in(power));
+        assert!(!Service::Power.answered_in(&missing("power")));
+        assert!(!Service::Window.answered_in(&missing("window")));
+        assert!(!Service::Power.answered_in(""));
     }
 
     #[test]

@@ -1,0 +1,16 @@
+ACTIVITY MANAGER PROCESS EXIT INFO (dumpsys activity exit-info)
+Last Timestamp of Persistence Into Persistent Storage: 2026-12-17 19:53:33.668
+  package: dev.smix.fixture
+    Historical Process Exit for uid=10223
+        ApplicationExitInfo #0:
+          timestamp=2026-12-19 07:25:12.207 pid=3512 realUid=10223 packageUid=10223 definingUid=10223 user=0
+          process=dev.smix.fixture reason=10 (USER REQUESTED) subreason=21 (FORCE STOP) status=0
+          importance=100 pss=0.00 rss=0.00 description=stop dev.smix.fixture due to from pid 3670 state=empty trace=null
+        ApplicationExitInfo #1:
+          timestamp=2026-12-19 07:25:09.916 pid=2990 realUid=10223 packageUid=10223 definingUid=10223 user=0
+          process=dev.smix.fixture reason=2 (SIGNALED) subreason=0 (UNKNOWN) status=9
+          importance=400 pss=0.00 rss=0.00 description=null state=empty trace=null
+        ApplicationExitInfo #2:
+          timestamp=2026-12-19 07:25:06.964 pid=2577 realUid=10223 packageUid=10223 definingUid=10223 user=0
+          process=dev.smix.fixture reason=2 (SIGNALED) subreason=0 (UNKNOWN) status=9
+          importance=100 pss=0.00 rss=0.00 description=null state=empty trace=null

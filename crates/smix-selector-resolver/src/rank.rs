@@ -16,18 +16,28 @@ pub(super) fn tappable_subset_filter(candidates: Vec<&A11yNode>) -> Vec<&A11yNod
     if candidates.len() <= 1 {
         return candidates;
     }
-    let is_tappable = |n: &A11yNode| -> bool {
-        matches!(
-            n.raw_type.as_str(),
-            "button" | "link" | "cell" | "tab" | "menuItem"
-        )
-    };
+    let is_tappable = |n: &A11yNode| tappable_kind(n).is_some();
     let has_tappable = candidates.iter().any(|n| is_tappable(n));
     let has_non_tappable = candidates.iter().any(|n| !is_tappable(n));
     if has_tappable && has_non_tappable {
         candidates.into_iter().filter(|n| is_tappable(n)).collect()
     } else {
         candidates
+    }
+}
+
+/// What `n` is called when it is one of the kinds a selector picks before
+/// every other match, a text field with the same identifier included: a
+/// button, a link, a cell, a tab or a menu item.
+#[must_use]
+pub fn tappable_kind(n: &A11yNode) -> Option<&'static str> {
+    match n.raw_type.as_str() {
+        "button" => Some("button"),
+        "link" => Some("link"),
+        "cell" => Some("cell"),
+        "tab" => Some("tab"),
+        "menuItem" => Some("menu item"),
+        _ => None,
     }
 }
 

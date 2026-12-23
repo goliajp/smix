@@ -50,8 +50,10 @@ use std::time::{Duration, Instant};
 
 use regex::Regex;
 pub mod process;
+pub mod stdin;
 pub mod subscriber;
 pub use process::ProcessSubscriber;
+pub use stdin::StdinSubscriber;
 pub use subscriber::{FileTailSubscriber, SubscriberHandle, WebSocketSubscriber, parse_log_line};
 
 mod filter;

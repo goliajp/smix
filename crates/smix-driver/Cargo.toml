@@ -20,7 +20,7 @@ smix-target.workspace = true
 smix-timing.workspace = true
 smix-screen.workspace = true
 smix-selector.workspace = true
-smix-selector-resolver.workspace = true
+smix-selector-resolver = { workspace = true, features = ["json"] }
 smix-host-coord-resolver.workspace = true
 smix-input.workspace = true
 smix-error.workspace = true
@@ -28,12 +28,13 @@ smix-runner-client.workspace = true
 smix-runner-wire.workspace = true
 smix-lease.workspace = true
 smix-simctl.workspace = true
-tokio = { workspace = true, features = ["time", "macros", "rt"] }
+tokio = { workspace = true, features = ["time", "macros", "rt", "sync"] }
 serde_json.workspace = true
 async-trait.workspace = true
 png.workspace = true
 
 [dev-dependencies]
+regex.workspace = true
 wiremock.workspace = true
 # The transport errors this crate translates are reqwest's, and telling a
 # refused connection from a slow one means constructing both.

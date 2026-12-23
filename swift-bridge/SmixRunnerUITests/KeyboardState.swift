@@ -60,3 +60,27 @@ func smixFocusReading(of app: XCUIApplication) async -> KeyboardStateRoute.Focus
   return read ?? .snapshotFailed
 }
 #endif
+
+/// One snapshot of `app` before a clear taps again: the frame of the element
+/// holding the keyboard focus and the windows drawn with it, read as the
+/// focus look reads its snapshot. Nothing is read when the snapshot fails,
+/// and no tap goes.
+func smixRetapLook(_ app: XCUIApplication) -> FillSequence.RetapLook {
+  let r = smixSnapshotReader
+  return smixGuarded("fill-retap-look") { () -> FillSequence.RetapLook in
+    guard let snap = try? app.snapshot() else { return FillSequence.RetapLook(field: nil, covers: []) }
+    func all(_ n: AnyObject) -> [AnyObject] { [n] + r.children(n).flatMap(all) }
+    let isA = { (n: AnyObject, t: XCUIElement.ElementType) in r.typeNumber(n) == t.rawValue }
+    var field: [Double]?
+    let windows = r.children(snap as AnyObject).filter { isA($0, .window) }.map { w in
+      let nodes = all(w)
+      let focused = nodes.first(where: r.hasKeyboardFocus)
+      if field == nil, let focused { field = r.frame(focused) }
+      let keyboard = nodes.first { isA($0, .keyboard) }
+      return FillSequence.RetapLook.Window(
+        frame: r.frame(w), holdsFocus: focused != nil, keyboard: keyboard.map(r.frame),
+        frames: keyboard == nil ? [] : nodes.map(r.frame))
+    }
+    return FillSequence.RetapLook(field: field, app: r.frame(snap as AnyObject), windows: windows)
+  } ?? FillSequence.RetapLook(field: nil, covers: [])
+}

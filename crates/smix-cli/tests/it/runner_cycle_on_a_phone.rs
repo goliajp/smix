@@ -41,9 +41,7 @@ fn a_cycle_of_a_recorded_phone_runner(
 
     let port_text = port.to_string();
     let mut c = smix(&m, &["runner", "cycle", "--runner-port", &port_text]);
-    c.env("HOME", &*m)
-        .env_remove("SMIX_RUNNER_PORT")
-        .current_dir(&*m);
+    c.env("HOME", &*m).current_dir(&*m);
     before(&m);
     let out = c.output().expect("smix runs");
     (m, leases, out)
@@ -72,7 +70,7 @@ fn a_phone_s_runner_nobody_said_how_to_sign_is_not_torn_down_to_be_rebuilt() {
         "does not say which team signed it".to_string(),
         "Nothing was stopped".to_string(),
         format!("smix runner down --device {PHONE}"),
-        format!("smix runner up --device {PHONE} --team <TEAM>"),
+        format!("smix runner up --device {PHONE} --app <bundle-id> --team <TEAM>"),
     ] {
         assert!(said.contains(&part), "{part:?} is missing:\n{said}");
     }
@@ -103,7 +101,7 @@ fn a_record_of_the_build_that_does_not_parse_is_named_and_nothing_is_torn_down()
         file.display().to_string(),
         "does not read as the record of how the runner on".to_string(),
         format!("smix runner down --device {PHONE}"),
-        format!("smix runner up --device {PHONE} --team <TEAM>"),
+        format!("smix runner up --device {PHONE} --app <bundle-id> --team <TEAM>"),
     ] {
         assert!(said.contains(&part), "{part:?} is missing:\n{said}");
     }
@@ -131,7 +129,7 @@ fn a_registered_phone_whose_forward_row_is_gone_is_not_cycled_as_a_simulator() {
         let phone = smix_simctl::registry::RegisteredSim {
             device_name: "fixture".into(),
             kind: smix_simctl::registry::DeviceKind::PhysicalIos,
-            destructive_opt_in: false,
+            destructive_opt_in: Default::default(),
             udid: PHONE.into(),
             runtime: String::new(),
             device_type: String::new(),

@@ -6,6 +6,7 @@ use smix_simctl::SimctlClient;
 
 use crate::not_for_this_kind::Typed;
 use crate::settings_cmd::key::{Key, Platform, Value};
+use crate::settings_cmd::miss::Miss;
 
 /// What the command line said.
 #[derive(clap::Args, Debug)]
@@ -57,6 +58,7 @@ async fn set(
         before,
         after: read,
         missed,
+        looked,
         ..
     } = crate::settings_cmd::apply(simctl, platform, id, asked).await?;
     let shown = |k: Key| read.get(&k).map_or_else(|| "—".into(), Value::words);
@@ -70,7 +72,7 @@ async fn set(
         kind: crate::device_kind_of(&args.device),
     };
     if platform == Platform::Android {
-        said(device, &before, &read, &missed).print();
+        said(device, &before, &read, &missed).looked(looked).print();
         return Ok(());
     }
     // a booted simulator always reports its appearance
@@ -90,7 +92,7 @@ async fn set(
              --reboot to restart the simulator"
         ),
     }
-    said(device, &before, &read, &missed).print();
+    said(device, &before, &read, &missed).looked(looked).print();
     Ok(())
 }
 
@@ -102,7 +104,7 @@ fn said(
     device: crate::outcome::Device,
     before: &Settings,
     read: &Settings,
-    missed: &[String],
+    missed: &[Miss],
 ) -> crate::outcome::Outcome {
     let locale = |read: &Settings| {
         let of = |k: Key| read.get(&k).map_or(serde_json::Value::Null, Value::json);
@@ -115,6 +117,7 @@ fn said(
         )
         .before(&locale(before))
         .after(&locale(read))
+        .misses(missed)
 }
 
 /// What follows the write on a simulator.
@@ -144,6 +147,7 @@ fn then(booted: bool, reboot: bool, reads_as_asked: bool) -> Then {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use smix_driver::looked::Unverified;
 
     /// A language and a region each read or not, before and after, with
     /// nothing missed, something missed, and a miss that has no words.
@@ -166,10 +170,10 @@ mod tests {
         let misses = [
             vec![],
             vec![
-                "language reads en".to_string(),
-                "region reads US".to_string(),
+                Miss::beside(Unverified::unread("language reads en")),
+                Miss::beside(Unverified::unread("region reads US")),
             ],
-            vec![String::new()],
+            vec![Miss::beside(Unverified::unread(""))],
         ];
         let (mut built, mut as_asked) = (0, 0);
         for device in devices() {
@@ -206,5 +210,29 @@ mod tests {
     fn a_tag_with_a_region_sets_both() {
         assert_eq!(words("ja-JP"), ["language=ja-JP", "region=JP"]);
         assert_eq!(words("zh-Hans"), ["language=zh-Hans"]);
+    }
+
+    /// The change as `sim locale` prints it.
+    #[test]
+    fn sim_locale_reads_the_same_other_value_at_its_last_two_looks() {
+        use crate::outcome::looked::Ended;
+        use crate::settings_cmd::read_back::{Look, miss_of};
+        let (want, read) = (Value::Text("ja".into()), Value::Text("en".into()));
+        let keyboard = crate::settings_cmd::hardware_keyboard::KeyboardRead::default();
+        let look = Look {
+            read: Some(&read),
+            keyboard: &keyboard,
+        };
+        let miss = miss_of(Key::Language, &want, &look, Some(&look), Ended::Bound).expect("a miss");
+        assert_eq!(
+            miss.not().read(),
+            Some(&smix_runner_wire::ReadValue::word("en"))
+        );
+        let after = Settings::from([(Key::Language, read.clone())]);
+        let device = crate::outcome::held::devices().remove(0);
+        let result = said(device, &Settings::new(), &after, &[miss]);
+        let said = serde_json::to_value(&result).expect("a result serializes");
+        assert_eq!(said["readOutcome"], "differs", "{said}");
+        assert!(said.get("lastReads").is_none(), "{said}");
     }
 }

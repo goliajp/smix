@@ -1,40 +1,27 @@
-# Proves --force-key-events reaches the device, by naming a field that
-# is not there.
+# Proves --force-key-events reaches the runner, and that it changes only
+# how the characters are sent.
 #
-# On Android the flag is not a header the runner reads: AndroidDriver
-# skips resolution entirely and types into whatever holds focus. So the
-# id below is deliberately absent from the tree. With the flag, the step
-# succeeds because nothing is resolved; without it, resolution runs and
-# must fail. Whether this flow passes is decided by the flag and nothing
-# else — which is what makes it falsifiable rather than just another
-# green run.
+# The field is tapped first and the text then typed where focus is, with
+# no selector on the typing step: that is the way to type into a field the
+# tree cannot address. A selector on `inputText` is looked for and a miss
+# fails, with the flag or without it (named-field-absent.yaml).
 #
 # WHAT THIS DOES NOT ASSERT: that the characters arrived in the field.
-# An earlier version ended with assertVisible on the typed string and
-# was flaky — when the search page is opened cold the IME is still
-# coming up and `input text` loses the leading characters, or all of
-# them. That is a property of the keyboard's startup, not of the flag,
-# and a release gate that fails on it would be reporting the wrong
-# thing. Whether text reaches a focused field is /input-text's contract;
-# what this flow isolates is whether the flag changed the driver's path.
+# When the search page is opened cold the IME is still coming up and
+# `input text` loses the leading characters, or all of them. That is a
+# property of the keyboard's startup, not of the flag; the gate reads the
+# wire for the header the typing request carried.
+#
 # The search page belongs to the settings-intelligence app, not to
 # Settings itself — on the API 36 google_apis image the gate runs on,
 # `com.google.android.settings.intelligence`, whose search field is
 # `open_search_view_edit_text` (the AOSP image's was
-# `com.android.settings.intelligence` and `search_src_text`).
-#
-# Tapping the search bar hands the screen to a different application, and
-# smix's tree reads the windows of the app it is bound to — so with
-# `com.android.settings` here the step below waited eight seconds for a
-# field that was in another app's window the whole time. `uiautomator
-# dump` sees it because it does not filter by window at all; the two
-# tools use different scopes, they do not disagree.
-#
-# Same shape as the iOS defect this cycle opened with: bound to one app,
-# looking for an element in another, and the failure names the element
-# rather than the binding.
+# `com.android.settings.intelligence` and `search_src_text`). smix's tree
+# reads the windows of the app it is bound to, so the flow binds to that
+# app rather than to `com.android.settings`.
 appId: com.google.android.settings.intelligence
 ---
 - tapOn: { id: "search_action_bar" }
 - extendedWaitUntil: { visible: { id: "open_search_view_edit_text" }, timeout: 8000 }
-- inputText: { id: "smix-c4-no-such-field", text: "smixkeyevents" }
+- tapOn: { id: "open_search_view_edit_text" }
+- inputText: "smixkeyevents"

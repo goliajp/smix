@@ -2,17 +2,17 @@
 //! that still shows the old state at the first look after the change and
 //! the asked state at the second.
 //!
-//! The sentence `after looking for 3 s` is put together apart from the
-//! looking, so a command that looked once still said it: only the count
-//! of looks the device received, and the time the command took, tell the
-//! two apart.
+//! The sentence `after looking until the 3 s bound` is put together apart
+//! from the looking, so a command that looked once still said it: only
+//! the count of looks the device received, and the time the command took,
+//! tell the two apart.
 
 use super::a_device_change_is_read_back::{APP, Host, done, listed, read_back};
-use super::a_json_answer_is_one_object::object;
+#[cfg(debug_assertions)]
+use super::a_keyboard_set_on_is_read_until_the_device_reports_it::switched_on;
 use super::a_read_back_looks_until_the_bound::{changing_after, count, took_the_bound};
-use super::a_scope_is_taken_in_turn::text;
 use super::a_simulator_change_is_read_back::{SIMULATOR, simulator};
-use super::an_act_is_read_back::{json, ok};
+use super::an_act_is_read_back::{ended_as_read, json, ok};
 use super::every_command_answers_in_json::EMULATOR;
 use super::host_state_is_read_back::a_process_that_has_ended;
 use super::plain_runner::runner;
@@ -57,25 +57,22 @@ pub(super) fn emulator_settings(host: &Host, looks_old: u32, old: &str, new: &st
 /// The one result `smix <args> --json` printed, having exited 0, and how
 /// long the command took.
 pub(super) fn changed(host: &Host, args: &[&str]) -> (Value, Duration) {
+    changed_with(host, args, &[])
+}
+
+/// [`changed`], with `env` set for the command.
+pub(super) fn changed_with(host: &Host, args: &[&str], env: &[(&str, &str)]) -> (Value, Duration) {
     let mut line = args.to_vec();
     line.push("--json");
     let began = Instant::now();
     let out = host
         .command(&line)
-        .env_remove("SMIX_RUNNER_PORT")
+        .envs(env.iter().copied())
         .output()
         .expect("smix runs");
     let took = began.elapsed();
     let what = format!("smix {}", line.join(" "));
-    assert_eq!(
-        out.status.code(),
-        Some(0),
-        "`{what}` did what it was asked and did not exit 0: {}",
-        text(&out)
-    );
-    let said = object(&out, &what);
-    assert_eq!(said["ok"], true, "`{what}`: {said}");
-    (said, took)
+    (ended_as_read(&out, &what, ""), took)
 }
 
 const TEXT_SIZE: [&str; 5] = ["sim", "settings", "--device", EMULATOR, "text-size=1.3"];
@@ -110,7 +107,7 @@ fn a_setting_that_never_reads_as_asked_is_said_with_how_long_it_was_looked_for()
     ));
     let (said, took) = changed(&host, &TEXT_SIZE);
     read_back(&said, Err("text-size was set to 1.3 and reads"));
-    read_back(&said, Err("after looking for 3 s"));
+    read_back(&said, Err("after looking until the 3 s bound"));
     took_the_bound(&said, took);
     assert!(
         took >= Duration::from_secs(3),
@@ -150,7 +147,17 @@ fn a_setting_that_came_to_rest_on_another_value_is_said_at_the_second_look() {
         Err("text-size was set to 1.3 and reads 1.15, and read the same at two looks in a row"),
     );
     let why = said["why"].as_str().expect("a reason");
-    assert!(!why.contains("after looking for"), "{said}");
+    assert!(!why.contains("after looking until"), "{said}");
+}
+
+/// Write down in the host's machine directory that `runner` is up for
+/// `device`. The runner's process is this one, so its record stands; the
+/// device's last holder has ended, so the command may take the device.
+pub(super) fn recorded(host: &Host, device: &str, runner: Resource) {
+    let leases = LeaseDir::at(host.machine.join("leases"));
+    smix_lease::store::add_resource(&leases, device, runner).expect("record a runner");
+    smix_lease::store::set_holder(&leases, device, a_process_that_has_ended())
+        .expect("name its holder");
 }
 
 /// The switch reads as set at once; the app on the device, asked through
@@ -166,18 +173,13 @@ fn an_app_that_reads_a_switch_a_moment_later_is_asked_again() {
     ));
     let app_reads = |on: bool| ("/accessibility", json(value!({ "touchExploration": on })));
     let (port, asked) = runner(&[app_reads(false), app_reads(true)], ok());
-    // the runner's process is this one, so its record stands; the device's
-    // last holder has ended, so the command may take the device
-    let leases = LeaseDir::at(host.machine.join("leases"));
     let runner_up = Resource::AndroidRunner {
         port,
         serial: EMULATOR.into(),
         proc: smix_lease::store::identify_self(),
         bundle: None,
     };
-    smix_lease::store::add_resource(&leases, EMULATOR, runner_up).expect("record a runner");
-    smix_lease::store::set_holder(&leases, EMULATOR, a_process_that_has_ended())
-        .expect("name its holder");
+    recorded(&host, EMULATOR, runner_up);
     let (said, _) = changed(
         &host,
         &[
@@ -220,9 +222,32 @@ fn an_app_with_no_process_at_the_first_look_after_its_launch_is_read_again() {
         &["sim", "launch", "--device", SIMULATOR, "--app", APP],
     );
     super::a_value_read_once_and_lost_is_not_verified::held_since(began, &said);
-    read_back(&said, Ok(()));
+    // with no runner to ask, what is in front is not read
+    read_back(&said, Err("whether it is in front was not read"));
+    assert_eq!(said["after"]["running"], APP, "{said}");
     let asked = host.asked_xcrun();
-    // read until the process has stayed listed: one look before it is, then the span's looks
+    // read until the process has stayed listed: one look before it is, the
+    // span's looks, and one more after the reads
     let looks = looks_after(&asked, "simctl launch", "launchctl list");
-    assert!((3..=7).contains(&looks), "{looks} reads: {asked:?}");
+    assert!((4..=8).contains(&looks), "{looks} reads: {asked:?}");
+}
+
+/// Connected through CoreSimulator, a keyboard the runner reports a look
+/// later: the read before the change and the first look after it report
+/// none connected.
+#[cfg(debug_assertions)]
+#[test]
+fn a_keyboard_the_device_reports_a_look_after_it_was_connected_is_read_again() {
+    use smix_runner_client::HardwareKeyboard::{Connected, NotConnected};
+    let reports = [NotConnected, NotConnected, Connected];
+    let (said, _, reads) = switched_on("keyboard-arriving", &reports);
+    assert_eq!(
+        reads, 3,
+        "one read before the change and two after it: {said}"
+    );
+    read_back(&said, Ok(()));
+    assert_eq!(
+        said["after"]["settings"]["hardware-keyboard"], true,
+        "{said}"
+    );
 }

@@ -227,7 +227,6 @@ fn failed(row: &Row) -> (serde_json::Value, String) {
     let line: Vec<&str> = line.iter().map(String::as_str).collect();
     let mut command = smix(&m, &line);
     command
-        .env_remove("SMIX_RUNNER_PORT")
         .env_remove("SMIX_DEVICE")
         .env_remove("SMIX_SIMS_JSON");
     let tools = m.join("tools");
@@ -242,7 +241,7 @@ fn failed(row: &Row) -> (serde_json::Value, String) {
             std::fs::write(&claude, format!("#!/bin/sh\necho '{reply}'\n")).expect("a claude");
             std::fs::set_permissions(&claude, std::fs::Permissions::from_mode(0o755))
                 .expect("it can run");
-            let rest = std::env::var("PATH").expect("a PATH");
+            let rest = super::xcrun_stand_in::host_path();
             command.env("PATH", format!("{}:{rest}", tools.display()));
         }
     }

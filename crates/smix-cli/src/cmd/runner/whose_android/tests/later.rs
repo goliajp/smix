@@ -92,6 +92,27 @@ pub(super) fn cases() -> Vec<(&'static str, AndroidUpError, bool, Cause)> {
             Cause::Host,
         ),
         (
+            "install, adb silent",
+            E::Install(InstallError::TimedOut {
+                after: std::time::Duration::from_secs(600),
+            }),
+            true,
+            Cause::Host,
+        ),
+        (
+            "forward, adb silent",
+            E::Forward {
+                serial: serial(),
+                error: ForwardError::TimedOut {
+                    host: "tcp:1".into(),
+                    device: "tcp:2".into(),
+                    after: std::time::Duration::from_secs(30),
+                },
+            },
+            true,
+            Cause::Host,
+        ),
+        (
             "forward, adb not run",
             E::Forward {
                 serial: serial(),

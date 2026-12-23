@@ -14,8 +14,6 @@ use smix_selector::{Modifiers, ROLE_NAMES, point_from_str, role_from_name};
 /// the element is invisible to the accessibility tree (a canvas, an image of
 /// text), since that path costs an OCR pass.
 ///
-/// Every doc comment in here is serialized into the tool schema and is the
-/// only documentation the calling agent gets.
 // camelCase, matching the yaml surface and the Selector wire — an agent that
 // has read the yaml docs should not have to learn a second spelling.
 #[derive(Debug, Default, Deserialize, JsonSchema)]
@@ -74,11 +72,17 @@ pub struct SelectorParams {
     /// caller looking first and choosing. Nesting a chain inside a chain
     /// is allowed and means the same as writing it flat.
     ///
-    /// `point` may only be the last entry. A coordinate always hits, so
-    /// anything after it is unreachable, and a chain with a dead tail is
-    /// worse than no chain: it looks like a plan and is not one.
+    /// `point` may only be the last entry. It is the chain's last resort,
+    /// touched only when no other layer was there within the bound, so
+    /// anything after it could never be reached, and a chain with a dead
+    /// tail is worse than no chain: it looks like a plan and is not one.
     #[serde(default)]
     pub fallback: Option<Vec<SelectorParams>>,
+    /// How long to look for the element, in milliseconds. Zero looks once.
+    /// Give it beside the naming field or `fallback`. The tool states its default.
+    /// smix_find looks once and refuses this field.
+    #[serde(default)]
+    pub timeout_ms: Option<u64>,
 }
 
 // What an agent may write, form by form. Read by
@@ -261,26 +265,19 @@ impl SelectorParams {
             }
             let mut out = Vec::with_capacity(chain.len());
             for (i, entry) in chain.iter().enumerate() {
-                let sel = entry.to_selector().map_err(|e| {
+                let sel = entry.to_layer().map_err(|e| {
                     McpError::invalid_params(format!("fallback[{i}]: {}", e.message), None)
                 })?;
-                // A coordinate always hits, so a layer after one is
-                // unreachable. Taking the chain anyway would hand back
-                // something that reads as a plan and has a dead tail.
-                if matches!(sel, Selector::Point { .. }) && i + 1 < chain.len() {
-                    return Err(McpError::invalid_params(
-                        format!(
-                            "fallback[{i}] is a point and {} layer(s) follow it. A \
-                             coordinate always hits, so nothing after it is ever \
-                             tried — put the point last, or drop it",
-                            chain.len() - i - 1
-                        ),
-                        None,
-                    ));
-                }
                 out.push(sel);
             }
-            return Ok(Selector::Fallback { fallback: out });
+            let written = Selector::Fallback { fallback: out };
+            // a chain inside the chain means the same written flat, so the
+            // point is judged by its place in the flat list
+            if let Some(flat) = chain_of(&written) {
+                smix_selector::chain_shape(&flat)
+                    .map_err(|e| McpError::invalid_params(e.to_string(), None))?;
+            }
+            return Ok(written);
         }
         if let Some(p) = &self.point {
             let (nx, ny) = point_from_str(p)
@@ -290,5 +287,14 @@ impl SelectorParams {
 
         // The count check above already covered this.
         unreachable!("exactly one field was present")
+    }
+    fn to_layer(&self) -> Result<Selector, McpError> {
+        match self.timeout_ms {
+            None => self.to_selector(),
+            Some(_) => Err(McpError::invalid_params(
+                "timeoutMs bounds the whole chain, not one layer; give it once, beside fallback",
+                None,
+            )),
+        }
     }
 }

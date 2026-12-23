@@ -8,12 +8,22 @@ class SmixHttpServer(
     internal val device: UiDevice,
     internal val instrumentation: android.app.Instrumentation,
 ) : NanoHTTPD(port) {
-    // How many deletes the fallback clear sends when no focused
-    // editable node answers. A bound, not a guarantee: a longer field
+    // How many deletes the fallback clear sends to a focused field that
+    // refuses the set. A bound, not a guarantee: a longer field
     // survives it, which is why `/clear-text` reports which path ran.
     internal val FALLBACK_DELETE_COUNT = 64
 
     internal val input = Input(instrumentation)
+
+    /// When this server began serving, for `/health`.
+    internal var startedAtMs = 0L
+        private set
+
+    override fun start(timeout: Int, daemon: Boolean) {
+        // before the socket is bound: a request can arrive before start returns
+        startedAtMs = System.currentTimeMillis()
+        super.start(timeout, daemon)
+    }
 
     internal val HOLLOW_IF_PROBE = "@probe"
     internal val PROBE_HEADER = "X-Smix-Probe"
@@ -51,7 +61,7 @@ class SmixHttpServer(
     /// fails while the caller is watching rather than at some timeout
     /// nobody will sit through. A budget set to the measurement is a
     /// budget that fails half the time.
-    internal val FOCUS_SETTLE_MS = 6000L
+    internal val FOCUS_SETTLE_MS = RouteLimits.FOCUS_SETTLE_MS
 
     /// How long to keep watching for the characters to appear.
     ///
@@ -214,7 +224,7 @@ class SmixHttpServer(
                 // LONGEST WAIT /set-orientation: 14300 ms — a 0.8 s idle wait, ROTATION_ARRIVES_MS, two looks past it (one that first reads the rotation asked for, one that reads whether it stayed), ROTATION_STAYS_MS and a refusal's 2 s dumpsys read
                 uri == "/set-orientation" && session.method == Method.POST ->
                     serveSetOrientation(session)
-                // LONGEST WAIT /tap-by-id: 8075 ms — the 1.5 s poll, one lookup's 2 s idle wait, 75 ms, a 0.5 s idle wait and one look past the poll
+                // LONGEST WAIT /tap-by-id: from the request — lookBoundMs (1.5 s when it names none), then on a screen that never goes idle the 2 s idle waits of the last two looks, 75 ms between them, UiAutomator's 10 s idle wait in the touch lookup and again in its click, and one look past the bound
                 uri == "/tap-by-id" && session.method == Method.POST -> serveTapById(session)
                 // LONGEST WAIT /double-tap-at-norm-coord: 650 ms — 150 ms between the taps and a 0.5 s idle wait
                 uri == "/double-tap-at-norm-coord" && session.method == Method.POST ->
@@ -224,7 +234,7 @@ class SmixHttpServer(
                     serveLongPressAtNormCoord(session)
                 // LONGEST WAIT /input-text: from the request — budgetMs
                 uri == "/input-text" && session.method == Method.POST -> serveInputText(session)
-                // LONGEST WAIT /clear-text: 19000 ms — FOCUS_SETTLE_MS, a 0.5 s idle wait, the delete keys and TEXT_LAND_MS, and one look past each of its two polls
+                // LONGEST WAIT /clear-text: 31000 ms — FOCUS_SETTLE_MS, CLEAR_KEYS_MS, CLEAR_RUNS runs of DELETE_KEYS_MS, CLEAR_BOUND_MAX_MS, and one look past each of its two polls
                 uri == "/clear-text" && session.method == Method.POST -> serveClearText(session)
                 // LONGEST WAIT /windows: 0 ms
                 uri == "/windows" && session.method == Method.GET -> serveWindows()
@@ -295,13 +305,15 @@ class SmixHttpServer(
     }
 
     /// A route's clock, kept where the request's log line can read it.
-    internal fun routeClock(path: String): RouteClock =
-        RouteClock(RouteLimits.of(path)).also { RouteLog.current.set(it) }
+    internal fun routeClock(path: String): RouteClock = routeClock(RouteLimits.of(path))
+
+    /// The same for a route whose limit comes from its request.
+    internal fun routeClock(limitMs: Long): RouteClock =
+        RouteClock(limitMs).also { RouteLog.current.set(it) }
 
     /// A clock with no limit, for a route that has none and still says
     /// where its time went, in its log line and its stages header.
-    internal fun stageTimer(): RouteClock =
-        RouteClock(Long.MAX_VALUE).also { RouteLog.current.set(it) }
+    internal fun stageTimer(): RouteClock = routeClock(Long.MAX_VALUE)
 
     /// Wait until the screen has sent no accessibility event for `ms`, as
     /// stage `idle` of this request's clock.
@@ -326,6 +338,8 @@ class SmixHttpServer(
     // on via the same shell-exec pathway /foreground uses.
 
     internal val sessions = SessionTable()
+
+    internal val fieldNotes = FieldNotes()
 
     // The body was already consumed at the top of `serve` — NanoHTTPD
     // can only parse it once, and it MUST be consumed there so the next

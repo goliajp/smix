@@ -130,6 +130,10 @@ const NOT_DESTRUCTIVE: &[(&str, &str)] = &[
         "AllowDestructive",
         "grants the consent; gating it on consent is a circle",
     ),
+    (
+        "RevokeDestructive",
+        "takes the consent back; it only ever makes the gate refuse more",
+    ),
     ("Locale", "reversible by the same verb"),
     (
         "Unregister",

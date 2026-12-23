@@ -96,3 +96,18 @@ actor RestartSignal {
     }
   }
 }
+
+/// When the HTTP service began serving, in milliseconds since the epoch.
+/// The server loop marks it each time it runs the server, so a restart
+/// inside the same process is told from none.
+actor ServiceStart {
+  private(set) var startedAtMs = ServiceStart.now()
+
+  func mark() {
+    startedAtMs = Self.now()
+  }
+
+  private static func now() -> UInt64 {
+    UInt64(Date().timeIntervalSince1970 * 1000)
+  }
+}

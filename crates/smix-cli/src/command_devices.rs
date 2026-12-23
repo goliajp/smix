@@ -47,9 +47,22 @@ pub(crate) fn of(cmd: &Cmd) -> Touches<'_> {
         | Cmd::Doctor { .. }
         | Cmd::Bench { .. }
         | Cmd::Guard { .. }
-        | Cmd::Lease { .. }
         | Cmd::Migrate { .. }
         | Cmd::Annotate { .. } => Touches::Nothing,
+        Cmd::Lease { action } => match action {
+            crate::lease_action::LeaseAction::Reconcile { device } => {
+                Touches::Devices(vec![device])
+            }
+            crate::lease_action::LeaseAction::Status { .. }
+            | crate::lease_action::LeaseAction::Claim { .. }
+            | crate::lease_action::LeaseAction::Release { .. }
+            | crate::lease_action::LeaseAction::Acquire(_)
+            | crate::lease_action::LeaseAction::Renew { .. }
+            | crate::lease_action::LeaseAction::Scope { .. }
+            | crate::lease_action::LeaseAction::Migrate { .. }
+            | crate::lease_action::LeaseAction::Prune { .. }
+            | crate::lease_action::LeaseAction::History { .. } => Touches::Nothing,
+        },
         Cmd::Diagnostic { action } => match action {
             DiagnosticAction::Store { .. } => Touches::Nothing,
             DiagnosticAction::Dump { runner_port, .. } => runner(None, *runner_port),
@@ -81,11 +94,15 @@ pub(crate) fn of(cmd: &Cmd) -> Touches<'_> {
                 device,
                 runner_port,
                 ..
+            }
+            | RunnerAction::Supervise {
+                device,
+                runner_port,
+                ..
             } => runner(device.as_ref(), *runner_port),
-            RunnerAction::Supervise { runner_port, .. } => runner(None, *runner_port),
             RunnerAction::Install { .. } => Touches::Nothing,
         },
-        Cmd::Down { runner_port } => runner(None, *runner_port),
+        Cmd::Down { .. } => Touches::Nothing,
         Cmd::Record { action } => match action {
             RecordAction::Start { device, .. }
             | RecordAction::Stop { device }
@@ -100,6 +117,7 @@ pub(crate) fn of(cmd: &Cmd) -> Touches<'_> {
         Cmd::Find(a) => runner_on(a.device.as_ref(), a.port, a.platform),
         Cmd::WaitFor(a) => runner_on(a.device.as_ref(), a.port, a.platform),
         Cmd::Fill(a) => runner_on(a.device.as_ref(), a.port, a.platform),
+        Cmd::Clear(a) => runner_on(a.device.as_ref(), a.port, a.platform),
         Cmd::PressKey(a) => runner_on(a.device.as_ref(), a.port, a.platform),
         Cmd::Scroll(a) => runner_on(a.device.as_ref(), a.port, a.platform),
         Cmd::Tree(a) => runner_on(a.device.as_ref(), a.port, a.platform),
@@ -196,10 +214,9 @@ pub(crate) fn devices(cmd: &Cmd) -> Result<Vec<String>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use clap::Parser;
 
     fn touches(args: &[&str], want: &Touches<'_>) {
-        let cli = crate::Cli::try_parse_from(std::iter::once("smix").chain(args.iter().copied()))
+        let cli = crate::args::parsed::cli(std::iter::once("smix").chain(args.iter().copied()))
             .unwrap_or_else(|e| panic!("{args:?}: {e}"));
         assert_eq!(&of(&cli.cmd), want, "{args:?}");
     }
@@ -278,6 +295,7 @@ mod tests {
         ("sim notification tap", &["--index", "0"]),
         ("sim split", &["--exit"]),
         ("hover", &["--away"]),
+        ("find", &["id:x"]),
     ];
 
     /// One leaf command that takes a device: its path and the arguments a
@@ -337,7 +355,7 @@ mod tests {
             if let Some((_, extra)) = ONE_OF_SEVERAL.iter().find(|(p, _)| *p == path) {
                 line.extend(extra.iter().map(|s| s.to_string()));
             }
-            let said = match crate::Cli::try_parse_from(&line) {
+            let said = match crate::args::parsed::cli(&line) {
                 Ok(cli) => return Ok(cli),
                 Err(e) => e.to_string(),
             };
@@ -371,7 +389,6 @@ mod tests {
         "sim budget",
         "sim resolve",
         "lease status",
-        "lease reconcile",
         "lease claim",
         "lease release",
         "status",
@@ -384,9 +401,6 @@ mod tests {
     #[test]
     fn the_device_a_command_names_is_the_one_the_scope_check_sees() {
         use clap::CommandFactory;
-        let _env = crate::act::tests::ENV_LOCK
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
         let mut leaves = Vec::new();
         leaves_taking_a_device(&crate::Cli::command(), &[], &mut leaves);
         let mut unseen = Vec::new();
@@ -425,7 +439,7 @@ mod tests {
             RECORDS_ONLY.len(),
             "commands that only read records"
         );
-        assert_eq!(leaves.len(), 77, "leaf commands that take a device");
+        assert_eq!(leaves.len(), 80, "leaf commands that take a device");
     }
 
     #[test]

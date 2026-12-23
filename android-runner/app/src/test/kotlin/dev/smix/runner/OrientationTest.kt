@@ -99,8 +99,34 @@ class OrientationTest {
         assertEquals("rotation_did_not_take", body.getString("error"))
         assertEquals(saw, body.getString("saw"))
         // a display that never read as asked keeps the earlier sentence
-        val never = Orientation.didNotTakeSaw(0, 1, "com.example.app", -1)
+        val never = Orientation.didNotTakeSaw(0, 1, "com.example.app", -1, before = 0)
         assertTrue(never, never.startsWith("the display stayed at rotation 0 (asked for 1)"))
+    }
+
+    @Test
+    fun aDisplayLookedAtOnceOrNotAtAllIsNotSaidToHaveStayed() {
+        val once = Orientation.didNotTakeSaw(0, 1, "com.example.app", -1)
+        assertTrue(once, once.startsWith("the display read rotation 0 at its only look (asked for 1)"))
+        val none = Orientation.didNotTakeSaw(null, 1, "com.example.app", -1)
+        assertTrue(none, none.startsWith("no look at the display's rotation finished (asked for 1)"))
+    }
+
+    @Test
+    fun aDisplayStillTurningSaysWhatTheLookBeforeTheLastRead() {
+        var now = 0L
+        // two looks, one before the limit and one past it
+        val reads = ArrayDeque(listOf(3, 0))
+        val turning = Poll.untilItStays(50, 50, 500, { reads.removeFirst() }, { it == 1 }, { now }, { now += it })
+        assertEquals(Poll.Held(0, stayed = false, left = 0, before = 3), turning)
+        val saw = Orientation.didNotTakeSaw(turning.last, 1, "com.example.app", -1, turning.left, turning.before)
+        assertTrue(saw, saw.startsWith("the display read rotation 3 at one look and 0 at the next (asked for 1)"))
+        val body = JSONObject(RunnerWire.setOrientationBody(false, "landscapeLeft", turning.last, saw, turning.before))
+        assertEquals(0, body.getInt("rotation"))
+        assertEquals(3, body.getInt("previousRotation"))
+        val once = Poll.untilItStays(0, 50, 500, { 0 }, { it == 1 }, { now }, { now += it })
+        assertEquals(null, once.before)
+        val alone = JSONObject(RunnerWire.setOrientationBody(false, "landscapeLeft", once.last, "saw", once.before))
+        assertFalse(alone.has("previousRotation"))
     }
 
     @Test

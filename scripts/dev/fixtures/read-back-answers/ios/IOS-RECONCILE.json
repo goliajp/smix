@@ -1,0 +1,15 @@
+{
+  "ok": true,
+  "device": {
+    "id": "5EED0000-0000-4000-8000-00000000C11A",
+    "kind": "simulator"
+  },
+  "verb": "lease reconcile",
+  "before": null,
+  "after": {
+    "ledger": "adoptable",
+    "owed": 0
+  },
+  "verified": false,
+  "why": "a runner left serving is recorded, for the next command to adopt; nothing was closed"
+}

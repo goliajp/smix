@@ -129,7 +129,8 @@ fn maestro_yaml_wait_for_extended() {
     let yaml = generate_maestro_yaml(&actions, "com.x").unwrap();
     assert!(yaml.contains("extendedWaitUntil:"));
     assert!(yaml.contains("visible: Dashboard"));
-    assert!(yaml.contains("timeout: 5000"));
+    let usual = smix_sdk::TargetLook::USUAL_MS;
+    assert!(yaml.contains(&format!("timeout: {usual}")), "{yaml}");
 }
 
 // ---- generate_rust -----------------------------------------------------
@@ -168,18 +169,20 @@ fn rust_text_selector_uses_ergonomic_factory() {
         timestamp_ms: 1.0,
     }];
     let rs = generate_rust(&actions, "f", "com.x").unwrap();
-    assert!(rs.contains("app.tap(&text(\"Login\")).await?;"));
+    assert!(rs.contains("app.tap(&text(\"Login\"), smix_sdk::TargetLook::usual()).await?;"));
 }
 
 #[test]
-fn rust_fill_emits_two_args() {
+fn rust_fill_emits_its_bound() {
     let actions = vec![IRAction::Fill {
         selector: text_sel("Email"),
         text: "u@x.com".into(),
         timestamp_ms: 1.0,
     }];
     let rs = generate_rust(&actions, "f", "com.x").unwrap();
-    assert!(rs.contains("app.fill(&text(\"Email\"), \"u@x.com\").await?;"));
+    assert!(rs.contains(
+        "app.fill(&text(\"Email\"), \"u@x.com\", smix_sdk::TargetLook::usual()).await?;"
+    ));
 }
 
 #[test]
@@ -215,13 +218,15 @@ fn rust_go_back_and_hide_keyboard_passthrough() {
 }
 
 #[test]
-fn rust_wait_for_emits_duration_secs_5() {
+fn rust_wait_for_emits_the_usual_bound() {
     let actions = vec![IRAction::WaitFor {
         selector: text_sel("Dashboard"),
         timestamp_ms: 1.0,
     }];
     let rs = generate_rust(&actions, "f", "com.x").unwrap();
-    assert!(rs.contains("app.wait_for(&text(\"Dashboard\"), Duration::from_secs(5)).await?;"));
+    let secs = smix_sdk::TargetLook::USUAL_MS / 1000;
+    let line = format!("app.wait_for(&text(\"Dashboard\"), Duration::from_secs({secs})).await?;");
+    assert!(rs.contains(&line), "{rs}");
 }
 
 #[test]

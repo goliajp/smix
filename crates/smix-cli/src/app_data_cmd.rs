@@ -3,6 +3,8 @@
 
 use crate::outcome::{Device, Outcome, Verified, changes};
 use crate::sim_read_back;
+use smix_error::Cause;
+use smix_runner_wire::ReadValue;
 use smix_simctl::registry::DeviceKind;
 
 /// Empty an app's data and leave it installed: its files, its
@@ -44,8 +46,12 @@ fn cleared(acted_on: Option<Device>, left: Option<Result<Vec<String>, String>>) 
     let verified = match left {
         None => return changes::SIM_CLEAR_DATA.unread(acted_on),
         Some(Ok(left)) if left.is_empty() => Verified::read_as_asked(&left),
-        Some(Ok(left)) => Verified::No(format!("still on disk: {}", left.join(", "))),
-        Some(Err(e)) => Verified::No(format!("the read back failed: {e}")),
+        Some(Ok(left)) => Verified::differs(
+            Cause::Device,
+            ReadValue::of(serde_json::json!({"paths": left})),
+            format!("still on disk: {}", left.join(", ")),
+        ),
+        Some(Err(e)) => Verified::unread(format!("the read back failed: {e}")),
     };
     changes::SIM_CLEAR_DATA.read(acted_on, verified)
 }
@@ -114,5 +120,11 @@ mod tests {
         }
         assert_eq!(built, 5 * 4);
         assert_eq!(as_asked, 5);
+    }
+
+    #[test]
+    fn a_sandbox_still_holding_paths_fails_the_clear() {
+        let result = cleared(None, Some(Ok(vec!["Library/Preferences/a.plist".into()])));
+        crate::outcome::held::result_fails_on_what_it_read(result, "sim clear-data");
     }
 }

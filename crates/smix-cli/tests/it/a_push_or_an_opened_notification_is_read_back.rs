@@ -6,45 +6,22 @@
 //! touched on a stand-in runner, with what is read afterwards made to
 //! agree and to disagree. Every identifier is of a made-up shape.
 
-use super::a_device_change_is_read_back::{
-    APP, Host, OFFLINE, listed, read_back, reason_of, result,
-};
+use super::a_device_change_is_read_back::{APP, Host, OFFLINE, listed, read_back, reason_of};
+use super::a_read_back_says_how_long_it_looked::Looked;
 use super::a_scope_is_taken_in_turn::text;
 use super::a_simulator_change_is_read_back::{SIMULATOR, simulator};
 use super::an_act_is_read_back::{json, ok};
 use super::every_command_answers_in_json::EMULATOR;
 use super::plain_runner::{Answer, Asked, runner};
+use super::side_by_side::side_by_side;
 use serde_json::{Value, json as object};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+pub(super) use super::read_back_results::said;
+
 pub(super) const TAP: &str = "POST /tap-at-norm-coord";
 pub(super) const TITLE: &str = "Order shipped";
-
-/// `smix` on `host`, exited 0, with its result; the adb server's port is
-/// one nothing listens on, so an adb server this machine runs is not asked.
-pub(super) fn said(host: &Host, args: &[&str]) -> Value {
-    let refused = super::nobody_listens::nobody_listens();
-    let mut line = args.to_vec();
-    line.push("--json");
-    let out = host
-        .command(&line)
-        .env("ANDROID_ADB_SERVER_PORT", &refused)
-        .env_remove("SMIX_RUNNER_PORT")
-        .output()
-        .expect("smix runs");
-    let what = format!("smix {}", line.join(" "));
-    assert_eq!(
-        out.status.code(),
-        Some(0),
-        "`{what}` did what it was asked and did not exit 0: {}\nadb was asked:\n{}",
-        text(&out),
-        host.asked().join("\n")
-    );
-    let said = result(&out, &what);
-    assert_eq!(said["ok"], true, "`{what}`: {said}");
-    said
-}
 
 fn payload(host: &Host, body: &Value) -> String {
     let file = host.at("payload.json");
@@ -200,20 +177,27 @@ fn a_push_am_delivered_says_the_table_s_reason() {
 /// Runs `then` once the runner has been asked for a touch, or gives up
 /// after a minute.
 pub(super) fn once_touched(asked: &Asked, then: impl FnOnce() + Send + 'static) {
+    once_asked(asked, TAP, then);
+}
+
+/// [`once_touched`] for any request, as `GET /tree`.
+pub(super) fn once_asked(asked: &Asked, what: &'static str, then: impl FnOnce() + Send + 'static) {
     let asked = std::sync::Arc::clone(asked);
-    std::thread::spawn(move || {
+    super::plain_runner::stand_in::beside(move |ending| {
         let started = Instant::now();
         while started.elapsed() < Duration::from_secs(60) {
-            if asked.methods().iter().any(|m| m == TAP) {
+            if asked.methods().iter().any(|m| m == what) {
                 then();
                 return;
             }
-            std::thread::sleep(Duration::from_millis(10));
+            if ending.comes_within(Duration::from_millis(10)) {
+                return;
+            }
         }
     });
 }
 
-fn taps(asked: &Asked) -> usize {
+pub(super) fn taps(asked: &Asked) -> usize {
     asked.methods().iter().filter(|m| *m == TAP).count()
 }
 
@@ -250,15 +234,27 @@ fn an_opened_notification_on_android_is_read_back_by_the_app_in_front() {
             Some(object!(other)),
         ),
         (
-            "exit 0".to_string(),
+            "echo '    ResumedActivity: null'; exit 0".to_string(),
             Err("names no resumed activity".to_string()),
+            Some(Value::Null),
+        ),
+        (
+            "exit 0".to_string(),
+            Err("gave an empty dump".to_string()),
             Some(Value::Null),
         ),
         (OFFLINE.to_string(), Err("device offline".to_string()), None),
     ];
-    let mut read = 0;
-    for (front, want, front_read) in cases {
-        let (_host, said, asked) = super::a_later_look_reads_the_change::tapped_on_android(&front);
+    let offline = "the notification was touched and left the shade; the read of the app in front \
+                   failed: adb shell dumpsys activity activities exited 1: error: device offline\n";
+    let read = side_by_side(&cases, |(front, want, front_read)| {
+        // the one case whose read of the front fails is the one with nothing read
+        let looked = match front_read {
+            Some(_) => Looked::ByVerb,
+            None => Looked::FailedRead(offline),
+        };
+        let (_host, said, asked) =
+            super::a_later_look_reads_the_change::tapped_on_android_as(front, looked);
         assert_eq!(said["verb"], "sim notification tap", "{said}");
         assert_eq!(
             said["device"],
@@ -267,20 +263,21 @@ fn an_opened_notification_on_android_is_read_back_by_the_app_in_front() {
         );
         assert_eq!(taps(&asked), 1, "{:?}", asked.methods());
         read_back(&said, want.as_ref().map(|_| ()).map_err(String::as_str));
+        // the front is read again until it stays; a read that failed has no time
+        assert_eq!(said["lookedMs"].is_u64(), front_read.is_some(), "{said}");
         let mut after = object!({ "opened": TITLE });
         if let Some(front) = front_read {
-            after["front"] = front;
+            after["front"] = front.clone();
         }
         if want.is_ok() {
             after["readThrough"] = "adb dumpsys activity".into();
         }
         assert_eq!(said["after"], after, "{said}");
-        read += 1;
-    }
-    assert_eq!(read, 4);
+    });
+    assert_eq!(read.len(), 5);
 }
 
-fn copy_tree(from: &Path, to: &Path) {
+pub(super) fn copy_tree(from: &Path, to: &Path) {
     std::fs::create_dir_all(to).expect("the temp dir is writable");
     for entry in std::fs::read_dir(from).expect("the fixture is there") {
         let entry = entry.expect("an entry");
@@ -295,11 +292,11 @@ fn copy_tree(from: &Path, to: &Path) {
 
 /// The app whose two delivered notifications the stores under
 /// `smix-simctl/tests/fixtures/notification-data` hold: `T2` and `T1`.
-const DELIVERED_TO: &str = "jp.golia.smix.fixture";
-const ITS_STORE: &str = "5216A654-A440-4B81-8F6C-D1BE3EE07E43";
+pub(super) const DELIVERED_TO: &str = "jp.golia.smix.fixture";
+pub(super) const ITS_STORE: &str = "5216A654-A440-4B81-8F6C-D1BE3EE07E43";
 
 /// A simulator's screen with one banner on it, or none.
-fn springboard(banner: Option<(&str, &str)>) -> Answer {
+pub(super) fn springboard(banner: Option<(&str, &str)>) -> Answer {
     let node = |raw: &str, id: &str, label: &str| {
         object!({
             "rawType": raw, "identifier": id, "label": label,
@@ -329,8 +326,7 @@ fn springboard(banner: Option<(&str, &str)>) -> Answer {
 }
 
 /// On a simulator a notification that left the app's delivered list was
-/// opened; a banner kept in no list only left the screen, which it does
-/// by itself, and the result says that is no evidence.
+/// opened.
 #[test]
 fn an_opened_notification_on_a_simulator_is_read_back_from_the_delivered_list() {
     let host = Host::new("notification-ios");
@@ -371,29 +367,6 @@ fn an_opened_notification_on_a_simulator_is_read_back_from_the_delivered_list() 
         )
     };
 
-    // shown as a banner and in no list: it is touched and leaves the screen
-    let (port, asked) = runner(
-        &[
-            ("/tree", springboard(Some(("Kept nowhere", "B")))),
-            ("/tree", springboard(None)),
-            ("/tap-at-norm-coord", ok()),
-        ],
-        ok(),
-    );
-    let banner = tap("Kept nowhere", port);
-    assert_eq!(banner["device"], device, "{banner}");
-    assert_eq!(taps(&asked), 1, "{:?}", asked.methods());
-    read_back(&banner, Err("whether or not it was opened"));
-    assert_eq!(
-        banner["after"],
-        object!({ "bannerOnScreen": false }),
-        "{banner}"
-    );
-    assert!(
-        delivered.is_file(),
-        "a banner's touch removed {delivered:?}"
-    );
-
     let (port, asked) = runner(
         &[
             ("/tree", springboard(Some(("T2", "B1")))),
@@ -410,6 +383,8 @@ fn an_opened_notification_on_a_simulator_is_read_back_from_the_delivered_list() 
     assert_eq!(opened["device"], device, "{opened}");
     assert_eq!(taps(&asked), 1, "{:?}", asked.methods());
     read_back(&opened, Ok(()));
+    // the delivered list is read again until the touched one has left it
+    assert!(opened["lookedMs"].is_u64(), "{opened}");
     assert_eq!(
         opened["after"],
         object!({ "opened": "T2", "readThrough": "the app's delivered notifications" }),

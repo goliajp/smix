@@ -1,0 +1,1304 @@
+{
+ "bounds": {
+  "h": 874.0,
+  "w": 402.0,
+  "x": 0.0,
+  "y": 0.0
+ },
+ "children": [
+  {
+   "bounds": {
+    "h": 874.0,
+    "w": 402.0,
+    "x": 0.0,
+    "y": 0.0
+   },
+   "children": [
+    {
+     "bounds": {
+      "h": 874.0,
+      "w": 402.0,
+      "x": 0.0,
+      "y": 0.0
+     },
+     "children": [
+      {
+       "bounds": {
+        "h": 874.0,
+        "w": 402.0,
+        "x": 0.0,
+        "y": 0.0
+       },
+       "children": [
+        {
+         "bounds": {
+          "h": 874.0,
+          "w": 402.0,
+          "x": 0.0,
+          "y": 0.0
+         },
+         "children": [
+          {
+           "bounds": {
+            "h": 874.0,
+            "w": 402.0,
+            "x": 0.0,
+            "y": 0.0
+           },
+           "children": [
+            {
+             "bounds": {
+              "h": 874.0,
+              "w": 402.0,
+              "x": 0.0,
+              "y": 0.0
+             },
+             "children": [
+              {
+               "bounds": {
+                "h": 106.0,
+                "w": 402.0,
+                "x": 0.0,
+                "y": 62.0
+               },
+               "children": [
+                {
+                 "bounds": {
+                  "h": 40.66666666666667,
+                  "w": 185.0,
+                  "x": 16.0,
+                  "y": 119.66666666666669
+                 },
+                 "children": [],
+                 "elementTypeRaw": 48,
+                 "enabled": true,
+                 "hasFocus": false,
+                 "label": "smix fixture",
+                 "rawType": "staticText",
+                 "role": "staticText",
+                 "selected": false,
+                 "visible": true
+                }
+               ],
+               "elementTypeRaw": 21,
+               "enabled": true,
+               "hasFocus": false,
+               "identifier": "smix fixture",
+               "rawType": "navigationBar",
+               "role": "navigationBar",
+               "selected": false,
+               "visible": true
+              },
+              {
+               "bounds": {
+                "h": 874.0,
+                "w": 402.0,
+                "x": 0.0,
+                "y": 0.0
+               },
+               "children": [
+                {
+                 "bounds": {
+                  "h": 874.0,
+                  "w": 402.0,
+                  "x": 0.0,
+                  "y": 0.0
+                 },
+                 "children": [
+                  {
+                   "bounds": {
+                    "h": 874.0,
+                    "w": 402.0,
+                    "x": 0.0,
+                    "y": 0.0
+                   },
+                   "children": [
+                    {
+                     "bounds": {
+                      "h": 874.0,
+                      "w": 402.0,
+                      "x": 0.0,
+                      "y": 0.0
+                     },
+                     "children": [
+                      {
+                       "bounds": {
+                        "h": 874.0,
+                        "w": 402.0,
+                        "x": 0.0,
+                        "y": 0.0
+                       },
+                       "children": [
+                        {
+                         "bounds": {
+                          "h": 64.0,
+                          "w": 370.0,
+                          "x": 16.0,
+                          "y": 220.0
+                         },
+                         "children": [
+                          {
+                           "bounds": {
+                            "h": 64.0,
+                            "w": 370.0,
+                            "x": 16.0,
+                            "y": 220.0
+                           },
+                           "children": [
+                            {
+                             "bounds": {
+                              "h": 64.0,
+                              "w": 370.0,
+                              "x": 16.0,
+                              "y": 220.0
+                             },
+                             "children": [],
+                             "elementTypeRaw": 1,
+                             "enabled": true,
+                             "hasFocus": false,
+                             "rawType": "other",
+                             "selected": false,
+                             "visible": true,
+                             "visibleBounds": {
+                              "h": 64.0,
+                              "w": 370.0,
+                              "x": 16.0,
+                              "y": 220.0
+                             }
+                            }
+                           ],
+                           "elementTypeRaw": 1,
+                           "enabled": true,
+                           "hasFocus": false,
+                           "rawType": "other",
+                           "selected": false,
+                           "visible": true,
+                           "visibleBounds": {
+                            "h": 64.0,
+                            "w": 370.0,
+                            "x": 16.0,
+                            "y": 220.0
+                           }
+                          },
+                          {
+                           "bounds": {
+                            "h": 64.0,
+                            "w": 370.0,
+                            "x": 16.0,
+                            "y": 220.0
+                           },
+                           "children": [
+                            {
+                             "bounds": {
+                              "h": 64.0,
+                              "w": 370.0,
+                              "x": 16.0,
+                              "y": 220.0
+                             },
+                             "children": [
+                              {
+                               "bounds": {
+                                "h": 64.0,
+                                "w": 370.0,
+                                "x": 16.0,
+                                "y": 220.0
+                               },
+                               "children": [
+                                {
+                                 "bounds": {
+                                  "h": 34.0,
+                                  "w": 338.0,
+                                  "x": 32.0,
+                                  "y": 235.0
+                                 },
+                                 "children": [],
+                                 "elementTypeRaw": 49,
+                                 "enabled": true,
+                                 "hasFocus": true,
+                                 "identifier": "fixture-input",
+                                 "placeholderValue": "type here",
+                                 "rawType": "textField",
+                                 "role": "textField",
+                                 "selected": false,
+                                 "value": "m2 round 1 fill 3",
+                                 "visible": true,
+                                 "visibleBounds": {
+                                  "h": 34.0,
+                                  "w": 338.0,
+                                  "x": 32.0,
+                                  "y": 235.0
+                                 }
+                                }
+                               ],
+                               "elementTypeRaw": 1,
+                               "enabled": true,
+                               "hasFocus": false,
+                               "rawType": "other",
+                               "selected": false,
+                               "visible": true,
+                               "visibleBounds": {
+                                "h": 64.0,
+                                "w": 370.0,
+                                "x": 16.0,
+                                "y": 220.0
+                               }
+                              }
+                             ],
+                             "elementTypeRaw": 1,
+                             "enabled": true,
+                             "hasFocus": false,
+                             "rawType": "other",
+                             "selected": false,
+                             "visible": true,
+                             "visibleBounds": {
+                              "h": 64.0,
+                              "w": 370.0,
+                              "x": 16.0,
+                              "y": 220.0
+                             }
+                            }
+                           ],
+                           "elementTypeRaw": 1,
+                           "enabled": true,
+                           "hasFocus": false,
+                           "rawType": "other",
+                           "selected": false,
+                           "visible": true,
+                           "visibleBounds": {
+                            "h": 64.0,
+                            "w": 370.0,
+                            "x": 16.0,
+                            "y": 220.0
+                           }
+                          }
+                         ],
+                         "elementTypeRaw": 75,
+                         "enabled": true,
+                         "hasFocus": false,
+                         "rawType": "cell",
+                         "role": "cell",
+                         "selected": false,
+                         "visible": true,
+                         "visibleBounds": {
+                          "h": 64.0,
+                          "w": 370.0,
+                          "x": 16.0,
+                          "y": 220.0
+                         }
+                        },
+                        {
+                         "bounds": {
+                          "h": 72.33333333333337,
+                          "w": 370.0,
+                          "x": 16.0,
+                          "y": 544.0
+                         },
+                         "children": [
+                          {
+                           "bounds": {
+                            "h": 72.33333333333337,
+                            "w": 370.0,
+                            "x": 16.0,
+                            "y": 544.0
+                           },
+                           "children": [
+                            {
+                             "bounds": {
+                              "h": 72.33333333333337,
+                              "w": 370.0,
+                              "x": 16.0,
+                              "y": 544.0
+                             },
+                             "children": [],
+                             "elementTypeRaw": 1,
+                             "enabled": true,
+                             "hasFocus": false,
+                             "rawType": "other",
+                             "selected": false,
+                             "visible": true,
+                             "visibleBounds": {
+                              "h": 72.33333333333337,
+                              "w": 370.0,
+                              "x": 16.0,
+                              "y": 544.0
+                             }
+                            }
+                           ],
+                           "elementTypeRaw": 1,
+                           "enabled": true,
+                           "hasFocus": false,
+                           "rawType": "other",
+                           "selected": false,
+                           "visible": true,
+                           "visibleBounds": {
+                            "h": 72.33333333333337,
+                            "w": 370.0,
+                            "x": 16.0,
+                            "y": 544.0
+                           }
+                          },
+                          {
+                           "bounds": {
+                            "h": 72.33333333333337,
+                            "w": 370.0,
+                            "x": 16.0,
+                            "y": 544.0
+                           },
+                           "children": [
+                            {
+                             "bounds": {
+                              "h": 72.33333333333337,
+                              "w": 370.0,
+                              "x": 16.0,
+                              "y": 544.0
+                             },
+                             "children": [
+                              {
+                               "bounds": {
+                                "h": 72.33333333333337,
+                                "w": 370.0,
+                                "x": 16.0,
+                                "y": 544.0
+                               },
+                               "children": [
+                                {
+                                 "bounds": {
+                                  "h": 42.33333333333326,
+                                  "w": 78.33333333333333,
+                                  "x": 32.0,
+                                  "y": 559.0
+                                 },
+                                 "children": [],
+                                 "elementTypeRaw": 9,
+                                 "enabled": true,
+                                 "hasFocus": false,
+                                 "identifier": "landscape-enter",
+                                 "label": "Open landscape",
+                                 "rawType": "button",
+                                 "role": "button",
+                                 "selected": false,
+                                 "visible": true,
+                                 "visibleBounds": {
+                                  "h": 42.33333333333326,
+                                  "w": 78.33333333333333,
+                                  "x": 32.0,
+                                  "y": 559.0
+                                 }
+                                },
+                                {
+                                 "bounds": {
+                                  "h": 42.33333333333326,
+                                  "w": 93.33333333333331,
+                                  "x": 171.0,
+                                  "y": 559.0
+                                 },
+                                 "children": [],
+                                 "elementTypeRaw": 9,
+                                 "enabled": true,
+                                 "hasFocus": false,
+                                 "identifier": "fixture-ask-notifications",
+                                 "label": "Ask notifications",
+                                 "rawType": "button",
+                                 "role": "button",
+                                 "selected": false,
+                                 "visible": true,
+                                 "visibleBounds": {
+                                  "h": 42.33333333333326,
+                                  "w": 93.33333333333331,
+                                  "x": 171.0,
+                                  "y": 559.0
+                                 }
+                                },
+                                {
+                                 "bounds": {
+                                  "h": 42.33333333333326,
+                                  "w": 97.66666666666663,
+                                  "x": 272.33333333333337,
+                                  "y": 559.0
+                                 },
+                                 "children": [],
+                                 "elementTypeRaw": 48,
+                                 "enabled": true,
+                                 "hasFocus": false,
+                                 "identifier": "fixture-notifications",
+                                 "label": "notifications unasked",
+                                 "rawType": "staticText",
+                                 "role": "staticText",
+                                 "selected": false,
+                                 "visible": true,
+                                 "visibleBounds": {
+                                  "h": 42.33333333333326,
+                                  "w": 97.66666666666663,
+                                  "x": 272.33333333333337,
+                                  "y": 559.0
+                                 }
+                                }
+                               ],
+                               "elementTypeRaw": 1,
+                               "enabled": true,
+                               "hasFocus": false,
+                               "rawType": "other",
+                               "selected": false,
+                               "visible": true,
+                               "visibleBounds": {
+                                "h": 72.33333333333337,
+                                "w": 370.0,
+                                "x": 16.0,
+                                "y": 544.0
+                               }
+                              }
+                             ],
+                             "elementTypeRaw": 1,
+                             "enabled": true,
+                             "hasFocus": false,
+                             "rawType": "other",
+                             "selected": false,
+                             "visible": true,
+                             "visibleBounds": {
+                              "h": 72.33333333333337,
+                              "w": 370.0,
+                              "x": 16.0,
+                              "y": 544.0
+                             }
+                            }
+                           ],
+                           "elementTypeRaw": 1,
+                           "enabled": true,
+                           "hasFocus": false,
+                           "rawType": "other",
+                           "selected": false,
+                           "visible": true,
+                           "visibleBounds": {
+                            "h": 72.33333333333337,
+                            "w": 370.0,
+                            "x": 16.0,
+                            "y": 544.0
+                           }
+                          }
+                         ],
+                         "elementTypeRaw": 75,
+                         "enabled": true,
+                         "hasFocus": false,
+                         "rawType": "cell",
+                         "role": "cell",
+                         "selected": false,
+                         "visible": true,
+                         "visibleBounds": {
+                          "h": 72.33333333333337,
+                          "w": 370.0,
+                          "x": 16.0,
+                          "y": 544.0
+                         }
+                        }
+                       ],
+                       "elementTypeRaw": 32,
+                       "enabled": true,
+                       "hasFocus": false,
+                       "identifier": "fixture-list",
+                       "rawType": "collectionView",
+                       "role": "collectionView",
+                       "selected": false,
+                       "visible": true
+                      }
+                     ],
+                     "elementTypeRaw": 1,
+                     "enabled": true,
+                     "hasFocus": false,
+                     "rawType": "other",
+                     "selected": false,
+                     "visible": true
+                    }
+                   ],
+                   "elementTypeRaw": 1,
+                   "enabled": true,
+                   "hasFocus": false,
+                   "rawType": "other",
+                   "selected": false,
+                   "visible": true
+                  }
+                 ],
+                 "elementTypeRaw": 1,
+                 "enabled": true,
+                 "hasFocus": false,
+                 "rawType": "other",
+                 "selected": false,
+                 "visible": true
+                }
+               ],
+               "elementTypeRaw": 1,
+               "enabled": true,
+               "hasFocus": false,
+               "rawType": "other",
+               "selected": false,
+               "visible": true
+              },
+              {
+               "bounds": {
+                "h": 874.0,
+                "w": 402.0,
+                "x": 0.0,
+                "y": 0.0
+               },
+               "children": [
+                {
+                 "bounds": {
+                  "h": 874.0,
+                  "w": 402.0,
+                  "x": 0.0,
+                  "y": 0.0
+                 },
+                 "children": [],
+                 "elementTypeRaw": 1,
+                 "enabled": true,
+                 "hasFocus": false,
+                 "rawType": "other",
+                 "selected": false,
+                 "visible": true
+                }
+               ],
+               "elementTypeRaw": 24,
+               "enabled": true,
+               "hasFocus": false,
+               "identifier": "Toolbar",
+               "label": "Toolbar",
+               "rawType": "toolbar",
+               "selected": false,
+               "visible": true
+              }
+             ],
+             "elementTypeRaw": 1,
+             "enabled": true,
+             "hasFocus": false,
+             "rawType": "other",
+             "selected": false,
+             "visible": true
+            }
+           ],
+           "elementTypeRaw": 1,
+           "enabled": true,
+           "hasFocus": false,
+           "rawType": "other",
+           "selected": false,
+           "visible": true
+          }
+         ],
+         "elementTypeRaw": 1,
+         "enabled": true,
+         "hasFocus": false,
+         "rawType": "other",
+         "selected": false,
+         "visible": true
+        }
+       ],
+       "elementTypeRaw": 1,
+       "enabled": true,
+       "hasFocus": false,
+       "rawType": "other",
+       "selected": false,
+       "visible": true
+      }
+     ],
+     "elementTypeRaw": 1,
+     "enabled": true,
+     "hasFocus": false,
+     "rawType": "other",
+     "selected": false,
+     "visible": true
+    }
+   ],
+   "elementTypeRaw": 4,
+   "enabled": true,
+   "hasFocus": false,
+   "rawType": "window",
+   "selected": false,
+   "visible": true
+  },
+  {
+   "bounds": {
+    "h": 874.0,
+    "w": 402.0,
+    "x": 0.0,
+    "y": 0.0
+   },
+   "children": [
+    {
+     "bounds": {
+      "h": 874.0,
+      "w": 402.0,
+      "x": 0.0,
+      "y": 0.0
+     },
+     "children": [
+      {
+       "bounds": {
+        "h": 874.0,
+        "w": 402.0,
+        "x": 0.0,
+        "y": 0.0
+       },
+       "children": [],
+       "elementTypeRaw": 1,
+       "enabled": true,
+       "hasFocus": false,
+       "rawType": "other",
+       "selected": false,
+       "visible": true
+      },
+      {
+       "bounds": {
+        "h": 328.0,
+        "w": 402.0,
+        "x": 0.0,
+        "y": 546.0
+       },
+       "children": [
+        {
+         "bounds": {
+          "h": 328.0,
+          "w": 402.0,
+          "x": 0.0,
+          "y": 546.0
+         },
+         "children": [],
+         "elementTypeRaw": 1,
+         "enabled": true,
+         "hasFocus": false,
+         "identifier": "inputView",
+         "rawType": "other",
+         "selected": false,
+         "visible": true
+        }
+       ],
+       "elementTypeRaw": 1,
+       "enabled": true,
+       "hasFocus": false,
+       "rawType": "other",
+       "selected": false,
+       "visible": true
+      }
+     ],
+     "elementTypeRaw": 1,
+     "enabled": true,
+     "hasFocus": false,
+     "rawType": "other",
+     "selected": false,
+     "visible": true
+    }
+   ],
+   "elementTypeRaw": 4,
+   "enabled": true,
+   "hasFocus": false,
+   "rawType": "window",
+   "selected": false,
+   "visible": true
+  },
+  {
+   "bounds": {
+    "h": 874.0,
+    "w": 402.0,
+    "x": 0.0,
+    "y": 0.0
+   },
+   "children": [
+    {
+     "bounds": {
+      "h": 874.0,
+      "w": 402.0,
+      "x": 0.0,
+      "y": 0.0
+     },
+     "children": [
+      {
+       "bounds": {
+        "h": 328.0,
+        "w": 402.0,
+        "x": 0.0,
+        "y": 546.0
+       },
+       "children": [
+        {
+         "bounds": {
+          "h": 44.0,
+          "w": 402.0,
+          "x": 0.0,
+          "y": 546.0
+         },
+         "children": [
+          {
+           "bounds": {
+            "h": 44.0,
+            "w": 402.0,
+            "x": 0.0,
+            "y": 546.0
+           },
+           "children": [
+            {
+             "bounds": {
+              "h": 44.0,
+              "w": 402.0,
+              "x": 0.0,
+              "y": 546.0
+             },
+             "children": [
+              {
+               "bounds": {
+                "h": 1244.0,
+                "w": 402.0,
+                "x": 0.0,
+                "y": -54.0
+               },
+               "children": [
+                {
+                 "bounds": {
+                  "h": 44.0,
+                  "w": 402.0,
+                  "x": 0.0,
+                  "y": 546.0
+                 },
+                 "children": [],
+                 "elementTypeRaw": 46,
+                 "enabled": true,
+                 "hasFocus": false,
+                 "rawType": "scrollView",
+                 "role": "scrollView",
+                 "selected": false,
+                 "visible": true
+                }
+               ],
+               "elementTypeRaw": 1,
+               "enabled": true,
+               "hasFocus": false,
+               "rawType": "other",
+               "selected": false,
+               "visible": true
+              },
+              {
+               "bounds": {
+                "h": 44.0,
+                "w": 402.0,
+                "x": 0.0,
+                "y": 546.0
+               },
+               "children": [
+                {
+                 "bounds": {
+                  "h": 44.0,
+                  "w": 402.0,
+                  "x": 0.0,
+                  "y": 546.0
+                 },
+                 "children": [
+                  {
+                   "bounds": {
+                    "h": 44.0,
+                    "w": 402.0,
+                    "x": 0.0,
+                    "y": 546.0
+                   },
+                   "children": [
+                    {
+                     "bounds": {
+                      "h": 44.0,
+                      "w": 402.0,
+                      "x": 0.0,
+                      "y": 546.0
+                     },
+                     "children": [
+                      {
+                       "bounds": {
+                        "h": 44.0,
+                        "w": 402.0,
+                        "x": 0.0,
+                        "y": 546.0
+                       },
+                       "children": [
+                        {
+                         "bounds": {
+                          "h": 44.0,
+                          "w": 134.0,
+                          "x": 0.0,
+                          "y": 546.0
+                         },
+                         "children": [],
+                         "elementTypeRaw": 9,
+                         "enabled": true,
+                         "hasFocus": false,
+                         "label": "I",
+                         "rawType": "button",
+                         "role": "button",
+                         "selected": false,
+                         "visible": true
+                        },
+                        {
+                         "bounds": {
+                          "h": 44.0,
+                          "w": 134.0,
+                          "x": 134.0,
+                          "y": 546.0
+                         },
+                         "children": [],
+                         "elementTypeRaw": 9,
+                         "enabled": true,
+                         "hasFocus": false,
+                         "label": "The",
+                         "rawType": "button",
+                         "role": "button",
+                         "selected": false,
+                         "visible": true
+                        },
+                        {
+                         "bounds": {
+                          "h": 44.0,
+                          "w": 134.0,
+                          "x": 268.0,
+                          "y": 546.0
+                         },
+                         "children": [],
+                         "elementTypeRaw": 9,
+                         "enabled": true,
+                         "hasFocus": false,
+                         "label": "I’m",
+                         "rawType": "button",
+                         "role": "button",
+                         "selected": false,
+                         "visible": true
+                        }
+                       ],
+                       "elementTypeRaw": 1,
+                       "enabled": true,
+                       "hasFocus": false,
+                       "rawType": "other",
+                       "selected": false,
+                       "visible": true
+                      }
+                     ],
+                     "elementTypeRaw": 1,
+                     "enabled": true,
+                     "hasFocus": false,
+                     "rawType": "other",
+                     "selected": false,
+                     "visible": true
+                    }
+                   ],
+                   "elementTypeRaw": 1,
+                   "enabled": true,
+                   "hasFocus": false,
+                   "label": "Typing Predictions",
+                   "rawType": "other",
+                   "selected": false,
+                   "visible": true
+                  }
+                 ],
+                 "elementTypeRaw": 1,
+                 "enabled": true,
+                 "hasFocus": false,
+                 "rawType": "other",
+                 "selected": false,
+                 "visible": true
+                }
+               ],
+               "elementTypeRaw": 1,
+               "enabled": true,
+               "hasFocus": false,
+               "rawType": "other",
+               "selected": false,
+               "visible": true
+              }
+             ],
+             "elementTypeRaw": 1,
+             "enabled": true,
+             "hasFocus": false,
+             "identifier": "CenterPageView",
+             "rawType": "other",
+             "selected": false,
+             "visible": true
+            }
+           ],
+           "elementTypeRaw": 1,
+           "enabled": true,
+           "hasFocus": false,
+           "rawType": "other",
+           "selected": false,
+           "visible": true
+          }
+         ],
+         "elementTypeRaw": 1,
+         "enabled": true,
+         "hasFocus": false,
+         "identifier": "SystemInputAssistantView",
+         "rawType": "other",
+         "selected": false,
+         "visible": true
+        },
+        {
+         "bounds": {
+          "h": 329.0,
+          "w": 402.0,
+          "x": 0.0,
+          "y": 546.0
+         },
+         "children": [
+          {
+           "bounds": {
+            "h": 329.0,
+            "w": 402.0,
+            "x": 0.0,
+            "y": 546.0
+           },
+           "children": [
+            {
+             "bounds": {
+              "h": 329.0,
+              "w": 402.0,
+              "x": 0.0,
+              "y": 546.0
+             },
+             "children": [],
+             "elementTypeRaw": 1,
+             "enabled": true,
+             "hasFocus": false,
+             "rawType": "other",
+             "selected": false,
+             "visible": true
+            }
+           ],
+           "elementTypeRaw": 1,
+           "enabled": true,
+           "hasFocus": false,
+           "rawType": "other",
+           "selected": false,
+           "visible": true
+          }
+         ],
+         "elementTypeRaw": 1,
+         "enabled": true,
+         "hasFocus": false,
+         "rawType": "other",
+         "selected": false,
+         "visible": true
+        },
+        {
+         "bounds": {
+          "h": 226.0,
+          "w": 402.0,
+          "x": 0.0,
+          "y": 590.0
+         },
+         "children": [
+          {
+           "bounds": {
+            "h": 226.0,
+            "w": 402.0,
+            "x": 0.0,
+            "y": 590.0
+           },
+           "children": [
+            {
+             "bounds": {
+              "h": 226.0,
+              "w": 402.0,
+              "x": 0.0,
+              "y": 590.0
+             },
+             "children": [
+              {
+               "bounds": {
+                "h": 226.0,
+                "w": 402.0,
+                "x": 0.0,
+                "y": 590.0
+               },
+               "children": [
+                {
+                 "bounds": {
+                  "h": 54.0,
+                  "w": 39.333333333333336,
+                  "x": 4.666666666666657,
+                  "y": 597.0
+                 },
+                 "children": [],
+                 "elementTypeRaw": 20,
+                 "enabled": true,
+                 "hasFocus": false,
+                 "label": "Q",
+                 "rawType": "key",
+                 "selected": false,
+                 "visible": true
+                },
+                {
+                 "bounds": {
+                  "h": 54.0,
+                  "w": 39.66666666666666,
+                  "x": 44.0,
+                  "y": 597.0
+                 },
+                 "children": [],
+                 "elementTypeRaw": 20,
+                 "enabled": true,
+                 "hasFocus": false,
+                 "label": "W",
+                 "rawType": "key",
+                 "selected": false,
+                 "visible": true
+                },
+                {
+                 "bounds": {
+                  "h": 54.0,
+                  "w": 39.33333333333334,
+                  "x": 83.66666666666666,
+                  "y": 597.0
+                 },
+                 "children": [],
+                 "elementTypeRaw": 20,
+                 "enabled": true,
+                 "hasFocus": false,
+                 "label": "E",
+                 "rawType": "key",
+                 "selected": false,
+                 "visible": true
+                },
+                {
+                 "bounds": {
+                  "h": 54.0,
+                  "w": 51.333333333333336,
+                  "x": 4.666666666666657,
+                  "y": 705.0
+                 },
+                 "children": [],
+                 "elementTypeRaw": 9,
+                 "enabled": true,
+                 "hasFocus": false,
+                 "identifier": "shift",
+                 "label": "shift",
+                 "rawType": "button",
+                 "role": "button",
+                 "selected": true,
+                 "visible": true
+                },
+                {
+                 "bounds": {
+                  "h": 54.0,
+                  "w": 197.33333333333331,
+                  "x": 103.3333333333333,
+                  "y": 759.0
+                 },
+                 "children": [],
+                 "elementTypeRaw": 20,
+                 "enabled": true,
+                 "hasFocus": false,
+                 "identifier": "space",
+                 "label": "space",
+                 "rawType": "key",
+                 "selected": false,
+                 "visible": true
+                },
+                {
+                 "bounds": {
+                  "h": 54.0,
+                  "w": 99.0,
+                  "x": 300.66666666666663,
+                  "y": 759.0
+                 },
+                 "children": [],
+                 "elementTypeRaw": 9,
+                 "enabled": true,
+                 "hasFocus": false,
+                 "identifier": "Return",
+                 "label": "return",
+                 "rawType": "button",
+                 "role": "button",
+                 "selected": false,
+                 "visible": true
+                }
+               ],
+               "elementTypeRaw": 1,
+               "enabled": true,
+               "hasFocus": false,
+               "identifier": "UIKeyboardLayoutStar Preview",
+               "rawType": "other",
+               "selected": false,
+               "visible": true
+              }
+             ],
+             "elementTypeRaw": 1,
+             "enabled": true,
+             "hasFocus": false,
+             "rawType": "other",
+             "selected": false,
+             "visible": true
+            }
+           ],
+           "elementTypeRaw": 19,
+           "enabled": true,
+           "hasFocus": false,
+           "rawType": "keyboard",
+           "role": "keyboard",
+           "selected": false,
+           "visible": true
+          }
+         ],
+         "elementTypeRaw": 1,
+         "enabled": true,
+         "hasFocus": false,
+         "rawType": "other",
+         "selected": false,
+         "visible": true
+        },
+        {
+         "bounds": {
+          "h": 284.0,
+          "w": 402.0,
+          "x": 0.0,
+          "y": 590.0
+         },
+         "children": [
+          {
+           "bounds": {
+            "h": 68.73516393505099,
+            "w": 68.0852958475086,
+            "x": 8.47726568115926,
+            "y": 805.6989567998571
+           },
+           "children": [
+            {
+             "bounds": {
+              "h": 0.0,
+              "w": 0.0,
+              "x": 8.47726568115926,
+              "y": 805.6989567998571
+             },
+             "children": [],
+             "elementTypeRaw": 48,
+             "enabled": true,
+             "hasFocus": false,
+             "rawType": "staticText",
+             "role": "staticText",
+             "selected": false,
+             "visible": false
+            }
+           ],
+           "elementTypeRaw": 9,
+           "enabled": true,
+           "hasFocus": false,
+           "label": "Emoji",
+           "rawType": "button",
+           "role": "button",
+           "selected": false,
+           "visible": true
+          },
+          {
+           "bounds": {
+            "h": 68.73516393505099,
+            "w": 68.08529584750863,
+            "x": 325.43743847133214,
+            "y": 805.3656234665239
+           },
+           "children": [
+            {
+             "bounds": {
+              "h": 0.0,
+              "w": 0.0,
+              "x": 325.43743847133214,
+              "y": 805.3656234665239
+             },
+             "children": [],
+             "elementTypeRaw": 48,
+             "enabled": true,
+             "hasFocus": false,
+             "rawType": "staticText",
+             "role": "staticText",
+             "selected": false,
+             "visible": false
+            }
+           ],
+           "elementTypeRaw": 9,
+           "enabled": true,
+           "hasFocus": false,
+           "identifier": "dictation",
+           "label": "Dictate",
+           "rawType": "button",
+           "role": "button",
+           "selected": false,
+           "visible": true
+          },
+          {
+           "bounds": {
+            "h": 68.73516393505099,
+            "w": 68.08529584750863,
+            "x": 325.43743847133214,
+            "y": 805.3656234665239
+           },
+           "children": [
+            {
+             "bounds": {
+              "h": 0.0,
+              "w": 0.0,
+              "x": 325.43743847133214,
+              "y": 805.3656234665239
+             },
+             "children": [],
+             "elementTypeRaw": 48,
+             "enabled": true,
+             "hasFocus": false,
+             "rawType": "staticText",
+             "role": "staticText",
+             "selected": false,
+             "visible": false
+            }
+           ],
+           "elementTypeRaw": 9,
+           "enabled": true,
+           "hasFocus": false,
+           "identifier": "dictation",
+           "label": "Dictate",
+           "rawType": "button",
+           "role": "button",
+           "selected": false,
+           "visible": true
+          }
+         ],
+         "elementTypeRaw": 1,
+         "enabled": true,
+         "hasFocus": false,
+         "rawType": "other",
+         "selected": false,
+         "visible": true
+        }
+       ],
+       "elementTypeRaw": 1,
+       "enabled": true,
+       "hasFocus": false,
+       "rawType": "other",
+       "selected": false,
+       "visible": true
+      }
+     ],
+     "elementTypeRaw": 1,
+     "enabled": true,
+     "hasFocus": false,
+     "rawType": "other",
+     "selected": false,
+     "visible": true
+    }
+   ],
+   "elementTypeRaw": 4,
+   "enabled": true,
+   "hasFocus": false,
+   "rawType": "window",
+   "selected": false,
+   "visible": true
+  }
+ ],
+ "elementTypeRaw": 2,
+ "enabled": true,
+ "hasFocus": false,
+ "identifier": "jp.golia.smix.fixture",
+ "label": "SmixFixture",
+ "rawType": "application",
+ "selected": false,
+ "visible": true,
+ "window": {
+  "focused": true,
+  "kind": "application"
+ }
+}

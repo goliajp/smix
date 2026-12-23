@@ -1,0 +1,1 @@
+error: faceid cannot be set on a simulator: the simulator's privacy tool (`simctl privacy`) has no service for faceid, and smix has no other way to change it there. Nothing was sent

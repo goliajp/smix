@@ -1,0 +1,14 @@
+{
+  "ok": true,
+  "device": {
+    "id": "5EED0000-0000-4000-8000-00000000C11A",
+    "kind": "simulator"
+  },
+  "verb": "sim orientation",
+  "before": null,
+  "after": {
+    "orientation": "landscapeRight"
+  },
+  "verified": true,
+  "why": null
+}

@@ -50,19 +50,33 @@ pub(crate) fn classify_error_body(endpoint: &str, status: u16, body: &str) -> Ru
     }
 }
 
+/// The most of an unexplained body that is kept, in characters.
+const KEPT: usize = 200;
+
+/// Stands after a body that was cut, so a reader knows there was more.
+const CUT: char = '…';
+
 /// What of a non-success body to keep.
 ///
 /// A body the runner wrote as `{"error", "message"}` is its explanation,
 /// and the part that says what happened is at the end: cutting it at 200
 /// characters turned "chunk 1 did not land … The field held \"\" and holds
 /// \"…\"" into "… The field he". Anything else — an HTML error page, a
-/// proxy's response — is kept to its first 200 characters.
+/// proxy's response — is kept to its first 200 characters, with `…` after
+/// them when more than white space was left off: a body of JSON that ended
+/// within them still parses.
 pub fn error_body(body: &str) -> String {
     let structured = serde_json::from_str::<serde_json::Value>(body)
         .is_ok_and(|v| v.get("message").is_some_and(serde_json::Value::is_string));
-    if structured {
-        body.to_string()
-    } else {
-        body.chars().take(200).collect()
+    let end = body.char_indices().nth(KEPT).map(|(at, _)| at);
+    match end {
+        Some(end) if !structured => {
+            let mut kept = body[..end].to_string();
+            if !body[end..].trim().is_empty() {
+                kept.push(CUT);
+            }
+            kept
+        }
+        _ => body.to_string(),
     }
 }

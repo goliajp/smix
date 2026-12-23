@@ -9,17 +9,20 @@ extension SmixRunnerServer {
     softCycleHandler: SoftCycleHandler?,
     coordinateSpaceHandler: CoordinateSpaceHandler?,
     shutdownSignal: ShutdownSignal,
-    restartSignal: RestartSignal
+    restartSignal: RestartSignal,
+    serviceStart: ServiceStart
   ) async {
     // The extended /health body is what lets the CLI detect on-disk
     // runner version drift — without it the runner never tells the CLI
     // which version it is. The version comes from the
     // TEST_RUNNER_SMIX_RUNNER_VERSION env var (forwarded by the Rust
-    // side of `smix runner up`); uptime is measured from server start.
+    // side of `smix runner up`); uptime is measured from here, and
+    // startedAtMs from the last time the service began serving, which a
+    // restart in place moves while these routes stay registered.
     // sessionsOpen / activationsTotal are placeholders reporting 0 so
     // the wire shape stays stable.
     // LONGEST WAIT /health: 0 ms
-    let health = HealthRoute.Answer()
+    let health = HealthRoute.Answer(serviceStart: serviceStart)
     await server.appendRoute("GET /health") { _ in await health.response() }
 
     // LONGEST WAIT /accessibility: 0 ms

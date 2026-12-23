@@ -25,7 +25,9 @@ pub struct RunnerTarget {
 /// picks which book says what a port reaches (adb's forwards, or the
 /// process on the port).
 fn is_android(device: &str) -> Result<bool, crate::CliError> {
-    android_from(device, known_device_kind(device)).map_err(crate::cmd::runner::whose::no_platform)
+    known_device_kind(device)
+        .and_then(|kind| android_from(device, kind))
+        .map_err(crate::cmd::runner::whose::no_platform)
 }
 
 /// A device nothing classifies is not guessed from its name: a serial
@@ -125,8 +127,11 @@ pub(crate) fn project_key() -> String {
 /// What kind of device a name on the command line is, when anything
 /// says: the registry, else the device itself — an emulator serial adb
 /// lists, or a UDID simctl lists. `None` when nothing does, which is the
-/// only case `--platform` has to settle.
-pub(crate) fn known_device_kind(device: &str) -> Option<smix_simctl::registry::DeviceKind> {
+/// only case `--platform` has to settle; an adb that did not say in time is
+/// an error.
+pub(crate) fn known_device_kind(
+    device: &str,
+) -> Result<Option<smix_simctl::registry::DeviceKind>, smix_target::NoPlatform> {
     crate::host::host().kind_of(device)
 }
 

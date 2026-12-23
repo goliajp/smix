@@ -7,11 +7,12 @@
 //! by its role, or by showing only bullets — so the run can tell without
 //! being told.
 
-use smix_sdk::{A11yNode, Role};
+use smix_sdk::{A11yNode, ExpectationFailure, FailureCode, FailureInit, Role};
 
-use super::{Adapter, IMPLICIT_WAIT, RunError, RunStepReport};
+use super::{Adapter, RunError, RunStepReport, names_a_point_off_the_tree};
 use crate::AppLike;
-use smix_sdk::Selector;
+use smix_sdk::{PlaceTap, Selector, TypedAsk};
+use smix_selector_resolver::failure::typed_without_secret;
 
 /// What a masked field shows for each character: UIKit and Compose draw
 /// `•`, some Android keyboards' fields `●`.
@@ -30,51 +31,152 @@ pub(super) fn focus_masks(tree: &A11yNode) -> bool {
     (tree.has_focus && masks(tree)) || tree.children.iter().any(focus_masks)
 }
 
+/// Where a step types: a field the tree can name, or a place on the screen
+/// and whether the step has tapped it already.
+pub(super) enum TypedInto {
+    Field(Selector),
+    Place((f64, f64), PlaceTap),
+}
+
 impl<A: AppLike + ?Sized> Adapter<'_, A> {
-    /// `inputText` and `setText`: into the focused field, or into `into`.
+    /// Where to type for a step that names `into`, or the focused field.
     ///
-    /// A target the tree cannot read is a place rather than an element:
-    /// tapped to take the focus, then typed where the focus went.
-    pub(super) async fn input_text(
+    /// A target the tree cannot read is a place rather than an element,
+    /// and the place is the target the runner judges the focus by. A point
+    /// is the place as given, and the fill taps it. Words read off the
+    /// screen or an anchor are tapped here for the focus and located once
+    /// more, because the keyboard coming up can move them; the fill sends
+    /// that place without a second tap. When that look finds nothing, or
+    /// fails, the place of the tap is sent. One that is not there by the
+    /// bound ends the step with nothing typed; the focus may be in any
+    /// other field.
+    pub(super) async fn place_then_target(
+        &mut self,
+        into: Option<&Selector>,
+        verb: &str,
+    ) -> Result<TypedInto, RunError> {
+        let Some(named) = into else {
+            return Ok(TypedInto::Field(smix_sdk::focused()));
+        };
+        if !names_a_point_off_the_tree(named) {
+            return Ok(TypedInto::Field(named.clone()));
+        }
+        if let Selector::Point { nx, ny } = named {
+            return Ok(TypedInto::Place((*nx, *ny), PlaceTap::Make));
+        }
+        let bound = smix_driver::TargetLook::usual();
+        let Some((nx, ny)) = self.point_for_unreadable(named, bound).await? else {
+            return Err(RunError::Sdk(ExpectationFailure::new(FailureInit {
+                code: Some(FailureCode::ElementNotFound),
+                message: format!(
+                    "{verb}: {} was not found ({}); nothing was typed",
+                    smix_sdk::describe_selector(named),
+                    smix_sdk::target_looked::for_how_long(bound)
+                ),
+                selector: Some(named.clone()),
+                ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
+            })));
+        };
+        self.app.tap_at_coord(nx, ny).await?;
+        // the keyboard can still be moving the field when the tap answers
+        let tap = PlaceTap::made(self.app.platform()).await;
+        let now = self
+            .point_for_unreadable(named, std::time::Duration::ZERO)
+            .await
+            .ok()
+            .flatten();
+        Ok(TypedInto::Place(now.unwrap_or((nx, ny)), tap))
+    }
+
+    pub(crate) fn typed_ask(&self, text: Option<&str>, reads: Option<String>) -> TypedAsk {
+        let secret = [text, reads.as_deref()]
+            .into_iter()
+            .flatten()
+            .any(|value| self.secrets.iter().any(|s| s == value));
+        TypedAsk {
+            reads,
+            secret,
+            ..Default::default()
+        }
+    }
+
+    pub(crate) fn expand_typing_text(
+        &self,
+        value: Option<&str>,
+    ) -> Result<Option<String>, RunError> {
+        value.map(|value| self.expand_template(value)).transpose()
+    }
+
+    /// `inputText` and `setText`: into the focused field, or into `into`.
+    pub(crate) async fn input_text(
         &mut self,
         text: &str,
         into: Option<&Selector>,
+        verb: &str,
         set: bool,
+        ask: TypedAsk,
+        warnings: &mut Vec<String>,
     ) -> Result<RunStepReport, RunError> {
-        let expanded = self.expand_template(text)?;
-        let target = into.cloned();
-        let place = match &target {
-            Some(t) => self.point_for_unreadable(t, IMPLICIT_WAIT).await?,
-            None => None,
+        let target = self.place_then_target(into, verb).await?;
+        let done = match (target, set) {
+            (TypedInto::Field(target), true) => self.app.set_text(&target, text, &ask).await,
+            (TypedInto::Field(target), false) => self.app.fill(&target, text, &ask).await,
+            (TypedInto::Place(at, tap), true) => self.app.set_text_at(at, text, &ask, tap).await,
+            (TypedInto::Place(at, tap), false) => self.app.fill_at(at, text, &ask, tap).await,
         };
-        if let Some((nx, ny)) = place {
-            self.app.tap_at_coord(nx, ny).await?;
-        }
-        let at = match (target, place) {
-            (Some(t), None) => t,
-            _ => smix_sdk::focused(),
-        };
-        let done = if set {
-            self.app.set_text(&at, &expanded).await
-        } else {
-            self.app.fill(&at, &expanded).await
-        };
-        self.keep_if_masked(&expanded).await;
-        done?;
-        Ok(RunStepReport::Ok)
+        self.finish_typing(done, Some(text), &ask, warnings).await
     }
 
-    /// After typing `value`: when the field holding the focus masks, keep
-    /// `value` as one of this run's secrets.
-    ///
-    /// A tree that cannot be read keeps nothing, and the step's own answer
-    /// stands: failing a fill that worked over one extra look would be the
-    /// worse error, and a masked field's runner never echoes what it got.
-    pub(super) async fn keep_if_masked(&mut self, value: &str) {
-        if value.is_empty() || self.secrets.iter().any(|s| s == value) {
-            return;
+    pub(crate) async fn finish_typing(
+        &mut self,
+        done: super::app_like::Typed,
+        text: Option<&str>,
+        ask: &TypedAsk,
+        warnings: &mut Vec<String>,
+    ) -> Result<RunStepReport, RunError> {
+        self.keep_if_masked([text, ask.reads.as_deref()]).await;
+        let read = done.map_err(|e| {
+            let e =
+                smix_sdk::key_events_hint(e, self.app.platform(), "run with --force-key-events");
+            let e = match text {
+                Some(text) => e.without_typed(text),
+                None => e,
+            };
+            self.without_secrets(e)
+        })?;
+        let read = if ask.secret {
+            read.without_text()
+        } else {
+            read
+        };
+        let read = self
+            .secrets
+            .iter()
+            .fold(read, |read, secret| typed_without_secret(read, secret));
+        if let Some(warning) = read.warning()
+            && !self.typing_warnings.iter().any(|w| w == warning)
+        {
+            self.typing_warnings.push(warning.to_string());
+            warnings.push(warning.to_string());
         }
-        if self.app.tree().await.is_ok_and(|t| focus_masks(&t)) {
+        Ok(RunStepReport::Typed(read))
+    }
+
+    /// Keep the typed and expected texts as secrets if the focused field masks.
+    async fn keep_if_masked(&mut self, values: [Option<&str>; 2]) {
+        let has_new = values
+            .into_iter()
+            .flatten()
+            .any(|value| !value.is_empty() && !self.secrets.iter().any(|s| s == value));
+        if has_new && self.app.tree().await.is_ok_and(|t| focus_masks(&t)) {
+            for value in values.into_iter().flatten().filter(|s| !s.is_empty()) {
+                self.keep_secret(value);
+            }
+        }
+    }
+
+    pub(super) fn keep_secret(&mut self, value: &str) {
+        if !self.secrets.iter().any(|s| s == value) {
             self.secrets.push(value.to_string());
         }
     }

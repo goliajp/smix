@@ -14,7 +14,7 @@ pub fn run_federation_junit(
     nodes: &[NodeSpec],
     assignments: &[SlotAssignment],
     flows: &[String],
-    passthrough: &[String],
+    passthrough: (&[String], &crate::values_ahead::Sent),
     pull_to: Option<&std::path::Path>,
 ) -> Result<MergedJunit, FederationRunError> {
     let slots = fan_out(nodes, assignments, flows, passthrough, RemoteFormat::Junit)?;

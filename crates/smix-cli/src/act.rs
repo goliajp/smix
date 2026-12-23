@@ -21,15 +21,18 @@
 //!   $ smix wait-for 'id:home-counter-label' --timeout-ms 5000
 //!   visible id=home-counter-label (waited 12ms)
 
-use smix_driver::{AndroidDriver, Driver, Platform, SimctlDriver};
-use smix_input::{KeyName, SwipeDirection};
+use smix_driver::{AndroidDriver, Driver, Platform, SimctlDriver, TargetLook};
+use smix_input::SwipeDirection;
 use smix_selector::{Modifiers, Pattern, Selector};
 use std::time::Duration;
 
 use crate::runner_target::runner_client;
 
+mod clear;
 mod commands;
 mod error;
+pub use clear::cmd_clear;
+use clear::field_named;
 pub use commands::*;
 pub use error::ActError;
 mod keyboard_left;
@@ -39,8 +42,12 @@ pub use keys::*;
 mod popups;
 pub use popups::*;
 mod read_back;
+mod swipe;
+pub use swipe::*;
+mod tap_look;
+pub(crate) mod target_wait;
 pub(crate) use read_back::hit_check;
-use read_back::{back_seen, field_after_typing, popup_gone, scrolled_to, typed_read_back};
+use read_back::{popup_gone, scrolled_to};
 
 use crate::outcome::{Verified, changes, looked};
 use crate::runner_target::acted_on;
@@ -120,8 +127,10 @@ pub fn parse_selector(s: &str) -> Result<Selector, String> {
         }),
         // `role_from_name`, not `role_from_raw_type`. The wire form reads
         // the strings the runner sends; a person types the word. Every
-        // word the wire form took, this one takes too and maps the same
-        // way — the reverse difference is empty — so this is widening, and
+        // word the wire form took when this was written, this one takes
+        // too and maps the same way, except `textView`, which the wire
+        // form now reads as `TextField` and a person writes as
+        // `textField` — so this is widening, and
         // what it adds is what a reader writes first: `Button` with its
         // capital, `text_field` with its underscore, `heading` and `tab`,
         // which have no wire spelling at all.

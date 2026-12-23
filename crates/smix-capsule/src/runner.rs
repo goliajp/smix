@@ -10,7 +10,7 @@
 use crate::holder_gate::DownError;
 use crate::runner_rows::{
     forget_runner_lease, forget_runner_row, record_forward_lease, record_runner_lease,
-    record_supervisor_lease, stop_forwards,
+    record_supervisor_lease,
 };
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -295,16 +295,6 @@ pub(crate) fn udid_from_device_path(cmd: &str) -> Option<String> {
     } else {
         None
     }
-}
-
-/// Whether a command line is an `xcodebuild` session driving `udid`.
-///
-/// `runner_up` puts the sim in `-destination platform=iOS Simulator,
-/// id=<UDID>`, which is the only place the session names its device —
-/// the port arrives as an environment variable, and macOS does not let
-/// one process read another's environment.
-pub(crate) fn xcodebuild_drives_udid(cmd: &str, udid: &str) -> bool {
-    cmd.contains("xcodebuild") && cmd.contains(&format!("id={udid}"))
 }
 
 /// `kill <sig> <pid>`, read back: `Err` names the pid when `kill` could

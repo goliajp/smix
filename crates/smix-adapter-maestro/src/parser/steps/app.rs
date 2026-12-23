@@ -14,6 +14,7 @@ pub(crate) fn parse_launch_app(v: &Value) -> Result<Step, ParseError> {
             arguments: Vec::new(),
             stop_app: true,
             wait_for_interactive_ms: None,
+            front: None,
         }));
     }
     let map = v.as_mapping().ok_or_else(|| ParseError::InvalidValue {
@@ -133,6 +134,7 @@ pub(crate) fn parse_launch_app(v: &Value) -> Result<Step, ParseError> {
     // form (`launchApp: null`) can't carry opts, so it never gets an
     // interactive wait.
     let wait_for_interactive_ms = opt_u64(map, "launchApp", "waitForInteractiveMs")?;
+    let front = opt_str(map, "launchApp", "front")?.map(str::to_string);
     Ok(Step::LaunchApp(crate::LaunchAppArgs {
         app_id,
         clear_state,
@@ -141,6 +143,7 @@ pub(crate) fn parse_launch_app(v: &Value) -> Result<Step, ParseError> {
         arguments,
         stop_app,
         wait_for_interactive_ms,
+        front,
     }))
 }
 

@@ -1,6 +1,8 @@
 use crate::accessibility_cmd;
 use crate::app_data_cmd;
+use crate::args::Unsaid;
 use crate::budget_cmd;
+use crate::destructive_consent;
 use crate::keyboard_cmd;
 use crate::locale_cmd;
 use crate::lock_cmd;
@@ -86,11 +88,13 @@ pub(crate) enum SimAction {
         /// Wait up to this many milliseconds for room when the machine has none.
         #[arg(long = "wait-ms", default_value_t = 0)]
         wait_ms: u64,
-        /// An Android emulator's lock-screen PIN (or a password of letters
-        /// and digits), entered with no window once it is up so that apps
-        /// can start. `SMIX_UNLOCK_PIN` is the default. Never written down.
-        #[arg(long)]
-        unlock_pin: Option<String>,
+        // a password may begin with a dash, and a refusal would print it
+        /// An Android emulator's lock-screen PIN (or a password of printable
+        /// ASCII characters), entered with no window once it is up so that
+        /// apps can start. `SMIX_UNLOCK_PIN` is the default, and keeps it out
+        /// of this command's own line. Never written down.
+        #[arg(long, allow_hyphen_values = true)]
+        unlock_pin: Option<Unsaid>,
     },
     /// Shut down a simulator or Android emulator.
     Shutdown {
@@ -153,11 +157,17 @@ pub(crate) enum SimAction {
         /// The app to launch.
         #[arg(long)]
         app: String,
+        /// The app expected in front after the launch, when the launched
+        /// one hands over to another. The read is then about this app
+        /// alone: in front is verified whether or not the launched app
+        /// still runs, and it does not say the launched app brought it there.
+        #[arg(long, value_name = "APP")]
+        front: Option<String>,
         /// `--child-env KEY=VAL` (repeatable). KEY is the bare name the
         /// app reads; the `SIMCTL_CHILD_` prefix is added automatically.
         /// Already-prefixed keys pass through unchanged.
         #[arg(long = "child-env", value_parser = parse_kv_pair, action = clap::ArgAction::Append)]
-        child_env: Vec<(String, String)>,
+        child_env: Vec<(String, Unsaid)>,
         /// Process-level launch arguments forwarded after a `--`
         /// separator to `xcrun simctl launch ... -- <args>`. Mirrors
         /// maestro yaml `launchApp.arguments`. Conventionally an
@@ -342,18 +352,8 @@ pub(crate) enum SimAction {
     Log(sim_log::LogArgs),
     /// Put two apps side by side on an emulator at a chosen share of the screen, or end the split (`--exit`).
     Split(sim_split::SplitArgs),
-    /// Allow destructive actions on a physical device, once.
-    ///
-    /// Simulators are never gated — they can be erased and rebuilt in a
-    /// minute. A phone cannot, so wiping app data, resetting a keychain
-    /// or uninstalling on one is refused until this is run. Recorded in
-    /// the registry rather than confirmed per command: a confirmation
-    /// that has to be typed every time ends up pasted into a script.
-    AllowDestructive {
-        /// Which device this consent is recorded for, by UDID or registry alias.
-        #[arg(long)]
-        device: String,
-    },
+    AllowDestructive(destructive_consent::AllowArgs),
+    RevokeDestructive(destructive_consent::RevokeArgs),
     /// Forget one alias.
     ///
     /// Removes the name, not the device — another alias for the same

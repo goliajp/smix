@@ -12,7 +12,7 @@ use super::{Fake, host};
 fn pixel(fake: &Fake) -> EmulatorAddress {
     let h = host(fake);
     let sim = h.registered("pixel").expect("the registered emulator");
-    h.emulator_address(sim)
+    h.emulator_address(sim).expect("adb gave its lists")
 }
 
 fn not_answering(seen: Unanswering) -> EmulatorAddress {
@@ -71,6 +71,10 @@ fn an_emulator_that_did_not_say_its_avd_may_be_this_one() {
             serial: "emulator-6556".into(),
             state: "device".into(),
             pid: None,
+            unread: Some(format!(
+                "the console of emulator-6556 did not answer `emu avd name` within {}s",
+                smix_adb::AVD_NAME_BOUND.as_secs()
+            )),
         })
     );
 }
@@ -101,6 +105,10 @@ fn an_offline_row_this_avd_s_process_did_not_take_is_not_said_to_be_its_emulator
             serial: "emulator-6556".into(),
             state: "offline".into(),
             pid: None,
+            unread: Some(format!(
+                "the console of emulator-6556 did not answer `emu avd name` within {}s",
+                smix_adb::AVD_NAME_BOUND.as_secs()
+            )),
         })
     );
 }
@@ -120,6 +128,10 @@ fn a_ready_row_that_names_no_avd_is_not_addressed_on_the_word_of_a_command_line(
             serial: "emulator-6556".into(),
             state: "device".into(),
             pid: Some(4242),
+            unread: Some(format!(
+                "the console of emulator-6556 did not answer `emu avd name` within {}s",
+                smix_adb::AVD_NAME_BOUND.as_secs()
+            )),
         })
     );
 }
@@ -194,6 +206,36 @@ fn the_second_look_is_taken_once_and_only_for_an_avd_that_is_not_running() {
     };
     let h = host(&offline);
     let sim = h.registered("pixel").expect("the registered emulator");
-    assert_eq!(h.emulator_address(sim), h.emulator_address(sim));
+    assert_eq!(
+        h.emulator_address(sim).expect("read"),
+        h.emulator_address(sim).expect("read")
+    );
     assert_eq!(offline.asked_listed.load(Relaxed), 1);
+}
+
+#[test]
+fn a_runner_recorded_on_the_serial_of_an_emulator_not_answering_is_not_dialed() {
+    let t = tempfile::tempdir().expect("tempdir");
+    let leases = smix_lease::store::LeaseDir::at(t.path());
+    let runner = smix_lease::Resource::Runner {
+        port: 22400,
+        proc: smix_lease::store::identify_self(),
+        bundle: None,
+        log: None,
+    };
+    smix_lease::store::add_resource(&leases, "emulator-6554", runner).expect("live runner");
+    // the process of this AVD is alive on 6554 and adb lists nothing
+    let away = Fake {
+        processes: vec![(4242, "pixel_avd", Some("6554"))],
+        ..Fake::default()
+    };
+    let h = super::Host::with(super::registry(), Some(leases.clone()), &away);
+    assert_eq!(h.recorded_runner_port("pixel").unwrap(), None);
+    // the same ledger, the emulator answering: the runner is read from it
+    let back = Fake {
+        live: vec![("emulator-6554", "pixel_avd")],
+        ..Fake::default()
+    };
+    let h = super::Host::with(super::registry(), Some(leases), &back);
+    assert_eq!(h.recorded_runner_port("pixel").unwrap(), Some(22400));
 }

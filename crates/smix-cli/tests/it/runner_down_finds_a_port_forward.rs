@@ -118,7 +118,7 @@ fn registered(m: &Path, alias: &str) {
             locale: None,
             runner_port: None,
             kind: smix_simctl::registry::DeviceKind::Simulator,
-            destructive_opt_in: false,
+            destructive_opt_in: Default::default(),
         },
     )
     .expect("register on the disposable machine");
@@ -171,9 +171,7 @@ fn down_by_device_stops_a_forward_recorded_with_no_runner() {
     a_forward_left_recorded(&m, port.port(), &forwarder, nobody());
 
     let mut c = smix(&m, &["runner", "down", "--device", "a-phone"]);
-    c.env("HOME", &*m)
-        .env_remove("SMIX_RUNNER_PORT")
-        .current_dir(&*m);
+    c.env("HOME", &*m).current_dir(&*m);
     let out = c.output().expect("smix runs");
     let said = text(&out);
 
@@ -201,9 +199,7 @@ fn a_device_with_neither_a_runner_nor_a_forward_keeps_its_sentence() {
     let (m, _) = a_workspace("forward-neither");
     registered(&m, "a-phone");
     let mut c = smix(&m, &["runner", "down", "--device", "a-phone"]);
-    c.env("HOME", &*m)
-        .env_remove("SMIX_RUNNER_PORT")
-        .current_dir(&*m);
+    c.env("HOME", &*m).current_dir(&*m);
     let out = c.output().expect("smix runs");
     let said = text(&out);
     assert!(!out.status.success(), "{said}");
@@ -226,9 +222,7 @@ fn a_forward_on_a_device_somebody_else_drives_is_refused_by_name_until_taken_ove
         let mut args = vec!["runner", "down", "--runner-port", &port_text];
         args.extend(more);
         let mut c = smix(&m, &args);
-        c.env("HOME", &*m)
-            .env_remove("SMIX_RUNNER_PORT")
-            .current_dir(&*m);
+        c.env("HOME", &*m).current_dir(&*m);
         c.output().expect("smix runs")
     };
 
@@ -268,7 +262,7 @@ fn a_port_that_is_not_the_forward_s_is_refused_in_the_forward_s_name() {
     let forwarder = sleepers.one_more();
     a_forward_left_recorded(&m, port.port(), &forwarder, nobody());
 
-    let other = if port.port() == 22087 { 22089 } else { 22087 }.to_string();
+    let other = super::nobody_listens::nobody_listens();
     let mut c = smix(
         &m,
         &[
@@ -280,9 +274,7 @@ fn a_port_that_is_not_the_forward_s_is_refused_in_the_forward_s_name() {
             &other,
         ],
     );
-    c.env("HOME", &*m)
-        .env_remove("SMIX_RUNNER_PORT")
-        .current_dir(&*m);
+    c.env("HOME", &*m).current_dir(&*m);
     let out = c.output().expect("smix runs");
     let said = text(&out);
 

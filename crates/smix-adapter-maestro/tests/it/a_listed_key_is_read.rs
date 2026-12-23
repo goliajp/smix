@@ -37,9 +37,11 @@ const SAMPLES: &[(&str, &[&str])] = &[
         "inputText",
         &[
             "{ id: a, secret: E2E_PASSWORD }",
-            "{ id: a, text: x, method: setText }",
+            "{ id: a, text: x, method: setText, reads: X }",
+            "{ id: a, secret: E2E_PASSWORD, readsSecret: E2E_READ }",
         ],
     ),
+    ("pasteText", &["{ text: x, reads: X }"]),
     ("assertVisible", &["{ id: a, optional: true }"]),
     ("assertNotVisible", &["{ id: a, optional: true }"]),
     (
@@ -97,7 +99,7 @@ const SAMPLES: &[(&str, &[&str])] = &[
     (
         "launchApp",
         &[
-            "{ appId: com.o, clearState: true, clearKeychain: true, stopApp: false, arguments: { a: b }, permissions: { camera: allow }, waitForInteractiveMs: 900 }",
+            "{ appId: com.o, clearState: true, clearKeychain: true, stopApp: false, arguments: { a: b }, permissions: { camera: allow }, waitForInteractiveMs: 900, front: com.f }",
         ],
     ),
     ("stopApp", &["{ appId: com.o }"]),

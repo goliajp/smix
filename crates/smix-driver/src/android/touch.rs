@@ -5,13 +5,15 @@ impl AndroidDriver {
         &self,
         selector: &Selector,
         include: Option<IncludeScope>,
+        look_for: Duration,
     ) -> Result<crate::ActOutcome, ExpectationFailure> {
         // Host-resolve + tap_at_norm_coord (mirrors IosDriver Path B),
         // judged by what the runner says the touch was delivered to —
         // the same judgement the iOS tap gets.
         let (aimed, landed) = crate::touch_aimed::touch_where_aimed(
             selector,
-            || resolve_aimed(self, selector, include),
+            look_for,
+            |left| resolve_aimed(self, selector, include, left),
             |nx, ny, reader, target| async move {
                 self.runner
                     .tap_at_norm_coord_aimed_at(
@@ -38,10 +40,12 @@ impl AndroidDriver {
         interval_ms: Option<u32>,
         hold_ms: Option<u32>,
         include: Option<IncludeScope>,
+        look_for: Duration,
     ) -> Result<(), ExpectationFailure> {
         let (aimed, landed) = crate::touch_aimed::touch_where_aimed(
             selector,
-            || resolve_aimed(self, selector, include),
+            look_for,
+            |left| resolve_aimed(self, selector, include, left),
             |nx, ny, reader, target| async move {
                 self.runner
                     .tap_at_norm_coord_aimed_at(
@@ -61,26 +65,49 @@ impl AndroidDriver {
         self.landed(selector, aimed, &landed).await.map(|_| ())
     }
 
-    pub(super) async fn long_press_inner(
+    pub(super) async fn double_tap_inner(
         &self,
         selector: &Selector,
-        duration: Duration,
         include: Option<IncludeScope>,
-    ) -> Result<crate::PressTiming, ExpectationFailure> {
-        let pressed = self.long_press_judged(selector, duration, include).await;
-        pressed.map(|(timing, _)| timing)
+        look_for: Duration,
+    ) -> Result<(), ExpectationFailure> {
+        // Host-resolve + /double-tap-at-norm-coord (Kotlin
+        // side dispatches 2 clicks 150ms apart), judged like a tap. The
+        // trait has no outcome to return here, so a miss is the error.
+        let aim = resolve_aimed(self, selector, include, look_for).await?;
+        let sent = crate::phases::time(
+            "touch",
+            self.runner
+                .double_tap_at_norm_coord_aimed(aim.0, aim.1, Some(aim.3)),
+        )
+        .await;
+        let landed = self.told("double_tap", sent).await?;
+        self.landed(selector, aim, &landed).await.map(drop)
     }
 
-    /// A long press, with what the hit check said of it.
+    /// A long press with the usual target lookup bound and its hit verdict.
     pub async fn long_press_judged(
         &self,
         selector: &Selector,
         duration: Duration,
         include: Option<IncludeScope>,
     ) -> Result<(crate::PressTiming, crate::ActVerdict), ExpectationFailure> {
+        self.long_press_judged_for(selector, duration, include, crate::TargetLook::usual())
+            .await
+    }
+
+    /// A long press on a target looked for for `look_for`, with what the
+    /// hit check said of it.
+    pub(crate) async fn long_press_judged_for(
+        &self,
+        selector: &Selector,
+        duration: Duration,
+        include: Option<IncludeScope>,
+        look_for: Duration,
+    ) -> Result<(crate::PressTiming, crate::ActVerdict), ExpectationFailure> {
         // Host-resolve + /long-press-at-norm-coord with the duration: the
         // runner puts the finger down, waits, and lifts it.
-        let aim = resolve_aimed(self, selector, include).await?;
+        let aim = resolve_aimed(self, selector, include, look_for).await?;
         let duration_ms = duration.as_millis() as u64;
         // The runner reports nothing about when the touch was down, so
         // the bounds are unavailable rather than guessed —
@@ -117,12 +144,13 @@ impl AndroidDriver {
     }
 
     /// [`Driver::set_window_size`], and whether the runner, which compares
-    /// in pixels, found the window at the size it set.
+    /// in pixels, found the window at the size it set, and what it read at
+    /// the look before the last.
     pub async fn set_window_size_judged(
         &self,
         app: Option<&str>,
         size: WindowSize,
-    ) -> Result<(WindowSize, Option<bool>), ExpectationFailure> {
+    ) -> Result<smix_runner_client::Resized, ExpectationFailure> {
         let set = self.runner.window_size_judged(app, size).await;
         self.told(&format!("set_window_size {size}"), set).await
     }

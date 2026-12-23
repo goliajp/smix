@@ -68,4 +68,51 @@
     <item name="delegate_row" type="id" />
     <item name="delegate_check" type="id" />
     <item name="delegate_plain" type="id" />
+    <item name="virtual_result" type="id" />
+    <item name="virtual_cover" type="id" />
+    <item name="virtual_cover_taps" type="id" />
+    <item name="virtual_open_dialog" type="id" />
+    <item name="virtual_scroll" type="id" />
+    <item name="virtual_dialog_result" type="id" />
+    <item name="fixture_rw_upper" type="id" />
+    <item name="fixture_rw_delayed" type="id" />
+    <item name="fixture_rw_delay" type="id" />
+    <item name="fixture_rw_delay_next" type="id" />
+    <item name="fixture_rw_hold" type="id" />
+    <item name="fixture_rw_empty" type="id" />
+    <item name="fixture_rw_refocus" type="id" />
+    <item name="fixture_rw_covered" type="id" />
+    <item name="fixture_rw_covered_taps" type="id" />
+    <item name="fixture_rw_canvas" type="id" />
+    <item name="fixture_rw_canvas_mirror" type="id" />
+    <item name="fixture_rw_canvas_deletes" type="id" />
+    <item name="fixture_rw_canvas_open" type="id" />
+    <item name="fixture_rw_swap" type="id" />
+    <item name="fixture_rw_swapped" type="id" />
+    <item name="fixture_rw_vanish" type="id" />
+    <item name="fixture_rw_reset" type="id" />
+    <item name="fixture_rw_open_press" type="id" />
+    <item name="fixture_rw_open_moving" type="id" />
+    <item name="fixture_rw_open_twins" type="id" />
+    <item name="twin_field" type="id" />
+    <item name="twin_mirror_a" type="id" />
+    <item name="twin_mirror_b" type="id" />
+    <item name="twin_low" type="id" />
+    <item name="twin_bare" type="id" />
+    <item name="twin_mirror_bare_own" type="id" />
+    <item name="twin_mirror_bare_other" type="id" />
+    <item name="twin_frame" type="id" />
+    <item name="twin_mirror_frame_own" type="id" />
+    <item name="twin_mirror_frame_other" type="id" />
+    <item name="fixture_mv_mirror" type="id" />
+    <item name="fixture_mv_above" type="id" />
+    <item name="fixture_mv_below" type="id" />
+    <item name="fixture_open_rewriting" type="id" />
+    <item name="fixture_ask_camera_again" type="id" />
+    <item name="fixture_hand_over_next_launch" type="id" />
+    <item name="fixture_start_sticky" type="id" />
+    <item name="fixture_submit_count" type="id" />
+    <item name="rc_field" type="id" />
+    <item name="rc_mirror" type="id" />
+    <item name="rc_switch" type="id" />
 </resources>

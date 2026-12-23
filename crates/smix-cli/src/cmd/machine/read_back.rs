@@ -2,15 +2,17 @@
 //! before: which of the owner's resources could be taken, or which
 //! devices and settings were left behind.
 
+use crate::cleanup_cmd::guard::{plan_scope_refusal, scope_refusal};
 use crate::cleanup_cmd::{idle_limit, left_behind, select};
 use crate::cmd::host_read_back::{Object, rehearsed};
-use crate::env_orphans::LeftRow;
+use crate::env_orphans::{LeftRow, Restore, restore_verdict};
 use crate::ledger_walk::{Entry, device_ids, entry};
 use crate::outcome::{Verified, changes, fields};
 use crate::running_devices::Running;
 use smix_error::Cause;
 use smix_lease::store::LeaseDir;
-use smix_lease::{Lease, owners};
+use smix_lease::{Lease, Resource, Row, owners};
+use smix_runner_wire::ReadValue;
 
 /// Every ledger that is there, or the sentence about the first that
 /// could not be read.
@@ -37,7 +39,19 @@ fn owner_s_left(owner: &str) -> Result<usize, String> {
             continue;
         }
         let held = smix_lease::holder::probe_checked(&lease.holder);
-        left += select(&lease, &rows, owner, held).take.len();
+        let sel = select(&lease, &rows, owner, held);
+        if sel.take.is_empty() {
+            continue;
+        }
+        let mine = Lease {
+            resources: sel.take.into_iter().map(Row::Known).collect(),
+            ..*lease
+        };
+        if let Some(why) = plan_scope_refusal(&id, &smix_lease::plan_cleanup(&mine)) {
+            eprintln!("{id}: left {owner}'s resources — {why}");
+        } else {
+            left += mine.resources.len();
+        }
     }
     Ok(left)
 }
@@ -54,8 +68,38 @@ fn devices_left_behind(running: &Running) -> Result<usize, String> {
     for (id, lease) in ledgers(&leases)? {
         let held = smix_lease::holder::probe_checked(&lease.holder);
         let would = left_behind(&lease, true, held, &now, limit);
+        if matches!(&would, Ok(Some(_)))
+            && let Some(why) = plan_scope_refusal(&id, &smix_lease::plan_cleanup(&lease))
+        {
+            eprintln!("left {id}: {why}");
+            continue;
+        }
         let runs = running.if_running(&id, would).map_err(|e| e.to_string())?;
         left += usize::from(runs.is_some());
+    }
+    Ok(left)
+}
+
+/// How many running devices still have settings a second cleanup would
+/// put back.
+fn settings_left(running: &Running) -> Result<usize, String> {
+    let leases = smix_capsule::runner::machine_leases()?;
+    let mut left = 0;
+    for (id, lease) in ledgers(&leases)? {
+        let changed = lease
+            .known_resources()
+            .any(|r| matches!(r, Resource::Environment { .. }));
+        if !changed {
+            continue;
+        }
+        let held = smix_lease::holder::probe_checked(&lease.holder);
+        if restore_verdict(held, true) == Restore::PutBack {
+            if let Some(why) = scope_refusal(&id, None) {
+                eprintln!("left {id}'s settings as they are: {why}");
+            } else if running.runs(&id).map_err(|why| why.to_string())? {
+                left += 1;
+            }
+        }
     }
     Ok(left)
 }
@@ -68,16 +112,18 @@ fn nothing_left(
     match counted {
         Err(e) => (
             None,
-            Verified::No(format!(
+            Verified::unread(format!(
                 "what is left could not be read after the cleanup: {e}"
             )),
         ),
         Ok(after) => {
             let verified = match left(&after) {
                 0 => Verified::read_as_asked(&after),
-                n => Verified::No(format!(
-                    "{n} thing(s) a second cleanup would still close are left"
-                )),
+                n => Verified::differs(
+                    Cause::Smix,
+                    ReadValue::of(n.into()),
+                    format!("{n} thing(s) a second cleanup would still close are left"),
+                ),
             };
             (Some(after), verified)
         }
@@ -106,8 +152,7 @@ pub(super) async fn cleanup(owner: Option<&str>, dry_run: bool, orphans: Option<
     let (after, verified) = if orphans.is_some() {
         let running = Running::listed().await;
         let devices = devices_left_behind(&running);
-        let settings =
-            crate::env_orphans::left_changed(|id| running.runs(id).map_err(|e| e.to_string()));
+        let settings = settings_left(&running);
         let counted = devices.and_then(|devices| {
             settings.map(|settings| fields!({ "devices": devices, "settings": settings }))
         });
@@ -137,7 +182,7 @@ fn listing(left: &[LeftRow]) -> Object {
 /// walked, and the list is then `null`.
 pub(super) fn cleanup_failed(cause: Cause, why: String, rows: Option<&[LeftRow]>) {
     changes::CLEANUP
-        .done(None, Verified::No(why.clone()))
+        .done(None, Verified::unread(why.clone()))
         .failed(cause, why)
         .noted()
         .with(&fields!({ "settingsLeft": rows }))
@@ -147,6 +192,7 @@ pub(super) fn cleanup_failed(cause: Cause, why: String, rows: Option<&[LeftRow]>
 #[cfg(test)]
 mod tests {
     use super::*;
+    use smix_runner_wire::ReadOutcome;
 
     #[test]
     fn a_cleanup_is_read_back_by_what_a_second_one_would_close() {
@@ -159,12 +205,29 @@ mod tests {
         let (_, verified) = nothing_left(Ok(some), |a| count(a, &["devices", "settings"]));
         assert_eq!(
             verified,
-            Verified::No("3 thing(s) a second cleanup would still close are left".into())
+            Verified::differs(
+                Cause::Smix,
+                ReadValue::of(3.into()),
+                "3 thing(s) a second cleanup would still close are left"
+            )
         );
 
         let (after, verified) =
             nothing_left(Err("UDID-1: its ledger could not be read".into()), |_| 0);
         assert!(after.is_none());
-        assert!(matches!(verified, Verified::No(why) if why.contains("UDID-1")));
+        assert!(
+            verified.read_outcome() == ReadOutcome::Unread
+                && verified.why().is_some_and(|why| why.contains("UDID-1"))
+        );
+    }
+
+    #[test]
+    fn things_still_left_after_a_cleanup_fail_it() {
+        let left = crate::outcome::fields!({ "ledgers": 2 });
+        let (_, verified) = nothing_left(Ok(left), |_| 2);
+        crate::outcome::held::result_fails_on_what_it_read(
+            changes::CLEANUP.done(None, verified),
+            "cleanup",
+        );
     }
 }

@@ -1,0 +1,3 @@
+[runner] target bundle-id: jp.golia.smix.fixture
+runner starting: udid=5EED0000-0000-4000-8000-00000000C11A port=50776 pid=75570 (warm rebuild ~3 s expected; log /Users/someone/work/smix-c10-device/.smix/runner/runner-5EED0000-0000-4000-8000-00000000C11A.log, timeout 300s — a timeout is retried once with the app already in front, so the worst case is twice that)
+runner up: http://localhost:50776/health = 200 (runner v27.0.0, wire schema 2)

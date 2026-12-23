@@ -66,6 +66,39 @@ pub(crate) struct TapArgs {
     /// screen nothing happened on.
     #[arg(long = "then-screenshot", value_name = "OUT")]
     pub(crate) then_screenshot: Option<PathBuf>,
+    /// How long to look for the element before tapping, in milliseconds;
+    /// it taps as soon as the element is there. 0 looks once.
+    ///
+    /// Left out, an element is looked for for 5 s whatever names it: an id,
+    /// text, label, role, or `ocrText:`. A point is touched where it is and
+    /// takes no timeout.
+    ///
+    /// The bound covers finding the element and aiming at it again when it
+    /// had moved, left or been covered by the touch; waiting for an element
+    /// still moving to stop is not counted in it.
+    #[arg(long = "timeout-ms")]
+    pub(crate) timeout_ms: Option<u64>,
+}
+
+/// How long a command looks for what it acts on before acting.
+#[derive(clap::Args, Debug)]
+pub(crate) struct TargetWait {
+    /// How long to look for what this acts on, in milliseconds, a look
+    /// every 100 ms; it acts as soon as it is there. 0 looks once. Left out,
+    /// it is looked for for 5 s.
+    #[arg(long = "timeout-ms", default_value_t = smix_driver::TargetLook::USUAL_MS)]
+    pub(crate) timeout_ms: u64,
+}
+
+/// Which popup `smix system-popup-action` presses, and on which button.
+#[derive(clap::Args, Debug)]
+pub(crate) struct PopupActionArgs {
+    /// Which popup, as `smix system-popups` reports it.
+    pub(crate) popup_id: String,
+    /// Which button on it, as that same listing reports it.
+    pub(crate) button_id: String,
+    #[command(flatten)]
+    pub(crate) wait: TargetWait,
 }
 
 #[derive(clap::Args, Debug)]
@@ -73,7 +106,7 @@ pub(crate) struct WaitForArgs {
     /// Which element to wait for, in `<kind>:<value>` shorthand.
     pub(crate) selector: String,
     /// How long to wait, in milliseconds.
-    #[arg(long = "timeout-ms", default_value_t = 5000)]
+    #[arg(long = "timeout-ms", default_value_t = smix_driver::TargetLook::USUAL_MS)]
     pub(crate) timeout_ms: u64,
     /// Which language to read an `ocrText:` selector in — `zh-Hans`,
     /// `ja`, `en`. Repeatable, best first. Left out, the recogniser
@@ -106,43 +139,17 @@ pub(crate) struct WaitForArgs {
 }
 
 #[derive(clap::Args, Debug)]
-pub(crate) struct FillArgs {
-    /// Which field to type into, in `<kind>:<value>` shorthand.
-    pub(crate) selector: String,
-    /// The text to type.
-    #[arg(long, conflicts_with = "text_env")]
-    pub(crate) text: Option<String>,
-    /// The environment variable holding the text to type, so it is
-    /// not on the command line.
-    #[arg(long = "text-env")]
-    pub(crate) text_env: Option<String>,
-    /// Put the text in the field without the keyboard (Android:
-    /// `ACTION_SET_TEXT`), so an input method that composes typed
-    /// keys into Chinese, Japanese or Korean cannot change it. iOS
-    /// refuses it. A flow spells it `method: setText`.
-    #[arg(long = "set-text", default_value_t = false)]
-    pub(crate) set_text: bool,
-    /// Runner port; unset: SMIX_RUNNER_PORT, the runner smix brought up on --device, its registered runnerPort, 22087 (iOS) / 28080 (Android).
-    #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT", value_parser = crate::args::parse_runner_port)]
-    pub(crate) port: Option<u16>,
-    /// Device UDID, or an alias / deviceName in the workspace's
-    /// `.smix` registry. It finds the runner port that device is
-    /// registered on, and — where a verb behaves differently by
-    /// platform (fill, find, tap and the rest of the act surface) —
-    /// reads the driver from the device's registered kind, so an
-    /// Android device is driven through its own runner, not simctl.
-    #[arg(long)]
-    pub(crate) device: Option<String>,
-    /// Which platform the device is, for a device this machine has not
-    /// registered. A registered device's own kind is read otherwise.
-    #[arg(long, value_enum)]
-    pub(crate) platform: Option<RunPlatform>,
-}
-
-#[derive(clap::Args, Debug)]
 pub(crate) struct FindArgs {
     /// Which element to look for, in `<kind>:<value>` shorthand.
-    pub(crate) selector: String,
+    #[arg(required_unless_present = "timeout_ms")]
+    pub(crate) selector: Option<String>,
+    /// Refused by name: `find` looks once, and `wait-for` is the command
+    /// that waits. Any value, or none, is taken so that every spelling
+    /// reaches the refusal rather than a parse error; the selector is
+    /// optional beside it because `--timeout-ms id:x` takes the selector
+    /// as the flag's value.
+    #[arg(long = "timeout-ms", hide = true, num_args = 0..=1, default_missing_value = "")]
+    pub(crate) timeout_ms: Option<String>,
     /// Which language to read an `ocrText:` selector in — `zh-Hans`,
     /// `ja`, `en`. Repeatable, best first. Left out, the recogniser
     /// works out the language itself; naming the wrong one does not

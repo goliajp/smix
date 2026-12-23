@@ -27,8 +27,11 @@ workspace's books.
 
 ## 1. Your existing records keep working, once
 
-Nothing is lost and nothing is moved out from under you. The old
-locations are still read; the migrations copy and never remove.
+No alias is lost and nothing is moved out from under you. The old
+locations are still read; the migrations copy and never remove. One thing
+is not copied, from smix 27 on: a checkout's opt-in to destructive actions
+on a phone. The phone is recorded as refused, and the migration names the
+`smix sim allow-destructive` command that allows it here.
 
 ```bash
 smix lease migrate --dry-run    # say what would move

@@ -179,8 +179,8 @@ log "on: Return and Escape reach their key commands"
 has hk_counts "return 0 escape 0" "before Return"
 on press-key return --json >"$WORK/key.json" 2>"$WORK/key.err" || fail "press-key return: $(tail -3 "$WORK/key.err")"
 has hk_counts "return 1 escape 0" "Return with the focus on a view"
-[ "$(field 'r["verified"]' "$WORK/key.json")" = False ] \
-  || fail "a Return that moved no focus claims to be verified: $(cat "$WORK/key.json")"
+[ "$(field '(r["ok"], r["verified"], r["readOutcome"])' "$WORK/key.json")" = "(True, False, 'unread')" ] \
+  || fail "a Return that moved no focus is not ok, unverified and unread: $(cat "$WORK/key.json")"
 on tap id:hk_open >/dev/null 2>&1 || fail "tap hk_open"
 has hk_counts "layer open" "the layer"
 on press-key escape >/dev/null 2>"$WORK/key.err" || fail "press-key escape: $(tail -3 "$WORK/key.err")"

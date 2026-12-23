@@ -9,17 +9,23 @@
 //! reqwest, so a UDL-declared async fn here would be polled with no reactor
 //! and panic at runtime, with nothing to catch it at compile time.
 
+mod cancel;
 mod error;
+mod typed_read;
 
 use std::sync::Arc;
+use std::time::Duration;
 
+use cancel::until_cancelled;
 pub use error::DriveError;
 use error::{refused, unencoded};
+use smix_driver::TypedAsk;
 use smix_driver::binding::{BindingDriver, BindingFailure, BindingSession};
 use smix_driver::tv_swipe::swipe_refusal_for;
 use smix_input::tv_swipe::SwipeEntry;
 use smix_input::{KeyName, SwipeDirection};
 use tokio_util::sync::CancellationToken;
+pub use typed_read::TypedReadFfi;
 
 /// Whose spelling a refusal is written in. The Kotlin SDK loads this
 /// library on Android only; every other build is the Swift SDK's.
@@ -28,6 +34,35 @@ const CALLER: SwipeEntry = if cfg!(target_os = "android") {
 } else {
     SwipeEntry::Swift
 };
+
+fn asking(reads: Option<String>, secret: bool) -> TypedAsk {
+    TypedAsk {
+        reads,
+        secret,
+        ..Default::default()
+    }
+}
+
+/// The identifier a fill of `selector_json` on the screen `tree_json` taps
+/// and fills by: the first match's, empty when that match has none. `None`
+/// when nothing matches.
+///
+/// Throws, before any request, when no match with that identifier is a text
+/// field or holds one and another element carries it too, unless two or more
+/// text fields go by it: the runner refuses that fill itself.
+/// With `secret` the failure shows no label, text or value of the screen.
+#[uniffi::export]
+pub fn fill_identifier(
+    tree_json: String,
+    selector_json: String,
+    secret: bool,
+) -> Result<Option<String>, DriveError> {
+    Ok(smix_driver::binding::fill_identifier(
+        &tree_json,
+        &selector_json,
+        secret,
+    )?)
+}
 
 /// Cancels a call that is still in flight.
 ///
@@ -62,28 +97,6 @@ pub struct SmixDriver {
     client: BindingDriver,
 }
 
-/// Run `fut`, giving up if `token` is cancelled first.
-async fn until_cancelled<T, E>(
-    token: Option<Arc<CancelToken>>,
-    fut: impl std::future::Future<Output = Result<T, E>>,
-) -> Result<T, DriveError>
-where
-    DriveError: From<E>,
-{
-    match token {
-        None => fut.await.map_err(DriveError::from),
-        Some(token) => {
-            tokio::select! {
-                // Cancellation wins a tie: a caller who has said stop is not
-                // interested in an answer that arrived at the same moment.
-                biased;
-                () = token.inner.cancelled() => Err(DriveError::Cancelled),
-                result = fut => result.map_err(DriveError::from),
-            }
-        }
-    }
-}
-
 #[uniffi::export(async_runtime = "tokio")]
 impl SmixDriver {
     /// Point at a runner on `port` of this machine.
@@ -103,7 +116,8 @@ impl SmixDriver {
         })
     }
 
-    /// The accessibility tree, as JSON.
+    /// The accessibility tree, as JSON: its root node, in the form
+    /// `resolve_selector` takes. Which reader it came from is not said.
     ///
     /// JSON rather than a typed tree: `A11yNode` is recursive, and the
     /// selector core on this same boundary already takes the tree as JSON.
@@ -111,7 +125,7 @@ impl SmixDriver {
         let client = &self.client;
         let tree =
             until_cancelled(cancel, async { client.told(client.tree().await).await }).await?;
-        serde_json::to_string(&tree)
+        serde_json::to_string(&tree.root)
             .map_err(|e| unencoded(format!("could not encode the tree: {e}")))
     }
 
@@ -175,7 +189,12 @@ impl SmixSession {
     }
 
     /// Tap the element with this accessibility id. Returns whether the
-    /// runner found one to tap.
+    /// runner found one to tap; fails with `NOT_VISIBLE` when the runner's
+    /// last look saw it and the runner reported it not hittable, and with
+    /// `SCREEN_NOT_READ` when the runner's time ran out before any look was read.
+    ///
+    /// The runner looks for it for `look_bound_ms`: its last look begins at
+    /// or after that and runs whole, so zero is one look.
     ///
     /// This is how the SDKs tap: they resolve a selector to an id and pass
     /// it here, so no coordinate crosses the boundary. There is deliberately
@@ -183,10 +202,11 @@ impl SmixSession {
     pub async fn tap_by_id(
         &self,
         id: String,
+        look_bound_ms: u64,
         cancel: Option<Arc<CancelToken>>,
     ) -> Result<bool, DriveError> {
-        self.told(cancel, self.session.driver().tap_by_id(&id))
-            .await
+        let look_for = Duration::from_millis(look_bound_ms);
+        until_cancelled(cancel, self.session.driver().tap_by_id(&id, look_for)).await
     }
 
     /// Tap at a normalized coordinate, both in `0.0..=1.0`. The escape
@@ -208,14 +228,53 @@ impl SmixSession {
         .await
     }
 
-    /// Type into the focused element.
+    /// Empty the field the caller tapped, type `text` into it, and return
+    /// what the field read.
+    ///
+    /// `tapped_id` is the identifier of that field; an empty one is refused
+    /// before any request. Nothing is typed when the runner still saw text in
+    /// the field after clearing it, or did not see the keyboard focus in it.
+    /// A runner older than this library can type without seeing it there:
+    /// unless the reading's focus judgment is `in` or `inBox`, the text may
+    /// then have gone to another field, and the reading is not `matched`. A
+    /// cancelled call may already have emptied the field or typed into it.
+    pub async fn fill(
+        &self,
+        text: String,
+        tapped_id: String,
+        reads: Option<String>,
+        secret: bool,
+        cancel: Option<Arc<CancelToken>>,
+    ) -> Result<TypedReadFfi, DriveError> {
+        let ask = asking(reads, secret);
+        let call = self.session.driver().fill(&tapped_id, &text, &ask);
+        until_cancelled(cancel, call).await.map(TypedReadFfi::from)
+    }
+
+    /// Type where the keyboard focus is, after what is there, and return
+    /// what the field read.
+    ///
+    /// `tapped_id` names the element the caller tapped for this text: nothing
+    /// is typed when the runner did not see the keyboard focus in it. A
+    /// runner older than this library can type without seeing it there:
+    /// unless the reading's focus judgment is `in` or `inBox`, the text may
+    /// then have gone to another field, and the reading is not `matched`. An
+    /// empty one is refused before any request. `None` types into whatever
+    /// holds the focus without asking the runner to judge it.
     pub async fn input_text(
         &self,
         text: String,
+        reads: Option<String>,
+        secret: bool,
+        tapped_id: Option<String>,
         cancel: Option<Arc<CancelToken>>,
-    ) -> Result<(), DriveError> {
-        self.told(cancel, self.session.driver().input_text(&text))
-            .await
+    ) -> Result<TypedReadFfi, DriveError> {
+        let ask = asking(reads, secret);
+        let call = self
+            .session
+            .driver()
+            .input_text(&text, &ask, tapped_id.as_deref());
+        until_cancelled(cancel, call).await.map(TypedReadFfi::from)
     }
 
     /// Press a key by name, read as a flow's `pressKey` reads it —

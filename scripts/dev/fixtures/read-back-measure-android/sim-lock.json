@@ -1,0 +1,15 @@
+{
+  "ok": true,
+  "device": {
+    "id": "emulator-5610",
+    "kind": "emulator"
+  },
+  "verb": "sim lock",
+  "before": null,
+  "after": {
+    "locked": false,
+    "screen": "off"
+  },
+  "verified": true,
+  "why": null
+}

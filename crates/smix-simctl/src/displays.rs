@@ -125,6 +125,7 @@ pub async fn read_displays_json(udid: &str) -> Result<String, DeviceControlError
             "--json-output",
             "-",
         ])
+        .stdin(std::process::Stdio::null())
         .output()
         .await
         .map_err(|e| DeviceControlError::Malformed {

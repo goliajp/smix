@@ -1,14 +1,21 @@
 //! What a command that changes state prints with `--json`: whether it did
 //! what was asked, and whether what it changed was read back.
 
-use super::Fields;
 use super::changes::{Read, ReadInPart, Unread};
+use super::read_once::ReadOnce;
 pub(crate) use super::verified::Verified;
+use super::{ExitAsked, Fields};
+use crate::settings_cmd::miss::Miss;
 use serde::Serialize;
 use serde::ser::{SerializeMap, SerializeStruct};
 use smix_error::Cause;
+use smix_runner_wire::{LAST_READS, READ, READ_OUTCOME, ReadOutcome};
 use smix_simctl::registry::DeviceKind;
 use std::sync::atomic::Ordering;
+use std::time::Duration;
+
+mod once;
+mod read_at;
 
 /// The device a command acted on.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -41,27 +48,57 @@ pub(crate) struct Outcome {
     verb: &'static str,
     before: Option<Object>,
     after: Option<Object>,
+    /// Where a setting the command wrote was read back, said in `after`.
+    read_from: Option<super::read_from::ReadFrom>,
     verified: Verified,
+    /// How long the read back looked, when it read the device again until
+    /// what was asked held, the read settled or the bound passed.
+    looked: Option<Duration>,
+    /// The read-back whose answer can be undone, when one was made, and
+    /// its platform where the command knows it without a device.
+    read_once: Option<ReadOnce>,
     /// The command's own text already says the change was not verified.
     noted: bool,
+    /// Each setting that did not read as asked, in the order asked.
+    misses: Vec<Miss>,
     /// The fields the command printed before it had a result, beside it.
     own: Object,
 }
 
+use super::verified::ALLOWED_BY;
+const MISSES: &str = "misses";
+
 /// The names a result's own fields have.
-const RESULT_FIELDS: [&str; 8] = [
-    "ok", "cause", "device", "verb", "before", "after", "verified", "why",
+const RESULT_FIELDS: [&str; 15] = [
+    "ok",
+    "cause",
+    "device",
+    "verb",
+    "before",
+    "after",
+    "verified",
+    "why",
+    READ_OUTCOME,
+    LAST_READS,
+    READ,
+    ALLOWED_BY,
+    MISSES,
+    "lookedMs",
+    "readOnce",
 ];
 
 impl Serialize for Outcome {
     fn serialize<S: serde::Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
-        let (verified, why) = match &self.verified {
-            Verified::Yes(_) => (true, None),
-            Verified::No(why) => (false, Some(why)),
+        let verified = self.verified.read_outcome() == ReadOutcome::Matched;
+        let fails = self.ok && self.verified.fails();
+        let cause = if fails {
+            self.verified.whose()
+        } else {
+            self.cause
         };
         let mut result = to.serialize_map(None)?;
-        result.serialize_entry("ok", &self.ok)?;
-        if let Some(cause) = self.cause {
+        result.serialize_entry("ok", &(self.ok && !fails))?;
+        if let Some(cause) = cause {
             result.serialize_entry("cause", cause.as_str())?;
         }
         result.serialize_entry("device", &self.device)?;
@@ -69,7 +106,18 @@ impl Serialize for Outcome {
         result.serialize_entry("before", &self.before)?;
         result.serialize_entry("after", &self.after)?;
         result.serialize_entry("verified", &verified)?;
-        result.serialize_entry("why", &why)?;
+        self.verified.write(&mut result)?;
+        if !self.misses.is_empty() {
+            result.serialize_entry(MISSES, &self.misses)?;
+        }
+        let kind = self.device.as_ref().map(|d| d.kind);
+        if verified && super::read_once::says(self.read_once, kind) {
+            result.serialize_entry("readOnce", &true)?;
+        }
+        if let Some(took) = self.looked {
+            let ms = u64::try_from(took.as_millis()).unwrap_or(u64::MAX);
+            result.serialize_entry("lookedMs", &ms)?;
+        }
         for (name, value) in &self.own {
             result.serialize_entry(name, value)?;
         }
@@ -89,10 +137,7 @@ fn stated(why: String) -> String {
 }
 
 fn done(verb: &'static str, device: Option<Device>, verified: Verified, noted: bool) -> Outcome {
-    let verified = match verified {
-        Verified::No(why) => Verified::No(stated(why)),
-        read => read,
-    };
+    let verified = verified.reworded(stated);
     Outcome {
         ok: true,
         cause: None,
@@ -100,8 +145,12 @@ fn done(verb: &'static str, device: Option<Device>, verified: Verified, noted: b
         verb,
         before: None,
         after: None,
+        read_from: None,
         verified,
+        looked: None,
+        read_once: None,
         noted,
+        misses: Vec::new(),
         own: Object::new(),
     }
 }
@@ -117,7 +166,7 @@ impl Read {
 impl Unread {
     /// The command did what was asked, and nothing can read it back.
     pub(crate) fn done(&self, device: Option<Device>) -> Outcome {
-        let why = Verified::No(self.why().to_string());
+        let why = Verified::unread(self.why());
         done(self.verb(), device, why, true)
     }
 }
@@ -130,7 +179,7 @@ impl ReadInPart {
 
     /// The command did what was asked, in a case nothing can read back.
     pub(crate) fn unread(&self, device: Option<Device>) -> Outcome {
-        let why = Verified::No(self.why().to_string());
+        let why = Verified::unread(self.why());
         done(self.verb(), device, why, true)
     }
 }
@@ -173,9 +222,21 @@ impl Outcome {
         self
     }
 
-    /// The state read after the change.
+    /// The state read after the change, and where, for a setting written.
     pub(crate) fn after<T: Fields>(mut self, fields: &T) -> Self {
-        self.after = Some(state(fields));
+        let mut after = state(fields);
+        after.extend(
+            self.read_from
+                .map(|from| ("read".into(), from.word().into())),
+        );
+        self.after = Some(after);
+        self
+    }
+
+    /// How long the read back looked for what was asked. Only a read back
+    /// that reads again until an answer has it; one read once has `None`.
+    pub(crate) fn looked(mut self, took: Option<Duration>) -> Self {
+        self.looked = took;
         self
     }
 
@@ -208,7 +269,13 @@ impl Outcome {
     pub(crate) fn failed(mut self, cause: Cause, why: String) -> Self {
         self.ok = false;
         self.cause = Some(cause);
-        self.verified = Verified::No(stated(why));
+        self.verified = Verified::unread(stated(why));
+        self
+    }
+
+    /// The settings that did not read as asked, each as a row of its own.
+    pub(crate) fn misses(mut self, rows: &[Miss]) -> Self {
+        self.misses = rows.to_vec();
         self
     }
 
@@ -227,11 +294,35 @@ impl Outcome {
     ///
     /// When the result was built from another command's constant.
     pub(crate) fn print(self) {
+        self.print_asking(&super::EXIT_ASKED, super::exit_code);
+    }
+
+    fn text_line(&self) -> Option<String> {
+        if let (false, Some(why)) = (self.noted, self.verified.why()) {
+            Some(format!("  not verified: {why}"))
+        } else {
+            None
+        }
+    }
+
+    /// The line on stderr of a result that fails its command.
+    fn failure_line(&self) -> Option<String> {
+        // a command that noted it says its failure itself
+        let fails = self.ok && self.verified.fails() && !self.noted;
+        fails.then(|| format!("error: {}", self.verified.why().unwrap_or_default()))
+    }
+
+    fn print_asking(self, asked: &ExitAsked, code_of: fn(&Verified) -> u8) {
         // checked without --json as well, where most runs are made
         printed_by_its_command(super::running(), self.verb);
+        if self.ok {
+            asked.record(code_of(&self.verified));
+        }
         if !super::json() {
-            if let (false, Verified::No(why)) = (self.noted, &self.verified) {
-                println!("  not verified: {why}");
+            if let Some(line) = self.failure_line() {
+                eprintln!("{line}");
+            } else if let Some(line) = self.text_line() {
+                println!("{line}");
             }
             return;
         }
@@ -241,129 +332,4 @@ impl Outcome {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::super::changes;
-    use super::*;
-
-    fn printed(outcome: &Outcome) -> String {
-        serde_json::to_string(outcome).expect("a result serializes")
-    }
-
-    #[test]
-    fn a_verified_result_has_no_reason_and_nulls_where_nothing_was_read() {
-        let said = printed(&changes::TAP.done(None, Verified::read_in_a_test()));
-        assert_eq!(
-            said,
-            r#"{"ok":true,"device":null,"verb":"tap","before":null,"after":null,"verified":true,"why":null}"#
-        );
-    }
-
-    #[test]
-    fn an_unread_change_gives_the_table_s_reason() {
-        let device = Device {
-            id: "emulator-5998".into(),
-            kind: DeviceKind::Emulator,
-        };
-        let said = printed(&changes::SWIPE.done(Some(device)));
-        assert_eq!(
-            said,
-            r#"{"ok":true,"device":{"id":"emulator-5998","kind":"emulator"},"verb":"swipe","before":null,"after":null,"verified":false,"why":"a swipe names no target to read back"}"#
-        );
-        let said = printed(&changes::PRESS_KEY.unread(None));
-        assert!(said.contains(r#""verified":false,"why":"a device button, a key on Android"#));
-        let said = printed(&changes::PRESS_KEY.read(None, Verified::read_in_a_test()));
-        assert!(said.ends_with(r#""verified":true,"why":null}"#), "{said}");
-    }
-
-    #[test]
-    fn what_was_read_is_carried_and_a_failure_is_never_verified() {
-        let read = changes::WINDOW_SIZE
-            .done(None, Verified::No("reads back at 800x600 dp".into()))
-            .before(&crate::outcome::fields!({ "widthDp": 400 }))
-            .after(&crate::outcome::fields!({ "widthDp": 800 }));
-        let said = printed(&read);
-        assert!(
-            said.contains(r#""before":{"widthDp":400},"after":{"widthDp":800},"verified":false,"why":"reads back at 800x600 dp""#),
-            "{said}"
-        );
-        let failed = changes::SIM_BOOT
-            .done(None, Verified::read_in_a_test())
-            .failed(Cause::Device, "the device went offline".into());
-        let said = printed(&failed);
-        assert!(
-            said.starts_with(r#"{"ok":false,"cause":"device","device":null,"#),
-            "{said}"
-        );
-        assert!(
-            said.ends_with(r#""verified":false,"why":"the device went offline"}"#),
-            "{said}"
-        );
-    }
-
-    #[test]
-    fn a_command_s_own_fields_sit_beside_the_result_s() {
-        let said = printed(
-            &changes::MIGRATE
-                .done(None)
-                .with(&crate::outcome::fields!({ "warnings": ["one"] })),
-        );
-        assert!(
-            said.starts_with(r#"{"ok":true,"device":null,"verb":"migrate","#),
-            "{said}"
-        );
-        assert!(
-            said.ends_with(r#"not by reading a device","warnings":["one"]}"#),
-            "{said}"
-        );
-    }
-
-    #[test]
-    #[should_panic(expected = "named `verified`, which the result has")]
-    fn an_own_field_cannot_take_a_result_field_s_name() {
-        let _ = changes::MIGRATE
-            .done(None)
-            .with(&crate::outcome::fields!({ "verified": true }));
-    }
-
-    /// An empty reason used to end the command in a panic, after it had
-    /// acted and before it printed; the reason is an error's words at
-    /// several places, and those are not always there.
-    #[test]
-    fn a_no_without_a_reason_still_ends_in_a_result_that_says_so() {
-        let said = serde_json::to_string(&changes::TAP.done(None, Verified::No("  ".into())))
-            .expect("a result");
-        assert!(
-            said.contains(r#""verified":false,"why":"what was read to tell gave no reason"#),
-            "{said}"
-        );
-        let failed = changes::TAP
-            .done(None, Verified::No("x".into()))
-            .failed(Cause::Unknown, String::new());
-        let said = serde_json::to_string(&failed).expect("a result");
-        assert!(
-            said.contains(r#""ok":false"#) && said.contains("gave no reason"),
-            "{said}"
-        );
-    }
-
-    #[test]
-    #[cfg(debug_assertions)]
-    #[should_panic(expected = "a result is printed by the command it names")]
-    fn a_result_printed_under_another_command_is_refused() {
-        printed_by_its_command(Some("sim boot"), "tap");
-    }
-
-    #[test]
-    fn a_result_is_printed_by_its_own_command_or_where_no_command_line_was_read() {
-        printed_by_its_command(Some("tap"), "tap");
-        printed_by_its_command(None, "tap");
-    }
-
-    #[test]
-    #[should_panic(expected = "not written as an empty object")]
-    fn a_state_with_nothing_in_it_is_refused() {
-        let _ = changes::TAP
-            .done(None, Verified::read_in_a_test())
-            .after(&crate::outcome::fields!({}));
-    }
-}
+mod tests;

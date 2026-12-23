@@ -1,17 +1,42 @@
+mod a_bound_reaches_the_device;
+mod a_chain_has_one_walker;
+mod a_chain_is_walked_within_one_bound;
+mod a_chain_tap_then_screenshot;
 mod a_change_says_whether_it_was_read_back;
+mod a_fill_s_error_hides_what_was_left_of_a_secret;
+mod a_fill_that_reads_other_text_is_an_error;
+mod a_forced_fill_is_one_call_long;
+mod a_handler_goes_through_its_row;
+mod a_key_claims_no_read_it_did_not_make;
+mod a_key_says_what_it_asks;
+mod a_launch_and_a_stop_say_they_were_read_once;
+mod a_launch_reads_before_it_opens_the_session;
 mod a_read_is_made_again_until_the_bound;
+mod a_read_made_again_says_how_long;
+mod a_reading_that_differs_fails_with_the_keys_a_fill_has;
+mod a_release_ends_the_bound_device_s_runner;
 mod a_shared_reason_is_written_once;
 mod a_stray_print_stays_off_the_channel;
 mod a_television_refuses_a_swipe;
+mod a_tool_honours_or_refuses_a_timeout;
+mod a_tool_states_the_usual_bound_from_the_table;
 mod a_verified_answer_is_built_from_a_read;
+mod an_absence_on_a_screen_not_read_is_an_error;
+mod bound_runner;
 mod documented_tools_exist;
 mod no_adb_sdk;
+#[path = "../../../smix-cli/tests/it/one_launch_read.rs"]
+mod one_launch_read;
+#[path = "../../../smix-runner-client/tests/it/plain_runner.rs"]
+mod plain_runner;
 mod point_selector;
 mod schema;
 mod selector_dispatch;
 mod selector_params;
+mod server;
 #[path = "../../../smix-error/tests/it/source_tree.rs"]
 mod source_tree;
 mod swipe_direction;
+mod tool_bodies;
 mod use_asks_the_session;
 mod version_names_its_commit;

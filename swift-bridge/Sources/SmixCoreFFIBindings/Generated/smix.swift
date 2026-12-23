@@ -498,6 +498,22 @@ fileprivate struct FfiConverterUInt32: FfiConverterPrimitive {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterUInt64: FfiConverterPrimitive {
+    typealias FfiType = UInt64
+    typealias SwiftType = UInt64
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> UInt64 {
+        return try lift(readInt(&buf))
+    }
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterDouble: FfiConverterPrimitive {
     typealias FfiType = Double
     typealias SwiftType = Double
@@ -771,7 +787,8 @@ public protocol SmixDriverProtocol: AnyObject, Sendable {
     func openSession(bundleId: String, cancel: CancelToken?) async throws  -> SmixSession
     
     /**
-     * The accessibility tree, as JSON.
+     * The accessibility tree, as JSON: its root node, in the form
+     * `resolve_selector` takes. Which reader it came from is not said.
      *
      * JSON rather than a typed tree: `A11yNode` is recursive, and the
      * selector core on this same boundary already takes the tree as JSON.
@@ -903,7 +920,8 @@ open func openSession(bundleId: String, cancel: CancelToken?)async throws  -> Sm
 }
     
     /**
-     * The accessibility tree, as JSON.
+     * The accessibility tree, as JSON: its root node, in the form
+     * `resolve_selector` takes. Which reader it came from is not said.
      *
      * JSON rather than a typed tree: `A11yNode` is recursive, and the
      * selector core on this same boundary already takes the tree as JSON.
@@ -987,14 +1005,37 @@ public protocol SmixSessionProtocol: AnyObject, Sendable {
     func close(cancel: CancelToken?) async throws 
     
     /**
+     * Empty the field the caller tapped, type `text` into it, and return
+     * what the field read.
+     *
+     * `tapped_id` is the identifier of that field; an empty one is refused
+     * before any request. Nothing is typed when the runner still saw text in
+     * the field after clearing it, or did not see the keyboard focus in it.
+     * A runner older than this library can type without seeing it there:
+     * unless the reading's focus judgment is `in` or `inBox`, the text may
+     * then have gone to another field, and the reading is not `matched`. A
+     * cancelled call may already have emptied the field or typed into it.
+     */
+    func fill(text: String, tappedId: String, reads: String?, secret: Bool, cancel: CancelToken?) async throws  -> TypedReadFfi
+    
+    /**
      * The runner's token for this session.
      */
     func id()  -> String
     
     /**
-     * Type into the focused element.
+     * Type where the keyboard focus is, after what is there, and return
+     * what the field read.
+     *
+     * `tapped_id` names the element the caller tapped for this text: nothing
+     * is typed when the runner did not see the keyboard focus in it. A
+     * runner older than this library can type without seeing it there:
+     * unless the reading's focus judgment is `in` or `inBox`, the text may
+     * then have gone to another field, and the reading is not `matched`. An
+     * empty one is refused before any request. `None` types into whatever
+     * holds the focus without asking the runner to judge it.
      */
-    func inputText(text: String, cancel: CancelToken?) async throws 
+    func inputText(text: String, reads: String?, secret: Bool, tappedId: String?, cancel: CancelToken?) async throws  -> TypedReadFfi
     
     /**
      * Launch the session's app.
@@ -1043,13 +1084,18 @@ public protocol SmixSessionProtocol: AnyObject, Sendable {
     
     /**
      * Tap the element with this accessibility id. Returns whether the
-     * runner found one to tap.
+     * runner found one to tap; fails with `NOT_VISIBLE` when the runner's
+     * last look saw it and the runner reported it not hittable, and with
+     * `SCREEN_NOT_READ` when the runner's time ran out before any look was read.
+     *
+     * The runner looks for it for `look_bound_ms`: its last look begins at
+     * or after that and runs whole, so zero is one look.
      *
      * This is how the SDKs tap: they resolve a selector to an id and pass
      * it here, so no coordinate crosses the boundary. There is deliberately
      * no absolute-pixel tap — the runner does not take one.
      */
-    func tapById(id: String, cancel: CancelToken?) async throws  -> Bool
+    func tapById(id: String, lookBoundMs: UInt64, cancel: CancelToken?) async throws  -> Bool
     
     /**
      * Terminate the session's app.
@@ -1135,6 +1181,34 @@ open func close(cancel: CancelToken?)async throws   {
 }
     
     /**
+     * Empty the field the caller tapped, type `text` into it, and return
+     * what the field read.
+     *
+     * `tapped_id` is the identifier of that field; an empty one is refused
+     * before any request. Nothing is typed when the runner still saw text in
+     * the field after clearing it, or did not see the keyboard focus in it.
+     * A runner older than this library can type without seeing it there:
+     * unless the reading's focus judgment is `in` or `inBox`, the text may
+     * then have gone to another field, and the reading is not `matched`. A
+     * cancelled call may already have emptied the field or typed into it.
+     */
+open func fill(text: String, tappedId: String, reads: String?, secret: Bool, cancel: CancelToken?)async throws  -> TypedReadFfi  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_smix_ffi_fn_method_smixsession_fill(
+                        self.uniffiCloneHandle(),FfiConverterString.lower(text),FfiConverterString.lower(tappedId),FfiConverterOptionString.lower(reads),FfiConverterBool.lower(secret),FfiConverterOptionTypeCancelToken.lower(cancel)
+                )
+            },
+            pollFunc: ffi_smix_ffi_rust_future_poll_rust_buffer,
+            completeFunc: ffi_smix_ffi_rust_future_complete_rust_buffer,
+            freeFunc: ffi_smix_ffi_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypeTypedReadFfi_lift,
+            errorHandler: FfiConverterTypeDriveError_lift
+        )
+}
+    
+    /**
      * The runner's token for this session.
      */
 open func id() -> String  {
@@ -1147,20 +1221,29 @@ open func id() -> String  {
 }
     
     /**
-     * Type into the focused element.
+     * Type where the keyboard focus is, after what is there, and return
+     * what the field read.
+     *
+     * `tapped_id` names the element the caller tapped for this text: nothing
+     * is typed when the runner did not see the keyboard focus in it. A
+     * runner older than this library can type without seeing it there:
+     * unless the reading's focus judgment is `in` or `inBox`, the text may
+     * then have gone to another field, and the reading is not `matched`. An
+     * empty one is refused before any request. `None` types into whatever
+     * holds the focus without asking the runner to judge it.
      */
-open func inputText(text: String, cancel: CancelToken?)async throws   {
+open func inputText(text: String, reads: String?, secret: Bool, tappedId: String?, cancel: CancelToken?)async throws  -> TypedReadFfi  {
     return
         try  await uniffiRustCallAsync(
             rustFutureFunc: {
                 uniffi_smix_ffi_fn_method_smixsession_input_text(
-                        self.uniffiCloneHandle(),FfiConverterString.lower(text),FfiConverterOptionTypeCancelToken.lower(cancel)
+                        self.uniffiCloneHandle(),FfiConverterString.lower(text),FfiConverterOptionString.lower(reads),FfiConverterBool.lower(secret),FfiConverterOptionString.lower(tappedId),FfiConverterOptionTypeCancelToken.lower(cancel)
                 )
             },
-            pollFunc: ffi_smix_ffi_rust_future_poll_void,
-            completeFunc: ffi_smix_ffi_rust_future_complete_void,
-            freeFunc: ffi_smix_ffi_rust_future_free_void,
-            liftFunc: { $0 },
+            pollFunc: ffi_smix_ffi_rust_future_poll_rust_buffer,
+            completeFunc: ffi_smix_ffi_rust_future_complete_rust_buffer,
+            freeFunc: ffi_smix_ffi_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypeTypedReadFfi_lift,
             errorHandler: FfiConverterTypeDriveError_lift
         )
 }
@@ -1310,18 +1393,23 @@ open func tapAtNormCoord(nx: Double, ny: Double, cancel: CancelToken?)async thro
     
     /**
      * Tap the element with this accessibility id. Returns whether the
-     * runner found one to tap.
+     * runner found one to tap; fails with `NOT_VISIBLE` when the runner's
+     * last look saw it and the runner reported it not hittable, and with
+     * `SCREEN_NOT_READ` when the runner's time ran out before any look was read.
+     *
+     * The runner looks for it for `look_bound_ms`: its last look begins at
+     * or after that and runs whole, so zero is one look.
      *
      * This is how the SDKs tap: they resolve a selector to an id and pass
      * it here, so no coordinate crosses the boundary. There is deliberately
      * no absolute-pixel tap — the runner does not take one.
      */
-open func tapById(id: String, cancel: CancelToken?)async throws  -> Bool  {
+open func tapById(id: String, lookBoundMs: UInt64, cancel: CancelToken?)async throws  -> Bool  {
     return
         try  await uniffiRustCallAsync(
             rustFutureFunc: {
                 uniffi_smix_ffi_fn_method_smixsession_tap_by_id(
-                        self.uniffiCloneHandle(),FfiConverterString.lower(id),FfiConverterOptionTypeCancelToken.lower(cancel)
+                        self.uniffiCloneHandle(),FfiConverterString.lower(id),FfiConverterUInt64.lower(lookBoundMs),FfiConverterOptionTypeCancelToken.lower(cancel)
                 )
             },
             pollFunc: ffi_smix_ffi_rust_future_poll_i8,
@@ -1400,6 +1488,135 @@ public func FfiConverterTypeSmixSession_lower(_ value: SmixSession) -> UInt64 {
 
 
 /**
+ * What the runner could verify after typing.
+ */
+public struct TypedReadFfi: Equatable, Hashable {
+    /**
+     * `matched` when the field read as asked, or `unread` when it could not be judged.
+     */
+    public var readOutcome: String
+    /**
+     * Why the runner could not judge the reading, when unread.
+     */
+    public var why: String?
+    /**
+     * How many characters the field held before the call, in the runner's unit.
+     */
+    public var beforeChars: UInt32?
+    /**
+     * How many characters the field held after the call, in the runner's unit.
+     */
+    public var afterChars: UInt32?
+    /**
+     * Whether the field masks its contents, if the runner read the field.
+     */
+    public var masked: Bool?
+    /**
+     * A warning when the runner was older or could not judge focus.
+     */
+    public var warning: String?
+    /**
+     * The runner's focus judgment.
+     */
+    public var focusJudged: String?
+    /**
+     * How Android emptied the field before the text: `select-delete`, `set-text`, `key-events` or `already-empty`.
+     */
+    public var clearedBy: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * `matched` when the field read as asked, or `unread` when it could not be judged.
+         */readOutcome: String, 
+        /**
+         * Why the runner could not judge the reading, when unread.
+         */why: String?, 
+        /**
+         * How many characters the field held before the call, in the runner's unit.
+         */beforeChars: UInt32?, 
+        /**
+         * How many characters the field held after the call, in the runner's unit.
+         */afterChars: UInt32?, 
+        /**
+         * Whether the field masks its contents, if the runner read the field.
+         */masked: Bool?, 
+        /**
+         * A warning when the runner was older or could not judge focus.
+         */warning: String?, 
+        /**
+         * The runner's focus judgment.
+         */focusJudged: String?, 
+        /**
+         * How Android emptied the field before the text: `select-delete`, `set-text`, `key-events` or `already-empty`.
+         */clearedBy: String?) {
+        self.readOutcome = readOutcome
+        self.why = why
+        self.beforeChars = beforeChars
+        self.afterChars = afterChars
+        self.masked = masked
+        self.warning = warning
+        self.focusJudged = focusJudged
+        self.clearedBy = clearedBy
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension TypedReadFfi: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTypedReadFfi: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TypedReadFfi {
+        return
+            try TypedReadFfi(
+                readOutcome: FfiConverterString.read(from: &buf), 
+                why: FfiConverterOptionString.read(from: &buf), 
+                beforeChars: FfiConverterOptionUInt32.read(from: &buf), 
+                afterChars: FfiConverterOptionUInt32.read(from: &buf), 
+                masked: FfiConverterOptionBool.read(from: &buf), 
+                warning: FfiConverterOptionString.read(from: &buf), 
+                focusJudged: FfiConverterOptionString.read(from: &buf), 
+                clearedBy: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: TypedReadFfi, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.readOutcome, into: &buf)
+        FfiConverterOptionString.write(value.why, into: &buf)
+        FfiConverterOptionUInt32.write(value.beforeChars, into: &buf)
+        FfiConverterOptionUInt32.write(value.afterChars, into: &buf)
+        FfiConverterOptionBool.write(value.masked, into: &buf)
+        FfiConverterOptionString.write(value.warning, into: &buf)
+        FfiConverterOptionString.write(value.focusJudged, into: &buf)
+        FfiConverterOptionString.write(value.clearedBy, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTypedReadFfi_lift(_ buf: RustBuffer) throws -> TypedReadFfi {
+    return try FfiConverterTypeTypedReadFfi.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTypedReadFfi_lower(_ value: TypedReadFfi) -> RustBuffer {
+    return FfiConverterTypeTypedReadFfi.lower(value)
+}
+
+
+/**
  * What can go wrong driving the runner.
  */
 public 
@@ -1417,7 +1634,7 @@ enum DriveError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
      */
     case Transport(
         /**
-         * What the transport reported, verbatim.
+         * The failure's own words.
          */detail: String, 
         /**
          * The failure code the CLI gives the same error (`DRIVER_ERROR`,
@@ -1601,6 +1818,54 @@ public func FfiConverterTypeFfiError_lower(_ value: FfiError) -> RustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionUInt32: FfiConverterRustBuffer {
+    typealias SwiftType = UInt32?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterUInt32.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterUInt32.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionBool: FfiConverterRustBuffer {
+    typealias SwiftType = Bool?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterBool.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterBool.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionString: FfiConverterRustBuffer {
     typealias SwiftType = String?
 
@@ -1745,6 +2010,34 @@ public func resolveSelectorLabels(treeJson: String, selectorJson: String)throws 
     )
 })
 }
+public func screenUnread(treeJson: String)throws  -> String?  {
+    return try  FfiConverterOptionString.lift(try rustCallWithError(FfiConverterTypeFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_smix_ffi_fn_func_screen_unread(
+        FfiConverterString.lower(treeJson),uniffiCallStatus
+    )
+})
+}
+/**
+ * The identifier a fill of `selector_json` on the screen `tree_json` taps
+ * and fills by: the first match's, empty when that match has none. `None`
+ * when nothing matches.
+ *
+ * Throws, before any request, when no match with that identifier is a text
+ * field or holds one and another element carries it too, unless two or more
+ * text fields go by it: the runner refuses that fill itself.
+ * With `secret` the failure shows no label, text or value of the screen.
+ */
+public func fillIdentifier(treeJson: String, selectorJson: String, secret: Bool)throws  -> String?  {
+    return try  FfiConverterOptionString.lift(try rustCallWithError(FfiConverterTypeDriveError_lift) {
+        uniffiCallStatus in
+    uniffi_smix_ffi_fn_func_fill_identifier(
+        FfiConverterString.lower(treeJson),
+        FfiConverterString.lower(selectorJson),
+        FfiConverterBool.lower(secret),uniffiCallStatus
+    )
+})
+}
 
 private enum InitializationResult {
     case ok
@@ -1770,6 +2063,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_smix_ffi_checksum_func_resolve_selector_labels() != 22287) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_smix_ffi_checksum_func_screen_unread() != 42420) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_smix_ffi_checksum_func_fill_identifier() != 41145) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_smix_ffi_checksum_method_canceltoken_cancel() != 2759) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -1785,16 +2084,19 @@ private let initializationResult: InitializationResult = {
     if (uniffi_smix_ffi_checksum_method_smixdriver_open_session() != 37650) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_smix_ffi_checksum_method_smixdriver_tree() != 59557) {
+    if (uniffi_smix_ffi_checksum_method_smixdriver_tree() != 20059) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_smix_ffi_checksum_method_smixsession_close() != 50364) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_smix_ffi_checksum_method_smixsession_fill() != 39134) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_smix_ffi_checksum_method_smixsession_id() != 21990) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_smix_ffi_checksum_method_smixsession_input_text() != 30584) {
+    if (uniffi_smix_ffi_checksum_method_smixsession_input_text() != 46387) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_smix_ffi_checksum_method_smixsession_launch_app() != 33092) {
@@ -1818,7 +2120,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_smix_ffi_checksum_method_smixsession_tap_at_norm_coord() != 54376) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_smix_ffi_checksum_method_smixsession_tap_by_id() != 30230) {
+    if (uniffi_smix_ffi_checksum_method_smixsession_tap_by_id() != 59106) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_smix_ffi_checksum_method_smixsession_terminate_app() != 14976) {

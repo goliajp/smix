@@ -1,35 +1,44 @@
 use crate::*;
+use smix_driver::{TypedAsk, TypedRead};
+
+mod ocr;
+mod swipe_from;
 
 impl App {
     // ---- act (driver-bound) -------------------------------------------
 
-    /// Tap a selector, and report what the touch landed on.
-    ///
-    /// Returns an outcome rather than unit. "A touch was synthesised at
-    /// that coordinate" and "the element was tapped" are different
-    /// claims, and this made the first while callers read the second —
-    /// a consumer watched it succeed ten times against a button whose
-    /// counter never moved.
-    ///
-    /// The outcome carries what was aimed at, every named element
-    /// containing the point afterwards, and a verdict. The elements
-    /// come back even when the verdict is `Confirmed`, because the
-    /// verdict cannot see occlusion and the list can.
-    /// Tap, then take one frame from the hand that tapped.
-    ///
-    /// One call rather than two, because the thing being photographed may
-    /// not survive the round trip between them.
+    /// Tap, then take one frame from the hand that tapped. One call rather
+    /// than two: the thing photographed may not survive a round trip.
     pub async fn tap_then_capture(
         &self,
         selector: &Selector,
+        look_for: Duration,
     ) -> Result<(ActOutcome, CapturedAfterTap), ExpectationFailure> {
-        tap_then_capture_with(self.driving()?, selector).await
+        self.unnoted();
+        let out = tap_then_capture_with(self.driving()?, selector, look_for).await;
+        self.note_touch("tap_then_capture", out.as_ref().map(|(o, _)| &o.verdict));
+        out
     }
 
-    pub async fn tap(&self, selector: &Selector) -> Result<ActOutcome, ExpectationFailure> {
-        self.ledger
-            .record_tap(now_ms(), Some(format!("{selector:?}")));
-        self.driving()?.tap(selector, None).await
+    /// Tap a selector, looked for for `look_for` (zero is one look), and
+    /// report what the touch landed on: "a touch was synthesised" and "the
+    /// element was tapped" are different claims, and a consumer once watched
+    /// the first succeed ten times on a button whose counter never moved.
+    /// The outcome lists every named element under the point, even when
+    /// `Confirmed`. A target never found sent no touch: no ledger record.
+    pub async fn tap(
+        &self,
+        selector: &Selector,
+        look_for: Duration,
+    ) -> Result<ActOutcome, ExpectationFailure> {
+        self.unnoted();
+        let at = now_ms();
+        let tapped = self.driving()?.tap_for(selector, None, look_for).await;
+        if !matches!(&tapped, Err(e) if e.code.ends_a_look()) {
+            self.ledger.record_tap(at, Some(format!("{selector:?}")));
+        }
+        self.note_touch("tap", tapped.as_ref().map(|o| &o.verdict));
+        tapped
     }
 
     /// Tap a selector `times` times in a row.
@@ -42,18 +51,20 @@ impl App {
     /// the interval as whatever the round trip cost, so a flow cannot
     /// tell a slow harness from a broken app.
     ///
-    /// `None` for either timing takes the runner's default.
+    /// `None` for either timing takes the runner's default. The target is
+    /// looked for for `look_for`, zero being one look.
     pub async fn tap_burst(
         &self,
         selector: &Selector,
         times: u32,
         interval_ms: Option<u32>,
         hold_ms: Option<u32>,
+        look_for: Duration,
     ) -> Result<(), ExpectationFailure> {
         self.ledger
             .record_tap(now_ms(), Some(format!("{selector:?} x{times}")));
         self.driving()?
-            .tap_burst(selector, times, interval_ms, hold_ms, None)
+            .tap_burst(selector, times, interval_ms, hold_ms, None, look_for)
             .await
     }
 
@@ -62,15 +73,19 @@ impl App {
     /// don't fire `onPress` with the default `tap()` Apple-native-event
     /// -chain dispatch. All other selectors should use `tap(selector)`
     /// (no mode) — the default host-resolve plus `tap_at_norm_coord`
-    /// path is faster and works for non-RN-Pressable elements.
+    /// path is faster and works for non-RN-Pressable elements. The target
+    /// is looked for for `look_for`, zero being one look.
     pub async fn tap_with_mode(
         &self,
         selector: &Selector,
         mode: TapMode,
+        look_for: Duration,
     ) -> Result<(), ExpectationFailure> {
         self.ledger
             .record_tap(now_ms(), Some(format!("{selector:?}")));
-        self.driving()?.tap_with_mode(selector, mode, None).await
+        self.driving()?
+            .tap_with_mode(selector, mode, None, look_for)
+            .await
     }
 
     /// Put `text` in the field `selector` names.
@@ -85,24 +100,33 @@ impl App {
     /// the rule is that you can only replace a field you named. That is
     /// also maestro's behaviour for those verbs, so a ported flow that
     /// types twice into one field still means what it meant.
-    pub async fn fill(&self, selector: &Selector, text: &str) -> Result<(), ExpectationFailure> {
-        self.ledger
-            .record_fill(now_ms(), Some(format!("{selector:?}")));
-        let names_a_field = !matches!(selector, Selector::Focused { .. });
-        let out = self
-            .driving()?
-            .fill(selector, text, None, names_a_field)
-            .await;
-        // A fill that named nothing and was refused has two ways out and
-        // the driver's sentence mentions neither.
-        match (out, names_a_field) {
-            (Err(e), false) => Err(focused_fill_refusal(e)),
-            (other, _) => other,
-        }
+    ///
+    /// A named field is looked for for `look_for`, zero being one look; one
+    /// that was not found had nothing typed: no ledger record. `focused` is
+    /// not looked for, so the bound says nothing there. Emptying the field,
+    /// typing and reading it back are not under `look_for`; the runner has
+    /// its own limits for them.
+    pub async fn fill(
+        &self,
+        selector: &Selector,
+        text: &str,
+        look_for: Duration,
+    ) -> Result<TypedRead, ExpectationFailure> {
+        self.fill_with(selector, text, &TypedAsk::default(), look_for)
+            .await
     }
 
-    pub async fn clear(&self, selector: &Selector) -> Result<(), ExpectationFailure> {
-        self.driving()?.clear(selector, None).await
+    /// [`Self::fill`], saying what the field will read (`ask.reads`) when
+    /// that is not the text typed, and whether the text is a secret, whose
+    /// failures then give lengths only.
+    pub async fn fill_with(
+        &self,
+        selector: &Selector,
+        text: &str,
+        ask: &TypedAsk,
+        look_for: Duration,
+    ) -> Result<TypedRead, ExpectationFailure> {
+        self.fill_as("fill", selector, text, ask, look_for).await
     }
 
     pub async fn press_key(&self, key: KeyName) -> Result<(), ExpectationFailure> {
@@ -156,10 +180,12 @@ impl App {
     ///
     /// Use `tap(&selector)` for everything else — the default path is faster
     /// and works on non-modal SwiftUI / UIKit hierarchies.
-    pub async fn tap_xcui(&self, id: &str) -> Result<(), ExpectationFailure> {
+    ///
+    /// The runner looks for the element for `look_for`, zero being one look.
+    pub async fn tap_xcui(&self, id: &str, look_for: Duration) -> Result<(), ExpectationFailure> {
         self.ledger
             .record_tap(now_ms(), Some(format!("tap_xcui id={id}")));
-        self.driving()?.tap_by_id(id).await
+        self.driving()?.tap_by_id(id, look_for).await
     }
 
     /// Apple Vision OCR find. Returns the matching text observation's
@@ -169,13 +195,25 @@ impl App {
     /// visible text" scenarios.
     ///
     /// Find a selector's centroid as viewport-normalized `(nx, ny)`.
-    /// Used by adapter AnchorRelative dispatch. Returns `None` when
-    /// the selector resolves no node / empty frame.
+    /// Returns `None` when the selector resolves no node / empty frame on
+    /// a screen that was read, as [`Self::find_one`].
+    /// An anchored point's anchor is not read here: it is read through
+    /// `smix_driver::locate_for`.
+    ///
+    /// # Errors
+    /// `SCREEN_NOT_READ` as [`Self::find_one`].
     pub async fn find_norm_coord(
         &self,
         selector: &Selector,
     ) -> Result<Option<(f64, f64)>, ExpectationFailure> {
-        self.driving()?.find_norm_coord(selector).await
+        let driver = self.driving()?;
+        smix_driver::absence::answer_now(
+            driver,
+            selector,
+            |tree| smix_driver::AndroidDriver::norm_coord_on(tree, selector),
+            || driver.find_norm_coord(selector),
+        )
+        .await
     }
 
     /// Eval JS against the app-side WKWebView bridge. Returns the JS
@@ -184,56 +222,15 @@ impl App {
         self.driving()?.webview_eval(js).await
     }
 
-    pub async fn find_by_text_ocr(
-        &self,
-        text: &str,
-        locales: &[String],
-    ) -> Result<Option<OcrFrame>, ExpectationFailure> {
-        let locales_slice = smix_driver::ocr_locales(locales);
-        self.driving()?
-            .find_text_by_ocr(text, &locales_slice, smix_driver::OCR_RECOGNITION_LEVEL)
-            .await
-    }
-
-    /// Find by OCR + tap at frame center via IOHID synthesize.
-    /// Convenience for the common OCR fallback path (OCR keyword → tap).
-    /// Returns `ElementNotFound` when OCR finds no match.
-    pub async fn tap_by_text_ocr(
-        &self,
-        text: &str,
-        locales: &[String],
-    ) -> Result<(), ExpectationFailure> {
-        match self.find_by_text_ocr(text, locales).await? {
-            Some(frame) => {
-                self.ledger
-                    .record_tap(now_ms(), Some(format!("tap_by_text_ocr text={text}")));
-                self.driver
-                    .tap_at_norm_coord(frame.mid_x(), frame.mid_y())
-                    .await
-                    .map(|_| ())
-            }
-            None => Err(ExpectationFailure::new(FailureInit {
-                code: Some(FailureCode::ElementNotFound),
-                message: format!("tap_by_text_ocr: OCR found no match for \"{text}\""),
-                hint: Some(
-                    "Apple Vision OCR returned 0 matching observations; check spelling \
-                     / recognition language / surface contrast"
-                        .into(),
-                ),
-                ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
-            })),
-        }
-    }
-
     /// Swipe between two normalized coordinate points — escape hatch for
     /// coord-based maestro yaml port (`swipe: { from: "X%,Y%", to: "X%,Y%" }`).
     /// Both points MUST be in [0, 1].
     ///
     /// **Escape hatch**: companion to [`Self::tap_at_coord`]. The
     /// Selector surface still forbids xpath/coord — this method is NOT
-    /// a Selector, it is the direct wire entry. Only the `tap` and
-    /// `swipe` coord forms exist; `fill_at_coord` / `anchor_at_coord` /
-    /// `hover_at_coord` are intentionally NOT provided.
+    /// a Selector, it is the direct wire entry. Only the touch, `swipe`
+    /// and typing ([`Self::fill_at`]) coord forms exist; `anchor_at_coord`
+    /// / `hover_at_coord` are intentionally NOT provided.
     pub async fn swipe_at_coord(
         &self,
         from: (f64, f64),
@@ -317,39 +314,6 @@ impl App {
         app_id: Option<&str>,
     ) -> Result<smix_input::WindowBounds, ExpectationFailure> {
         self.driving()?.window_bounds(app_id).await
-    }
-
-    /// Swipe one gesture anchored at an element: the gesture starts from
-    /// the selector's resolved centroid instead of the viewport centre.
-    ///
-    /// Composite of [`Self::find_norm_coord`] + [`Self::swipe_at_coord`].
-    /// [`Self::swipe_once`] and [`Self::scroll_screen`] always start at
-    /// the viewport centre; this is how a caller says "drag this row".
-    ///
-    /// `direction` is the way the finger travels from the anchor, as in
-    /// [`Self::swipe_once`]: `Left` drags the row toward the left edge.
-    pub async fn swipe_from(
-        &self,
-        direction: SwipeDirection,
-        from: &Selector,
-    ) -> Result<(), ExpectationFailure> {
-        let Some(start) = self.find_norm_coord(from).await? else {
-            return Err(ExpectationFailure::new(FailureInit {
-                code: Some(FailureCode::ElementNotFound),
-                message: format!(
-                    "swipe_from({direction}): anchor selector resolved no element with a frame"
-                ),
-                selector: Some(from.clone()),
-                hint: Some(
-                    "the anchor must be on screen and have a non-empty frame; \
-                     use swipe_once() for a viewport-centred swipe"
-                        .into(),
-                ),
-                ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
-            }));
-        };
-        self.swipe_at_coord(start, direction.finger_end_from(start))
-            .await
     }
 
     /// One step of a scroll with no selector: a flow's bare `scroll`.

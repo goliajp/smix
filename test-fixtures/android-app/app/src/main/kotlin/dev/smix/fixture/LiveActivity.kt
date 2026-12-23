@@ -1,6 +1,7 @@
 package dev.smix.fixture
 
 import android.os.Bundle
+import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -27,6 +28,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.delay
 
 /**
@@ -39,6 +41,15 @@ import kotlinx.coroutines.delay
  * two seconds in — which shows a "GO LIVE" pill — and the pill takes it
  * back to live and goes away. `live-presses` counts the presses the app
  * received.
+ *
+ * The moving box alone does not keep the screen busy for an automation
+ * waiting on idle: Compose sends no accessibility events while no
+ * accessibility service it counts is enabled, and a connected
+ * UiAutomation is not one. So a classic TextView above the player, its
+ * text set every frame, keeps the event stream going; a classic view
+ * sends its content-changed events whenever accessibility is enabled at
+ * all. It sits outside the player, so it covers neither the pill nor the
+ * layer and takes no touch meant for them.
  */
 class LiveActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -55,6 +66,11 @@ class LiveActivity : ComponentActivity() {
             Column(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }.padding(16.dp)) {
                 Text(if (playback) "playback" else "live", Modifier.testTag("live-mode"))
                 Text("live-presses: $presses", Modifier.testTag("live-presses"))
+                AndroidView(
+                    factory = { TextView(it) },
+                    modifier = Modifier.fillMaxWidth().height(24.dp),
+                    update = { it.text = "frame $x" },
+                )
                 Box(Modifier.fillMaxWidth().height(240.dp).background(Color.DarkGray)) {
                     if (playback) {
                         Text(

@@ -11,15 +11,28 @@
 //! happens to be booted on the machine.
 
 mod address;
+mod books;
+mod consent;
+mod fold;
+mod import;
 mod load_or_say;
+mod merged;
 mod migrate;
+mod opt_in;
 mod read;
 #[cfg(test)]
 mod read_only_tests;
+mod refusal;
 mod runner_bundle_prefix;
 mod write;
 pub use address::*;
-pub use migrate::MigrationReport;
+pub use consent::{Allowed, Consent, RecordedOptIn, RowOptIn};
+use import::{open_store, read_store, said_allowed_beside};
+use merged::Withheld;
+pub use merged::{Divergence, MergedRegistry, Resolved, Source};
+pub use migrate::{BookRow, MigrationReport};
+pub use opt_in::RevokedConsent;
+pub use refusal::Refusal;
 pub use runner_bundle_prefix::*;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -68,6 +81,18 @@ pub enum RegistryError {
         /// Each checkout book that disagrees, and the identifier it holds.
         checkouts: Vec<(PathBuf, String)>,
     },
+    /// A revoke stopped part way: a write failed.
+    #[error(
+        "the opt-in to destructive actions is still recorded on {}: the registry could not be \
+         written ({source}). Run it again:\n  smix sim revoke-destructive --device {}",
+        aliases.join(", "), aliases.first().map_or("<device>", |a| a)
+    )]
+    StillAllowed {
+        /// The aliases of the device the opt-in was not taken back from.
+        aliases: Vec<String>,
+        /// The write that failed.
+        source: Box<RegistryError>,
+    },
 }
 
 fn diverged_message(
@@ -96,40 +121,6 @@ fn diverged_message(
 struct LegacyBook {
     #[serde(default)]
     sims: BTreeMap<String, RegisteredSim>,
-}
-
-/// One alias, two devices: this machine's answer and each checkout book
-/// that disagrees with it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Divergence {
-    /// The machine registry's path and the identifier it holds.
-    pub machine: (PathBuf, String),
-    /// Each checkout book that disagrees, and the identifier it holds.
-    pub checkouts: Vec<(PathBuf, String)>,
-}
-
-/// Which book an answer came from.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Source {
-    /// This machine's registry — where device facts live (§9 #9).
-    Machine(PathBuf),
-    /// A checkout's book that the machine registry does not also hold.
-    Checkout(PathBuf),
-    /// The one registry `SMIX_SIMS_JSON` names.
-    Named(PathBuf),
-    /// No book: the reference was the identifier itself.
-    Literal,
-}
-
-/// A device reference answered, with the book the answer came from.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Resolved {
-    /// The identifier the platform addresses the device by.
-    pub id: String,
-    /// The alias the reference matched (the reference itself for a raw id).
-    pub alias: String,
-    /// Which book answered.
-    pub source: Source,
 }
 
 /// What kind of device a registry entry names.
@@ -194,14 +185,11 @@ pub struct RegisteredSim {
     /// that reads as `Simulator`.
     #[serde(default)]
     pub kind: DeviceKind,
-    /// Whether destructive actions have been allowed on this device.
-    ///
-    /// Only consulted for physical devices; a simulator is never gated.
-    /// Recorded once here rather than confirmed per command, because a
-    /// confirmation that must be typed every time ends up in a script,
-    /// which is the same as not having one.
+    /// What this row records of the opt-in to destructive actions:
+    /// recorded once, until it is taken back, and not per command. The
+    /// device's answer is [`MergedRegistry::consent`]'s, over every row.
     #[serde(default, rename = "destructiveOptIn")]
-    pub destructive_opt_in: bool,
+    pub destructive_opt_in: RowOptIn,
     /// CoreSimulator UDID.
     pub udid: String,
     /// Runtime identifier.
@@ -247,6 +235,12 @@ pub struct RegisteredSim {
 }
 
 impl RegisteredSim {
+    /// Whether `id` names this row's platform identifier.
+    #[must_use]
+    pub fn matches_id(&self, id: &str) -> bool {
+        same_identifier(self.kind, &self.udid, id)
+    }
+
     /// The AVD this row names, when it names one.
     ///
     /// Reads the field, then the place the value lived before that field
@@ -280,75 +274,6 @@ pub struct SimRegistry {
     sims: BTreeMap<String, RegisteredSim>,
 }
 
-/// Every registry this machine can read, folded into one.
-#[derive(Debug, Default, Clone)]
-pub struct MergedRegistry {
-    /// The merged view, with this machine's registry as the authority.
-    ///
-    /// This used to say that which book a device came from was not
-    /// visible here, deliberately, because a device is a device. Two
-    /// things came of that on 2026-09-24: a checkout's legacy book that
-    /// gave an alias to another device won whenever its UDID sorted
-    /// first, and a consumer lost an hour to a harness reading a book
-    /// smix no longer answered from, with nothing saying which book
-    /// smix did answer from. [`Self::sources`] and [`Self::diverged`]
-    /// are the answer to both.
-    pub registry: SimRegistry,
-    /// Aliases a checkout is the only holder of, and which checkout.
-    ///
-    /// Not an error — those devices work. It is the one thing a caller
-    /// has to be able to say out loud, because a record only one tree
-    /// holds is a record the next tree cannot act on, and the whole
-    /// point of moving these was that "check who owns this runner" can
-    /// be carried out from anywhere.
-    pub unmigrated: BTreeMap<String, PathBuf>,
-    /// Which book each alias in [`Self::registry`] came from.
-    pub sources: BTreeMap<String, Source>,
-    /// Aliases the machine and a checkout give to different devices.
-    pub diverged: BTreeMap<String, Divergence>,
-}
-
-impl MergedRegistry {
-    /// Resolve a device reference, naming the book that answered.
-    ///
-    /// An alias the machine and a checkout give to different devices is
-    /// refused rather than answered: the checkout's book may stop a
-    /// decision and be named as evidence, and nothing more (§9 #9).
-    pub fn resolve_ref(&self, device_ref: &str) -> Result<Resolved, RegistryError> {
-        let alias = self.matched_alias(device_ref);
-        if let Some(a) = alias.as_deref().or(Some(device_ref))
-            && let Some(d) = self.diverged.get(a)
-        {
-            return Err(RegistryError::Diverged {
-                alias: a.to_string(),
-                machine: d.machine.clone(),
-                checkouts: d.checkouts.clone(),
-            });
-        }
-        let id = self.registry.resolve(device_ref)?;
-        let (alias, source) = match alias {
-            Some(a) => {
-                let src = self.sources.get(&a).cloned().unwrap_or(Source::Literal);
-                (a, src)
-            }
-            None => (device_ref.to_string(), Source::Literal),
-        };
-        Ok(Resolved { id, alias, source })
-    }
-
-    /// The alias a reference names: the key itself, or the entry whose
-    /// device name or identifier it is.
-    fn matched_alias(&self, device_ref: &str) -> Option<String> {
-        let sims = self.registry.sims();
-        if sims.contains_key(device_ref) {
-            return Some(device_ref.to_string());
-        }
-        sims.iter()
-            .find(|(_, s)| s.device_name == device_ref || s.udid.eq_ignore_ascii_case(device_ref))
-            .map(|(a, _)| a.clone())
-    }
-}
-
 /// Put an identifier in the form its platform matches on.
 ///
 /// Normalise what has a normal form; preserve what is matched verbatim.
@@ -371,6 +296,13 @@ pub fn canonical_identifier(kind: DeviceKind, id: &str) -> String {
     match kind {
         DeviceKind::Simulator | DeviceKind::PhysicalIos => id.to_ascii_uppercase(),
         DeviceKind::Emulator | DeviceKind::PhysicalAndroid => id.to_string(),
+    }
+}
+
+fn same_identifier(kind: DeviceKind, first: &str, second: &str) -> bool {
+    match kind {
+        DeviceKind::Simulator | DeviceKind::PhysicalIos => first.eq_ignore_ascii_case(second),
+        DeviceKind::Emulator | DeviceKind::PhysicalAndroid => first == second,
     }
 }
 
@@ -412,38 +344,6 @@ fn io_at<E: std::fmt::Display>(path: &Path) -> impl Fn(E) -> RegistryError + '_ 
         path: path.display().to_string(),
         source: std::io::Error::other(e.to_string()),
     }
-}
-
-/// The store under `path` for a read: `None`, and nothing created, when
-/// there is neither a store nor a legacy file to fold in.
-fn read_store(path: &Path) -> Result<Option<smix_store::Store>, RegistryError> {
-    let dir = smix_dir(path);
-    if dir.join("sims.json").is_file() {
-        return open_store(path).map(Some);
-    }
-    smix_store::Store::open_existing(&dir).map_err(io_at(&dir))
-}
-
-/// Open the store under `path` and fold in any legacy `sims.json`
-/// sitting beside it.
-///
-/// The legacy file is read, never written and never removed: a user who
-/// has to go back to a pre-store smix must still find their registry.
-fn open_store(path: &Path) -> Result<smix_store::Store, RegistryError> {
-    let dir = smix_dir(path);
-    std::fs::create_dir_all(&dir).map_err(|source| RegistryError::Io {
-        path: dir.display().to_string(),
-        source,
-    })?;
-    let store = smix_store::Store::open(&dir).map_err(io_at(&dir))?;
-    let legacy = dir.join("sims.json");
-    smix_store::import_legacy_records(&store.sims(), &legacy, "sims").map_err(|e| {
-        RegistryError::Malformed {
-            path: legacy.display().to_string(),
-            detail: e.to_string(),
-        }
-    })?;
-    Ok(store)
 }
 
 #[cfg(test)]

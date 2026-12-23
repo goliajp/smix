@@ -6,6 +6,7 @@
 //! read refuses the delete as firmly as one that says no.
 
 use smix_lease::owners::created::{created, forget_created};
+use smix_runner_wire::ReadValue;
 
 use crate::CliError;
 use smix_error::Cause;
@@ -125,7 +126,7 @@ async fn is_running(simctl: &smix_simctl::SimctlClient, t: &Target) -> Result<bo
             .avd_is_running(name)
             .map_err(|e| match e {
                 // this machine's adb gave no list
-                smix_adb::AvdUnknown::AdbNotAsked => CliError::host(e.to_string()),
+                smix_adb::AvdUnknown::AdbNotAsked { .. } => CliError::host(e.to_string()),
                 // an emulator that does not say which AVD it is
                 smix_adb::AvdUnknown::Unnamed { .. } => {
                     CliError::said(Cause::Device, e.to_string())
@@ -193,12 +194,21 @@ pub(crate) async fn run(simctl: &smix_simctl::SimctlClient, device: &str) -> Res
 fn avd_is_gone(name: &str) -> crate::outcome::Verified {
     use crate::outcome::Verified;
     let Some(home) = crate::register_emulator::avd_home() else {
-        return Verified::No("neither ANDROID_AVD_HOME nor HOME is set".to_string());
+        return Verified::unread("neither ANDROID_AVD_HOME nor HOME is set".to_string());
     };
-    let ini = home.join(format!("{name}.ini"));
+    gone_at(&home.join(format!("{name}.ini")))
+}
+
+/// Whether `ini`, an AVD's own file, is gone.
+fn gone_at(ini: &std::path::Path) -> crate::outcome::Verified {
+    use crate::outcome::Verified;
     let there = ini.exists();
     if there {
-        Verified::No(format!("{} is still there", ini.display()))
+        Verified::differs(
+            Cause::Host,
+            ReadValue::flag(there),
+            format!("{} is still there", ini.display()),
+        )
     } else {
         Verified::read_as_asked(&there)
     }
@@ -393,5 +403,17 @@ mod tests {
             target(dir.path(), "U-1").unwrap(),
             Target::Ios("U-1".into())
         );
+    }
+
+    #[test]
+    fn an_avd_file_still_there_fails_the_delete() {
+        use crate::outcome::{changes, held::result_fails_on_what_it_read};
+        let there = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
+        result_fails_on_what_it_read(
+            changes::SIM_DELETE.done(None, gone_at(&there)),
+            "sim delete",
+        );
+        let gone = there.with_file_name("no-such-avd.ini");
+        assert_eq!(gone_at(&gone), crate::outcome::Verified::read_in_a_test());
     }
 }

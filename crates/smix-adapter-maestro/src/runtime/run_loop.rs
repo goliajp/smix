@@ -33,6 +33,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
     /// report. Per-variant graceful behaviors are documented at the
     /// module level.
     pub async fn run(&mut self, flow: &Flow) -> Result<RunReport, RunError> {
+        self.typing_warnings.clear();
         // Seed last_bundle so a bare `stopApp` at the top of a flow can
         // target the declared appId. Subsequent launchApp overrides it.
         if self.last_bundle.is_none() && !flow.app_id.is_empty() {
@@ -41,11 +42,31 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         if self.launch_activity.is_none() {
             self.launch_activity = flow.launch_activity.clone();
         }
-        let ran = self.run_steps(&flow.steps).await;
+        // here and not in `run_steps`, which every subflow runs through
+        let notice =
+            crate::retired::notice(std::env::var_os(crate::retired::TAP_OCR_POLL_MS).as_deref());
+        if let Some(n) = &notice {
+            // a retry and a second flow file are runs of their own
+            crate::retired::SAID.call_once(|| (self.warn)(n));
+        }
+        let mut ran = self.run_steps(&flow.steps).await;
+        if let Ok(report) = &mut ran {
+            report.warnings.extend(notice);
+            for warning in &self.typing_warnings {
+                if !report.warnings.contains(warning) {
+                    report.warnings.push(warning.clone());
+                }
+            }
+        }
         // put back what `setEnvironment` changed, however the run ended
         let (ended, after_the_steps) = ended(&self.restore_environment().await, ran);
         self.failed_after_the_steps = after_the_steps;
-        ended
+        // the last mask: a step's own record is masked again after its copy is
+        // made, and a subflow does not come through here
+        ended.map_err(|e| match e {
+            RunError::Sdk(e) => RunError::Sdk(e.without_what_is_left(&self.secrets)),
+            other => other,
+        })
     }
 
     pub(crate) async fn run_steps(&mut self, steps: &[Step]) -> Result<RunReport, RunError> {
@@ -59,8 +80,10 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             // flight when the run stopped.
             eprintln!("STEP {idx}: {}", crate::entry::summarize_step(step));
             let warned = report.warnings.len();
+            let enclosing = std::mem::replace(&mut self.running_step, idx);
             let (outcome_result, wall_ms) =
                 Box::pin(self.timed_step(Some(idx), step, &mut report.warnings)).await;
+            self.running_step = enclosing;
             // said as the step ends, not with the run: a warning about an
             // earlier step is most needed when a later one fails, and that
             // run never reaches the end; and a subflow's warnings live in
@@ -74,7 +97,10 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                         .await
                 }
                 Err(e) => {
-                    self.write_step_debug(idx, &step_summary, StepOutcome::Failed(e), wall_ms)
+                    let read = self.timing.last().and_then(|steps| steps.last());
+                    let failed =
+                        StepOutcome::Failed(e, read.and_then(crate::StepTiming::read_failed));
+                    self.write_step_debug(idx, &step_summary, failed, wall_ms)
                         .await
                 }
             };
@@ -151,7 +177,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 rep.write_into(&mut record);
                 rep.verdict().to_string()
             }
-            StepOutcome::Failed(err) => {
+            StepOutcome::Failed(err, read) => {
                 let kind = failure_kind(err);
                 let message = err.to_string();
                 failure_kind_rec = Some(kind.clone());
@@ -160,6 +186,16 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                     "kind": kind,
                     "message": message,
                 });
+                if let RunError::Sdk(f) = err
+                    && let Some(read) = &f.typed
+                {
+                    crate::timing::write_typing_read(&mut fail["typed"], read, true);
+                }
+                if let (RunError::Sdk(f), Some(read)) = (err, read) {
+                    fail["code"] = serde_json::json!(f.code.as_str());
+                    fail["cause"] = serde_json::json!(f.cause.as_str());
+                    read.write_into(&mut fail);
+                }
                 let png_path = base.with_extension("fail.png");
                 match self.app.screenshot().await {
                     Ok(mut bytes) => {
@@ -234,10 +270,8 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 match self.app.tree().await {
                     Ok(tree) => {
                         let tree_bytes = self
-                            .scrubbed(
-                                serde_json::to_string_pretty(&smix_sdk::masked(&tree))
-                                    .unwrap_or_default(),
-                            )
+                            .scrubbed_json(&smix_sdk::masked(&tree))
+                            .unwrap_or_default()
                             .into_bytes();
                         let mut warns: Vec<String> = Vec::new();
                         match crate::output::write_yaml_output_lenient(
@@ -264,12 +298,21 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 "failed".to_string()
             }
         };
+        // the chain's end as the run's list holds it, not written a second time
+        let chain_hit = self
+            .chains_walked
+            .iter()
+            .rev()
+            .find(|(s, _)| *s == idx)
+            .map(|(_, e)| e.fields());
+        if let (Some(fields), serde_json::Value::Object(rec)) = (&chain_hit, &mut record) {
+            rec.extend(fields.clone());
+        }
         let json_path = base.with_extension("json");
         let mut warns: Vec<String> = Vec::new();
         let json_written = crate::output::write_yaml_output_lenient(
             &json_path,
-            self.scrubbed(serde_json::to_string_pretty(&record).unwrap_or_default())
-                .as_bytes(),
+            self.scrubbed_json(&record).unwrap_or_default().as_bytes(),
             &mut warns,
         );
         if json_written.is_none() {
@@ -289,6 +332,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             tree_path: tree_path_rec,
             failure_kind: failure_kind_rec,
             failure_message: failure_message_rec,
+            chain_hit,
         })
     }
 
@@ -331,7 +375,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         for step in steps {
             let (result, _) = Box::pin(self.timed_step(None, step, warnings)).await;
             // a block reports one result; a skip inside it would leave no trace
-            if let RunStepReport::Skipped { reason } = result? {
+            if let RunStepReport::Skipped { reason, .. } = result? {
                 warnings.push(format!("inside a block: {reason}"));
             }
         }

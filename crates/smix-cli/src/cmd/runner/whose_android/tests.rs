@@ -60,6 +60,19 @@ fn cases() -> Vec<(&'static str, AndroidUpError, bool, Cause)> {
             Cause::Host,
         ),
         (
+            "device_present",
+            E::ListNotRead {
+                serial: serial(),
+                error: smix_adb::AdbError::TimedOut {
+                    subcommand: "devices -l".into(),
+                    serial: None,
+                    after: smix_adb::bounded::SERVER_BOUND,
+                },
+            },
+            true,
+            Cause::Host,
+        ),
+        (
             "NoLedgerHome",
             E::Fenced(Refused::NoLedgerHome("no HOME".into())),
             true,
@@ -73,13 +86,13 @@ fn cases() -> Vec<(&'static str, AndroidUpError, bool, Cause)> {
         ),
         (
             "Foreign",
-            E::Held(DownError::Refused("pid 7 holds it".into())),
+            E::Held(DownError::refused(Some("emulator-6554"), "pid 7 holds it")),
             true,
             Cause::Host,
         ),
         (
             "Unreadable",
-            E::Held(DownError::Refused("unreadable".into())),
+            E::Held(DownError::refused(None, "unreadable")),
             true,
             Cause::Host,
         ),
@@ -161,6 +174,7 @@ fn cases() -> Vec<(&'static str, AndroidUpError, bool, Cause)> {
             app(AppUnsettled::NotInstalled {
                 name: name(),
                 serial: serial(),
+                readings: None,
             }),
             true,
             Cause::Flow,
@@ -200,6 +214,7 @@ fn cases() -> Vec<(&'static str, AndroidUpError, bool, Cause)> {
             app(AppUnsettled::NoLauncher {
                 name: name(),
                 serial: serial(),
+                readings: "pm: no launcher".into(),
             }),
             true,
             Cause::App,
@@ -242,6 +257,15 @@ fn cases() -> Vec<(&'static str, AndroidUpError, bool, Cause)> {
             app(AppUnsettled::NotStarted(LaunchError::NotRun {
                 component: "a/b".into(),
                 error: io(),
+            })),
+            true,
+            Cause::Host,
+        ),
+        (
+            "am start silent",
+            app(AppUnsettled::NotStarted(LaunchError::TimedOut {
+                component: "a/b".into(),
+                after: std::time::Duration::from_secs(60),
             })),
             true,
             Cause::Host,
@@ -295,5 +319,5 @@ fn every_failed_android_bring_up_is_judged() {
         judged += 1;
     }
     assert_eq!(wrong, Vec::<String>::new(), "{}", wrong.join("\n"));
-    assert_eq!(judged, 57);
+    assert_eq!(judged, 61);
 }

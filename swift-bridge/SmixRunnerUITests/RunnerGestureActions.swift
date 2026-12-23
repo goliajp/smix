@@ -78,15 +78,18 @@ extension RunnerActions {
     }
   }
 
-    // POST /input-text handler. Submits the text to whatever element
-    // currently has keyboard focus via the daemon fast path — the exact
-    // `_XCT_sendString` route fillHandler takes after its focus-tap. No
-    // selector / no focus-tap here: the caller focused the field first
-    // (FFI App.fill taps the element, then posts /input-text), mirroring
-    // the Android runner's /input-text contract.
+    // POST /input-text handler. Submits the text to the element that has
+    // keyboard focus via the daemon fast path — the exact `_XCT_sendString`
+    // route fillHandler takes after its focus-tap — and, with `tapped`, only
+    // once that element is seen in what the host tapped (or, with
+    // `Input-Dispatch-Mode: key-events`, after one look). No selector / no
+    // focus-tap here: the caller focused the field first (FFI App.fill taps
+    // the element, then posts /input-text), mirroring the Android runner's
+    // /input-text contract.
   var inputTextHandler: SmixRunnerServer.InputTextHandler {
-    { text in
-      return await smixInputText(text)
+    { request in
+      let app = await resolveApp()  // Per-request target-app rebind.
+      return await smixInputText(on: app, request: request)
     }
   }
 
@@ -131,9 +134,9 @@ extension RunnerActions {
   }
 
   var tapByIdHandler: SmixRunnerServer.TapByIdHandler {
-    { identifier in
+    { identifier, lookBoundMs in
       let app = await resolveApp()  // Per-request target-app rebind.
-      return await smixTapById(on: app, identifier: identifier)
+      return await smixTapById(on: app, identifier: identifier, lookBoundMs: lookBoundMs)
     }
   }
 
@@ -203,7 +206,7 @@ extension RunnerActions {
     // raw values via switch mapping.
   var setOrientationHandler: SmixRunnerServer.SetOrientationHandler {
     { orientationStr in
-      return smixGuarded("set-orientation") { () -> Bool in
+      return smixGuarded("set-orientation") { () -> SetOrientationRoute.Outcome? in
         let mapped: UIDeviceOrientation
         switch orientationStr {
         case "portrait": mapped = .portrait
@@ -213,10 +216,10 @@ extension RunnerActions {
         default:
           FileHandle.standardError.write(
             Data("smix-runner: set-orientation: unknown orientation '\(orientationStr)'\n".utf8))
-          return false
+          return nil
         }
-        return smixSetDeviceOrientation(mapped)
-      } ?? false
+        return smixSetDeviceOrientation(mapped, asked: orientationStr)
+      } ?? nil
     }
   }
 

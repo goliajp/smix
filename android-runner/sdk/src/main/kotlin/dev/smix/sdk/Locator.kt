@@ -9,8 +9,9 @@ package dev.smix.sdk
 import kotlinx.coroutines.delay
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
+
+internal val POLL_TICK = 250.milliseconds
 
 /**
  * A deferred locator. Created by [App.find]. Each `toBe…(...)` call
@@ -29,7 +30,7 @@ class Locator internal constructor(
      * Resolve [selector] until at least one match exists AND that match
      * is `visible=true`. Polls every 250ms until [timeout] expires.
      */
-    suspend fun toBeVisible(timeout: Duration = 5.seconds) {
+    suspend fun toBeVisible(timeout: Duration = TargetLook.usual) {
         pollUntil(
             timeout = timeout,
             wrongStatePredicate = { node ->
@@ -47,7 +48,7 @@ class Locator internal constructor(
      * Resolve [selector] until a match exists AND `text.contains(needle)`
      * holds on the resolved node's label/title/text fields.
      */
-    suspend fun toContainText(text: String, timeout: Duration = 5.seconds) {
+    suspend fun toContainText(text: String, timeout: Duration = TargetLook.usual) {
         pollUntil(
             timeout = timeout,
             wrongStatePredicate = { _ -> false },
@@ -67,7 +68,7 @@ class Locator internal constructor(
      * match's label equals [label]. Wired via the dedicated FFI
      * `resolve_selector_labels` for clean label-only semantics.
      */
-    suspend fun toHaveLabel(label: String, timeout: Duration = 5.seconds) {
+    suspend fun toHaveLabel(label: String, timeout: Duration = TargetLook.usual) {
         pollUntil(
             timeout = timeout,
             wrongStatePredicate = { _ -> false },
@@ -87,16 +88,22 @@ class Locator internal constructor(
      * Note: this uses [LabelResolver] on the App not the standard
      * resolver, since count semantics need the all-matches path which
      * the standard resolver (with index modifiers) doesn't expose.
+     *
+     * A count of zero on a tree that holds no window of the app says
+     * nothing: it fails `SCREEN_NOT_READ` if the last look did not read the app.
      */
-    suspend fun toHaveCount(n: Int, timeout: Duration = 5.seconds) {
+    suspend fun toHaveCount(n: Int, timeout: Duration = TargetLook.usual) {
         val deadline = TimeSource.Monotonic.markNow() + timeout
         var lastCount = 0
         var lastTree: A11yNode? = null
+        var unread: String?
         while (true) {
-            val tree = app.runtimeSnapshot()
+            val last = deadline.hasPassedNow()
+            val treeJson = app.driver.tree()
+            val tree = app.decodeTree(treeJson)
             lastTree = tree
             val labels = try {
-                app.labelsResolver.resolve(encodeTreeJson(tree), encodeSelectorJson(selector))
+                app.labelsResolver.resolve(treeJson, encodeSelectorJson(selector))
             } catch (e: Exception) {
                 throw ExpectationFailure(
                     code = FailureCode.DRIVER_ERROR,
@@ -105,9 +112,19 @@ class Locator internal constructor(
                 )
             }
             lastCount = labels.size
-            if (lastCount == n) return
-            if (deadline.hasPassedNow()) break
-            kotlinx.coroutines.delay(250.milliseconds)
+            unread = if (n == 0 && lastCount == 0) app.screenReading.unread(treeJson) else null
+            if (lastCount == n && unread == null) return
+            if (last) break
+            delay(POLL_TICK)
+        }
+        if (unread != null) {
+            throw ExpectationFailure(
+                code = FailureCode.SCREEN_NOT_READ,
+                message = "expected 0 matches, but the last look did not read the app's screen: $unread",
+                selectorJson = encodeSelectorJson(selector),
+                visibleElements = lastTree.flatten().take(20),
+                suggestions = listOf("look again once the app is in front"),
+            )
         }
         throw ExpectationFailure(
             code = FailureCode.ASSERTION_FAILED,
@@ -143,11 +160,13 @@ class Locator internal constructor(
         var lastTree: A11yNode? = null
 
         while (true) {
-            val tree = app.runtimeSnapshot()
+            val last = deadline.hasPassedNow()
+            val treeJson = app.driver.tree()
+            val tree = app.decodeTree(treeJson)
             lastTree = tree
             val selectorJson = encodeSelectorJson(selector)
             val matches: List<String> = try {
-                app.resolver.resolve(encodeTreeJson(tree), selectorJson)
+                app.resolver.resolve(treeJson, selectorJson)
             } catch (e: Exception) {
                 throw ExpectationFailure(
                     code = FailureCode.DRIVER_ERROR,
@@ -170,8 +189,8 @@ class Locator internal constructor(
             }
             if (successPredicate(node)) return
 
-            if (deadline.hasPassedNow()) break
-            delay(250.milliseconds)
+            if (last) break
+            delay(POLL_TICK)
         }
 
         throw ExpectationFailure(

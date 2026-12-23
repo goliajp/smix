@@ -14,9 +14,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 
 BASE="${1:-origin/develop}"
-
 # Crates with changed files, derived — not maintained by hand.
-#
 # All four sources matter, and the first version of this script used
 # only the first: run against a just-pushed branch it announced "no
 # crate changes" and reported clean, having skipped the uncommitted fix
@@ -152,6 +150,8 @@ bash scripts/dev/ffi-bindings-fresh.sh || exit 1
 echo "--- runner ports match the wire contract"
 python3 scripts/dev/gen-runner-ports.py --check || exit 1
 python3 scripts/dev/gen-runner-ports.test.py || exit 1
+echo "--- the language SDKs' usual look is the Rust table's"
+python3 scripts/sdk/gen-target-look.py --check || exit 1
 echo "--- selector matrix in the guide"
 python3 scripts/dev/gen-selector-matrix.py --check || exit 1
 
@@ -209,6 +209,7 @@ SOURCE_GATES=(
   fuzz-lockfiles-are-usable fuzz-lockfiles-are-usable.test
   probe-source-since-is-current probe-source-since-is-current.test
   android-a4-verdict.test
+  android-a1-verdict.test
   a-verdict-answers-in-sentences a-verdict-answers-in-sentences.test
   a-gate-without-its-subject a-gate-without-its-subject.test
   known-unstable-scan known-unstable-scan.test
@@ -247,7 +248,9 @@ SOURCE_GATES=(
   discard-ledger
   sizes-only-shrink sizes-only-shrink.test
   wiremock-only-shrinks wiremock-only-shrinks.test
+  one-source-for-the-target-bound one-source-for-the-target-bound.test
   the-schedule-says-what-it-runs the-schedule-says-what-it-runs.test
+  no-shipped-library-names-a-home no-shipped-library-names-a-home.test
 )
 
 for gate in "${SOURCE_GATES[@]}"; do
@@ -326,9 +329,14 @@ bash scripts/lib/flash-verdict.sh --selftest
 # A flow run is judged by the code smix reported, not by the script's rule.
 python3 scripts/dev/a-run-is-judged-by-its-code.py
 python3 scripts/dev/a-run-is-judged-by-its-code.test.py
+python3 scripts/dev/a-read-back-says-which-kind.py
+python3 scripts/dev/a-read-back-says-which-kind.test.py
 # A class drawn with `matches!` over our own enum lets a new variant in silently.
 python3 scripts/dev/a-classification-names-every-variant.py
 python3 scripts/dev/a-classification-names-every-variant.test.py
+# Whose failure a runner read that failed is comes from one translation.
+python3 scripts/dev/a-runner-read-s-cause-is-read-in-one-place.py
+python3 scripts/dev/a-runner-read-s-cause-is-read-in-one-place.test.py
 python3 scripts/dev/a-message-keeps-its-line-joins.py
 python3 scripts/dev/a-message-keeps-its-line-joins.test.py
 # A key name is read in one place; three copies of the table drifted.
@@ -422,8 +430,36 @@ bash scripts/dev/plugin-monitor.test.sh
 # What every e2e answers with its exit code and what the tier makes of it, device-free.
 python3 scripts/dev/an-e2e-says-whether-it-judged.py
 python3 scripts/dev/an-e2e-says-whether-it-judged.test.py
+# A serial adb no longer has reads as not there, not as a failed job.
+python3 scripts/dev/read-back-adb-state.test.py
+# The measurements' raw adb calls go out only to smix's own AVD.
+python3 scripts/dev/read-back-measure-adb.test.py
+# The runner-death measurement reads the fixture's count only with no runner up.
+python3 scripts/dev/read-back-measure-android.test.py
+# The stay-awake check changes the setting only on the AVD it booted.
+python3 scripts/dev/read-back-android-awake.test.py
+# Every read of an emulator's AVD name is timed and written down.
+python3 scripts/dev/avd-name-reads.test.py
+# The route measurements see a value turn back, and say when they cannot.
+python3 scripts/dev/read-back-measure-routes.test.py
+# The iOS measurements print their readings, and unjudged when a control cannot read.
+python3 scripts/dev/read-back-measure-ios.test.py
+# The read-once measurements read what a stand-in device is scripted to do.
+python3 scripts/dev/read-back-measure-once.test.py
+# The boot, reboot, made-device and turn measurements read what they say, and their controls bite.
+python3 scripts/dev/read-back-measure-boot.test.py
+python3 scripts/dev/read-back-measure-made.test.py
+python3 scripts/dev/read-back-measure-turn.test.py
+# A turn series stops cleanly on load, time or an unanswered runner or console.
+python3 scripts/dev/read-back-measure-turn-stop.test.py
+# The device check's capitals field passes only on the settled answer, the checks that accept an unverified answer say which kind, and the smoke chain keeps each link's answer.
+python3 scripts/dev/read-back-rewrites.test.py
+python3 scripts/dev/read-back-outcomes.test.py
+python3 scripts/dev/smoke-chain-e2e.test.py
 # CI's wait for two quick answers of the simulator list in a row, against a stand-in xcrun.
 bash scripts/dev/simctl-list-answers-in-time.selftest.sh
+# Every check of the device read-back script that judges an answer can go red, against kept answers.
+bash scripts/dev/v27.0-c11-what-a-command-says-is-read-back-e2e.test.sh
 bash scripts/release/device-e2e-tier.sh --selftest
 # The release perf gates compile, and what they and the device baseline decide.
 bash scripts/dev/perf-gate-release.sh --compile-only
@@ -439,6 +475,7 @@ python3 scripts/dev/fixture-apk-stamp.py --check --kind ios
 python3 scripts/dev/inline-python-compiles.test.py
 # The dex smix-adb runs on emulators is built from the source beside it.
 python3 scripts/dev/the-shell-dex-is-built-from-its-source.py
+bash scripts/dev/hide-build-paths.test.sh
 # The two-paths gate over recorded payloads, without a runner.
 python3 scripts/dev/two-paths-agree.test.py
 # No runner route can take longer than the host waits for it.

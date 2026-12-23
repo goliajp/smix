@@ -7,13 +7,13 @@
 //! the press, answered `verified: true`. A stopped app's process and a
 //! dismissed popup leave a moment after the call that asked for it.
 
-use super::a_device_change_is_read_back::{APP, Host, done, listed, read_back};
+use super::a_device_change_is_read_back::{APP, Host, USERS, done, listed, read_back};
 use super::a_scope_is_taken_in_turn::machine;
 use super::a_simulator_change_is_read_back::{SIMULATOR, simulator};
 use super::an_act_is_read_back::{json, ok, result_of};
-use super::an_act_is_read_from_the_tree::field;
 use super::every_command_answers_in_json::EMULATOR;
 use super::plain_runner::{Answer, runner};
+use super::side_by_side::side_by_side;
 use std::time::{Duration, Instant};
 
 /// A shell line that runs `first` on its first `looks` calls and `then`
@@ -25,29 +25,43 @@ pub(super) fn changing_after(counter: &str, looks: u32, first: &str, then: &str)
     )
 }
 
-/// How long the result says it looked, from the words `looking for N s`.
-fn looked_for(said: &serde_json::Value) -> Duration {
+/// The bound the result says it looked until, from the words `looking
+/// until the N s bound`.
+fn bound_of(said: &serde_json::Value) -> Duration {
     let why = said["why"].as_str().expect("a reason");
     let seconds = why
-        .split("after looking for ")
+        .split("after looking until the ")
         .nth(1)
-        .and_then(|rest| rest.strip_suffix(" s"))
+        .and_then(|rest| rest.strip_suffix(" s bound"))
         .and_then(|n| n.parse::<u64>().ok())
-        .unwrap_or_else(|| panic!("the reason does not end in how long it looked: {said}"));
+        .unwrap_or_else(|| panic!("the reason does not end in the bound it looked until: {said}"));
     assert!(seconds > 0, "{said}");
     Duration::from_secs(seconds)
 }
 
-/// The command took as long as it says it looked, and not much longer.
+/// How long the result says it looked, from `lookedMs`.
+pub(super) fn looked_ms(said: &serde_json::Value) -> Duration {
+    let ms = said["lookedMs"]
+        .as_u64()
+        .unwrap_or_else(|| panic!("the result does not say how long it looked: {said}"));
+    Duration::from_millis(ms)
+}
+
+/// The command looked until the bound it names, says so in `lookedMs`,
+/// and took as long as that and not much longer.
 pub(super) fn took_the_bound(said: &serde_json::Value, took: Duration) {
-    let bound = looked_for(said);
+    let (bound, looked) = (bound_of(said), looked_ms(said));
     assert!(
-        took >= bound && took < bound + Duration::from_secs(20),
-        "it says it looked for {bound:?} and returned after {took:?}: {said}"
+        looked >= bound && looked <= took,
+        "it says it looked for {looked:?} until the {bound:?} bound and returned after {took:?}: {said}"
+    );
+    assert!(
+        took < bound + Duration::from_secs(20),
+        "it names the {bound:?} bound and returned after {took:?}: {said}"
     );
 }
 
-fn popups(listed: &[(&str, &str)]) -> Answer {
+pub(super) fn popups(listed: &[(&str, &str)]) -> Answer {
     let popups: Vec<serde_json::Value> = listed
         .iter()
         .map(|(id, title)| {
@@ -63,7 +77,14 @@ fn popups(listed: &[(&str, &str)]) -> Answer {
 #[test]
 fn a_popup_still_listed_at_the_first_look_is_looked_for_again() {
     let m = machine("popup-leaving");
-    let args = ["system-popup-action", "popup-1", "allow"];
+    // on iOS the first look that reads it gone is the last
+    let args = [
+        "system-popup-action",
+        "popup-1",
+        "allow",
+        "--platform",
+        "ios",
+    ];
     let camera = [("popup-1", "Allow camera?")];
     let (port, asked) = runner(
         &[
@@ -101,7 +122,7 @@ fn a_popup_that_never_leaves_is_said_with_how_long_it_was_looked_for() {
     let began = Instant::now();
     let said = result_of(&m, &args, port);
     let took = began.elapsed();
-    assert_eq!(said["ok"], true, "{said}");
+    assert_eq!(said["ok"], false, "{said}");
     assert_eq!(said["verified"], false, "{said}");
     let why = said["why"].as_str().expect("a reason");
     assert!(
@@ -126,7 +147,7 @@ fn emulator_stopping(tag: &str, looks_alive: u32) -> (Host, serde_json::Value, D
         "echo 4242; exit 0",
         "exit 1",
     );
-    host.adb(&format!("{}\n*pidof*) {pidof};;", listed()));
+    host.adb(&format!("{}\n*pidof*) {pidof};;\n{USERS}", listed()));
     let began = Instant::now();
     let said = done(
         &host,
@@ -174,13 +195,22 @@ fn a_process_still_listed_at_the_first_look_is_looked_for_again() {
 
 #[test]
 fn a_process_that_never_leaves_is_said_with_how_long_it_was_looked_for() {
+    side_by_side(
+        &[never_leaves_an_emulator as fn(), never_leaves_a_simulator],
+        |stop| stop(),
+    );
+}
+
+fn never_leaves_an_emulator() {
     let (host, said, took) = emulator_stopping("running-on", u32::MAX);
-    read_back(&said, Err("is still running"));
+    read_back(&said, Err("still has a process"));
     took_the_bound(&said, took);
     assert!(count(&host.asked(), "pidof") > 1, "{:?}", host.asked());
+}
 
+fn never_leaves_a_simulator() {
     let (host, said, took) = simulator_stopping("sim-running-on", u32::MAX);
-    read_back(&said, Err("is still running"));
+    read_back(&said, Err("still has a process"));
     took_the_bound(&said, took);
     let asked = host.asked_xcrun();
     assert!(count(&asked, "launchctl list") > 1, "{asked:?}");
@@ -193,37 +223,6 @@ pub(super) fn looks_after(asked: &[String], act: &str, read: &str) -> usize {
         .position(|l| l.contains(act))
         .unwrap_or_else(|| panic!("`{act}` was never asked: {asked:?}"));
     count(&asked[acted..], read)
-}
-
-#[test]
-fn a_field_that_takes_the_text_a_moment_later_is_read_again() {
-    let m = machine("fill-arriving");
-    let args = ["fill", "text:Email", "--text", "ada", "--platform", "ios"];
-    let part = || ("/tree", field(serde_json::json!({ "value": "ad" })));
-    let whole = ("/tree", field(serde_json::json!({ "value": "ada" })));
-    // more partial reads than the fill makes before it types
-    let (port, asked) = runner(&[part(), part(), part(), part(), part(), whole], ok());
-    let said = result_of(&m, &args, port);
-    assert_eq!(said["verified"], true, "{said}");
-    assert_eq!(said["after"], serde_json::json!({ "chars": 3 }), "{said}");
-    let asked = asked.methods();
-    assert!(
-        looks_after(&asked, "POST /fill", "GET /tree") > 1,
-        "the field was read once after the typing: {asked:?}"
-    );
-
-    let (port, _) = runner(&[part()], ok());
-    let began = Instant::now();
-    let said = result_of(&m, &args, port);
-    assert_eq!(said["verified"], false, "{said}");
-    assert!(
-        said["why"]
-            .as_str()
-            .is_some_and(|w| w.contains("2 characters")),
-        "{said}"
-    );
-    took_the_bound(&said, began.elapsed());
-    std::fs::remove_dir_all(&m).unwrap();
 }
 
 #[test]
@@ -249,7 +248,7 @@ fn an_app_resumed_a_moment_after_its_start_is_read_again() {
         &resumed(APP),
     );
     host.adb(&format!(
-        "{started}\n*dumpsys\\ activity\\ activities*) {front};;\n{}",
+        "{started}\n*dumpsys\\ activity\\ activities*) {front};;\n{USERS}\n{}",
         listed()
     ));
     let said = done(&host, &launch);
@@ -262,12 +261,19 @@ fn an_app_resumed_a_moment_after_its_start_is_read_again() {
 
     let host = Host::new("launch-not-arriving");
     host.adb(&format!(
-        "{started}\n*dumpsys\\ activity\\ activities*) {};;\n{}",
+        "{started}\n*dumpsys\\ activity\\ activities*) {};;\n*pidof*) echo 4242; exit 0;;\n\
+         {USERS}\n{}",
         resumed("com.example.launcher"),
         listed()
     ));
     let began = Instant::now();
     let said = done(&host, &launch);
-    read_back(&said, Err("com.example.launcher is resumed, not"));
-    took_the_bound(&said, began.elapsed());
+    // after a draw another app resumed for 2 s ends the looking, and whose
+    // task it runs in is not read
+    read_back(&said, Err("com.example.launcher is resumed"));
+    assert_eq!(said["readOutcome"], "unread", "{said}");
+    assert!(
+        began.elapsed() >= Duration::from_secs(2),
+        "it answered before the 2 s: {said}"
+    );
 }

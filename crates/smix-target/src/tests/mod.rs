@@ -5,8 +5,10 @@ use smix_simctl::registry::{DeviceKind, MergedRegistry, RegisteredSim, SimRegist
 
 use smix_simctl::{DeviceControlError, SimctlDevice};
 
-use crate::{Ask, Host, NoPlatform, Platform, PortFrom, Sources, TargetError};
+use crate::{AdbError, Ask, Host, NoPlatform, Platform, PortFrom, Sources, TargetError};
 
+mod a_list_adb_did_not_give;
+mod a_list_simctl_did_not_give;
 mod an_emulator_here_and_not_answering;
 
 const SIM: &str = "0A000000-0000-4000-8000-000000000001";
@@ -20,17 +22,29 @@ struct Fake {
     /// simctl gives no answer
     simctl_silent: bool,
     adb: Vec<&'static str>,
+    /// adb has not answered when its time is up
+    adb_silent: bool,
     live: Vec<(&'static str, &'static str)>,
     /// every emulator row of `adb devices`: serial, state, the AVD it named
     listed: Vec<(&'static str, &'static str, Option<&'static str>)>,
     /// emulator processes: pid, AVD, console port
     processes: Vec<(u32, &'static str, Option<&'static str>)>,
+    /// what adb gives for that list instead
+    second_look_fails: Option<fn() -> AdbError>,
     asked_listed: AtomicU32,
     asked_sims: AtomicU32,
     asked_adb: AtomicU32,
     asked_live: AtomicU32,
     /// the process table gives no answer
     ps_silent: bool,
+}
+
+fn ran_out() -> AdbError {
+    AdbError::TimedOut {
+        subcommand: "devices".into(),
+        serial: None,
+        after: smix_adb::bounded::SERVER_BOUND,
+    }
 }
 
 impl Sources for &Fake {
@@ -53,29 +67,45 @@ impl Sources for &Fake {
             })
             .collect())
     }
-    fn adb_serials(&self) -> Option<Vec<String>> {
+    fn adb_serials(&self) -> Result<Vec<String>, AdbError> {
         self.asked_adb.fetch_add(1, Relaxed);
-        Some(self.adb.iter().map(|s| s.to_string()).collect())
+        if self.adb_silent {
+            return Err(ran_out());
+        }
+        Ok(self.adb.iter().map(|s| s.to_string()).collect())
     }
-    fn live_emulators(&self) -> Vec<(String, String)> {
+    fn live_emulators(&self) -> Result<Vec<(String, String)>, AdbError> {
         self.asked_live.fetch_add(1, Relaxed);
-        self.live
+        if self.adb_silent {
+            return Err(ran_out());
+        }
+        Ok(self
+            .live
             .iter()
             .map(|(s, a)| (s.to_string(), a.to_string()))
-            .collect()
+            .collect())
     }
-    fn listed_emulators(&self) -> Option<Vec<crate::ListedDevice>> {
+    fn listed_emulators(&self) -> Result<Vec<crate::ListedDevice>, AdbError> {
         self.asked_listed.fetch_add(1, Relaxed);
-        Some(
-            self.listed
-                .iter()
-                .map(|(serial, state, avd)| crate::ListedDevice {
-                    serial: serial.to_string(),
-                    state: state.to_string(),
-                    avd: avd.map(str::to_string),
-                })
-                .collect(),
-        )
+        if let Some(why) = self.second_look_fails {
+            return Err(why());
+        }
+        Ok(self
+            .listed
+            .iter()
+            .map(|(serial, state, avd)| crate::ListedDevice {
+                serial: serial.to_string(),
+                state: state.to_string(),
+                avd: avd.map(str::to_string),
+                // a phone has no AVD to read; only an emulator's can go unread
+                name_unread: (serial.starts_with("emulator-") && avd.is_none()).then(|| {
+                    smix_adb::NameUnread::NoAnswer {
+                        serial: serial.to_string(),
+                        after: smix_adb::AVD_NAME_BOUND,
+                    }
+                }),
+            })
+            .collect())
     }
     fn emulator_processes(&self) -> Vec<crate::EmulatorProcess> {
         self.processes
@@ -125,10 +155,9 @@ fn registry() -> MergedRegistry {
             "runtime": "", "deviceType": "",
         })),
     );
-    MergedRegistry {
-        registry: reg,
-        ..MergedRegistry::default()
-    }
+    let mut view = MergedRegistry::default();
+    view.registry = reg;
+    view
 }
 
 fn host(fake: &Fake) -> Host<&Fake> {
@@ -317,7 +346,7 @@ fn one_host_asks_each_tool_at_most_once() {
         h.address(SIM_UNREGISTERED).unwrap();
         h.address("pixel").unwrap();
         h.names("pixel");
-        h.kind_of("emulator-6600");
+        h.kind_of("emulator-6600").unwrap();
         h.target(&Ask {
             device: Some("emulator-6600"),
             ..Ask::default()

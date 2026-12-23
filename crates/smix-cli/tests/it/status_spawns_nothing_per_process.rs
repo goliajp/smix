@@ -9,7 +9,6 @@
 //! for the listing.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 fn scratch(tag: &str) -> super::scratch::Scratch {
     super::scratch::scratch(&format!("spawns-{tag}"))
@@ -22,16 +21,10 @@ fn shims(dir: &Path, log: &Path, tools: &[&str]) -> PathBuf {
     let bin = dir.join("bin");
     std::fs::create_dir_all(&bin).unwrap();
     for tool in tools {
-        let Ok(out) = Command::new("sh")
-            .args(["-c", &format!("command -v {tool}")])
-            .output()
-        else {
+        let Some(real) = super::xcrun_stand_in::on_host_path(tool) else {
             continue;
         };
-        let real = String::from_utf8_lossy(&out.stdout).trim().to_owned();
-        if real.is_empty() {
-            continue;
-        }
+        let real = real.display();
         let shim = bin.join(tool);
         super::every_command_answers_in_json::executable(
             &shim,
@@ -135,13 +128,13 @@ fn seed_ledger(machine: &Path, simulators: usize) {
 }
 
 /// What one `smix <args>` spawned, and how it ended.
-struct Ran {
-    spawned: Vec<String>,
-    out: std::process::Output,
+pub(super) struct Ran {
+    pub(super) spawned: Vec<String>,
+    pub(super) out: std::process::Output,
 }
 
 impl Ran {
-    fn count(&self, tool: &str) -> usize {
+    pub(super) fn count(&self, tool: &str) -> usize {
         let prefix = format!("{tool} ");
         self.spawned
             .iter()
@@ -151,7 +144,7 @@ impl Ran {
 
     /// The survey of every listening socket and of the sessions, apart
     /// from the one `lsof` per port a runner is asked through.
-    fn surveys(&self) -> (usize, usize) {
+    pub(super) fn surveys(&self) -> (usize, usize) {
         let all_sockets = self
             .spawned
             .iter()
@@ -164,7 +157,13 @@ impl Ran {
 /// Run `smix <args>` over `simulators` simulator ledgers and one
 /// emulator's. `lsof` and `pgrep` are quiet stand-ins; with `host_path`
 /// off, the stand-ins named in `on_path` are the only tools there are.
-fn run(args: &[&str], tag: &str, simulators: usize, on_path: &[&str], host_path: bool) -> Ran {
+pub(super) fn run(
+    args: &[&str],
+    tag: &str,
+    simulators: usize,
+    on_path: &[&str],
+    host_path: bool,
+) -> Ran {
     let dir = scratch(tag);
     let machine = dir.join("machine");
     let work = dir.join("work");
@@ -180,7 +179,7 @@ fn run(args: &[&str], tag: &str, simulators: usize, on_path: &[&str], host_path:
             "{}:{}:{}",
             quiet_bin.display(),
             bin.display(),
-            std::env::var("PATH").unwrap()
+            super::xcrun_stand_in::host_path()
         )
     } else {
         quiet_bin.display().to_string()
@@ -239,11 +238,10 @@ fn check(args: &[&str], tag: &str) {
         .iter()
         .filter(|l| l.starts_with("xcrun simctl list devices"))
         .count();
-    // once where there is an xcrun to ask; a count of zero on a Mac would
-    // mean the stand-in never saw smix's simctl
-    let expected = usize::from(cfg!(target_os = "macos"));
+    // the stand-in xcrun is on every PATH here, Linux included, so a count
+    // of zero would mean the shim never saw smix's simctl
     assert_eq!(
-        lists, expected,
+        lists, 1,
         "smix {args:?} listed simulators {lists} times: {spawned:?}"
     );
 }

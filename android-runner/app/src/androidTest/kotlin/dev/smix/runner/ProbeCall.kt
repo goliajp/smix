@@ -18,23 +18,32 @@ import android.os.Bundle
 /// this build", which is the ordinary case.
 object ProbeCall {
     fun call(ctx: Context, app: String, method: String, extras: Bundle? = null): Bundle? {
-        val uri = Uri.parse("content://$app.smixprobe")
-        val client = ctx.contentResolver.acquireUnstableContentProviderClient(uri)
-            ?: throw IllegalArgumentException("Unknown authority $app.smixprobe")
+        val client = client(ctx, app) ?: throw IllegalArgumentException("Unknown authority $app.smixprobe")
         return client.use { it.call(method, null, extras) }
     }
 
-    /// `app` and its probe library's version when `app` carries a probe
+    private fun client(ctx: Context, app: String) =
+        ctx.contentResolver.acquireUnstableContentProviderClient(Uri.parse("content://$app.smixprobe"))
+
+    /// The tree `app`'s probe gives, or why it gives none. Throws what the
+    /// system or an older probe throws when it is asked.
+    fun tree(ctx: Context, app: String, extras: Bundle? = null): ProbeTree {
+        val client = client(ctx, app) ?: return ProbeTree.NoProbe
+        val said = client.use { it.call("tree", null, extras) }
+        return ProbeTree.of(app, said?.getString("tree"), said?.getString("reason"), said?.getString("error"))
+    }
+
+    /// What `app`'s probe says of itself, when `app` carries a probe
     /// that answers; null for no app, no probe, or one that refuses — what
     /// `/probe` answers `present:false` to.
-    fun hello(ctx: Context, app: String?): Pair<String, String>? {
+    fun hello(ctx: Context, app: String?): ProbeWire.Hello? {
         if (app.isNullOrEmpty()) return null
         val hello = try {
             call(ctx, app, "hello")
         } catch (e: Exception) {
             null
         } ?: return null
-        return app to (hello.getString("library") ?: "?")
+        return ProbeWire.Hello(app, hello.getString("library") ?: "?", hello.getString("unread"))
     }
 
     /// `/probe`'s answer about `app`: whether its probe is there and, when
@@ -56,7 +65,8 @@ object ProbeCall {
                 val pending = idle?.takeIf { it.containsKey("framesPending") }?.getBoolean("framesPending")
                 val roots = hello.getInt("roots", 0)
                 val version = hello.getString("version") ?: "?"
-                RunnerWire.probePresentBody(app, version, roots, quiet, hello.getString("library"), late, pending)
+                val unread = hello.getString("unread")
+                ProbeWire.presentBody(app, version, roots, quiet, hello.getString("library"), late, pending, unread)
             }
         } catch (e: IllegalArgumentException) {
             // Resolving an authority nothing declares throws rather than

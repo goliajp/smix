@@ -8,10 +8,27 @@
 
 package dev.smix.sdk
 
+import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.builtins.ListSerializer
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
+import uniffi.smix.TypedReadFfi
+
+private const val NOT_TAPPED = "was found in the tree and the runner did not find it in its last look, also when its time past the timeout ran out after that look"
+
+private const val NO_FILL_RESOLVER =
+    "fill: this App was given a resolver and no fillResolver. Pass fillResolver to Smix.launchApp: " +
+        "a FillResolver of your own beside your resolver, or neither to use the library's"
+
+/** What a field read after typing into it. */
+typealias TypedRead = TypedReadFfi
+
+/**
+ * The identifier to act by on a tree for a selector, both as JSON; null when
+ * nothing matches.
+ */
+private typealias Pick = (treeJson: String, selectorJson: String) -> String?
 
 /**
  * A handle to a running app on the emulator. All methods are suspend
@@ -27,7 +44,11 @@ class App internal constructor(
     internal val session: Session,
     internal val resolver: SelectorResolver = DefaultFfiResolver,
     internal val labelsResolver: LabelResolver = DefaultFfiLabelsResolver,
+    fillResolver: FillResolver? = null,
+    internal val screenReading: ScreenReading = DefaultFfiScreenReading,
 ) {
+    private val fillResolver: FillResolver? = fillResolver ?: fillResolverBeside(resolver)
+
     // ---- act methods --------------------------------------------------
 
     /**
@@ -35,24 +56,89 @@ class App internal constructor(
      * snapshot via the driver, resolves the selector via the Rust FFI
      * core, picks the first match, and taps it by accessibility id.
      *
+     * The target is looked for until [timeout] is over; `Duration.ZERO`
+     * looks once. The runner looks for the element it names for what is
+     * left of [timeout] after the tree look.
+     *
+     * Throws when the element has no identifier or the runner did not tap it.
      * Throws [ExpectationFailure] with `code = ELEMENT_NOT_FOUND` when the
-     * resolver returns zero matches — populates `visibleElements` with
+     * last look still has zero matches — populates `visibleElements` with
      * the first 20 nodes from the current tree for AI agent diagnosis.
      */
-    suspend fun tap(selector: Selector, timeout: Duration = 5.seconds) {
-        val id = resolveFirstOrThrow(selector)
-        session.tapById(id)
+    suspend fun tap(selector: Selector, timeout: Duration = TargetLook.usual) {
+        val (id, left) = lookForFirst(selector, timeout) { tree, wanted -> identifiers(tree, wanted).firstOrNull() }
+        if (id.isEmpty()) {
+            throw notActedOn(
+                selector,
+                "tap: the element that matched has no identifier, and this binding taps by identifier",
+            )
+        }
+        if (!session.tapById(id, left)) throw notActedOn(selector, "tap: ${encodeSelectorJson(selector)} $NOT_TAPPED")
     }
 
     /**
-     * Resolve [selector], tap to focus, then type [text]. Mirrors
-     * Swift `App.fill`.
+     * Find the field, tap it, empty it, then type. Returns what the field
+     * read. Throws when the element has no identifier, when the tap did not
+     * reach it, when text was still seen in the field after clearing it, when
+     * the keyboard focus was not seen in it, or when it reads other text
+     * with the focus judged in it. A runner older than this SDK can type
+     * without seeing the focus there: unless `focusJudged` is `in` or
+     * `inBox`, the text may then have gone to another field, and the reading
+     * is not `matched`.
+     *
+     * The field is looked for until [timeout] is over; `Duration.ZERO` looks
+     * once. The runner looks for the element it taps for what is left of
+     * [timeout] after the tree look. Emptying the field, typing and reading it
+     * back are not under [timeout]; the runner has its own limits for them.
+     *
+     * Pass [reads] when the field rewrites the typed text and set
+     * [secret] to keep its contents out of failures.
+     *
+     * Throws `DriveException`, with nothing typed, when what it matched
+     * neither is nor holds what smix reads as a text field and another
+     * element carries the same identifier, unless the selector matched a
+     * field with that identifier too.
      */
-    suspend fun fill(selector: Selector, text: String) {
-        val id = resolveFirstOrThrow(selector)
-        session.tapById(id)
-        session.inputText(text)
+    suspend fun fill(
+        selector: Selector,
+        text: String,
+        timeout: Duration = TargetLook.usual,
+        reads: String? = null,
+        secret: Boolean = false,
+    ): TypedRead {
+        if (selector is Selector.Focused) {
+            throw notActedOn(selector, "fill names a field. To type where the keyboard focus is, use inputText")
+        }
+        val named = checkNotNull(fillResolver) { NO_FILL_RESOLVER }
+        val (id, left) = lookForFirst(selector, timeout) { tree, wanted ->
+            try {
+                named.resolve(tree, wanted, secret)
+            } catch (e: Exception) {
+                // JSON it cannot read is told in the words a tap has for it
+                identifiers(tree, wanted)
+                throw e
+            }
+        }
+        if (id.isEmpty()) {
+            throw notActedOn(
+                selector,
+                "fill: the element that matched has no identifier, and this binding names a field " +
+                    "by its identifier. To type where the keyboard focus is, use inputText",
+            )
+        }
+        if (!session.tapById(id, left)) {
+            val said = if (secret) "the element" else encodeSelectorJson(selector)
+            throw notActedOn(selector, "fill: $said $NOT_TAPPED; nothing was typed")
+        }
+        return session.fill(text, tappedId = id, reads = reads, secret = secret)
     }
+
+    /**
+     * Type where the keyboard focus is, after what is there. Clears nothing
+     * and moves no cursor. Returns what the field read.
+     */
+    suspend fun inputText(text: String, reads: String? = null, secret: Boolean = false): TypedRead =
+        session.inputText(text, reads = reads, secret = secret)
 
     suspend fun pressKey(key: KeyName) {
         session.pressKey(key.wireName)
@@ -94,28 +180,56 @@ class App internal constructor(
         session.relaunchApp()
     }
 
+    private fun notActedOn(selector: Selector, message: String) = ExpectationFailure(
+        code = FailureCode.ELEMENT_NOT_FOUND,
+        message = message,
+        selectorJson = encodeSelectorJson(selector),
+    )
+
+    /**
+     * Looks for [selector] again while it is not there, until a look that
+     * began after [timeout] still misses. Any other failure ends the look.
+     * Returns the identifier found and what is left of [timeout], at most the
+     * longest look a tap by id is sent with.
+     */
+    private suspend fun lookForFirst(selector: Selector, timeout: Duration, pick: Pick): Pair<String, Duration> {
+        val began = TimeSource.Monotonic.markNow()
+        val deadline = began + timeout
+        while (true) {
+            val last = deadline.hasPassedNow()
+            try {
+                val id = resolveFirstOrThrow(selector, pick)
+                return id to (timeout - began.elapsedNow()).coerceIn(Duration.ZERO, TargetLook.tapByIdBoundMax)
+            } catch (e: ExpectationFailure) {
+                if (e.code != FailureCode.ELEMENT_NOT_FOUND || last) throw e
+            }
+            delay(POLL_TICK)
+        }
+    }
+
+    private fun identifiers(treeJson: String, selectorJson: String): List<String> = try {
+        resolver.resolve(treeJson, selectorJson)
+    } catch (e: Exception) {
+        throw ExpectationFailure(
+            code = FailureCode.DRIVER_ERROR,
+            message = "FFI resolveSelector raised: ${e.message}",
+            selectorJson = selectorJson,
+        )
+    }
+
     /**
      * Shared snapshot + resolve + first-match-or-throw helper used by
-     * [tap] / [fill]. Returns the matched accessibility id.
+     * [tap] / [fill]. Returns the accessibility id [pick] gives.
      *
      * `driver.tree()` returns the tree already as a JSON string in the
      * exact shape the resolver takes, so it is fed straight to the
      * resolver with no re-encode; the tree is only decoded on the miss
      * path, to populate `visibleElements`.
      */
-    internal suspend fun resolveFirstOrThrow(selector: Selector): String {
+    private suspend fun resolveFirstOrThrow(selector: Selector, pick: Pick): String {
         val treeJson = driver.tree()
         val selectorJson = encodeSelectorJson(selector)
-        val matches: List<String> = try {
-            resolver.resolve(treeJson, selectorJson)
-        } catch (e: Exception) {
-            throw ExpectationFailure(
-                code = FailureCode.DRIVER_ERROR,
-                message = "FFI resolveSelector raised: ${e.message}",
-                selectorJson = selectorJson,
-            )
-        }
-        val firstId = matches.firstOrNull()
+        val firstId = pick(treeJson, selectorJson)
         if (firstId == null) {
             val tree = decodeTree(treeJson)
             throw ExpectationFailure(
@@ -151,9 +265,6 @@ class App internal constructor(
     fun find(selector: Selector): Locator = Locator(this, selector)
 
     suspend fun tree(): A11yNode = decodeTree(driver.tree())
-
-    /** Internal helper used by [Locator] — snapshot + decode the tree. */
-    internal suspend fun runtimeSnapshot(): A11yNode = decodeTree(driver.tree())
 
     /** Collect system popup windows (permission prompts / system alerts). */
     suspend fun systemPopups(): List<SystemPopup> {

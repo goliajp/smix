@@ -72,14 +72,27 @@ object Orientation {
         else -> null
     }
 
-    /// What a rotation that did not take saw, for the refusal. `left` is
-    /// how often the display read as asked and then read otherwise.
-    fun didNotTakeSaw(rotation: Int, want: Int, foreground: String?, requested: Int?, left: Int = 0): String {
+    /// What a rotation that did not take saw, for the refusal: `rotation`
+    /// is null where no look finished. `left` is
+    /// how often the display read as asked and then read otherwise, and
+    /// `before` what the look before the last read.
+    fun didNotTakeSaw(
+        rotation: Int?,
+        want: Int,
+        foreground: String?,
+        requested: Int?,
+        left: Int = 0,
+        before: Int? = null,
+    ): String {
         val app = foreground ?: "the app in front"
-        val stayed = if (left == 0) {
-            "the display stayed at rotation $rotation (asked for $want)"
-        } else {
-            "the display read rotation $want and did not stay there: it reads $rotation (asked for $want)"
+        val stayed = when {
+            rotation == null -> "no look at the display's rotation finished (asked for $want)"
+            left > 0 ->
+                "the display read rotation $want and did not stay there: it reads $rotation (asked for $want)"
+            before != null && before != rotation ->
+                "the display read rotation $before at one look and $rotation at the next (asked for $want)"
+            before == null -> "the display read rotation $rotation at its only look (asked for $want)"
+            else -> "the display stayed at rotation $rotation (asked for $want)"
         }
         val fixed = requested?.let { fixedName(it) }
         return if (fixed != null) {

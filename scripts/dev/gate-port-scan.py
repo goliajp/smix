@@ -63,7 +63,7 @@ SCRIPTS = os.path.join(ROOT, "scripts")
 RUNNER_COMMANDS = {
     "runner up", "runner down", "runner supervise", "runner cycle",
     "capsule up", "capsule down", "down", "doctor", "run",
-    "tap", "find", "wait-for", "fill", "press-key", "swipe", "pinch", "rotate-crown", "long-press", "drag", "hover", "window-size",
+    "tap", "find", "wait-for", "fill", "clear", "press-key", "swipe", "pinch", "rotate-crown", "long-press", "drag", "hover", "window-size",
     "scroll", "hide-keyboard", "tree", "describe", "system-popups",
     "system-popup-action", "authoring suggest", "authoring capture-tree",
     "authoring diff-tree", "authoring sample-tree", "authoring capture-taps", "diagnostic dump",

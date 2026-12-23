@@ -98,3 +98,18 @@ fn not_equal_is_the_negation_of_equal() {
         Value::Bool(false)
     );
 }
+
+#[test]
+fn a_context_printed_for_debugging_names_its_variables_and_not_their_values() {
+    let mut ctx = ctx_with(&[
+        ("token", Value::String("hunter2-token".to_string())),
+        ("count", Value::Number(4.0)),
+        ("blank", Value::String(String::new())),
+    ]);
+    ctx.env.insert("E2E_PW".into(), "hunter2-secret".into());
+    let said = format!("{ctx:?}");
+    assert!(!said.contains("hunter2"), "{said}");
+    for other in ["token", "Number(4.0)", "E2E_PW", "String(\"\")"] {
+        assert!(said.contains(other), "{other} is missing: {said}");
+    }
+}

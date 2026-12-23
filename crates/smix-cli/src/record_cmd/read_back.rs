@@ -5,7 +5,9 @@
 use super::{Recording, recording_of};
 use crate::cmd::host_read_back::{Object, device};
 use crate::outcome::{Verified, changes, fields};
+use smix_error::Cause;
 use smix_lease::store;
+use smix_runner_wire::ReadValue;
 
 /// The recorder a stop was sent to: its pid, and whether the process
 /// table still has it afterwards.
@@ -24,7 +26,7 @@ fn recorded(
         Err(e) => {
             return (
                 None,
-                Verified::No(format!("the ledger could not be read afterwards: {e}")),
+                Verified::unread(format!("the ledger could not be read afterwards: {e}")),
             );
         }
     };
@@ -44,28 +46,42 @@ fn recorded(
     let verified = match (output, &found) {
         (None, Recording::None) => match stopped {
             None | Some((_, Ok(false))) => Verified::read_as_asked(&found),
-            Some((pid, Ok(true))) => Verified::No(format!(
-                "the recorder (pid {pid}) is still running after it was stopped"
-            )),
-            Some((pid, Err(why))) => Verified::No(format!(
+            Some((pid, Ok(true))) => Verified::differs(
+                Cause::Host,
+                ReadValue::of(true.into()),
+                format!("the recorder (pid {pid}) is still running after it was stopped"),
+            ),
+            Some((pid, Err(why))) => Verified::unread(format!(
                 "whether the recorder (pid {pid}) still runs could not be read: {why}"
             )),
         },
         (
             None,
             Recording::Live { .. } | Recording::LeftBehind { .. } | Recording::Unverifiable { .. },
-        ) => Verified::No("the ledger still holds a recording row".into()),
+        ) => Verified::differs(
+            Cause::Smix,
+            ReadValue::flag(true),
+            "the ledger still holds a recording row",
+        ),
         (Some(asked), Recording::Live { path, .. }) if *path == asked => {
             Verified::read_as_asked(path)
         }
-        (Some(_), Recording::Live { path, .. }) => Verified::No(format!(
-            "the ledger's recording writes to {path}, not the file asked for"
-        )),
-        (Some(_), Recording::None) => Verified::No("the ledger holds no recording row".into()),
-        (Some(_), Recording::LeftBehind { pid, .. }) => Verified::No(format!(
-            "the recorder the ledger names (pid {pid}) is not running"
-        )),
-        (Some(_), Recording::Unverifiable { pid, why, .. }) => Verified::No(format!(
+        (Some(_), Recording::Live { path, .. }) => Verified::differs(
+            Cause::Smix,
+            ReadValue::of((*path).into()),
+            format!("the ledger's recording writes to {path}, not the file asked for"),
+        ),
+        (Some(_), Recording::None) => Verified::differs(
+            Cause::Smix,
+            ReadValue::flag(false),
+            "the ledger holds no recording row",
+        ),
+        (Some(_), Recording::LeftBehind { pid, .. }) => Verified::differs(
+            Cause::Host,
+            ReadValue::of(false.into()),
+            format!("the recorder the ledger names (pid {pid}) is not running"),
+        ),
+        (Some(_), Recording::Unverifiable { pid, why, .. }) => Verified::unread(format!(
             "whether the recorder (pid {pid}) is running could not be read: {why}"
         )),
     };
@@ -130,10 +146,7 @@ mod tests {
     }
 
     fn why(verified: &Verified) -> &str {
-        match verified {
-            Verified::No(why) => why,
-            Verified::Yes(_) => panic!("verified"),
-        }
+        verified.why().expect("verified")
     }
 
     #[test]
@@ -200,6 +213,15 @@ mod tests {
         assert_eq!(
             after,
             Some(fields!({ "recording": false, "pid": 4242, "running": null }))
+        );
+    }
+
+    #[test]
+    fn a_recorder_still_running_after_the_stop_fails_it() {
+        let (_, verified) = recorded(Ok(None), None, Some((4242, Ok(true))));
+        crate::outcome::held::result_fails_on_what_it_read(
+            changes::RECORD_STOP.done(None, verified),
+            "record stop",
         );
     }
 }

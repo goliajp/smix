@@ -1,4 +1,5 @@
 use super::*;
+use smix_driver::{Platform, bring_up};
 
 /// Tap, then take one frame — the one implementation of that order.
 ///
@@ -16,12 +17,13 @@ use super::*;
 pub async fn tap_then_capture_with(
     driver: &dyn smix_driver::Driver,
     selector: &Selector,
+    look_for: std::time::Duration,
 ) -> Result<(ActOutcome, CapturedAfterTap), ExpectationFailure> {
     // Tap first, and let a failed tap end it here. A frame taken after a
     // tap that did not land is the most misleading thing in this kind of
     // debugging: it looks like evidence, and it is a picture of the
     // screen nothing happened on.
-    let outcome = driver.tap(selector, None).await?;
+    let outcome = driver.tap_for(selector, None, look_for).await?;
     let tapped_at = std::time::Instant::now();
     let runner = driver.runner_client().ok_or_else(|| {
         ExpectationFailure::new(FailureInit {
@@ -40,13 +42,14 @@ pub async fn tap_then_capture_with(
                     "tap-then-capture: the tap landed and the runner answered \
                      `{e}`. That runner predates the /screenshot route."
                 ),
-                hint: Some(
-                    "bring the runner up again so it matches this smix — \
-                     `smix runner up --device <device> --platform android` reinstalls \
-                     it from the sources this binary ships with"
-                        .into(),
-                ),
-                ..FailureInit::caused_by(smix_error::Cause::Host)
+                hint: Some(format!(
+                    "bring up the runner this smix ships: {}",
+                    match driver.platform() {
+                        Platform::Ios => bring_up::REPLACE_RUNNER_IOS,
+                        Platform::Android => bring_up::REPLACE_RUNNER_ANDROID,
+                    }
+                )),
+                ..FailureInit::caused_by(smix_driver::transport_cause(&e))
             });
         }
         smix_driver::transport_to_failure(e)
@@ -69,7 +72,7 @@ pub async fn tap_then_capture_with(
 /// before the route existed, which is a reinstall. Telling someone with
 /// a black screen to reinstall the runner sends them to the wrong half
 /// of the problem.
-fn screenshot_route_absent(err: &smix_runner_client::RunnerTransportError) -> bool {
+pub(crate) fn screenshot_route_absent(err: &smix_runner_client::RunnerTransportError) -> bool {
     matches!(
         err,
         smix_runner_client::RunnerTransportError::NonSuccessStatus { endpoint, status, .. }

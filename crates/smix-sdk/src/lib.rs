@@ -4,7 +4,7 @@
 //! an ergonomic Rust API.
 //!
 //! ```no_run
-//! use smix_sdk::{App, text};
+//! use smix_sdk::{App, TargetLook, text};
 //! use std::time::Duration;
 //!
 //! # async fn demo() -> Result<(), smix_sdk::ExpectationFailure> {
@@ -12,8 +12,8 @@
 //! let app = App::connect_to_runner(22087, Some(&udid)).await?;
 //! app.launch("com.example.app").await?;
 //! app.wait_for(&text("Login"), Duration::from_secs(5)).await?;
-//! app.tap(&text("Login")).await?;
-//! app.fill(&text("Email"), "user@example.com").await?;
+//! app.tap(&text("Login"), TargetLook::usual()).await?;
+//! app.fill(&text("Email"), "user@example.com", TargetLook::usual()).await?;
 //! app.press_key(smix_sdk::KeyName::Return).await?;
 //! # Ok(())
 //! # }
@@ -27,7 +27,6 @@
 mod device_parts;
 mod drag;
 mod launch_env;
-mod stop_before_launch;
 pub use launch_env::LaunchAppOptions;
 pub(crate) mod png_gray;
 mod point_touch;
@@ -46,9 +45,13 @@ pub mod quiescence;
 pub mod issued_ledger;
 
 mod keyboard_note;
+mod orientation;
+mod read_note;
 mod set_text;
 pub use issued_ledger::{IssuedAction, IssuedKind, IssuedLedger};
 pub use keyboard_note::keyboard_minimized_note;
+pub use orientation::MaestroOrientation;
+pub use read_note::ReadNote;
 
 // DeviceControl trait + cross-platform Permission enum + iOS impl.
 // Two-trait architecture pair with smix-driver::Driver.
@@ -56,6 +59,7 @@ pub mod device_control;
 mod failure_of_device;
 mod permission_name;
 pub use failure_of_device::simctl_to_failure;
+pub mod consent;
 pub mod devicectl_device;
 pub mod ios_device;
 pub mod leased;
@@ -71,6 +75,7 @@ pub mod android_notifications;
 mod android_permission;
 pub mod android_push;
 mod android_refusal;
+pub mod android_signal;
 mod great_circle;
 mod ios_permission;
 pub use android_device::{
@@ -89,7 +94,11 @@ mod launch_fresh_plan;
 mod screenshot_assert;
 mod session;
 mod tap_capture;
+pub mod target_looked;
 pub use absence::*;
+mod clear;
+mod key_events_hint;
+pub use key_events_hint::key_events_hint;
 pub use launch_fresh_plan::*;
 pub use screenshot_assert::*;
 pub use session::*;
@@ -99,10 +108,13 @@ mod app {
     mod device;
     mod gesture;
     mod lifecycle;
+    pub mod lifecycle_read;
     mod read;
     mod touch;
     mod wait;
 }
+
+pub use app::lifecycle_read;
 
 use std::time::Duration;
 
@@ -125,11 +137,18 @@ pub use smix_driver::looked;
 /// stands between `--device` and acting on somebody else's machine.
 pub use smix_driver::port_owner;
 pub use smix_driver::{
-    ActOutcome, ActVerdict, AfterKey, AndroidDriver, HitElement, HttpRunnerClient, IncludeScope,
-    KeyPressed, OcrFrame, RunnerTransportError, ScrollUntil, SimctlDriver, SystemPopup, TapMode,
-    tv_swipe,
+    ActOutcome, ActVerdict, AfterKey, AndroidDriver, BackPressed, HitElement, HttpRunnerClient,
+    IncludeScope, KeyAsks, KeyPressed, KeyRead, OcrFrame, RunnerTransportError, ScrollUntil,
+    SimctlDriver, SystemPopup, TapMode, TargetLook, tv_swipe,
 };
-pub use smix_error::{Cause, FailureCode, edit_distance, mask_secret, similarity};
+pub use smix_driver::{
+    ClearRead, Cleared, ClearedBy, FocusJudged, Held, IdentifiedBy, PlaceTap, ReadOutcome,
+    ReadValue, TypedAsk, TypedRead,
+};
+pub use smix_error::{
+    Cause, FailureCode, edit_distance, mask_declared_field, mask_declared_secret, mask_secret,
+    similarity,
+};
 pub use smix_input::{KeyName, SwipeDirection};
 pub use smix_screen::{
     A11yNode, Bounds, ElementSummary, Movement, Rect, Role, ScreenDescription, bounds_moved,
@@ -146,35 +165,6 @@ pub use smix_simctl::surface_capture::CapturedFrame;
 pub use smix_simctl::{
     Appearance, DeviceControlError, LaunchResult, SimctlClient, SimctlPermission,
 };
-
-/// Maestro `setOrientation: <variant>` literal enum.
-/// `landscape` yaml alias normalizes to `LandscapeLeft` at the parser
-/// layer (same as maestro default). 1:1 mirrors `smix_driver::Orientation`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum MaestroOrientation {
-    /// Standard upright portrait.
-    Portrait,
-    /// Upside-down portrait.
-    PortraitUpsideDown,
-    /// Landscape with home indicator to the right (the default for
-    /// `landscape` alias).
-    LandscapeLeft,
-    /// Landscape with home indicator to the left.
-    LandscapeRight,
-}
-
-impl MaestroOrientation {
-    /// 1:1 forward into the driver-level [`smix_driver::Orientation`].
-    pub fn to_driver(self) -> smix_driver::Orientation {
-        match self {
-            Self::Portrait => smix_driver::Orientation::Portrait,
-            Self::PortraitUpsideDown => smix_driver::Orientation::PortraitUpsideDown,
-            Self::LandscapeLeft => smix_driver::Orientation::LandscapeLeft,
-            Self::LandscapeRight => smix_driver::Orientation::LandscapeRight,
-        }
-    }
-}
 
 /// Maestro yaml `permissions:` action — controls iOS privacy state per bundle.
 /// Maestro yaml parity:
@@ -205,71 +195,8 @@ pub enum ResetAppDataWaitFor {
     Sleep(u64),
 }
 
-// -------------------- selector helpers (ergonomic factories) --------
-
-/// `text("Login")` shortcut. Mirrors TS `{ text: 'Login' }` shorthand.
-#[must_use]
-pub fn text<S: Into<String>>(s: S) -> Selector {
-    Selector::Text {
-        text: Pattern::text(s),
-        modifiers: Modifiers::default(),
-    }
-}
-
-/// `text_regex("^Lo")` shortcut.
-#[must_use]
-pub fn text_regex<S: Into<String>>(p: S) -> Selector {
-    Selector::Text {
-        text: Pattern::regex(p),
-        modifiers: Modifiers::default(),
-    }
-}
-
-/// `id("btn-x")` shortcut.
-#[must_use]
-pub fn id<S: Into<String>>(s: S) -> Selector {
-    Selector::Id {
-        id: s.into(),
-        modifiers: Modifiers::default(),
-    }
-}
-
-/// `label("Settings")` shortcut.
-#[must_use]
-pub fn label<S: Into<String>>(s: S) -> Selector {
-    Selector::Label {
-        label: s.into(),
-        modifiers: Modifiers::default(),
-    }
-}
-
-/// `role(Role::Button)` shortcut.
-#[must_use]
-pub fn role(r: Role) -> Selector {
-    Selector::Role {
-        role: r,
-        name: None,
-        modifiers: Modifiers::default(),
-    }
-}
-
-/// `role_named(Role::Button, "Submit")` shortcut.
-#[must_use]
-pub fn role_named<S: Into<String>>(r: Role, name: S) -> Selector {
-    Selector::Role {
-        role: r,
-        name: Some(Pattern::text(name)),
-        modifiers: Modifiers::default(),
-    }
-}
-
-/// `focused()` shortcut.
-#[must_use]
-pub fn focused() -> Selector {
-    Selector::Focused {
-        focused: True(true),
-    }
-}
+mod selectors;
+pub use selectors::{focused, id, label, role, role_named, text, text_regex};
 
 // -------------------- App ------------------------------------------------
 
@@ -287,6 +214,7 @@ pub struct App {
     /// which is reconciled against EventRecorder 1018 focus-change events.
     /// Capacity LRU 1024.
     ledger: IssuedLedger,
+    last_read: read_note::LastRead,
     /// v2 break #3: `assert_screenshot` strict-mode override, injected by
     /// the CLI from `.smix/config.yaml switches.assertScreenshotNoAutorecord`.
     /// `Some` wins; `None` (non-CLI callers) falls back to the
@@ -308,6 +236,8 @@ pub struct App {
     /// the MCP server — announce their sessions, and so refuse to run
     /// over each other.
     lease: Option<LeaseHold>,
+    /// What the launch and stop reads ask; the device itself when `None`.
+    reads: Option<std::sync::Arc<dyn lifecycle_read::LifecycleReads>>,
 }
 
 /// Proof that an `App` holds a device's lease, and what it needs to give
@@ -321,6 +251,8 @@ pub struct App {
 struct LeaseHold {
     lease_dir: smix_lease::store::LeaseDir,
     device_id: String,
+    /// What another session had left running, which a release keeps.
+    adopted: leased::Adopted,
 }
 
 /// How far past the requested hold to keep capturing.

@@ -36,7 +36,19 @@ pub async fn notice(noticed_by: &str) {
     if ids.is_empty() {
         return;
     }
-    let live = ask_what_is_here(&ids).await;
+    let (live, unread) = ask_what_is_here(&ids).await;
+    let not_checked = [
+        ("simulators", "simctl", unread.simulators),
+        ("Android devices", "adb", unread.android),
+    ];
+    for (devices, tool, why) in not_checked {
+        if let Some(why) = why {
+            eprintln!(
+                "warning: could not check whether the {devices} this machine has ledgers \
+                 for are still here: {tool} could not list them ({why})"
+            );
+        }
+    }
     for id in ids {
         if let Err(e) = notice_one(&leases, &id, &live, noticed_by) {
             eprintln!("warning: could not check whether {id} is still here: {e}");
@@ -91,6 +103,7 @@ pub(crate) fn noticed_before(cmd: &crate::Cmd) -> bool {
         | Cmd::Find(..)
         | Cmd::WaitFor(..)
         | Cmd::Fill(..)
+        | Cmd::Clear(..)
         | Cmd::PressKey(..)
         | Cmd::Swipe(..)
         | Cmd::Pinch(..)
@@ -114,31 +127,78 @@ pub(crate) fn noticed_before(cmd: &crate::Cmd) -> bool {
 /// What adb and simctl say is here. Each is asked only when a ledger
 /// names a device of its kind; each answers `None` when it could not be
 /// asked, which `presence` reads as "cannot tell", never as "gone".
-pub(crate) async fn ask_what_is_here(ids: &[String]) -> LiveDevices {
+/// Beside them, what stopped each: [`notice`] says it, once a command.
+pub(crate) async fn ask_what_is_here(ids: &[String]) -> (LiveDevices, Unread) {
     let wants_apple = ids.iter().any(|id| smix_simctl::registry::is_udid(id));
     let wants_adb = ids.iter().any(|id| !smix_simctl::registry::is_udid(id));
-    let adb = wants_adb
-        .then(|| smix_adb::AdbClient::new().live_devices())
-        .flatten()
-        .map(|ds| {
-            ds.into_iter()
-                .map(|(serial, avd)| AdbDevice { serial, avd })
-                .collect()
-        });
-    let simulators = if wants_apple {
-        crate::host_view::simulators().await.ok().map(|ds| {
-            ds.iter()
-                .map(|d| (d.udid.clone(), d.state == "Booted"))
-                .collect()
-        })
+    let (adb, android) = if wants_adb {
+        listed_by_adb()
     } else {
-        None
+        (None, None)
+    };
+    let adb = adb.map(|ds| {
+        ds.into_iter()
+            .map(|d| {
+                // judged present on its serial alone, which is said
+                if let Some(why) = d.name_unread.filter(|_| ids.contains(&d.serial)) {
+                    eprintln!(
+                        "warning: whether {} is still the AVD its ledger names \
+                             could not be checked: {why}",
+                        d.serial
+                    );
+                }
+                AdbDevice {
+                    serial: d.serial,
+                    avd: d.avd,
+                }
+            })
+            .collect()
+    });
+    let (simulators, unread) = if wants_apple {
+        match crate::host_view::simulators().await {
+            Ok(ds) => {
+                let on = ds.iter().map(|d| (d.udid.clone(), d.state == "Booted"));
+                (Some(on.collect()), None)
+            }
+            Err(e) => (None, Some(e)),
+        }
+    } else {
+        (None, None)
     };
     let consoles = consoles_off_adb(ids, adb.as_deref());
-    LiveDevices {
+    let live = LiveDevices {
         adb,
         simulators,
         consoles,
+    };
+    let simulators = unread.map(ToString::to_string);
+    (
+        live,
+        Unread {
+            simulators,
+            android,
+        },
+    )
+}
+
+/// What stopped simctl and adb from giving their lists, in their words.
+pub(crate) struct Unread {
+    simulators: Option<String>,
+    android: Option<String>,
+}
+
+/// The devices adb lists, or what stopped it; neither on a machine with no
+/// adb, which can tell nothing of the devices it had. A list that was not
+/// read is not asked for again by this command.
+fn listed_by_adb() -> (Option<Vec<smix_adb::ListedDevice>>, Option<String>) {
+    let host = crate::host::host();
+    if let Some(why) = host.adb_unread() {
+        return (None, Some(why.to_string()));
+    }
+    match smix_adb::AdbClient::new().listed_devices() {
+        Ok(listed) => (Some(listed), None),
+        Err(e) if e.is_absent() => (None, None),
+        Err(e) => (None, Some(host.adb_gave_no_list(e).to_string())),
     }
 }
 
@@ -232,11 +292,9 @@ mod tests {
 
     #[test]
     fn the_device_verbs_compare_the_ledgers_first_and_the_others_do_not() {
-        use clap::Parser;
         let noticed = |args: &[&str]| {
-            let cli =
-                crate::Cli::try_parse_from(std::iter::once("smix").chain(args.iter().copied()))
-                    .unwrap_or_else(|e| panic!("{args:?}: {e}"));
+            let cli = crate::args::parsed::cli(std::iter::once("smix").chain(args.iter().copied()))
+                .unwrap_or_else(|e| panic!("{args:?}: {e}"));
             noticed_before(&cli.cmd)
         };
         for args in [

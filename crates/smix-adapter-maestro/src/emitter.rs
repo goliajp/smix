@@ -15,6 +15,7 @@
 
 mod stays;
 mod steps;
+mod typing;
 use steps::*;
 
 use crate::Step;
@@ -74,7 +75,9 @@ fn emit_step(step: &Step) -> Result<Value, EmitError> {
         Step::InputText(..)
         | Step::InputTextInto(..)
         | Step::SetText(..)
-        | Step::Back(..)
+        | Step::InputSecret(..)
+        | Step::PasteText(..) => typing::emit_typing_step(step),
+        Step::Back(..)
         | Step::PressKey(..)
         | Step::PressKeyCombo(..)
         | Step::EraseText(..)

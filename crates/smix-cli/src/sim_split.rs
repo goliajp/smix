@@ -1,18 +1,24 @@
 //! `smix sim split`: two apps side by side on an emulator, at a chosen
 //! share of the screen, and back to one.
 
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use smix_adb::{AdbClient, Bounds, Stacks, split_pair};
 use smix_sdk::device_control::DeviceControl;
 
 use crate::CliError;
 use crate::outcome::Verified;
+use crate::outcome::looked::{self, AtDeadline};
 use result::Said;
+use serde_json::json;
+use settle::{LastLooks, POLL, SETTLE_WITHIN, arrangement, came_to_rest, in_words, settle};
+use smix_driver::looked::Unverified;
 use smix_error::Cause;
+use smix_runner_wire::ReadValue;
 
 mod leave;
 mod result;
+mod settle;
 
 /// What the command line said.
 #[derive(clap::Args, Debug)]
@@ -115,24 +121,22 @@ async fn split(args: &SplitArgs, serial: &str) -> Result<Said, CliError> {
     let wanted =
         |s: &Stacks| split_pair(s).filter(|(a, b)| a.package == primary && b.package == other);
     // sent from here on: what does not read as asked is said, not failed
-    let unread = |why: String| {
+    let not_split = |not: Unverified| {
         println!("split on {serial}: {primary} | {other} was asked for");
-        Ok(Said::unread(result::unsplit(), why))
+        Ok(Said::not_split(result::unsplit(), not))
     };
-    let Some(mut now) = settle(&adb, serial, |s| wanted(s).is_some()).await? else {
-        return unread(format!(
-            "{serial} did not split into {primary} | {other}: Android 12L or later \
-             with a large screen is needed, and both apps must be resizable"
-        ));
+    let mut now = match settle(&adb, serial, |s| wanted(s).is_some()).await? {
+        Ok(now) => now,
+        Err(looks) => return not_split(did_not_split(serial, primary, &other, &looks)),
     };
     if let Some(ratio) = args.ratio {
         now = match drag_divider(&adb, serial, &now, ratio).await? {
             Ok(now) => now,
-            Err(why) => return unread(why),
+            Err(not) => return not_split(not),
         };
     }
     let Some((a, b)) = wanted(&now) else {
-        return unread(format!("{serial} is no longer split"));
+        return not_split(no_longer_split(serial, &now));
     };
     let screen = now.screen.unwrap_or(a.bounds);
     let dp = Dp::of(&adb, serial).await?;
@@ -145,19 +149,54 @@ async fn split(args: &SplitArgs, serial: &str) -> Result<Said, CliError> {
         dp.size(&b.bounds)
     );
     let got = share(&a.bounds, &screen);
-    let verified = match args.ratio {
-        Some(ratio) if (got - ratio).abs() > RATIO_SLACK => Verified::No(format!(
-            "the divider stopped at {got:.2} of the screen, not {ratio:.2}: this \
-             device lets it stop only at certain points (1/3, 1/2 and 2/3 on a \
-             stock tablet); the screen is left split as printed above"
-        )),
-        Some(_) | None => Verified::read_as_asked(&got),
-    };
     Ok(Said {
         before: result::unsplit(),
         after: Some(result::split(&a.package, &b.package, got)),
-        verified,
+        verified: share_said(got, args.ratio),
     })
+}
+
+fn did_not_split(serial: &str, primary: &str, other: &str, looks: &LastLooks) -> Unverified {
+    looks.judged(|at| {
+        let read = match at {
+            AtDeadline::Same | AtDeadline::OneLook => String::new(),
+            AtDeadline::Changed(older) => format!(
+                " (it reads {})",
+                looked::at_two_looks(in_words(older), in_words(&looks.last))
+            ),
+        };
+        format!(
+            "{serial} did not split into {primary} | {other}{read}: Android 12L or later with a \
+             large screen is needed, and both apps must be resizable"
+        )
+    })
+}
+
+/// Said of a divider that came to rest, so of two looks that read the same.
+fn no_longer_split(serial: &str, now: &Stacks) -> Unverified {
+    Unverified::differs(
+        Cause::Device,
+        arrangement(now),
+        format!(
+            "{serial} is no longer split as asked: it reads {}",
+            in_words(now)
+        ),
+    )
+}
+
+fn share_said(got: f64, asked: Option<f64>) -> Verified {
+    match asked {
+        Some(ratio) if (got - ratio).abs() > RATIO_SLACK => Verified::differs(
+            Cause::Device,
+            ReadValue::of(json!({"primaryShare": (got * 100.0).round() / 100.0})),
+            format!(
+                "the divider stopped at {got:.2} of the screen, not {ratio:.2}: this \
+                 device lets it stop only at certain points (1/3, 1/2 and 2/3 on a \
+                 stock tablet); the screen is left split as printed above"
+            ),
+        ),
+        Some(_) | None => Verified::read_as_asked(&got),
+    }
 }
 
 /// The app in front, when it is one that can share the screen with
@@ -223,7 +262,7 @@ async fn drag_divider(
     serial: &str,
     now: &Stacks,
     ratio: f64,
-) -> Result<Result<Stacks, String>, CliError> {
+) -> Result<Result<Stacks, Unverified>, CliError> {
     let ((a, b), screen) = split_pair(now)
         .zip(now.screen)
         .ok_or_else(|| CliError::said(Cause::Device, format!("{serial} is no longer split")))?;
@@ -251,43 +290,8 @@ async fn drag_divider(
     adb.drag_touch(serial, from, to, 1200)
         .await
         .map_err(CliError::adb)?;
-    let mut last = stacks(adb, serial).await?;
-    let started = Instant::now();
-    while started.elapsed() < SETTLE_WITHIN {
-        tokio::time::sleep(POLL).await;
-        let next = stacks(adb, serial).await?;
-        if split_pair(&next) == split_pair(&last) {
-            return Ok(Ok(next));
-        }
-        last = next;
-    }
-    Ok(Err(format!(
-        "the divider on {serial} was still moving {}s after the drag",
-        SETTLE_WITHIN.as_secs()
-    )))
-}
-
-const SETTLE_WITHIN: Duration = Duration::from_secs(10);
-const POLL: Duration = Duration::from_millis(300);
-
-/// Read the tasks until `done` holds, or `None` when it does not within
-/// [`SETTLE_WITHIN`].
-async fn settle(
-    adb: &AdbClient,
-    serial: &str,
-    done: impl Fn(&Stacks) -> bool,
-) -> Result<Option<Stacks>, CliError> {
-    let started = Instant::now();
-    loop {
-        let now = stacks(adb, serial).await?;
-        if done(&now) {
-            return Ok(Some(now));
-        }
-        if started.elapsed() >= SETTLE_WITHIN {
-            return Ok(None);
-        }
-        tokio::time::sleep(POLL).await;
-    }
+    let first = stacks(adb, serial).await?;
+    came_to_rest(serial, first, || stacks(adb, serial), SETTLE_WITHIN).await
 }
 
 async fn stacks(adb: &AdbClient, serial: &str) -> Result<Stacks, CliError> {
@@ -400,5 +404,42 @@ mod tests {
     #[test]
     fn dp_is_pixels_at_160_per_inch() {
         assert_eq!(Dp(320).size(&b(0, 0, 834, 1600)), "417x800dp");
+    }
+
+    #[test]
+    fn split_mismatches_keep_the_observed_values() {
+        let unsplit = || settle::tests::screen(vec![settle::tests::task(1, "app.a", 0, 1000)]);
+        let looks = LastLooks {
+            last: unsplit(),
+            previous: Some(unsplit()),
+        };
+        let not_split = || ReadValue::of(json!({"split": false}));
+        let cases = [
+            (
+                did_not_split("serial", "app.a", "app.b", &looks),
+                not_split(),
+            ),
+            (no_longer_split("serial", &unsplit()), not_split()),
+            (
+                share_said(0.33, Some(0.5)).split().unwrap_err(),
+                ReadValue::of(json!({"primaryShare": 0.33})),
+            ),
+        ];
+        let mut checked = 0;
+        for (not, read) in cases {
+            assert_eq!(not.read(), Some(&read), "{not:?}");
+            checked += 1;
+        }
+        assert_eq!(checked, 3);
+    }
+
+    #[test]
+    fn a_screen_no_longer_split_fails_the_split() {
+        let unsplit = settle::tests::screen(vec![settle::tests::task(1, "app.a", 0, 1000)]);
+        let not = no_longer_split("serial", &unsplit);
+        crate::outcome::held::result_fails_on_what_it_read(
+            crate::outcome::changes::SIM_SPLIT.done(None, not.into()),
+            "sim split",
+        );
     }
 }

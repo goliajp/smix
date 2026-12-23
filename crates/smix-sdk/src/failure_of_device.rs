@@ -36,6 +36,11 @@ pub fn simctl_to_failure(e: DeviceControlError) -> ExpectationFailure {
             FailureCode::AppNotRunning.usual_cause(),
             None,
         ),
+        // a dump without the activity table fits an app with no activities
+        // as well as a cut-short answer of the package manager
+        DeviceControlError::LauncherTableAbsent { .. } => {
+            (FailureCode::AppNotRunning, Cause::Unknown, None)
+        }
         DeviceControlError::Spawn(_) => (
             FailureCode::DriverError,
             Cause::Host,
@@ -62,6 +67,13 @@ pub fn simctl_to_failure(e: DeviceControlError) -> ExpectationFailure {
             Cause::Flow,
             Some("nothing was sent to the device; change the step for this kind of device".into()),
         ),
+        DeviceControlError::OptInMissing { .. } => (
+            FailureCode::DriverError,
+            Cause::Flow,
+            Some("nothing was sent to the device".into()),
+        ),
+        // the registry is a file of this machine
+        DeviceControlError::OptInUnread { .. } => (FailureCode::DriverError, Cause::Host, None),
         DeviceControlError::Timeout { ms, .. } => (
             FailureCode::Timeout,
             Cause::Host,

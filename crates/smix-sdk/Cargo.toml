@@ -23,6 +23,7 @@ smix-input.workspace = true
 smix-error.workspace = true
 smix-selector-resolver.workspace = true
 smix-runner-client.workspace = true
+smix-runner-wire.workspace = true
 smix-driver.workspace = true
 thiserror.workspace = true
 smix-lease.workspace = true
@@ -42,7 +43,7 @@ png.workspace = true
 [dev-dependencies]
 tempfile.workspace = true
 wiremock.workspace = true
-tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }
 criterion.workspace = true
 
 [[bench]]

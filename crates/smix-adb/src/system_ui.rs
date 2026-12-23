@@ -62,7 +62,78 @@ pub struct Switched {
     pub was: Navigation,
     /// `None` once the setting and the navigation bar read as asked;
     /// otherwise what was read instead, or why nothing could be.
-    pub unread: Option<String>,
+    pub not_as_asked: Option<NotSwitched>,
+}
+
+/// What was read when the setting and the navigation bar did not read as asked.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NotSwitched {
+    /// One of the reads failed.
+    Unread(String),
+    /// The setting and the navigation bar read otherwise at the bound.
+    ReadsOtherwise {
+        /// The navigation mode that was read.
+        setting: Navigation,
+        /// The height in pixels, or no navigation bar.
+        bar_px: Option<i32>,
+        /// What was read and what was asked.
+        why: String,
+    },
+    /// The setting and the navigation bar read two things at the last two
+    /// looks, neither of them what was asked for.
+    StillChanging {
+        /// The mode and the bar's height at the look before the last.
+        older: (Navigation, Option<i32>),
+        /// The mode and the bar's height read last.
+        newer: (Navigation, Option<i32>),
+        /// What was read at both and what was asked.
+        why: String,
+    },
+}
+
+/// What the last two looks came to when the time was up: `serial` and the
+/// `mode` asked for, and how high the bar was before the switch.
+fn at_the_bound(
+    (serial, mode, before): (&str, Navigation, Option<i32>),
+    newer: (Navigation, Option<i32>),
+    older: Option<(Navigation, Option<i32>)>,
+) -> NotSwitched {
+    let px = |h: Option<i32>| h.map_or("no navigation bar".to_string(), |h| format!("{h} px"));
+    let reads = |(setting, bar): (Navigation, Option<i32>)| {
+        format!(
+            "the setting reads {} and the navigation bar is {}",
+            setting.as_str(),
+            px(bar)
+        )
+    };
+    let why = |read: String| {
+        format!(
+            "{serial}: asked for {} navigation, but after 10 s {read} (it was {} before) — \
+             `adb -s {serial} shell cmd overlay list` shows which navbar overlay is on",
+            mode.as_str(),
+            px(before),
+        )
+    };
+    match older {
+        Some(older) if older == newer => NotSwitched::ReadsOtherwise {
+            setting: newer.0,
+            bar_px: newer.1,
+            why: why(reads(newer)),
+        },
+        Some(older) => NotSwitched::StillChanging {
+            older,
+            newer,
+            why: why(format!(
+                "{} at one look and {} at the next",
+                reads(older),
+                reads(newer)
+            )),
+        },
+        None => NotSwitched::Unread(why(format!(
+            "{} (only the last look read it, so whether it still changes is not known)",
+            reads(newer)
+        ))),
+    }
 }
 
 impl AdbClient {
@@ -85,7 +156,7 @@ impl AdbClient {
     /// # Errors
     ///
     /// What stopped the switch being sent. A switch that was sent and does
-    /// not read as asked is [`Switched::unread`], not an error.
+    /// not read as asked is [`Switched::not_as_asked`], not an error.
     pub async fn set_navigation_mode(
         &self,
         serial: &str,
@@ -96,7 +167,10 @@ impl AdbClient {
         }
         let was = self.navigation_mode(serial).await?;
         if was == mode {
-            return Ok(Switched { was, unread: None });
+            return Ok(Switched {
+                was,
+                not_as_asked: None,
+            });
         }
         let before = self.navigation_bar_height(serial).await?;
         self.shell(
@@ -113,11 +187,12 @@ impl AdbClient {
         let unread = |why: String| {
             Ok(Switched {
                 was,
-                unread: Some(why),
+                not_as_asked: Some(NotSwitched::Unread(why)),
             })
         };
         let deadline = Instant::now() + Duration::from_secs(10);
-        let (seen, height) = loop {
+        let mut previous = None;
+        let not = loop {
             // a read that began before the deadline still counts
             let looked = Instant::now();
             let seen = match self.navigation_mode(serial).await {
@@ -131,23 +206,21 @@ impl AdbClient {
                 }
             };
             if seen == mode && height.is_some() && height != before {
-                return Ok(Switched { was, unread: None });
+                return Ok(Switched {
+                    was,
+                    not_as_asked: None,
+                });
             }
             if looked >= deadline {
-                break (seen, height);
+                break at_the_bound((serial, mode, before), (seen, height), previous);
             }
+            previous = Some((seen, height));
             tokio::time::sleep(Duration::from_millis(100)).await;
         };
-        let px = |h: Option<i32>| h.map_or("no navigation bar".to_string(), |h| format!("{h} px"));
-        unread(format!(
-            "{serial}: asked for {} navigation, but after 10 s the setting reads {} and the \
-         navigation bar is {} (it was {} before) — \
-         `adb -s {serial} shell cmd overlay list` shows which navbar overlay is on",
-            mode.as_str(),
-            seen.as_str(),
-            px(height),
-            px(before),
-        ))
+        Ok(Switched {
+            was,
+            not_as_asked: Some(not),
+        })
     }
 
     async fn navigation_bar_height(&self, serial: &str) -> Result<Option<i32>, AdbError> {
@@ -202,5 +275,45 @@ mod tests {
         assert_eq!(mode_of_setting("2\n"), Some(Navigation::Gesture));
         assert_eq!(mode_of_setting("null\n"), None);
         assert_eq!(mode_of_setting("3\n"), None);
+    }
+
+    #[test]
+    fn a_bar_and_a_mode_read_two_ways_at_the_last_two_looks_are_still_changing() {
+        let asked = ("emulator-5998", Navigation::Gesture, Some(132));
+        let (old, half) = (
+            (Navigation::ThreeButton, Some(132)),
+            (Navigation::Gesture, Some(132)),
+        );
+        let NotSwitched::ReadsOtherwise {
+            setting,
+            bar_px,
+            why,
+        } = at_the_bound(asked, half, Some(half))
+        else {
+            panic!("two looks that read the same are the answer")
+        };
+        assert_eq!((setting, bar_px), half);
+        assert_eq!(
+            why,
+            "emulator-5998: asked for gesture navigation, but after 10 s the setting reads gesture \
+             and the navigation bar is 132 px (it was 132 px before) — `adb -s emulator-5998 shell \
+             cmd overlay list` shows which navbar overlay is on"
+        );
+        let NotSwitched::StillChanging { older, newer, why } = at_the_bound(asked, half, Some(old))
+        else {
+            panic!("two different looks are no answer")
+        };
+        assert_eq!((older, newer), (old, half));
+        assert!(
+            why.contains(
+                "the setting reads three-button and the navigation bar is 132 px at one look and \
+                 the setting reads gesture"
+            ),
+            "{why}"
+        );
+        assert!(matches!(
+            at_the_bound(asked, half, None),
+            NotSwitched::Unread(_)
+        ));
     }
 }

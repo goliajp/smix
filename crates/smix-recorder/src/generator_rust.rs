@@ -13,6 +13,10 @@ use smix_authoring_ir::{IRAction, RecorderError, RecorderErrorReason};
 use smix_input::{KeyName, SwipeDirection};
 use smix_selector::{Modifiers, Pattern, Selector};
 
+// a generated wait is written in whole seconds, as a person would write it
+const _: () = assert!(smix_sdk::TargetLook::USUAL_MS.is_multiple_of(1000));
+pub(crate) const USUAL_SECS: u64 = smix_sdk::TargetLook::USUAL_MS / 1000;
+
 /// Emit a Rust async test body that replays the captured action stream.
 ///
 /// The result is a complete source string with `use` statements + a
@@ -70,20 +74,20 @@ fn emit_action(out: &mut String, action: &IRAction) {
     match action {
         IRAction::Tap { selector, .. } => {
             out.push_str(&format!(
-                "    app.tap(&{}).await?;\n",
+                "    app.tap(&{}, smix_sdk::TargetLook::usual()).await?;\n",
                 emit_selector(selector)
             ));
         }
         IRAction::Fill { selector, text, .. } => {
             out.push_str(&format!(
-                "    app.fill(&{}, {}).await?;\n",
+                "    app.fill(&{}, {}, smix_sdk::TargetLook::usual()).await?;\n",
                 emit_selector(selector),
                 emit_rust_str_literal(text)
             ));
         }
         IRAction::Clear { selector, .. } => {
             out.push_str(&format!(
-                "    app.clear(&{}).await?;\n",
+                "    app.clear(&{}, smix_sdk::TargetLook::usual()).await?;\n",
                 emit_selector(selector)
             ));
         }
@@ -95,7 +99,7 @@ fn emit_action(out: &mut String, action: &IRAction) {
         } => match from {
             Some(from_sel) => {
                 out.push_str(&format!(
-                    "    app.swipe_from({}, &{}).await?;\n",
+                    "    app.swipe_from({}, &{}, smix_sdk::TargetLook::usual()).await?;\n",
                     emit_swipe(*direction),
                     emit_selector(from_sel),
                 ));
@@ -112,8 +116,9 @@ fn emit_action(out: &mut String, action: &IRAction) {
         }
         IRAction::WaitFor { selector, .. } => {
             out.push_str(&format!(
-                "    app.wait_for(&{}, Duration::from_secs(5)).await?;\n",
-                emit_selector(selector)
+                "    app.wait_for(&{}, Duration::from_secs({})).await?;\n",
+                emit_selector(selector),
+                USUAL_SECS
             ));
         }
         IRAction::HideKeyboard { .. } => {

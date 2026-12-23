@@ -98,7 +98,8 @@ describe('the README\'s throw-warning is true', () => {
   // it shows driving must no longer throw SmixNotImplementedError.
   const makeApp = () => {
     const driver = new MockNodeDriver()
-    return new App('com.example.app', driver, driver.session, new MockSelectorResolver().resolve)
+    const resolver = new MockSelectorResolver()
+    return new App('com.example.app', driver, driver.session, resolver.resolve, undefined, resolver.fill)
   }
 
   it('names exactly the three surfaces that still throw, and they do', async () => {
@@ -123,8 +124,8 @@ describe('the README\'s throw-warning is true', () => {
     const app = makeApp()
     // Empty resolver -> tap fails ELEMENT_NOT_FOUND, a real failure, NOT
     // SmixNotImplementedError; snapshotTree drives and resolves.
-    await expect(app.tap(Selector.id('x'))).rejects.not.toBeInstanceOf(SmixNotImplementedError)
-    await expect(app.fill(Selector.id('x'), 't')).rejects.not.toBeInstanceOf(
+    await expect(app.tap(Selector.id('x'), { timeoutMs: 0 })).rejects.not.toBeInstanceOf(SmixNotImplementedError)
+    await expect(app.fill(Selector.id('x'), 't', { timeoutMs: 0 })).rejects.not.toBeInstanceOf(
       SmixNotImplementedError,
     )
     await expect(app.snapshotTree()).resolves.toBeDefined()

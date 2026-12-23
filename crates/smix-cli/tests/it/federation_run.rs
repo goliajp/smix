@@ -4,7 +4,7 @@
 //! TEST-NET-1 host and a flow path that fails the local existence
 //! check, which the lane runs before any ssh).
 //!
-//! `SMIX_DEVICE` / `SMIX_RUNNER_PORT` are removed on every invocation:
+//! `SMIX_DEVICE` is removed on every invocation:
 //! clap counts env-sourced values as present, so an exported SMIX_DEVICE
 //! would trip the `--nodes` / `--device` conflict and shadow the
 //! behaviour under test.
@@ -14,8 +14,7 @@ use std::process::Command;
 fn smix(dir: &std::path::Path) -> Command {
     let mut cmd = super::the_smix_binary::smix();
     cmd.env("SMIX_MACHINE_DIR", dir.join("machine"))
-        .env_remove("SMIX_DEVICE")
-        .env_remove("SMIX_RUNNER_PORT");
+        .env_remove("SMIX_DEVICE");
     cmd
 }
 

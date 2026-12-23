@@ -1,4 +1,5 @@
-//! An Android SDK whose only adb is a stand-in that fails.
+//! An Android SDK whose only adb is a stand-in that lists no device and
+//! fails at everything else.
 //!
 //! A refused adb server port alone does not keep smix away from the
 //! machine's adb: smix then runs the adb client it resolves
@@ -11,6 +12,9 @@
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
+const LISTS_NONE: &str =
+    "#!/bin/sh\n[ \"$1\" = devices ] && exec echo 'List of devices attached'\nexit 1\n";
+
 /// The SDK for `ANDROID_HOME`, written once per test binary.
 pub(crate) fn no_adb_sdk() -> &'static Path {
     static SDK: OnceLock<PathBuf> = OnceLock::new();
@@ -20,7 +24,7 @@ pub(crate) fn no_adb_sdk() -> &'static Path {
         std::fs::create_dir_all(&tools).expect("the target directory is writable");
         // renamed into place: another test binary may be running the one there
         let part = tools.join(format!("adb.{}", std::process::id()));
-        std::fs::write(&part, "#!/bin/sh\nexit 1\n").expect("the target directory is writable");
+        std::fs::write(&part, LISTS_NONE).expect("the target directory is writable");
         let mut perm = std::fs::metadata(&part)
             .expect("just written")
             .permissions();
@@ -31,7 +35,7 @@ pub(crate) fn no_adb_sdk() -> &'static Path {
     })
 }
 
-/// A temporary directory whose `sdk/platform-tools/adb` fails, for a test
+/// A temporary directory whose `sdk/platform-tools/adb` lists no device, for a test
 /// that points `ANDROID_HOME` at `sdk` and may never write an adb there:
 /// without one smix would go on to the adb on `PATH`, the machine's.
 pub(crate) fn dir_with_failing_adb() -> tempfile::TempDir {
@@ -39,7 +43,7 @@ pub(crate) fn dir_with_failing_adb() -> tempfile::TempDir {
     let tools = dir.path().join("sdk").join("platform-tools");
     std::fs::create_dir_all(&tools).expect("the temp dir is writable");
     let adb = tools.join("adb");
-    std::fs::write(&adb, "#!/bin/sh\nexit 1\n").expect("the temp dir is writable");
+    std::fs::write(&adb, LISTS_NONE).expect("the temp dir is writable");
     let mut perm = std::fs::metadata(&adb).expect("just written").permissions();
     std::os::unix::fs::PermissionsExt::set_mode(&mut perm, 0o755);
     std::fs::set_permissions(&adb, perm).expect("the temp dir is writable");

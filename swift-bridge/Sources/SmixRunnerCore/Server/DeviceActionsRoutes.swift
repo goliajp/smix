@@ -12,8 +12,8 @@ extension SmixRunnerServer {
     // POST /set-orientation. XCUIDevice.shared.orientation public
     // XCUI API. Body {orientation: "portrait|portraitUpsideDown|landscapeLeft|landscapeRight"}.
     if let setOrientationHandler {
-      // OK MEANS: outcome — the device reported the orientation asked for after being turned.
-      // LONGEST WAIT /set-orientation: 200 ms — a 0.2 s settle
+      // OK MEANS: outcome — the device reported the orientation asked for, the value this route just set; the app's layout is not read.
+      // LONGEST WAIT /set-orientation: 3000 ms — reads of the device's orientation until it is the one asked for
       await server.appendRoute("POST /set-orientation") { request in
         let body: Data
         do {
@@ -32,8 +32,10 @@ extension SmixRunnerServer {
         return await Self.contextGuardedResponse(request: request,
           fallback: SetOrientationRoute.success(ok: false)
         ) {
-          let ok = await setOrientationHandler(req.orientation)
-          return SetOrientationRoute.success(ok: ok)
+          guard let outcome = await setOrientationHandler(req.orientation) else {
+            return SetOrientationRoute.success(ok: false)
+          }
+          return SetOrientationRoute.success(outcome)
         }
       }
     }
@@ -92,14 +94,14 @@ extension SmixRunnerServer {
     }
 
     // POST /input-text. Decodes InputTextRequest ({"text": <string>},
-    // same body the Kotlin runner accepts), calls inputTextHandler, wraps
-    // the result in {ok:<bool>}. Guarded so an NSException inside the
-    // handler surfaces as `ok:false` instead of escaping the closure. No
-    // `?include=` query — typing targets the focused element, not a
-    // selector-resolved one.
+    // same body the Kotlin runner accepts), with `Input-Dispatch-Mode` read
+    // as /fill reads it, calls inputTextHandler, and answers what the field
+    // read. Guarded so an NSException inside the handler surfaces as
+    // `ok:false` instead of escaping the closure. No `?include=` query —
+    // typing targets the focused element, not a selector-resolved one.
     if let inputTextHandler {
       // OK MEANS: outcome — the text was typed and the field read back.
-      // LONGEST WAIT /input-text: from the request — the text's length
+      // LONGEST WAIT /input-text: from the request — focusBoundMs, the text's length, then readBoundMs
       await server.appendRoute("POST /input-text") { request in
         let body: Data
         do {
@@ -107,19 +109,22 @@ extension SmixRunnerServer {
         } catch {
           return InputTextRoute.badRequest(reason: "failed to read body: \(error)")
         }
+        let rawDispatch = request.headers[HTTPHeader("Input-Dispatch-Mode")]
+        guard let dispatch = InputDispatchMode.parse(rawDispatch) else {
+          return InputTextRoute.badRequest(reason: InputDispatchMode.unknown(rawDispatch ?? ""))
+        }
         let req: InputTextRoute.InputTextRequest
         do {
-          req = try InputTextRoute.decode(body)
+          req = try InputTextRoute.decode(body, keyEvents: dispatch == .keyEvents)
         } catch let e as InputTextRoute.DecodeError {
-          return InputTextRoute.badRequest(reason: "\(e)")
+          return InputTextRoute.badRequest(reason: e.reason)
         } catch {
           return InputTextRoute.badRequest(reason: "\(error)")
         }
         return await Self.contextGuardedResponse(request: request,
           fallback: InputTextRoute.success(ok: false)
         ) {
-          let ok = await inputTextHandler(req.text)
-          return InputTextRoute.success(ok: ok)
+          return InputTextRoute.answer(await inputTextHandler(req))
         }
       }
     }

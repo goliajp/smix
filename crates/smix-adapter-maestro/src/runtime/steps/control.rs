@@ -112,10 +112,12 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
     /// visible, notVisible; the first that fails decides, so a block for
     /// the other platform never looks at the screen.
     ///
-    /// Asymmetry kept from before conditions had more than one part: a
-    /// driver error while checking visibility reads as "not visible",
-    /// while a broken `true:` expression fails the step. The first is an
-    /// ambiguous screen; the second is a mistake in the flow.
+    /// `visible` and `notVisible` look once through [`Self::absent_now`]: a
+    /// look that read the screen and found no match reads as "not
+    /// visible"; a screen without the app is looked at again for up to
+    /// three seconds and then fails the step `SCREEN_NOT_READ`, and any
+    /// other driver error fails it at once, as a broken `true:`
+    /// expression does.
     pub(crate) async fn evaluate_condition(
         &mut self,
         c: &FlowCondition,
@@ -143,7 +145,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 }
             }
             if let Some(sel) = &c.visible {
-                let visible = self.check_selector_visible(sel).await?;
+                let visible = !self.absent_now(sel).await?;
                 parts.push(format!(
                     "when.visible={visible} ({})",
                     smix_sdk::describe_selector(sel)
@@ -153,7 +155,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 }
             }
             if let Some(sel) = &c.not_visible {
-                let visible = self.check_selector_visible(sel).await?;
+                let visible = !self.absent_now(sel).await?;
                 parts.push(format!(
                     "when.notVisible visible={visible} ({})",
                     smix_sdk::describe_selector(sel)
@@ -212,7 +214,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                     cmd
                 );
                 warnings.push(reason.clone());
-                return Ok(RunStepReport::Skipped { reason });
+                return Ok(RunStepReport::skipped(reason));
             }
             Err(other) => return Err(RunError::Parse(other)),
         };
@@ -329,12 +331,10 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 if let Some(c) = when {
                     let (holds, checked) = self.evaluate_condition(c).await?;
                     if !holds {
-                        return Ok(RunStepReport::Skipped {
-                            reason: format!(
-                                "{}: {checked}",
-                                opts.label.clone().unwrap_or_else(|| "runScript".into())
-                            ),
-                        });
+                        return Ok(RunStepReport::skipped(format!(
+                            "{}: {checked}",
+                            opts.label.clone().unwrap_or_else(|| "runScript".into())
+                        )));
                     }
                 }
                 // `env` is carried by the step and read by nothing yet:
@@ -380,7 +380,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                         steps.len(),
                         if steps.len() == 1 { "" } else { "s" }
                     );
-                    return Ok(RunStepReport::Skipped { reason });
+                    return Ok(RunStepReport::skipped(reason));
                 }
                 let outer = self.enter_env(env)?;
                 let result = Box::pin(self.run_steps_inner(steps, warnings)).await;
@@ -400,7 +400,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                         "runFlow{} {gate}; skipped subflow {file}",
                         label_suffix(opts)
                     );
-                    return Ok(RunStepReport::Skipped { reason });
+                    return Ok(RunStepReport::skipped(reason));
                 }
                 let outer = self.enter_env(env)?;
                 let result = self.expand_subflow(file, warnings).await;

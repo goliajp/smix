@@ -23,7 +23,7 @@ simulator.
 Bring the runner up first — the server talks to it, it does not start it:
 
 ```bash
-smix runner up --device <udid> --soft
+smix runner up --device <udid> --app com.example.app
 ```
 
 ## Environment
@@ -34,6 +34,10 @@ smix runner up --device <udid> --soft
 | `SMIX_RUNNER_PORT` | Where the runner is listening. Defaults to `22087`. |
 
 ## Tools
+
+For the [selector tools that accept `timeoutMs`](../../docs/ai-guide/11-mcp.md#target-lookup-with-timeoutms),
+the default is 5 s for a named element and 20 s for scroll, and zero means
+one look. `smix_find` always looks once and refuses `timeoutMs`.
 
 **Look**
 
@@ -111,11 +115,11 @@ near-miss suggestions, and the elements that *were* on screen. Read it — it
 usually contains the answer:
 
 ```
-FAIL [ELEMENT_NOT_FOUND]: no element matched id=form-submit-btn
+FAIL [ELEMENT_NOT_FOUND]: no element matched id="form-submit-btn"
   suggestions:
     - form-submit-button
   visible elements (top 10):
-    - button "Submit" id=form-submit-button
+    - button "Submit" id="form-submit-button"
 ```
 
 That is a typo in the id, and the failure says so.

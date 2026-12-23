@@ -86,11 +86,7 @@ fn a_health_error_the_runner_wrote_itself_is_kept_whole() {
         "--json",
         &flow,
     ];
-    let out = host
-        .command(&line)
-        .env_remove("SMIX_RUNNER_PORT")
-        .output()
-        .expect("smix runs");
+    let out = host.command(&line).output().expect("smix runs");
     assert!(
         asked.targets().iter().any(|t| t.ends_with("/health")),
         "the runner's health was never asked: {:?}: {}",
@@ -99,7 +95,7 @@ fn a_health_error_the_runner_wrote_itself_is_kept_whole() {
     );
     let (said, error) = stopped(&out, "smix run on a runner whose health answers 500");
     assert_eq!(out.status.code(), Some(1), "{}", text(&out));
-    assert_eq!(said["cause"], "host", "{said}");
+    assert_eq!(said["cause"], "smix", "{said}");
     assert!(
         error.contains(&format!("runner /health returned status 500: {body}")),
         "the runner's own body is not whole in: {said}"

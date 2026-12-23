@@ -9,11 +9,14 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+// the flow tests' stand-in app names this crate as an outside crate does
+#[cfg(test)]
+extern crate self as smix_adapter_maestro;
+
 use serde::{Deserialize, Serialize};
 use smix_selector::Selector;
 use std::path::PathBuf;
 
-mod anchored;
 mod animations;
 mod annotate_bridge;
 mod app_log;
@@ -25,11 +28,14 @@ mod expr;
 mod hover;
 mod junit;
 mod mouse;
+mod opt_in;
 mod output;
 mod parser;
 mod pinch;
+mod placed;
 mod popup_tap;
 mod preview;
+mod retired;
 mod runtime;
 pub mod selector_support;
 pub mod send_push;
@@ -43,9 +49,12 @@ mod window_size;
 pub use emitter::{EmitError, emit_flow_yaml};
 
 pub use entry::{
-    FlowArgs, FlowOutcome, FlowPlatform, FrontEnd, OutputFormat, StoppedAt, parse_error_exit,
-    registered_device, run_flow, run_flow_code, run_flow_from, run_flow_outcome, unstarted_report,
+    FlowArgs, FlowOutcome, FlowPlatform, FrontEnd, OutputFormat, Registration, StoppedAt,
+    parse_error_exit, registered_device, run_flow, run_flow_code, run_flow_from, run_flow_outcome,
+    unstarted_report,
 };
+pub use opt_in::refuse_without_opt_in;
+
 pub use junit::{junit_document, junit_not_run};
 
 pub use apps_config::{
@@ -67,7 +76,7 @@ pub use parser::{
 };
 pub use runtime::{Adapter, AppLike, RunError, RunReport, RunStepReport, StepDebugRecord};
 pub use stays::{Condition, Shown, ShownBound, Span};
-pub use timing::{RunTiming, SettingReadBack, StepTiming};
+pub use timing::{RunTiming, SettingReadBack, StepRead, StepTiming};
 
 mod annotation;
 pub use annotation::*;

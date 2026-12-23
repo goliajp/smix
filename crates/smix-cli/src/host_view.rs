@@ -8,8 +8,8 @@ pub(crate) async fn simulators() -> Result<&'static [SimctlDevice], &'static Dev
     crate::host::host().simulators()
 }
 
-/// UDIDs of the simulators booted at that look, upper-cased; empty when
-/// simctl could not be asked.
-pub(crate) async fn booted() -> Vec<String> {
+/// UDIDs of the simulators booted at that look, upper-cased, or what
+/// stopped it; none on a machine with no `xcrun`.
+pub(crate) async fn booted() -> Result<Vec<String>, &'static DeviceControlError> {
     crate::host::host().booted()
 }

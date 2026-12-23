@@ -8,12 +8,11 @@
 //! `sim uninstall`, `sim terminate` and `sim install` printed what they had
 //! asked for. Each now reads the device once more and says what it read.
 
-use super::a_json_answer_is_one_object::object;
 use super::a_scope_is_taken_in_turn::{machine, smix, text};
 use super::every_command_answers_in_json::{EMULATOR, executable};
 use std::process::Output;
 
-use super::a_changed_state_is_read_back::changes;
+pub(super) use super::read_back_results::{done, result};
 
 pub(super) const APP: &str = "com.example.app";
 
@@ -64,9 +63,20 @@ impl Host {
         self.tool(&tools, "adb", arms);
     }
 
+    /// Write a stand-in for the SDK's `emulator` that logs its call and ends.
+    pub(super) fn emulator(&self) {
+        let dir = self.dir.path().join("sdk").join("emulator");
+        self.tool(&dir, "emulator", "");
+    }
+
     /// Write the stand-in `xcrun` with these arms.
     pub(super) fn xcrun(&self, arms: &str) {
         self.tool(&self.dir.path().join("bin"), "xcrun", arms);
+    }
+
+    /// Write a stand-in `lsof` that prints nothing.
+    pub(super) fn lsof_that_finds_nothing(&self) {
+        self.tool(&self.dir.path().join("bin"), "lsof", "");
     }
 
     pub(super) fn at(&self, name: &str) -> String {
@@ -84,7 +94,7 @@ impl Host {
             "{}:{}:{}",
             sdk.join("platform-tools").display(),
             self.dir.path().join("bin").display(),
-            std::env::var("PATH").expect("PATH is set")
+            super::xcrun_stand_in::host_path()
         );
         let mut command = smix(&self.machine, args);
         command
@@ -117,6 +127,11 @@ impl Host {
         self.calls("adb")
     }
 
+    /// Every call the stand-in `emulator` was given, in order.
+    pub(super) fn asked_emulator(&self) -> Vec<String> {
+        self.calls("emulator")
+    }
+
     /// Every call `xcrun` was given, in order.
     pub(super) fn asked_xcrun(&self) -> Vec<String> {
         self.calls("xcrun")
@@ -127,47 +142,14 @@ pub(super) fn listed() -> String {
     format!("devices*) echo 'List of devices attached'; echo '{EMULATOR}\tdevice'; exit 0;;")
 }
 
+/// The arms a launch or stop read asks beyond the activity manager and
+/// `pidof`: the user in front is 0, every app process runs for it, and ps
+/// lists no process under another name of a package.
+pub(super) const USERS: &str = "*get-current-user*) echo 0; exit 0;;\n\
+     *ps\\ -A\\ -o\\ NAME*) echo NAME; exit 0;;\n\
+     *ps\\ -o\\ USER=*) echo u0_a187; exit 0;;";
+
 pub(super) const OFFLINE: &str = "echo 'error: device offline' >&2; exit 1";
-
-/// What a result that changes state carries, whatever it says.
-pub(super) fn result(out: &Output, what: &str) -> serde_json::Value {
-    let said = object(out, what);
-    let mut keys: Vec<&str> = said
-        .as_object()
-        .expect("checked")
-        .keys()
-        .map(String::as_str)
-        .collect();
-    keys.sort_unstable();
-    // a result that is not ok says whose failure it is, and no other does
-    assert_eq!(said["cause"].is_string(), said["ok"] == false, "{said}");
-    keys.retain(|key| *key != "cause");
-    assert_eq!(
-        keys,
-        ["after", "before", "device", "ok", "verb", "verified", "why"],
-        "`{what}`: {said}"
-    );
-    said
-}
-
-/// The result of a command that exited 0, with the device it acted on.
-pub(super) fn done(host: &Host, args: &[&str]) -> serde_json::Value {
-    let mut line = args.to_vec();
-    line.push("--json");
-    let out = host.run(&line);
-    let what = format!("smix {}", line.join(" "));
-    assert_eq!(
-        out.status.code(),
-        Some(0),
-        "`{what}` did what it was asked and did not exit 0: {}\nadb was asked:\n{}",
-        text(&out),
-        host.asked().join("\n")
-    );
-    let said = result(&out, &what);
-    assert_eq!(said["ok"], true, "`{what}`: {said}");
-    assert_eq!(said["verb"], args[..2].join(" "), "`{what}`: {said}");
-    said
-}
 
 fn emulator() -> serde_json::Value {
     serde_json::json!({ "id": EMULATOR, "kind": "emulator" })
@@ -223,18 +205,21 @@ fn an_uninstall_is_read_back_from_the_package_list() {
 
 #[test]
 fn a_terminate_is_read_back_from_the_process_list() {
+    use super::a_read_back_says_how_long_it_looked::Looked::ByVerb;
+    // a look that failed ends the read, which still says how long it took
     let cases = [
-        ("echo 4242; exit 0", Err("still running")),
-        ("exit 1", Ok(())),
-        (OFFLINE, Err("device offline")),
+        ("echo 4242; exit 0", Err("still has a process"), ByVerb),
+        ("exit 1", Ok(()), ByVerb),
+        (OFFLINE, Err("device offline"), ByVerb),
     ];
     let mut read = 0;
-    for (pidof, want) in cases {
-        let host = Host::with_adb("terminate", &format!("{}\n*pidof*) {pidof};;", listed()));
-        let said = done(
-            &host,
-            &["sim", "terminate", "--device", EMULATOR, "--app", APP],
+    for (pidof, want, looked) in cases {
+        let host = Host::with_adb(
+            "terminate",
+            &format!("{}\n*pidof*) {pidof};;\n{USERS}", listed()),
         );
+        let args = ["sim", "terminate", "--device", EMULATOR, "--app", APP];
+        let said = super::read_back_results::done_as(&host, &args, looked);
         assert_eq!(said["device"], emulator(), "{said}");
         read_back(&said, want);
         let asked = host.asked();
@@ -350,16 +335,7 @@ fn a_registration_is_read_back_from_the_registry() {
     );
 }
 
-pub(super) fn reason_of(verb: &str) -> &'static str {
-    let row = changes::ALL
-        .iter()
-        .find(|row| row.verb == verb)
-        .unwrap_or_else(|| panic!("`{verb}` is not in the table"));
-    match row.readback {
-        changes::Readback::Unread(why) | changes::Readback::InPart(why) => why,
-        changes::Readback::Read => panic!("`{verb}` is read back and has no reason"),
-    }
-}
+pub(super) use super::a_changed_state_is_read_back::reason_of;
 
 /// What a URL opens is not smix's to judge; the app in front afterwards
 /// is what it can report.

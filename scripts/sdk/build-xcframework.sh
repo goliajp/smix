@@ -39,10 +39,14 @@ for slice in "${SLICES[@]}"; do
     || { echo "build-xcframework: missing rust target $target — rustup target add $target" >&2; exit 1; }
 done
 
+. "$ROOT/scripts/sdk/hide-build-paths.sh"
+hide_build_paths "$ROOT" "${SLICES[@]%%:*}"
+
 echo "build-xcframework: building smix-ffi for both slices"
 for slice in "${SLICES[@]}"; do
   target="${slice%%:*}"
-  cargo build -p smix-ffi --release --target "$target"
+  cargo build ${HIDE_BUILD_PATHS[@]+"${HIDE_BUILD_PATHS[@]}"} \
+    -p smix-ffi --release --target "$target"
 done
 
 # The C header and modulemap the Swift side imports. Generated from the

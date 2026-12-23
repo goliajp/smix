@@ -17,6 +17,14 @@ pub(super) fn cannot(message: impl Into<String>) -> ExpectationFailure {
     refused(Cause::Flow, message)
 }
 
+/// A gesture at a place, on a backend that only acts on elements.
+pub(super) fn no_place_gesture(verb: &str, gesture: &str) -> ExpectationFailure {
+    cannot(format!(
+        "{verb}: this App has no coordinate {gesture}. The verb resolved a place and there is \
+         nothing here to act on it with."
+    ))
+}
+
 type Point = (f64, f64);
 
 /// A flow's swipe on an Apple TV: the refusal names the flow step to write.

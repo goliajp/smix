@@ -155,3 +155,25 @@ fn a_misspelled_field_is_rejected_rather_than_ignored() {
         "the error must name the field it did not recognize: {err}"
     );
 }
+
+#[test]
+fn timeout_ms_is_metadata_on_the_whole_selector() {
+    let with = params(r#"{"id":"submit","timeoutMs":0}"#);
+    assert_eq!(with.timeout_ms, Some(0));
+    assert_eq!(with.to_selector().unwrap(), smix_sdk::id("submit"));
+
+    let layer = params(r#"{"fallback":[{"id":"a"},{"id":"b","timeoutMs":1}]}"#)
+        .to_selector()
+        .unwrap_err();
+    assert_eq!(
+        layer.message,
+        "fallback[1]: timeoutMs bounds the whole chain, not one layer; give it once, beside fallback"
+    );
+
+    let alone = params(r#"{"timeoutMs":1}"#).to_selector().unwrap_err();
+    assert_eq!(
+        alone.message,
+        params("{}").to_selector().unwrap_err().message
+    );
+    assert!(alone.message.contains("exactly one of"));
+}

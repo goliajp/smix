@@ -2,7 +2,8 @@
 """A refusal that says "devicectl has no verb for it" is checked against
 the devicectl that is installed.
 
-`ACTION_PLATFORMS` in crates/smix-sdk/src/device_control.rs refuses a
+`ACTION_PLATFORMS` in crates/smix-sdk/src/device_control.rs (and
+`COMMAND_PLATFORMS`, its rows for CLI commands, beside it) refuses a
 number of actions on a physical iPhone with a reason of the form
 "devicectl cannot" / "devicectl has no verb". Those were true of the
 devicectl that shipped with Xcode 26. Xcode 27's devicectl grew
@@ -65,6 +66,8 @@ FALSIFIERS = {
     "set_animations_quiet": (["device", "settings"], ("contains", "anim"), "animations would be a setting"),
     "add_media": (["device"], ("contains", "media"), "media would be its own subcommand"),
     "set_permission": (["device", "settings"], ("contains", "privacy"), "TCC would be a setting"),
+    # a row of COMMAND_PLATFORMS: `sim log` is a CLI command, not a trait method
+    "log": (["device"], ("contains", "log"), "reading a device's log would be its own subcommand"),
 }
 
 DEVICECTL_REFUSAL = re.compile(r"devicectl\b.*\b(cannot|has no|no equivalent|no verb)", re.IGNORECASE)
@@ -124,9 +127,11 @@ def why_of(cell_body: str, consts: dict) -> str:
 def physical_ios_refusals(source: str) -> dict:
     text = strip_comments(source)
     consts = rust_consts(text)
-    start = text.find("ACTION_PLATFORMS")
-    if start < 0:
+    # both tables, whichever file comes first: every row after the first is read
+    found = [i for i in (text.find("ACTION_PLATFORMS"), text.find("COMMAND_PLATFORMS")) if i >= 0]
+    if not found:
         return {}
+    start = min(found)
     refusals = {}
     for m in re.finditer(r'\(\s*"(\w+)"\s*,\s*\[', text[start:]):
         name = m.group(1)

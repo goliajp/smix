@@ -63,6 +63,19 @@ impl Budget {
         self.limit
     }
 
+    /// What is left of the budget now; zero once it is spent.
+    #[must_use]
+    pub fn left(&self) -> Duration {
+        self.limit.saturating_sub(self.elapsed())
+    }
+
+    /// How long to wait before the next look, cut to what is left, so the
+    /// next look begins no later than the budget's end.
+    #[must_use]
+    pub fn pause_within(&self) -> Duration {
+        self.pause().min(self.left())
+    }
+
     /// How long to wait before the next look; see [`pause_after`].
     #[must_use]
     pub fn pause(&self) -> Duration {
@@ -232,6 +245,22 @@ mod tests {
         let budget = Budget::starting_at(start, Duration::from_millis(2000));
         assert!(budget.spent_by(Look::at(start + Duration::from_millis(2000))));
         assert!(budget.spent_by(Look::at(start + Duration::from_millis(2110))));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_pause_is_cut_to_what_is_left_of_the_budget() {
+        let budget = Budget::new(Duration::from_millis(450));
+        assert_eq!(budget.pause_within(), EARLY_PAUSE);
+        tokio::time::advance(Duration::from_millis(400)).await;
+        assert_eq!(budget.pause_within(), Duration::from_millis(50));
+        tokio::time::advance(Duration::from_millis(50)).await;
+        assert_eq!(budget.pause_within(), Duration::ZERO);
+        tokio::time::advance(Duration::from_millis(30)).await;
+        assert_eq!(budget.pause_within(), Duration::ZERO);
+        let late = Budget::new(Duration::from_millis(1250));
+        tokio::time::advance(Duration::from_millis(1100)).await;
+        assert_eq!(late.pause_within(), Duration::from_millis(150));
+        assert_eq!(late.pause(), LATE_PAUSE);
     }
 
     #[test]

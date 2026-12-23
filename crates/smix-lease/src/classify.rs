@@ -2,7 +2,7 @@
 //! device, or only a fact about it. Every match here is exhaustive, so a
 //! new kind of row has to be classified before it compiles.
 
-use crate::{Lease, Resource};
+use crate::{Lease, ProcIdentity, Resource};
 
 /// The `kind` of every row this binary could not name, in ledger order.
 ///
@@ -120,6 +120,61 @@ pub fn is_process_backed(r: &Resource) -> bool {
     }
 }
 
+/// The process a row names, where it names one.
+#[must_use]
+pub fn process_of(r: &Resource) -> Option<&ProcIdentity> {
+    match r {
+        Resource::Runner { proc, .. }
+        | Resource::Recording { proc, .. }
+        | Resource::Supervisor { proc }
+        | Resource::AndroidRunner { proc, .. }
+        | Resource::PortForward { proc, .. } => Some(proc),
+        Resource::Emulator { proc, .. } => proc.as_ref(),
+        Resource::ReversePort { .. }
+        | Resource::Booted { .. }
+        | Resource::Claimed { .. }
+        | Resource::Environment { .. } => None,
+    }
+}
+
+/// The port of this machine a row holds, where it holds one.
+#[must_use]
+pub fn served_port(r: &Resource) -> Option<u16> {
+    match r {
+        Resource::Runner { port, .. } | Resource::AndroidRunner { port, .. } => Some(*port),
+        Resource::PortForward { local_port, .. } => Some(*local_port),
+        Resource::ReversePort { host_port, .. } => Some(*host_port),
+        Resource::Recording { .. }
+        | Resource::Supervisor { .. }
+        | Resource::Booted { .. }
+        | Resource::Claimed { .. }
+        | Resource::Emulator { .. }
+        | Resource::Environment { .. } => None,
+    }
+}
+
+/// Why a reconcile leaves a row it finds on a device the next command may
+/// take; `None` for a kind that keeps the device from being taken. `Some`
+/// for exactly the kinds [`is_service`] names.
+#[must_use]
+pub fn kept_because(r: &Resource) -> Option<&'static str> {
+    match r {
+        Resource::Runner { .. } | Resource::AndroidRunner { .. } => {
+            Some("a runner left serving, for the next command to adopt")
+        }
+        Resource::PortForward { .. }
+        | Resource::ReversePort { .. }
+        | Resource::Supervisor { .. } => Some("serves the runner that was left"),
+        Resource::Booted { .. }
+        | Resource::Emulator { .. }
+        | Resource::Claimed { .. }
+        | Resource::Environment { .. } => {
+            Some("a record of the device's state, not something to close")
+        }
+        Resource::Recording { .. } => None,
+    }
+}
+
 /// Whether `lease` holds anything on its holder's behalf: a process it
 /// started, a claim, or a row this binary cannot read. A boot row alone
 /// does not; it says who may shut the device down.
@@ -129,4 +184,114 @@ pub fn holds_something(lease: &Lease) -> bool {
         row.known()
             .is_none_or(|r| is_process_backed(r) || matches!(r, Resource::Claimed { .. }))
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn proc(pid: u32) -> ProcIdentity {
+        ProcIdentity {
+            pid,
+            started_at: "Thu Aug  6 10:00:00 2026".into(),
+            cmd: "a stand-in".into(),
+        }
+    }
+
+    /// One row of each kind; every port and pid is another number.
+    fn one_of_each() -> [Resource; 10] {
+        let serial = || "emulator-5998".to_string();
+        [
+            Resource::Runner {
+                port: 1,
+                proc: proc(11),
+                bundle: None,
+                log: None,
+            },
+            Resource::AndroidRunner {
+                port: 2,
+                serial: serial(),
+                proc: proc(12),
+                bundle: None,
+            },
+            Resource::PortForward {
+                local_port: 3,
+                device_port: 93,
+                proc: proc(13),
+            },
+            Resource::ReversePort {
+                device_port: 94,
+                host_port: 4,
+                serial: serial(),
+            },
+            Resource::Supervisor { proc: proc(15) },
+            Resource::Booted { by_us: true },
+            Resource::Claimed {
+                at: "2026-08-06T10:00:00Z".into(),
+                reason: None,
+            },
+            Resource::Emulator {
+                avd: "an-avd".into(),
+                console_log: None,
+                proc: Some(proc(18)),
+            },
+            Resource::Environment {
+                changes: Vec::new(),
+            },
+            Resource::Recording {
+                path: "/tmp/a.mp4".into(),
+                proc: proc(20),
+            },
+        ]
+    }
+
+    #[test]
+    fn only_a_row_that_bars_the_device_has_no_reason_to_be_kept() {
+        let rows = one_of_each();
+        let kept: Vec<bool> = rows.iter().map(|r| kept_because(r).is_some()).collect();
+        let services: Vec<bool> = rows.iter().map(is_service).collect();
+        assert_eq!(kept, services);
+        assert_eq!(kept.iter().filter(|k| **k).count(), 9);
+        assert_eq!(kept_because(&rows[9]), None);
+    }
+
+    #[test]
+    fn a_row_s_port_is_the_one_on_this_machine() {
+        let ports = one_of_each().map(|r| served_port(&r));
+        assert_eq!(
+            ports,
+            [
+                Some(1),
+                Some(2),
+                Some(3),
+                Some(4),
+                None,
+                None,
+                None,
+                None,
+                None,
+                None
+            ]
+        );
+    }
+
+    #[test]
+    fn a_row_s_process_is_the_one_it_names() {
+        let pids = one_of_each().map(|r| process_of(&r).map(|p| p.pid));
+        assert_eq!(
+            pids,
+            [
+                Some(11),
+                Some(12),
+                Some(13),
+                None,
+                Some(15),
+                None,
+                None,
+                Some(18),
+                None,
+                Some(20)
+            ]
+        );
+    }
 }

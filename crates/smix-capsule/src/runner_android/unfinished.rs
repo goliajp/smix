@@ -193,7 +193,29 @@ fn spawn_instrumentation(
 }
 
 fn confirm_android_ready(serial: &str, port: u16, opts: &UpOptions) -> Result<(), AndroidUpError> {
-    match crate::android_bring_back::settle(serial, port, opts.app.as_deref(), opts.relaunch) {
+    started_settled(
+        crate::android_bring_back::settle(serial, port, opts.app.as_deref(), opts.relaunch),
+        || automation_sees_an_app(port),
+        &mut crate::android_bring_back::Adb { serial, port },
+        serial,
+        port,
+    )?;
+    println!("runner up: http://localhost:{port}/health = 200");
+    Ok(())
+}
+
+/// What the screen under the runner this bring-up started came to, once
+/// it was settled: `sees` asks the runner whether its automation sees an
+/// app, and `device` is asked what it says of its screen only when it
+/// does not.
+pub(super) fn started_settled(
+    settled: Result<(), crate::android_bring_back::Unsettled>,
+    sees: impl FnOnce() -> Result<(), NoApp>,
+    device: &mut impl crate::android_bring_back::Device,
+    serial: &str,
+    port: u16,
+) -> Result<(), AndroidUpError> {
+    match settled {
         // Judged below, with the device's own account of the screen.
         Ok(())
         | Err(
@@ -204,17 +226,16 @@ fn confirm_android_ready(serial: &str, port: u16, opts: &UpOptions) -> Result<()
             return Err(AndroidUpError::App(why));
         }
     }
-    if let Err(NoApp { why, in_front }) = automation_sees_an_app(port) {
+    if let Err(NoApp { why, in_front }) = sees() {
         return Err(AndroidUpError::NoApp {
             port,
             serial: serial.to_string(),
             why,
             screen: crate::android_screen_state::ScreenState {
                 in_front,
-                ..crate::android_screen_state::read(serial)
+                ..device.screen_state()
             },
         });
     }
-    println!("runner up: http://localhost:{port}/health = 200");
     Ok(())
 }

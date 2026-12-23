@@ -2,6 +2,18 @@
 //! that cannot be read is left out: nothing here decides who holds a
 //! device.
 
+use std::collections::HashMap;
+
+/// Physical footprint in bytes of each of `pids` that could be read —
+/// the number `footprint` and Activity Monitor's Memory column report.
+/// A pid that is gone or belongs to another user is left out.
+#[must_use]
+pub fn footprints(pids: &[u32]) -> HashMap<u32, u64> {
+    pids.iter()
+        .filter_map(|&p| footprint(p).map(|b| (p, b)))
+        .collect()
+}
+
 /// One row of the process table.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProcRow {
@@ -15,7 +27,9 @@ pub struct ProcRow {
 }
 
 #[cfg(target_os = "macos")]
-pub(super) fn list() -> Vec<ProcRow> {
+/// Every process this user can see, with its parent and command line.
+#[must_use]
+pub fn list() -> Vec<ProcRow> {
     use super::sys::{KINFO_SIZE, Kinfo, cmd_of, sysctl};
     let mut mib = [libc::CTL_KERN, libc::KERN_PROC, libc::KERN_PROC_ALL, 0];
     let mut buf = Vec::new();
@@ -36,7 +50,7 @@ pub(super) fn list() -> Vec<ProcRow> {
 }
 
 #[cfg(target_os = "macos")]
-pub(super) fn footprint(pid: u32) -> Option<u64> {
+fn footprint(pid: u32) -> Option<u64> {
     use std::mem::MaybeUninit;
     let mut info = MaybeUninit::<libc::rusage_info_v4>::zeroed();
     // SAFETY: the buffer is one rusage_info_v4, the flavour asked for.
@@ -52,7 +66,9 @@ pub(super) fn footprint(pid: u32) -> Option<u64> {
 }
 
 #[cfg(any(target_os = "linux", target_os = "android"))]
-pub(super) fn list() -> Vec<ProcRow> {
+/// Every process this user can see, with its parent and command line.
+#[must_use]
+pub fn list() -> Vec<ProcRow> {
     use super::sys::{cmd_of, read_stat};
     let Ok(dir) = std::fs::read_dir("/proc") else {
         return Vec::new();
@@ -71,7 +87,7 @@ pub(super) fn list() -> Vec<ProcRow> {
 }
 
 #[cfg(any(target_os = "linux", target_os = "android"))]
-pub(super) fn footprint(pid: u32) -> Option<u64> {
+fn footprint(pid: u32) -> Option<u64> {
     let status = std::fs::read_to_string(format!("/proc/{pid}/status")).ok()?;
     let kb: u64 = status
         .lines()
@@ -85,11 +101,13 @@ pub(super) fn footprint(pid: u32) -> Option<u64> {
 }
 
 #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "android")))]
-pub(super) fn list() -> Vec<ProcRow> {
+/// Every process this user can see, with its parent and command line.
+#[must_use]
+pub fn list() -> Vec<ProcRow> {
     Vec::new()
 }
 
 #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "android")))]
-pub(super) fn footprint(_pid: u32) -> Option<u64> {
+fn footprint(_pid: u32) -> Option<u64> {
     None
 }

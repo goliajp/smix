@@ -18,7 +18,7 @@ pub enum DriveError {
     /// compile.
     #[error("{detail}")]
     Transport {
-        /// What the transport reported, verbatim.
+        /// The failure's own words.
         detail: String,
         /// The failure code the CLI gives the same error (`DRIVER_ERROR`,
         /// `ELEMENT_NOT_FOUND`, …); `None` for a value refused before any

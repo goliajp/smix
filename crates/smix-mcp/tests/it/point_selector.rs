@@ -104,8 +104,8 @@ fn a_nested_chain_flattens() {
     assert_eq!(smix_mcp::chain_of(&sel).expect("chain").len(), 3);
 }
 
-/// A coordinate always hits, so a layer after one is never reached. A
-/// chain with a dead tail reads as a plan and is not one.
+/// A point is a chain's last resort, so a layer after one is never reached.
+/// A chain with a dead tail reads as a plan and is not one.
 #[test]
 fn a_point_before_the_end_of_a_chain_is_refused() {
     let e = params(r#"{"fallback":[{"point":"50%,50%"},{"id":"submit"}]}"#)
@@ -113,7 +113,40 @@ fn a_point_before_the_end_of_a_chain_is_refused() {
         .expect_err("dead tail");
     let msg = format!("{e:?}");
     assert!(msg.contains("fallback[0]"), "names the layer: {msg}");
-    assert!(msg.contains("always hits"), "says why: {msg}");
+    assert!(msg.contains("last resort"), "says why: {msg}");
+}
+
+/// A chain inside a chain means the same written flat, so a point that ends
+/// the inner one is judged by what follows in the outer one.
+#[test]
+fn a_point_that_ends_an_inner_chain_is_judged_in_the_flat_one() {
+    for (written, refused) in [
+        (
+            r#"{"fallback":[{"fallback":[{"id":"a"},{"point":"50%,50%"}]},{"id":"b"}]}"#,
+            Some("fallback[1]"),
+        ),
+        (
+            r#"{"fallback":[{"fallback":[{"point":"50%,50%"}]},{"id":"b"}]}"#,
+            Some("fallback[0]"),
+        ),
+        (
+            r#"{"fallback":[{"id":"b"},{"fallback":[{"id":"a"},{"point":"50%,50%"}]}]}"#,
+            None,
+        ),
+    ] {
+        let said = params(written)
+            .to_selector()
+            .map(|_| ())
+            .map_err(|e| e.message.to_string());
+        match refused {
+            Some(layer) => assert!(
+                said.as_ref()
+                    .is_err_and(|m| m.starts_with(layer) && m.contains("last resort")),
+                "{written}: {said:?}"
+            ),
+            None => assert_eq!(said, Ok(()), "{written}"),
+        }
+    }
 }
 
 /// And last is where it belongs, so that case has to keep working.

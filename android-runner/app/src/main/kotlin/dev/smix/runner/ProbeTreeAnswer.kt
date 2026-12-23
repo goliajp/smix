@@ -6,11 +6,11 @@ import org.json.JSONObject
 /// roots (200, wrapped by the caller with the screen's size) or a refusal
 /// that says why there is no tree.
 ///
-/// `tree` asks the probe and returns its `tree` string, null when the
-/// probe answered without one, and throws when it could not be asked;
-/// IllegalArgumentException is what an app with no probe throws.
+/// `tree` asks the probe, and throws when it could not be asked. What it
+/// throws can come from the app's code in an older probe, with a message
+/// that quotes the screen, so only its class is told.
 object ProbeTreeAnswer {
-    fun answer(app: String?, tree: () -> String?): Pair<Int, String> {
+    fun answer(app: String?, tree: () -> ProbeTree): Pair<Int, String> {
         if (app.isNullOrEmpty()) {
             return 404 to refusal(
                 "no app",
@@ -18,20 +18,23 @@ object ProbeTreeAnswer {
                     "ask /probe/tree?app=<applicationId>",
             )
         }
-        val roots = try {
+        val said = try {
             tree()
         } catch (e: IllegalArgumentException) {
-            return 404 to refusal("no probe", "$app carries no smix probe (${e.message})")
+            return 404 to threw(app, e)
         } catch (e: Exception) {
-            val threw = "${e.javaClass.name}: ${e.message}"
-            return 500 to refusal("probe failed", "asking $app's probe for its tree threw $threw")
+            return 500 to threw(app, e)
         }
-        return if (roots == null) {
-            503 to refusal("no tree", "$app's probe answered without a tree")
-        } else {
-            200 to roots
+        return when (said) {
+            ProbeTree.NoProbe ->
+                404 to refusal("no probe", "$app carries no smix probe (Unknown authority $app.smixprobe)")
+            is ProbeTree.Roots -> 200 to said.json
+            is ProbeTree.Refused -> 503 to refusal("no tree", said.why)
         }
     }
+
+    private fun threw(app: String, e: Exception): String =
+        refusal("probe failed", "asking $app's probe for its tree threw ${e.javaClass.name}")
 
     private fun refusal(error: String, why: String): String =
         JSONObject().put("error", error).put("why", why).toString()

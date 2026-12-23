@@ -1,37 +1,29 @@
 use crate::*;
 
 impl App {
-    /// Press a key or a combination, and say how it was sent and what had
-    /// focus before and after. `None` on Android, where a key leaves
-    /// nothing that is read. `typed` is the key as the caller named it, and
-    /// how a refusal names it.
+    /// Press a key or a combination, and say what was read around it:
+    /// for back, on either platform, which reading the runner settled it
+    /// by ([`BackPressed::seen`] judges it); on an iPhone or iPad, how any
+    /// other key was sent and what had focus before and after; on Android,
+    /// nothing for any other key. `typed` is the key as the caller named
+    /// it, and how a refusal names it. What [`KeyRead::seen`] makes of the
+    /// reading is noted in [`Self::last_read`].
     pub async fn press_key_saying(
         &self,
         asked: &KeyAsked,
         typed: &str,
-    ) -> Result<Option<KeyPressed>, ExpectationFailure> {
-        let driver = self.driving()?;
-        if let Some(ios) = driver.as_ios_driver() {
-            return ios.press_key_saying(asked, typed).await.map(Some);
-        }
-        match asked {
-            KeyAsked::Key(key) => driver.press_key(*key).await,
-            KeyAsked::Combo(combo) => driver.press_key_combo(combo).await,
-        }
-        .map(|()| None)
+    ) -> Result<KeyRead, ExpectationFailure> {
+        self.unnoted();
+        let pressed = smix_driver::press_key_read(self.driving()?, asked, typed).await?;
+        self.noted("press_key", pressed.seen())?;
+        Ok(pressed)
     }
 
-    /// Assert that the selector is NOT visible. Dual of
-    /// [`Self::assert_visible`]. Maps to maestro yaml `assertNotVisible:`.
-    ///
-    /// Assertion is a core sense+assertion primitive, not an
-    /// adapter-only synthesis. Uses a single non-waiting
-    /// [`Self::find`] probe; if the selector matches, raise
-    /// `AssertionFailed`.
-    /// Wait until the selector is NOT visible. Dual of [`Self::wait_for`].
-    /// Polls [`Self::find`] at 250ms intervals; returns Ok the first instant
-    /// the element is absent. Returns `AssertionFailed` if the element is
-    /// still visible after `timeout` elapses.
+    /// Wait until the selector is NOT visible. Dual of [`Self::wait_for`]:
+    /// `Ok` at the first look that does not find it on a screen that held
+    /// the app ([`smix_driver::absence`]). Returns `AssertionFailed` if the
+    /// element is still visible after `timeout`, `ScreenNotRead` if the
+    /// last look read a screen without the app.
     ///
     /// The assertion+sense composite is a core platform capability,
     /// not adapter-only synthesis. Maps to maestro yaml
@@ -50,6 +42,18 @@ impl App {
         self.driving()?
             .wait_for_not_visible(selector, timeout)
             .await
+    }
+
+    /// [`Self::wait_for_not_visible`], saying how the wait ended: whether
+    /// the first read look found it gone, the deciding look's count of
+    /// application windows, and how many looks read a screen without the app.
+    pub async fn absent(
+        &self,
+        selector: &Selector,
+        timeout: Duration,
+    ) -> Result<smix_driver::absence::Gone, ExpectationFailure> {
+        absence_must_be_looked_for("waitForNotVisible", selector)?;
+        smix_driver::absence::wait(self.driving()?, selector, timeout).await
     }
 
     /// Assert the current screenshot matches a recorded baseline PNG.
@@ -80,21 +84,36 @@ impl App {
         assert_screenshot_inner(&png, check, strict)
     }
 
-    pub async fn assert_not_visible(&self, selector: &Selector) -> Result<(), ExpectationFailure> {
+    /// Assert that the selector is NOT visible: `Ok` at the first look that
+    /// does not find it, `AssertionFailed` when it is still there at the
+    /// end of `look_for`, zero being one look. Dual of
+    /// [`Self::assert_visible`].
+    pub async fn assert_not_visible(
+        &self,
+        selector: &Selector,
+        look_for: Duration,
+    ) -> Result<(), ExpectationFailure> {
         absence_must_be_looked_for("expect.toNotBeVisible", selector)?;
-        if self.find(selector).await? {
-            Err(ExpectationFailure::new(FailureInit {
-                code: Some(FailureCode::AssertionFailed),
-                message: format!(
-                    "expect.toNotBeVisible: element is visible — {}",
-                    describe_selector(selector)
-                ),
-                selector: Some(selector.clone()),
-                ..FailureInit::caused_by(FailureCode::AssertionFailed.usual_cause())
-            }))
-        } else {
-            Ok(())
-        }
+        self.driving()?
+            .wait_for_not_visible(selector, look_for)
+            .await
+            .map_err(|e| {
+                if e.code != FailureCode::AssertionFailed {
+                    return e;
+                }
+                let mut f = ExpectationFailure::new(FailureInit {
+                    code: Some(FailureCode::AssertionFailed),
+                    message: format!(
+                        "expect.toNotBeVisible: element is visible — {} ({})",
+                        describe_selector(selector),
+                        target_looked::for_how_long(look_for)
+                    ),
+                    selector: Some(selector.clone()),
+                    ..FailureInit::caused_by(FailureCode::AssertionFailed.usual_cause())
+                });
+                f.unread_looks = e.unread_looks;
+                f
+            })
     }
 
     /// Write `text` to the device's general pasteboard. Maps to maestro
@@ -132,7 +151,12 @@ impl App {
     /// implicitly rely on (literal form writes clipboard so the post-flow
     /// pasteboard mirrors the typed text — same as native "paste from
     /// clipboard" UX).
-    pub async fn paste_text(&self, text: Option<&str>) -> Result<(), ExpectationFailure> {
+    pub async fn paste_text(
+        &self,
+        text: Option<&str>,
+        ask: &smix_driver::TypedAsk,
+    ) -> Result<smix_driver::TypedRead, ExpectationFailure> {
+        self.unnoted();
         let to_type = match text {
             Some(t) => {
                 self.set_clipboard(t).await?;
@@ -140,28 +164,35 @@ impl App {
             }
             None => self.get_clipboard().await?,
         };
-        self.fill(&focused(), &to_type).await
+        self.fill_as("paste_text", &focused(), &to_type, ask, Duration::ZERO)
+            .await
     }
 
     /// Double-tap an element. Maps to maestro yaml
     /// `doubleTapOn: <selector>`. Backed by XCUIElement.doubleTap() on
-    /// the swift sim side.
-    pub async fn double_tap(&self, selector: &Selector) -> Result<(), ExpectationFailure> {
+    /// the swift sim side. The element is looked for for `look_for`, zero
+    /// being one look.
+    pub async fn double_tap(
+        &self,
+        selector: &Selector,
+        look_for: Duration,
+    ) -> Result<(), ExpectationFailure> {
         self.ledger.record_tap(
             now_ms(),
             Some(format!("double:{}", describe_selector(selector))),
         );
-        self.driving()?.double_tap(selector, None).await
+        self.driving()?.double_tap(selector, None, look_for).await
     }
 
     /// Long-press an element for `duration`. Maps to maestro yaml
     /// `longPressOn` (optional `duration:` ms, default 500 on the
-    /// adapter side). Backed by XCUIElement.press(forDuration:) on
-    /// the swift sim side.
+    /// adapter side). The element is looked for for `look_for`, zero
+    /// being one look.
     pub async fn long_press(
         &self,
         selector: &Selector,
         duration: Duration,
+        look_for: Duration,
     ) -> Result<(), ExpectationFailure> {
         self.ledger.record_tap(
             now_ms(),
@@ -176,7 +207,7 @@ impl App {
         // where it becomes usable — paired with frames, in
         // `long_press_capturing`.
         self.driving()?
-            .long_press(selector, duration, None)
+            .long_press_for(selector, duration, None, look_for)
             .await
             .map(|_timing| ())
     }
@@ -195,11 +226,13 @@ impl App {
     /// provably down for, and frames that cannot be placed inside it
     /// say so. Handing back an unjudged frame is what this exists to
     /// stop: a consumer who screenshotted alongside a press got the
-    /// resting screen and read it as "the animation never fired".
+    /// resting screen and read it as "the animation never fired". The
+    /// element is looked for for `look_for`, zero being one look.
     pub async fn long_press_capturing(
         &self,
         selector: &Selector,
         duration: Duration,
+        look_for: Duration,
     ) -> Result<PressCapture, ExpectationFailure> {
         let udid = self.require_udid()?.to_string();
         self.ledger.record_tap(
@@ -242,8 +275,10 @@ impl App {
             (frames, stopped)
         };
 
-        let (pressed, captured) =
-            tokio::join!(driver.long_press(selector, duration, None), capturing);
+        let (pressed, captured) = tokio::join!(
+            driver.long_press_for(selector, duration, None, look_for),
+            capturing
+        );
         let timing = pressed?;
         let (captured, capture_stopped) = captured;
         Ok(PressCapture {

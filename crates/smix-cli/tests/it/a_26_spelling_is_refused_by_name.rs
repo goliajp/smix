@@ -30,7 +30,7 @@ struct Said {
     left: Vec<PathBuf>,
 }
 
-fn walk(dir: &Path) -> Vec<PathBuf> {
+pub(super) fn walk(dir: &Path) -> Vec<PathBuf> {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return Vec::new();
     };
@@ -72,7 +72,7 @@ fn smix_with(args: &[&str], env: &[(&str, &OsStr)]) -> Said {
             super::the_smix_binary::adb_server(),
         )
         .env("ANDROID_HOME", super::no_adb_sdk::no_adb_sdk())
-        .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+        .env("PATH", super::xcrun_stand_in::host_path())
         .env("HOME", &home)
         .env("SMIX_MACHINE_DIR", &machine)
         // nothing listens on port 1, so a binary that accepts the line reaches no runner

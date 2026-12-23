@@ -16,7 +16,7 @@
 //! Both spawn a tokio task and return a [`SubscriberHandle`] the
 //! caller can drop to signal shutdown.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use futures_util::StreamExt;
@@ -178,51 +178,64 @@ impl FileTailSubscriber {
 }
 
 async fn file_loop(path: PathBuf, tail: MetroLogTail, mut shutdown_rx: watch::Receiver<bool>) {
+    let mut place = FilePlace::default();
+    // the stop is raced against the open and the reads too: opening a path
+    // that is a fifo nobody writes to does not return
+    tokio::select! {
+        _ = shutdown_rx.wait_for(|stop| *stop) => {}
+        () = async {
+            loop {
+                place.read_new(&path, &tail).await;
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+        } => {}
+    }
+}
+
+/// Where a tail is in its file.
+#[derive(Default)]
+struct FilePlace {
     // First-open marker distinct from `pos == 0`: 0 is a valid file
     // offset once we've read the whole file.
-    let mut seeded = false;
-    let mut pos: u64 = 0;
-    let mut leftover = String::new();
-    loop {
-        if *shutdown_rx.borrow() {
+    seeded: bool,
+    pos: u64,
+    leftover: String,
+}
+
+impl FilePlace {
+    async fn read_new(&mut self, path: &Path, tail: &MetroLogTail) {
+        let Ok(mut f) = tokio::fs::OpenOptions::new().read(true).open(path).await else {
+            return;
+        };
+        if !self.seeded {
+            // First open: start at current end (don't replay
+            // history). Same convention as `tail -f` default.
+            if let Ok(end) = f.seek(SeekFrom::End(0)).await {
+                self.pos = end;
+            }
+            self.seeded = true;
+        }
+        if f.seek(SeekFrom::Start(self.pos)).await.is_err() {
             return;
         }
-        if let Ok(mut f) = tokio::fs::OpenOptions::new().read(true).open(&path).await {
-            if !seeded {
-                // First open: start at current end (don't replay
-                // history). Same convention as `tail -f` default.
-                if let Ok(end) = f.seek(SeekFrom::End(0)).await {
-                    pos = end;
-                }
-                seeded = true;
-            }
-            if f.seek(SeekFrom::Start(pos)).await.is_ok() {
-                let mut buf = Vec::new();
-                if let Ok(n) = f.read_to_end(&mut buf).await
-                    && n > 0
-                {
-                    pos += n as u64;
-                    if let Ok(s) = std::str::from_utf8(&buf) {
-                        let combined = format!("{leftover}{s}");
-                        let mut it = combined.split('\n').peekable();
-                        while let Some(line) = it.next() {
-                            if it.peek().is_none() {
-                                // Last piece — might be a partial
-                                // line. Keep for next tick.
-                                leftover = line.to_string();
-                            } else if !line.trim().is_empty() {
-                                let (level, m) = parse_log_line(line);
-                                tail.push(level, m);
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        tokio::select! {
-            _ = tokio::time::sleep(Duration::from_millis(100)) => {}
-            _ = shutdown_rx.changed() => {
-                if *shutdown_rx.borrow() { return; }
+        let mut buf = Vec::new();
+        let Ok(n) = f.read_to_end(&mut buf).await else {
+            return;
+        };
+        self.pos += n as u64;
+        let Ok(s) = std::str::from_utf8(&buf) else {
+            return;
+        };
+        let combined = format!("{}{s}", self.leftover);
+        let mut it = combined.split('\n').peekable();
+        while let Some(line) = it.next() {
+            if it.peek().is_none() {
+                // Last piece — might be a partial
+                // line. Keep for next tick.
+                self.leftover = line.to_string();
+            } else if !line.trim().is_empty() {
+                let (level, m) = parse_log_line(line);
+                tail.push(level, m);
             }
         }
     }

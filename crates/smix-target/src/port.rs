@@ -97,6 +97,30 @@ pub enum NoPlatform {
          platform is read from the device."
     )]
     Device(String),
+    /// An emulator serial nobody registered, while adb gave no list.
+    #[error(
+        "cannot tell which platform {device} is — it is not in the registry, and whether adb \
+         lists it could not be read: {why}. Run the command again once adb answers, or pass \
+         --platform android to say it once."
+    )]
+    AdbUnanswered {
+        /// The serial as named.
+        device: String,
+        /// What became of the list.
+        why: String,
+    },
+    /// A UDID nobody registered, while simctl gave no list.
+    #[error(
+        "cannot tell which platform {device} is — it is not in the registry, and whether simctl \
+         lists it could not be read: {why}. Run the command again once `xcrun simctl list \
+         devices` answers, or pass --platform ios to say it once."
+    )]
+    SimctlUnanswered {
+        /// The UDID as named.
+        device: String,
+        /// What became of the list.
+        why: String,
+    },
     /// No device, and the port's registered devices disagree.
     #[error(
         "runner port {0} has devices of more than one platform registered on it \
@@ -118,8 +142,10 @@ impl<S: Sources> Host<S> {
     /// # Errors
     ///
     /// [`TargetError::PortUnreadable`] when the ledger, or whether its
-    /// runner still runs, could not be read: falling through to the
-    /// registry or the default would dial a runner nobody chose.
+    /// runner still runs, could not be read, and
+    /// [`TargetError::AdbUnanswered`] when an emulator alias's serial could
+    /// not: falling through to the registry or the default would dial a
+    /// runner nobody chose.
     pub fn recorded_runner_port(&self, device: &str) -> Result<Option<u16>, TargetError> {
         let Some(leases) = self.leases() else {
             return Ok(None);
@@ -127,7 +153,7 @@ impl<S: Sources> Host<S> {
         let id = match self.registered(device) {
             Some(sim) if sim.kind == DeviceKind::Emulator && sim.udid != device => {
                 use smix_simctl::registry::EmulatorAddress;
-                match self.emulator_address(sim) {
+                match self.alias_address(device, sim)? {
                     EmulatorAddress::At { serial } | EmulatorAddress::MovedTo { serial, .. } => {
                         serial
                     }
@@ -182,7 +208,7 @@ impl<S: Sources> Host<S> {
         }
         if let Some(device) = ask.device {
             return self
-                .kind_of(device)
+                .kind_of(device)?
                 .map(Platform::of)
                 .ok_or_else(|| NoPlatform::Device(device.to_string()));
         }
@@ -225,10 +251,13 @@ impl<S: Sources> Host<S> {
         if let Some(p) = self.registered(device).and_then(|s| s.runner_port) {
             return Ok((p, PortFrom::Registry));
         }
-        let platform = ask
-            .platform
-            .or_else(|| self.kind_of(device).map(Platform::of))
-            .ok_or_else(|| NoPlatform::Device(device.to_string()))?;
+        let platform = match ask.platform {
+            Some(said) => said,
+            None => self
+                .kind_of(device)?
+                .map(Platform::of)
+                .ok_or_else(|| NoPlatform::Device(device.to_string()))?,
+        };
         Ok((platform.default_port(), PortFrom::Default))
     }
 

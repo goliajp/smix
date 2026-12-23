@@ -73,6 +73,15 @@ data class ProbeNode(
     val selected: Boolean = false,
     /// On or off for a node that can be checked; null for one that cannot.
     val checked: Boolean? = null,
+    /// Drawn by the View it sits under and known only to accessibility: no
+    /// View stands behind it (see [virtualNode]).
+    val virtual: Boolean = false,
+    /// On a window's root only: the frame of the window the root is drawn
+    /// in, where its root View is drawn — moved up by a pan as the nodes'
+    /// bounds are — at the root View's size (see [drawnFrame]). A Compose root can be one row of a list or sit below
+    /// an app bar; every root of one window carries the same frame. Null on
+    /// every other node.
+    val window: Bounds? = null,
 )
 
 data class Bounds(val left: Int, val top: Int, val right: Int, val bottom: Int)
@@ -113,7 +122,13 @@ private fun ProbeNode.toJson(): String = buildString {
         .append(actions.joinToString(prefix = "[", separator = ",", postfix = "]") { it.quoted() })
     append(",\"children\":").append(children.toWireJson())
     if (modal != null) append(",\"modal\":").append(modal)
+    if (window != null) {
+        append(",\"windowFrame\":[")
+            .append(window.left).append(',').append(window.top).append(',')
+            .append(window.right).append(',').append(window.bottom).append(']')
+    }
     appendField("touch", touch)
+    if (virtual) append(",\"virtual\":true")
     append('}')
 }
 

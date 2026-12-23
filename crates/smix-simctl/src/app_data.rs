@@ -53,6 +53,7 @@ impl SimctlClient {
                 DeviceControlError::NonZeroExit { .. } => DeviceControlError::AppNotInstalled {
                     bundle_id: bundle_id.to_string(),
                     udid: udid.to_string(),
+                    readings: None,
                 },
                 other => other,
             })?;

@@ -32,7 +32,7 @@ fn sim(name: &str) -> RegisteredSim {
         locale: None,
         runner_port: None,
         kind: smix_simctl::registry::DeviceKind::Simulator,
-        destructive_opt_in: false,
+        destructive_opt_in: Default::default(),
     }
 }
 
@@ -189,5 +189,6 @@ fn opting_in_a_device_nobody_registered_is_refused() {
     );
     let after = SimRegistry::load(&path).expect("loads");
     assert_eq!(after.sims().len(), 1, "a refused opt-in wrote a row");
-    assert!(!after.sims()["known"].destructive_opt_in);
+    let known = serde_json::to_value(&after.sims()["known"]).expect("a row");
+    assert_eq!(known["destructiveOptIn"], false);
 }

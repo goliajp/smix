@@ -10,6 +10,7 @@
 use super::a_json_answer_is_one_object::object;
 use super::a_scope_is_taken_in_turn::{machine, smix, text};
 use super::plain_runner::{Answer, runner};
+use super::side_by_side::side_by_side;
 use std::path::Path;
 
 /// The keys a failure has whatever failed.
@@ -42,7 +43,6 @@ fn failure_of(m: &Path, args: &[&str], port: u16) -> serde_json::Value {
     let mut line = args.to_vec();
     line.extend(["--runner-port", &port, "--json"]);
     let out = smix(m, &line)
-        .env_remove("SMIX_RUNNER_PORT")
         .env_remove("SMIX_DEVICE")
         .output()
         .expect("smix runs");
@@ -93,6 +93,7 @@ pub(super) fn line_for(dispatched: &str) -> Option<&'static [&'static str]> {
             "--platform",
             "android",
         ],
+        "clear" => &["clear", "id:name", "--platform", "android"],
         "press_key" => &["press-key", "enter", "--platform", "android"],
         "scroll" => &[
             "scroll",
@@ -150,24 +151,21 @@ pub(super) fn dispatched_by(family: &str) -> Vec<String> {
 
 #[test]
 fn every_act_command_a_runner_refuses_says_code_message_and_cause() {
-    let m = machine("act-refused");
     let names = dispatched();
-    assert_eq!(names.len(), 14, "{names:?}");
+    assert_eq!(names.len(), 15, "{names:?}");
     let mut lines: Vec<&[&str]> = names.iter().filter_map(|n| line_for(n)).collect();
     // dispatched with the commands that read the screen, and it presses
     lines.push(&["system-popup-action", "popup-1", "button-1"]);
-    let mut walked = 0;
-    for args in lines {
+    let walked = side_by_side(&lines, |args| {
+        let m = machine("act-refused");
         let (port, asked) = runner(&[], refusing());
         let said = failure_of(&m, args, port);
         assert!(
             !asked.methods().is_empty(),
             "{args:?} failed before it asked its runner anything: {said}"
         );
-        walked += 1;
-    }
-    assert_eq!(walked, 13);
-    std::fs::remove_dir_all(&m).unwrap();
+    });
+    assert_eq!(walked.len(), 14);
 }
 
 fn tree_with_keyboard() -> Answer {

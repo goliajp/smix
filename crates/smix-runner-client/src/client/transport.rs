@@ -36,6 +36,8 @@ impl HttpRunnerClient {
         }
         let _span = smix_timing::span_with(|| format!("http {endpoint}"));
         let mut attempts_left = TRANSPORT_MAX_ATTEMPTS;
+        // the last try that failed other than by this side's wait running out
+        let mut otherwise = None;
         loop {
             attempts_left -= 1;
             let request = builder_fn(&self.client);
@@ -45,7 +47,19 @@ impl HttpRunnerClient {
                 Some(wait) => request.timeout(wait),
                 None => request,
             };
-            match request.send().await {
+            // built here so the wait a try was given can be said
+            let (client, request) = request.build_split();
+            let each = match &request {
+                Ok(r) => r.timeout().copied(),
+                // not sent: no wait was taken
+                Err(_) => None,
+            }
+            .unwrap_or(REQUEST_TIMEOUT);
+            let sent = match request {
+                Ok(request) => client.execute(request).await,
+                Err(e) => Err(e),
+            };
+            match sent {
                 Ok(res) => {
                     self.answered.store(true, Ordering::Release);
                     response_headers::record_stages(endpoint, res.headers());
@@ -90,10 +104,27 @@ impl HttpRunnerClient {
                                 source: e,
                             });
                         }
+                        // a read the runner took and never answered, at
+                        // every try made: no answer, and not an error it
+                        // gave. A try that failed another way is that error
+                        let source = match (e.is_timeout(), otherwise) {
+                            (true, None) => {
+                                return Err(RunnerTransportError::NoAnswerWithin {
+                                    endpoint: endpoint.to_string(),
+                                    tries: TRANSPORT_MAX_ATTEMPTS - attempts_left,
+                                    each,
+                                });
+                            }
+                            (true, Some(earlier)) => earlier,
+                            (false, _) => e,
+                        };
                         return Err(RunnerTransportError::FetchFailed {
                             endpoint: endpoint.to_string(),
-                            source: e,
+                            source,
                         });
+                    }
+                    if !e.is_timeout() {
+                        otherwise = Some(e);
                     }
                     tokio::time::sleep(Duration::from_millis(TRANSPORT_BACKOFF_MS)).await;
                 }
@@ -277,54 +308,6 @@ impl HttpRunnerClient {
         Ok(bytes.to_vec())
     }
 
-    pub(crate) async fn json_post<B: Serialize, T: for<'de> Deserialize<'de>>(
-        &self,
-        endpoint: &str,
-        body: &B,
-        include: Option<IncludeScope>,
-    ) -> Result<T, RunnerTransportError> {
-        self.json_post_within(endpoint, body, include, REQUEST_TIMEOUT)
-            .await
-    }
-
-    /// [`Self::json_post`] for a request that may take longer than
-    /// [`REQUEST_TIMEOUT`].
-    pub(crate) async fn json_post_within<B: Serialize, T: for<'de> Deserialize<'de>>(
-        &self,
-        endpoint: &str,
-        body: &B,
-        include: Option<IncludeScope>,
-        timeout: Duration,
-    ) -> Result<T, RunnerTransportError> {
-        let url = self.url(endpoint, include);
-        let res = self
-            .send_with_retry(endpoint, Replay::ActsOnDevice, |c| {
-                self.apply_context(c.post(&url).json(body).timeout(timeout))
-            })
-            .await?;
-        let status = res.status();
-        if !status.is_success() {
-            let body = self.body_of(endpoint, res).await?;
-            let err = classify_error_body(endpoint, status.as_u16(), &body);
-            self.record_outcome(endpoint, false, &err.to_string());
-            return Err(err);
-        }
-        match res.json::<T>().await {
-            Ok(v) => {
-                self.record_outcome(endpoint, true, "");
-                Ok(v)
-            }
-            Err(source) => {
-                let err = RunnerTransportError::NonJsonBody {
-                    endpoint: endpoint.to_string(),
-                    source,
-                };
-                self.record_outcome(endpoint, false, &err.to_string());
-                Err(err)
-            }
-        }
-    }
-
     // ---- public methods (mirrors TS RunnerClient surface) ----
 
     /// `GET /display` — the screen's size in pixels and how many of those
@@ -400,3 +383,6 @@ impl HttpRunnerClient {
         )
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -6,8 +6,12 @@
 //! read answers `verified: false` and says why, in the words the command
 //! line uses for the same command.
 
+use serde_json::{Map, Value, json};
 use smix_capsule::HealthRead;
-use smix_sdk::{ActVerdict, KeyPressed, looked};
+use smix_runner_wire::{ReadOutcome, ReadValue};
+use smix_sdk::looked::Unverified;
+use smix_sdk::{ActVerdict, BackPressed, Cause, FailureCode, KeyPressed, TypedRead};
+use std::time::Duration;
 
 /// Why `smix_swipe` and `smix_drag` are never verified, and why
 /// `smix_press_key` is not where no focus was read around the key: the
@@ -20,6 +24,9 @@ pub const LONG_PRESS: &str = "where the press landed was checked and a miss woul
      this call, but a press with nothing to be compared against returns the same as one that \
      landed on its target";
 
+/// The keys a read-back is said under, spelled once for every surface.
+pub use smix_runner_wire::{LAST_READS, READ, READ_OUTCOME};
+
 /// Why a touch at a point or at text found by OCR is not verified.
 pub const NO_TARGET: &str =
     "the touch was aimed at a place, not at an element it could be compared with";
@@ -27,23 +34,14 @@ pub const NO_TARGET: &str =
 /// Why `smix_release` with no device bound is not verified.
 pub const NOTHING_BOUND: &str = "nothing was bound, so there was nothing to read back";
 
-/// A field as the tree gives it after a fill.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct FieldRead {
-    /// Its value; `None` for a field with none.
-    pub value: Option<String>,
-    /// Its placeholder. An empty field on iOS commonly gives this as its
-    /// value too.
-    pub placeholder: Option<String>,
-}
-
 /// What a tool that changed something read afterwards.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReadBack {
-    /// The change was read back and read as asked.
-    verified: bool,
-    /// Why not; `None` when `verified` is true.
-    why: Option<String>,
+    not_verified: Option<Unverified>,
+    /// How long a read made again until an answer looked; `None` for a
+    /// read made once.
+    looked: Option<Duration>,
+    typed: Map<String, Value>,
 }
 
 impl ReadBack {
@@ -54,42 +52,96 @@ impl ReadBack {
     #[must_use]
     pub fn verified<T: ?Sized>(_read: &T) -> Self {
         Self {
-            verified: true,
-            why: None,
+            not_verified: None,
+            looked: None,
+            typed: Map::new(),
         }
+    }
+
+    /// With how long the read was made again for, said as `lookedMs`.
+    #[must_use]
+    pub fn looked(mut self, took: Option<Duration>) -> Self {
+        self.looked = took;
+        self
     }
 
     /// Whether the change was read back and read as asked.
     #[must_use]
     pub fn is_verified(&self) -> bool {
-        self.verified
+        self.not_verified.is_none()
     }
 
     /// Why not; `None` when the change was verified.
     #[must_use]
     pub fn why(&self) -> Option<&str> {
-        self.why.as_deref()
+        self.not_verified.as_ref().map(Unverified::why)
     }
 
-    /// Not read back, or read as something else.
+    /// No judgeable value was read: why.
     #[must_use]
-    pub fn unverified(why: impl Into<String>) -> Self {
-        Self {
-            verified: false,
-            why: Some(why.into()),
-        }
+    pub fn unread(why: impl Into<String>) -> Self {
+        Unverified::unread(why).into()
+    }
+
+    /// What was read differs from what was asked for.
+    #[must_use]
+    pub fn differs(whose: Cause, read: ReadValue, words: impl Into<String>) -> Self {
+        Unverified::differs(whose, read, words).into()
+    }
+
+    /// What the read-back could establish.
+    #[must_use]
+    pub fn read_outcome(&self) -> ReadOutcome {
+        self.not_verified
+            .as_ref()
+            .map_or(ReadOutcome::Matched, Unverified::read_outcome)
+    }
+
+    /// The value read, present when the reading differs.
+    #[must_use]
+    pub fn read(&self) -> Option<&ReadValue> {
+        self.not_verified.as_ref().and_then(Unverified::read)
+    }
+
+    /// The last two reads of a value still changing at the bound, older first.
+    #[must_use]
+    pub fn last_reads(&self) -> Option<&[ReadValue; 2]> {
+        self.not_verified.as_ref().and_then(Unverified::last_reads)
+    }
+
+    /// The switch that accepted a reading that differs.
+    #[must_use]
+    pub fn allowed_by(&self) -> Option<&'static str> {
+        self.not_verified.as_ref().and_then(Unverified::allowed_by)
+    }
+
+    /// Whether the change failed: what was read differs from what was
+    /// asked, and no switch accepted it.
+    #[must_use]
+    pub fn fails(&self) -> bool {
+        self.read_outcome() == ReadOutcome::Differs && self.allowed_by().is_none()
     }
 
     /// A key: verified when the focused element read after it is another
     /// one than before. `pressed` is `None` where the driver reads nothing
-    /// around a key.
+    /// around a key; a key with no keyboard state read before it says what
+    /// [`KeyPressed::focus_moved`] says, the general reason but for a
+    /// device button.
     #[must_use]
     pub fn of_key(pressed: Option<&KeyPressed>) -> Self {
         match pressed.and_then(KeyPressed::focus_moved) {
             Some(Ok(())) => Self::verified(&pressed),
-            Some(Err(stayed)) => Self::unverified(stayed),
-            None => Self::unverified(PRESS_KEY),
+            Some(Err(stayed)) => Self::unread(stayed),
+            None => Self::unread(PRESS_KEY),
         }
+    }
+
+    /// back: verified when the runner saw a title or the screen change after it, as
+    /// [`BackPressed::seen`] judges for every surface.
+    #[must_use]
+    pub fn of_back(back: &BackPressed) -> Self {
+        back.seen()
+            .map_or_else(Self::from, |()| Self::verified(back))
     }
 
     /// A touch on a named element: the hit check is the read-back.
@@ -97,87 +149,47 @@ impl ReadBack {
     pub fn of_touch(verdict: &ActVerdict) -> Self {
         match verdict {
             ActVerdict::Confirmed => Self::verified(verdict),
-            ActVerdict::Missed(what) => Self::unverified(format!("the touch missed: {what}")),
-            ActVerdict::Unconfirmable(why) => Self::unverified(why.clone()),
+            ActVerdict::Missed(what) => Unverified::differs_allowed_by(
+                "SMIX_TAP_HIT_MISMATCH=warn",
+                FailureCode::TapMissed.usual_cause(),
+                ReadValue::flag(false),
+                format!("the touch missed: {what}"),
+            )
+            .into(),
+            ActVerdict::Unconfirmable(why) => Self::unread(why.clone()),
         }
     }
 
-    /// A field after `typed` went into it, with how the looking at it
-    /// ended. A value that is the field's placeholder is an empty field.
-    /// The text is never repeated: only how many characters each side has.
+    /// What the runner read after typing into a field.
     #[must_use]
-    pub fn of_fill(typed: &str, read: Result<(FieldRead, looked::Ended), String>) -> Self {
-        let typed_len = typed.chars().count();
-        let (field, ended) = match read {
-            Ok(read) => read,
-            Err(e) => {
-                return Self::unverified(format!(
-                    "the field could not be read after the fill: {e}"
-                ));
-            }
+    pub fn of_typed(read: &TypedRead) -> Self {
+        let mut back = match read.why() {
+            None => Self::verified(read),
+            Some(why) => match read.last_reads() {
+                Some([older, newer]) => Unverified::still_changing(why, older, newer).into(),
+                None => Self::unread(why),
+            },
         };
-        let empty = field
-            .placeholder
-            .as_ref()
-            .is_some_and(|p| !p.is_empty() && field.value.as_ref() == Some(p));
-        if empty && typed.is_empty() {
-            return Self::verified(&field);
+        back.typed = Map::from_iter([
+            ("before".into(), json!(read.before())),
+            ("after".into(), json!(read.after())),
+            ("identifiedBy".into(), json!(read.identified_by())),
+        ]);
+        if let Some(focus) = read.focus_judged() {
+            back.typed.insert("focusJudged".into(), json!(focus));
         }
-        if empty {
-            return Self::unverified(looked::as_it_ended(
-                ended,
-                format_args!(
-                    "the field reads back its placeholder, as an empty field does, where \
-                     {typed_len} were typed"
-                ),
-            ));
+        if let Some(warning) = read.warning() {
+            back.typed.insert("warning".into(), json!(warning));
         }
-        match field.value {
-            None => Self::unverified("the field has no value in the tree to read back"),
-            Some(value) if value == typed => Self::verified(&value),
-            Some(value) => {
-                let read_len = value.chars().count();
-                if read_len > 0 && value.chars().all(|c| c == '•') {
-                    Self::unverified(format!(
-                        "the field shows its value masked ({read_len} characters, \
-                         {typed_len} typed), so the text cannot be compared"
-                    ))
-                } else if read_len == typed_len {
-                    Self::unverified(looked::as_it_ended(
-                        ended,
-                        format_args!(
-                            "the field reads back {read_len} characters that are not the ones \
-                             typed"
-                        ),
-                    ))
-                } else {
-                    Self::unverified(looked::as_it_ended(
-                        ended,
-                        format_args!(
-                            "the field reads back {read_len} characters where {typed_len} were \
-                             typed"
-                        ),
-                    ))
-                }
-            }
-        }
+        back
     }
 
-    /// An app after a launch (`wanted_running`) or a stop: `read` is
-    /// whether the simulator lists it among its running apps.
+    /// What a launch or stop read of the SDK came to.
     #[must_use]
-    pub fn of_app(bundle: &str, wanted_running: bool, read: Result<bool, String>) -> Self {
-        match (read, wanted_running) {
-            (Err(e), _) => Self::unverified(format!(
-                "the simulator's running apps could not be read: {e}"
-            )),
-            (Ok(running @ true), true) | (Ok(running @ false), false) => Self::verified(&running),
-            (Ok(false), true) => Self::unverified(format!(
-                "{bundle} is not among the simulator's running apps after the launch"
-            )),
-            (Ok(true), false) => Self::unverified(looked::for_the_bound(format_args!(
-                "{bundle} is still among the simulator's running apps"
-            ))),
+    pub fn from_verdict(verdict: Result<(), Unverified>) -> Self {
+        match verdict {
+            Ok(()) => Self::verified(&verdict),
+            Err(not) => not.into(),
         }
     }
 
@@ -188,72 +200,145 @@ impl ReadBack {
     pub fn of_runner(port: u16, wanted_up: bool, read: &HealthRead) -> Self {
         match (read, wanted_up) {
             (HealthRead::Answers, true) | (HealthRead::Refused, false) => Self::verified(read),
-            (HealthRead::Refused, true) => Self::unverified(format!(
-                "nothing answers /health on port {port} after the runner was brought up"
-            )),
-            (HealthRead::Answers, false) => Self::unverified(format!(
-                "a runner still answers /health on port {port} after it was taken down"
-            )),
-            (HealthRead::Inconclusive(why), true) => Self::unverified(format!(
+            (HealthRead::Refused, true) => Self::differs(
+                Cause::Host,
+                ReadValue::flag(false),
+                format!("nothing answers /health on port {port} after the runner was brought up"),
+            ),
+            (HealthRead::Answers, false) => Self::differs(
+                Cause::Host,
+                ReadValue::flag(true),
+                format!("a runner still answers /health on port {port} after it was taken down"),
+            ),
+            (HealthRead::Inconclusive(why), true) => Self::unread(format!(
                 "/health on port {port} gave no answer to go on after the runner was brought \
                  up: {why}"
             )),
-            (HealthRead::Inconclusive(why), false) => Self::unverified(format!(
+            (HealthRead::Inconclusive(why), false) => Self::unread(format!(
                 "port {port} was not refused after the runner was taken down, so it cannot be \
                  said to be gone: {why}"
             )),
         }
     }
 
+    /// The bound device's `port` once its runner was stopped; not asked when
+    /// another device is recorded on it, whose runner may be what answers.
+    #[must_use]
+    pub fn of_release(port: u16, stopped: &smix_capsule::runner::Stopped) -> Self {
+        match stopped.port_not_asked() {
+            Some(why) => Self::unread(why),
+            None => Self::of_runner(port, false, &smix_capsule::read_health(port)),
+        }
+    }
+
     /// `said`, then one line that says what the fields say.
     #[must_use]
     pub fn text(&self, said: &str) -> String {
-        match &self.why {
-            None => format!("{said}\nverified: {}", self.verified),
-            Some(why) => format!("{said}\nverified: {} — {why}", self.verified),
+        let verified = self.is_verified();
+        match self.why() {
+            None => format!("{said}\nverified: {verified}"),
+            Some(why) => format!("{said}\nverified: {verified} — {why}"),
         }
     }
 
     /// The fields of a tool's structured result. `ok` is true: a tool
-    /// whose act failed answers with an error instead.
+    /// whose act failed, or whose reading differs with no switch that
+    /// accepts it, answers with an error instead.
     #[must_use]
-    pub fn fields(&self) -> serde_json::Value {
-        serde_json::json!({ "ok": true, "verified": self.verified, "why": self.why })
+    pub fn fields(&self) -> Value {
+        let mut fields = self.typed.clone();
+        fields.extend([
+            ("ok".into(), json!(true)),
+            ("verified".into(), json!(self.is_verified())),
+            ("why".into(), json!(self.why())),
+            (READ_OUTCOME.into(), json!(self.read_outcome())),
+        ]);
+        if let Some(took) = self.looked {
+            let ms = u64::try_from(took.as_millis()).unwrap_or(u64::MAX);
+            fields.insert("lookedMs".into(), ms.into());
+        }
+        if let Some(reads) = self.last_reads() {
+            fields.insert(LAST_READS.into(), json!(reads));
+        }
+        if let Some(read) = self.read() {
+            fields.insert(READ.into(), json!(read));
+        }
+        if let Some(switch) = self.allowed_by() {
+            fields.insert("allowedBy".into(), json!(switch));
+        }
+        Value::Object(fields)
+    }
+}
+
+/// The keys a change that failed carries in its error's `data`, one name
+/// each on every tool: `ok` (false), `cause`, `verb` (the tool) and, where
+/// a reading decided it, `readOutcome` and `read`, the value read.
+#[must_use]
+pub fn failed_data(
+    verb: &str,
+    cause: Cause,
+    reading: Option<(ReadOutcome, Option<&ReadValue>)>,
+) -> Map<String, Value> {
+    let mut data = Map::from_iter([
+        ("ok".into(), json!(false)),
+        ("cause".into(), json!(cause)),
+        ("verb".into(), json!(verb)),
+    ]);
+    if let Some((outcome, read)) = reading {
+        data.insert(READ_OUTCOME.into(), json!(outcome));
+        if let Some(read) = read {
+            data.insert(READ.into(), json!(read));
+        }
+    }
+    data
+}
+
+/// The error `data` of `verb` whose reading differs: the keys of
+/// [`failed_data`] and `why`; `None` for a reading that does not differ.
+#[must_use]
+pub fn differs_data(verb: &str, read: &ReadBack) -> Option<Value> {
+    let unverified = read.not_verified.as_ref()?;
+    let whose = unverified.whose()?;
+    let mut data = failed_data(verb, whose, Some((read.read_outcome(), read.read())));
+    data.insert("why".into(), json!(unverified.why()));
+    Some(Value::Object(data))
+}
+
+impl From<Unverified> for ReadBack {
+    fn from(unverified: Unverified) -> Self {
+        Self {
+            not_verified: Some(unverified),
+            looked: None,
+            typed: Map::new(),
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    type Looked = Result<(FieldRead, looked::Ended), String>;
-
-    /// A field last read when the bound had passed.
-    fn value(v: Option<&str>) -> Looked {
-        let field = FieldRead {
-            value: v.map(str::to_string),
-            placeholder: None,
-        };
-        Ok((field, looked::Ended::Bound))
-    }
+    use smix_sdk::KeyAsks;
 
     #[test]
-    fn other_text_is_said_as_the_looking_ended() {
-        let other = |ended| value(Some("HUNTER2")).map(|(field, _)| (field, ended));
-        let said = |ended| ReadBack::of_fill("hunter2", other(ended)).why;
+    fn differs_and_unread_each_say_what_was_read_back() {
+        let value = ReadValue::flag(false);
+        let unread = ReadBack::unread("x");
+        let differs = ReadBack::differs(Cause::App, value.clone(), "x");
+        let matched = ReadBack::verified(&value);
+        assert_eq!(unread.read_outcome(), ReadOutcome::Unread);
+        assert_eq!(differs.read_outcome(), ReadOutcome::Differs);
+        assert_eq!(matched.read_outcome(), ReadOutcome::Matched);
+        assert_eq!(differs.text("acted"), unread.text("acted"));
+        assert_eq!(differs.read(), Some(&value));
         assert_eq!(
-            said(looked::Ended::Settled).as_deref(),
-            Some(
-                "the field reads back 7 characters that are not the ones typed and read the \
-                 same at two looks in a row"
-            )
+            differs.fields(),
+            json!({
+                "ok": true, "verified": false, "why": "x", "readOutcome": "differs", "read": false
+            })
         );
         assert_eq!(
-            said(looked::Ended::Bound).as_deref(),
-            Some(
-                "the field reads back 7 characters that are not the ones typed after looking \
-                 for 3 s"
-            )
+            unread.fields(),
+            json!({ "ok": true, "verified": false, "why": "x", "readOutcome": "unread" })
         );
     }
 
@@ -262,13 +347,13 @@ mod tests {
         let yes = ReadBack::verified("read");
         assert_eq!(
             yes.fields(),
-            serde_json::json!({ "ok": true, "verified": true, "why": null })
+            json!({ "ok": true, "verified": true, "why": null, "readOutcome": "matched" })
         );
         assert_eq!(yes.text("tapped: id=a"), "tapped: id=a\nverified: true");
-        let no = ReadBack::unverified(SWIPE);
+        let no = ReadBack::unread(SWIPE);
         assert_eq!(
             no.fields(),
-            serde_json::json!({ "ok": true, "verified": false, "why": SWIPE })
+            json!({ "ok": true, "verified": false, "why": SWIPE, "readOutcome": "unread" })
         );
         assert_eq!(
             no.text("swiped"),
@@ -282,8 +367,14 @@ mod tests {
     fn the_reasons_are_the_command_lines() {
         assert_eq!(SWIPE, "a swipe names no target to read back");
         assert_eq!(DRAG, "where a drop lands is the app's to decide");
-        assert!(PRESS_KEY.starts_with("a device button, a key on Android and a key on a device"));
-        assert!(PRESS_KEY.ends_with("back is read from what the runner saw of the screen"));
+        // said for keys this crate reads nothing around, back among them
+        // where it is sent as a key: it claims no read of the screen
+        assert_eq!(
+            PRESS_KEY,
+            "a device button, a key on Android and a key on a device whose runner reports no \
+             keyboard state leave nothing that can be read; on an iPhone or iPad the focused \
+             element is read before and after the key"
+        );
     }
 
     #[test]
@@ -304,6 +395,8 @@ mod tests {
             before: Some(state(before)),
             after: AfterKey::Read(state(after)),
             hardware_keyboard_set: true,
+            asks: KeyAsks::FocusMoves,
+            looked: None,
         };
         assert_eq!(
             ReadBack::of_key(Some(&pressed(Some("one"), Some("two")))),
@@ -311,8 +404,8 @@ mod tests {
         );
         assert_eq!(
             ReadBack::of_key(Some(&pressed(Some("two"), Some("two")))),
-            ReadBack::unverified(
-                "the focused element is the same before and after the key (the button \"two\"); what else the \
+            ReadBack::unread(
+                "the focused element is the same before and after the key (the button \"two\"), after looking until the 3 s bound; what else the \
                  key did is the app's state"
             )
         );
@@ -322,10 +415,12 @@ mod tests {
             before: Some(state(Some("one"))),
             after: AfterKey::Unread("runner /keyboard-state answered 500".into()),
             hardware_keyboard_set: true,
+            asks: KeyAsks::FocusMoves,
+            looked: None,
         };
         assert_eq!(
             ReadBack::of_key(Some(&failed)),
-            ReadBack::unverified(
+            ReadBack::unread(
                 "the key was sent, and the keyboard state could not be read after it: runner \
                  /keyboard-state answered 500"
             )
@@ -335,12 +430,11 @@ mod tests {
             before: None,
             after: AfterKey::NotAsked,
             hardware_keyboard_set: true,
+            asks: KeyAsks::FocusMoves,
+            looked: None,
         };
-        assert_eq!(
-            ReadBack::of_key(Some(&unread)),
-            ReadBack::unverified(PRESS_KEY)
-        );
-        assert_eq!(ReadBack::of_key(None), ReadBack::unverified(PRESS_KEY));
+        assert_eq!(ReadBack::of_key(Some(&unread)), ReadBack::unread(PRESS_KEY));
+        assert_eq!(ReadBack::of_key(None), ReadBack::unread(PRESS_KEY));
     }
 
     #[test]
@@ -350,116 +444,22 @@ mod tests {
             ReadBack::verified("read")
         );
         let unconfirmable = ReadBack::of_touch(&ActVerdict::Unconfirmable("no chain".into()));
-        assert_eq!(unconfirmable, ReadBack::unverified("no chain"));
+        assert_eq!(unconfirmable, ReadBack::unread("no chain"));
         let missed = ReadBack::of_touch(&ActVerdict::Missed("landed on id=b".into()));
         assert!(!missed.is_verified());
-        assert!(missed.why.is_some_and(|w| w.contains("landed on id=b")));
+        assert!(missed.why().is_some_and(|w| w.contains("landed on id=b")));
     }
 
     #[test]
-    fn a_fill_is_verified_by_the_same_text_and_never_repeats_it() {
-        let typed = "hunter2-secret";
-        assert_eq!(
-            ReadBack::of_fill(typed, value(Some(typed))),
-            ReadBack::verified("read")
-        );
-        let cases: [(Looked, &str); 5] = [
-            (value(Some("hunter2")), "7 characters where 14 were typed"),
-            (
-                value(Some("hunter2-secreT")),
-                "14 characters that are not the ones typed",
-            ),
-            (
-                value(Some("••••••••••••••")),
-                "masked (14 characters, 14 typed)",
-            ),
-            (value(None), "no value in the tree"),
-            (
-                Err("runner gone".into()),
-                "could not be read after the fill: runner gone",
-            ),
-        ];
-        let mut walked = 0;
-        for (read, said) in cases {
-            let back = ReadBack::of_fill(typed, read);
-            assert!(!back.is_verified(), "{back:?}");
-            let why = back.why.expect("an unverified fill says why");
-            assert!(why.contains(said), "{why}");
-            assert!(!why.contains("hunter2"), "the text came back out: {why}");
-            walked += 1;
-        }
-        assert_eq!(walked, 5);
-    }
-
-    #[test]
-    fn a_field_that_reads_back_its_placeholder_is_an_empty_field() {
-        let shows_placeholder = || {
-            let field = FieldRead {
-                value: Some("Search".into()),
-                placeholder: Some("Search".into()),
-            };
-            Ok((field, looked::Ended::Bound))
-        };
-        // the input was dropped: the field is empty and shows its placeholder
-        let cases = [("Search", "6 were typed"), ("abc", "3 were typed")];
-        let mut walked = 0;
-        for (typed, said) in cases {
-            let dropped = ReadBack::of_fill(typed, shows_placeholder());
-            assert!(
-                !dropped.is_verified(),
-                "{typed:?} typed, the placeholder read back, and it was taken as the text"
-            );
-            let why = dropped.why.expect("an unverified fill says why");
-            assert!(why.contains("its placeholder"), "{why}");
-            assert!(why.contains(said), "{why}");
-            assert!(!why.contains("Search"), "the text came back out: {why}");
-            walked += 1;
-        }
-        assert_eq!(walked, 2);
-        // emptied: the placeholder is what an empty field reads as
-        assert_eq!(
-            ReadBack::of_fill("", shows_placeholder()),
-            ReadBack::verified("read")
-        );
-        // another placeholder: the value is the field's own text
-        let filled = FieldRead {
-            value: Some("Search".into()),
-            placeholder: Some("Find".into()),
-        };
-        assert_eq!(
-            ReadBack::of_fill("Search", Ok((filled, looked::Ended::Answered))),
-            ReadBack::verified("read")
-        );
-    }
-
-    #[test]
-    fn an_app_is_verified_by_the_simulators_list_of_running_apps() {
-        let b = "com.example.app";
-        assert_eq!(
-            ReadBack::of_app(b, true, Ok(true)),
-            ReadBack::verified("read")
-        );
-        assert_eq!(
-            ReadBack::of_app(b, false, Ok(false)),
-            ReadBack::verified("read")
-        );
-        let not_up = ReadBack::of_app(b, true, Ok(false));
-        assert!(
-            not_up
-                .why
-                .is_some_and(|w| w.contains("is not among") && w.contains(b))
-        );
-        let still_up = ReadBack::of_app(b, false, Ok(true));
-        assert!(
-            still_up
-                .why
-                .is_some_and(|w| w.contains("is still among") && w.contains(b))
-        );
-        for wanted in [true, false] {
-            let unread = ReadBack::of_app(b, wanted, Err("simctl exited 1".into()));
-            assert!(!unread.is_verified());
-            assert!(unread.why.is_some_and(|w| w.contains("simctl exited 1")));
-        }
+    fn a_launch_or_stop_read_is_answered_as_the_sdk_read_it() {
+        assert_eq!(ReadBack::from_verdict(Ok(())), ReadBack::verified("read"));
+        let not = Unverified::differs(Cause::App, ReadValue::flag(false), "gone");
+        let differs = ReadBack::from_verdict(Err(not.clone()));
+        assert_eq!(differs, ReadBack::from(not));
+        assert!(differs.fails());
+        let unread = ReadBack::from_verdict(Err(Unverified::unread("not asked")));
+        assert_eq!(unread.why(), Some("not asked"));
+        assert!(!unread.fails());
     }
 
     #[test]
@@ -471,13 +471,13 @@ mod tests {
         let silent = ReadBack::of_runner(22087, true, &HealthRead::Refused);
         assert!(
             silent
-                .why
+                .why()
                 .is_some_and(|w| w.contains("nothing answers") && w.contains("22087"))
         );
         let still = ReadBack::of_runner(22087, false, &HealthRead::Answers);
         assert!(
             still
-                .why
+                .why()
                 .is_some_and(|w| w.contains("still answers") && w.contains("22087"))
         );
     }
@@ -492,7 +492,7 @@ mod tests {
                 !back.is_verified(),
                 "wanted_up={wanted_up}: a read that timed out was taken as an answer"
             );
-            let why = back.why.expect("an unverified read says why");
+            let why = back.why().expect("an unverified read says why");
             assert!(why.contains("no status line within 2s"), "{why}");
             assert!(why.contains("22087"), "{why}");
             walked += 1;

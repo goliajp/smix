@@ -1,7 +1,9 @@
 use super::*;
+use smix_lease::ProcIdentity;
 
 mod attempt_error;
 mod forwarder;
+mod recorded;
 pub use attempt_error::AttemptError;
 
 /// One bring-up: on a phone the port forwarder first, then `xcodebuild`,
@@ -79,7 +81,7 @@ fn one_bring_up(
     attach_without_relaunch: bool,
     timeout_secs: u64,
 ) -> Result<Attempt, AttemptError> {
-    let (mut child, pid, log, is_cold) = spawn_xcodebuild(
+    let (mut child, proc, log, is_cold) = spawn_xcodebuild(
         ledger,
         root,
         udid,
@@ -107,7 +109,7 @@ fn one_bring_up(
     let mut last_session_gap: Option<String> = None;
     loop {
         let look = deadline.look();
-        if !announced_block && let Some(blocked) = device_preflight_block(&log) {
+        if !announced_block && let Some(blocked) = crate::device_build_log::preflight_block(&log) {
             println!("runner up: waiting on the device — {blocked}");
             announced_block = true;
         }
@@ -117,15 +119,12 @@ fn one_bring_up(
             last_heartbeat = std::time::Instant::now();
         }
         if let Ok(Some(status)) = child.try_wait() {
-            forget_runner_row(ledger, udid);
-            let crash = bundle
-                .zip(crate::launch_crash::reports_dir())
-                .and_then(|(b, dir)| crate::launch_crash::explain(&dir, b, launched_after));
-            return Err(AttemptError::ExitedEarly {
-                crash,
-                status,
-                log: crate::runner_log::early_exit(&log, 25, udid),
-            });
+            forget_runner_row(ledger, udid, &proc);
+            return Err(AttemptError::exited(&log, status, udid, target, || {
+                bundle
+                    .zip(crate::launch_crash::reports_dir())
+                    .and_then(|(b, dir)| crate::launch_crash::explain(&dir, b, launched_after))
+            }));
         }
         // health-decider: whether the bring-up is finished — which has to
         // mean a flow can run, not that a socket answers. The Android
@@ -145,18 +144,18 @@ fn one_bring_up(
                 }
             };
         if ready {
-            return confirm_ready(ledger, root, udid, port, pid, runner_project, supervise);
+            return confirm_ready(ledger, root, udid, port, proc, runner_project, supervise);
         }
         if deadline.passed_by(look) {
             break;
         }
         std::thread::sleep(std::time::Duration::from_secs(2));
     }
-    stop_unhealthy(ledger, udid, port, &mut child, timeout_secs)?;
+    stop_unhealthy(ledger, udid, port, &mut child, &proc, timeout_secs)?;
     // Lead with the reason when the device itself said one. A timeout
     // whose log ends in "Unlock panda's iphone to Continue" is not a
     // timeout anyone needs 25 lines of build transcript to understand.
-    if let Some(blocked) = device_preflight_block(&log) {
+    if let Some(blocked) = crate::device_build_log::preflight_block(&log) {
         return Err(AttemptError::DeviceNotReady {
             blocked,
             timeout_secs,
@@ -180,7 +179,7 @@ fn spawn_xcodebuild(
     record_enabled: bool,
     attach_without_relaunch: bool,
     timeout_secs: u64,
-) -> Result<(std::process::Child, u32, PathBuf, bool), AttemptError> {
+) -> Result<(std::process::Child, ProcIdentity, PathBuf, bool), AttemptError> {
     let project = resolve_runner_project(root, runner_project)?;
     let runner_dir = root.join(".smix/runner");
     std::fs::create_dir_all(&runner_dir).map_err(AttemptError::RunnerDir)?;
@@ -211,11 +210,7 @@ fn spawn_xcodebuild(
     let mut child = cmd.spawn().map_err(AttemptError::Spawn)?;
     let pid = child.id();
 
-    if let Err(e) = record_runner_lease(ledger, udid, port, pid, bundle, &log, target) {
-        return Err(AttemptError::Ledger(crate::runner_rows::abandon(
-            &mut child, &e,
-        )));
-    }
+    let proc = recorded::record(ledger, udid, port, &mut child, bundle, &log, target)?;
 
     // Detect cold vs warm rebuild by inspecting whether the per-udid
     // derived-data dir is already populated. Cold rebuilds after a
@@ -245,7 +240,7 @@ fn spawn_xcodebuild(
             log.display()
         );
     }
-    Ok((child, pid, log, is_cold))
+    Ok((child, proc, log, is_cold))
 }
 
 fn confirm_ready(
@@ -253,7 +248,7 @@ fn confirm_ready(
     root: &Path,
     udid: &str,
     port: u16,
-    pid: u32,
+    runner: ProcIdentity,
     runner_project: Option<&Path>,
     supervise: bool,
 ) -> Result<Attempt, AttemptError> {
@@ -297,8 +292,9 @@ fn confirm_ready(
                 wire_reported = true;
             }
             None => {
-                crate::runner_stop::stop_recorded(udid, port, pid).map_err(AttemptError::Stop)?;
-                forget_runner_row(ledger, udid);
+                crate::runner_stop::stop_recorded(udid, port, runner.pid)
+                    .map_err(AttemptError::Stop)?;
+                forget_runner_row(ledger, udid, &runner);
                 return Err(AttemptError::NoCommonWire {
                     ours: smix_runner_wire::WIRE_SCHEMA_SUPPORTED,
                     theirs,
@@ -313,8 +309,9 @@ fn confirm_ready(
             }
         }
         Some(v) => {
-            crate::runner_stop::stop_recorded(udid, port, pid).map_err(AttemptError::Stop)?;
-            forget_runner_row(ledger, udid);
+            crate::runner_stop::stop_recorded(udid, port, runner.pid)
+                .map_err(AttemptError::Stop)?;
+            forget_runner_row(ledger, udid, &runner);
             return Err(AttemptError::VersionMismatch {
                 cli: cli_version,
                 runner: v,
@@ -366,32 +363,7 @@ fn confirm_ready(
             }
         }
     }
-    Ok(Attempt::Up)
-}
-
-/// What the device is waiting for, if `xcodebuild` said so.
-///
-/// A locked phone does not fail a build — it parks it. `xcodebuild`
-/// writes `Run Destination Preflight: The destination is not ready` and
-/// then waits, so a caller polling `/health` sees nothing at all until
-/// the timeout, and the one sentence that would have taken a second to
-/// act on ("Unlock panda's iphone to Continue") stays in a file nobody
-/// was told to open.
-fn device_preflight_block(log: &Path) -> Option<String> {
-    let text = std::fs::read_to_string(log).ok()?;
-    if !text.contains("Run Destination Preflight") {
-        return None;
-    }
-    // `NSLocalizedRecoverySuggestion=` carries the sentence written for
-    // a person; the quoted error description is the terse version.
-    let suggestion = text.find("NSLocalizedRecoverySuggestion=").map(|at| {
-        let rest = &text[at + "NSLocalizedRecoverySuggestion=".len()..];
-        let end = rest.find(", DVT").or_else(|| rest.find('\n')).unwrap_or(0);
-        rest[..end].trim().to_string()
-    });
-    suggestion
-        .filter(|s| !s.is_empty())
-        .or_else(|| Some("the destination is not ready".to_string()))
+    Ok(Attempt::Up { runner })
 }
 
 /// Stop a runner that never became healthy, then drop its row. Gone
@@ -402,12 +374,13 @@ fn stop_unhealthy(
     udid: &str,
     port: u16,
     child: &mut std::process::Child,
+    proc: &ProcIdentity,
     timeout_secs: u64,
 ) -> Result<(), AttemptError> {
     let pid = child.id();
     crate::runner_stop::stop_recorded(udid, port, pid).map_err(AttemptError::Stop)?;
     let reaped = child.try_wait();
-    forget_runner_row(ledger, udid);
+    forget_runner_row(ledger, udid, proc);
     reaped.map(drop).map_err(|error| AttemptError::NotReaped {
         pid,
         timeout_secs,

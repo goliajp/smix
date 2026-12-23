@@ -7,36 +7,32 @@
 //! one that exited 0 a second before the next command found no device.
 
 use super::a_boot_is_held_before_smix_s_own_calls::{
-    assert_held, readings_before_own_call, stamp_first_booted, stamp_first_own_call,
+    an_own_call, assert_held, boot_readings, readings_before_own_call, stamp_first_booted,
+    stamp_first_own_call,
 };
+use super::a_boot_waits_for_its_services::{NAMES_ITS_AVD, services_answer};
 use super::a_device_change_is_read_back::{Host, OFFLINE, listed, result};
+use super::a_json_answer_is_one_object::object;
 use super::a_scope_is_taken_in_turn::text;
 use super::a_simulator_change_is_read_back::{LIST_FAILS, SIMULATOR, simulator};
 use super::every_command_answers_in_json::{EMULATOR, executable};
 
 /// The arms of an emulator that says it is booted, from kernel `id-a`,
-/// until smix has made a call of its own after the boot (a `dumpsys` or a
-/// settings read); from then on a boot reading is answered by `later`. The
-/// first booted reading and smix's first own call are stamped.
+/// whose services answer, until smix has made a call of its own after the
+/// boot (a `dumpsys` or a settings read); from then on a boot reading is
+/// answered by `later`. The first booted reading and that call are stamped.
 pub(super) fn boots_then(host_gone: &str, later: &str) -> String {
     format!(
-        "*boot_id*) if [ -e '{host_gone}' ]; then {later}; fi; {booted} echo 1; echo id-a; exit 0;;\n\
+        "{services}\
+         *boot_id*) if [ -e '{host_gone}' ]; then {later}; fi; {booted} echo 1; echo id-a; exit 0;;\n\
          *dumpsys*|*settings\\ list*) {own} touch '{host_gone}'; exit 0;;\n\
          *emu\\ network\\ status*) echo 'download speed: 0 bits/s'; \
          echo 'upload speed: 0 bits/s'; echo 'minimum latency: 0 ms'; \
          echo 'maximum latency: 0 ms'; echo OK; exit 0;;",
+        services = services_answer(),
         booted = stamp_first_booted(host_gone),
         own = stamp_first_own_call(host_gone),
     )
-}
-
-fn boot_readings(asked: &[String]) -> Vec<usize> {
-    asked
-        .iter()
-        .enumerate()
-        .filter(|(_, line)| line.contains("boot_id"))
-        .map(|(at, _)| at)
-        .collect()
 }
 
 /// An emulator that answers as booted and is offline when smix reads it
@@ -74,7 +70,7 @@ fn a_boot_is_not_said_when_the_emulator_is_gone_after_smix_s_own_calls() {
         let readings = boot_readings(&asked);
         let own_call = asked
             .iter()
-            .rposition(|l| l.contains("dumpsys") || l.contains("settings list"))
+            .rposition(|l| an_own_call(l))
             .expect("smix made no call of its own after the boot");
         assert_eq!(readings.len(), 2, "boot readings: {asked:?}");
         assert!(
@@ -151,8 +147,12 @@ fn a_boot_waited_for_is_not_said_when_the_emulator_is_gone_after_it() {
         !stdout.contains("booted:"),
         "`booted:` was printed for an emulator that had left adb: {stdout}"
     );
-    let said = result(&out, "smix sim boot --json");
+    // the stand-in emulator exits at once, so its process is not recorded
+    let said = object(&out, "smix sim boot --json");
+    assert!(said["processNotRecorded"].is_string(), "{said}");
     assert_eq!(said["ok"], false, "{said}");
+    // a failed result carries its cause, whichever it is
+    assert!(said["cause"].is_string(), "{said}");
     assert_eq!(said["verified"], false, "{said}");
     assert!(
         said["why"]
@@ -169,7 +169,7 @@ fn a_boot_waited_for_is_not_said_when_the_emulator_is_gone_after_it() {
 fn a_boot_is_said_after_smix_s_own_calls_when_the_same_kernel_answers() {
     let host = Host::new("boot-held");
     host.adb(&format!(
-        "{}\n{}",
+        "{NAMES_ITS_AVD}\n{}\n{}",
         listed(),
         boots_then(&host.at("gone"), ":")
     ));
@@ -236,7 +236,7 @@ fn an_emulator_listed_and_still_booting_is_waited_for_before_smix_s_own_calls() 
     let gone = host.at("gone");
     // the readings advance on smix's calls: unbooted for its first three
     host.adb(&format!(
-        "{}\n\
+        "{NAMES_ITS_AVD}\n{}\n\
          *boot_id*) echo x >> '{count}'; \
          if [ \"$(wc -l < '{count}')\" -le 3 ]; then echo 0; else {booted} echo 1; fi; \
          echo id-a; exit 0;;\n{}",
@@ -281,8 +281,10 @@ fn a_boot_stopped_by_smix_s_own_calls_says_why_and_that_the_device_still_runs() 
     let mut read = 0;
     for (arms, part) in cases {
         let host = Host::new("boot-own-call");
+        // the services' reads come first, ahead of the lock screen's `dumpsys window`
         host.adb(&format!(
-            "{}\n{arms}\n{}",
+            "{}{}\n{arms}\n{}",
+            services_answer(),
             listed(),
             boots_then(&host.at("gone"), ":")
         ));

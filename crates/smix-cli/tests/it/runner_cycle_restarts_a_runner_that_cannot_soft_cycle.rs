@@ -26,17 +26,14 @@ use std::sync::{Arc, Mutex};
 /// Unanswered until `started` exists, then a runner of this version.
 /// Returns the port and the request lines answered.
 pub(super) fn a_runner_once_xcodebuild_starts(started: PathBuf) -> (u16, Arc<Mutex<Vec<String>>>) {
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
-    let port = listener.local_addr().expect("addr").port();
     let asked = Arc::new(Mutex::new(Vec::new()));
     let log = Arc::clone(&asked);
     let health = format!(
         r#"{{"ok":true,"runnerVersion":"{}"}}"#,
         env!("CARGO_PKG_VERSION")
     );
-    std::thread::spawn(move || {
-        for conn in listener.incoming() {
-            let Ok(mut sock) = conn else { return };
+    let port = super::plain_runner::stand_in::serving(move |incoming| {
+        for mut sock in incoming {
             if !started.exists() {
                 continue;
             }
@@ -127,7 +124,6 @@ fn a_runner_that_cannot_soft_cycle_is_stopped_and_started_again() {
         .command(&["runner", "cycle", "--runner-port", &port_text, "--json"])
         .env("SMIX_RUNNER_PROJECT", &project)
         .env("SMIX_RUNNER_UP_TIMEOUT_SECS", "30")
-        .env_remove("SMIX_RUNNER_PORT")
         .output()
         .expect("smix runs");
     let pids = stop_the_xcodebuilds(&host, &stop);

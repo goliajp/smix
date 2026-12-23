@@ -31,7 +31,9 @@ smix-capsule.workspace = true
 smix-simctl.workspace = true
 smix-selector-resolver.workspace = true
 smix-sdk.workspace = true
+smix-driver.workspace = true
 smix-selector.workspace = true
+async-trait.workspace = true
 smix-input.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
 rmcp = { workspace = true }

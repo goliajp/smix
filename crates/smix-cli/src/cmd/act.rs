@@ -1,5 +1,6 @@
 //! The act family: touch, type and gesture on the device through its runner.
 
+use crate::ClearArgs;
 use crate::CliError;
 use crate::FillArgs;
 use crate::FindArgs;
@@ -26,14 +27,15 @@ pub(crate) async fn tap(
         device,
         platform,
         then_screenshot,
+        timeout_ms,
     }: TapArgs,
 ) -> Result<ExitCode, CliError> {
     let (p, plat) = runner_dial_target(port, device.as_deref(), platform)?;
     match then_screenshot {
-        Some(out) => act::cmd_tap_then_screenshot(selector, p, plat, &out)
+        Some(out) => act::cmd_tap_then_screenshot(selector, p, plat, &out, timeout_ms)
             .await
             .map_err(CliError::from)?,
-        None => act::cmd_tap(selector, p, plat, ocr_locale)
+        None => act::cmd_tap(selector, p, plat, ocr_locale, timeout_ms)
             .await
             .map_err(CliError::from)?,
     }
@@ -43,12 +45,23 @@ pub(crate) async fn tap(
 pub(crate) async fn find(
     FindArgs {
         selector,
+        timeout_ms,
         ocr_locale,
         port,
         device,
         platform,
     }: FindArgs,
 ) -> Result<ExitCode, CliError> {
+    // before the runner is dialled: a refused line asks nothing. clap
+    // requires a selector whenever --timeout-ms is absent
+    let (Some(selector), None) = (selector, timeout_ms) else {
+        crate::outcome::failure::say(
+            smix_error::Cause::Flow,
+            "error: find looks once and takes no --timeout-ms; to wait for an element use \
+             `smix wait-for <selector> --timeout-ms <ms>`",
+        );
+        return Ok(ExitCode::from(2));
+    };
     let (p, plat) = runner_dial_target(port, device.as_deref(), platform)?;
     act::cmd_find(selector, p, plat, ocr_locale)
         .await
@@ -79,16 +92,50 @@ pub(crate) async fn fill(
         selector,
         text,
         text_env,
+        reads,
+        reads_env,
         set_text,
+        force_key_events,
         port,
         device,
         platform,
     }: FillArgs,
 ) -> Result<ExitCode, CliError> {
     let (p, plat) = runner_dial_target(port, device.as_deref(), platform)?;
-    let text = fill_secret::text_to_type(text, text_env)
+    let secret = text_env.is_some() || reads_env.is_some();
+    let text = fill_secret::text_to_type(text.map(|t| t.0), text_env)
         .map_err(|why| CliError::said(smix_error::Cause::Flow, why))?;
-    act::cmd_fill(selector, text, p, plat, set_text)
+    let reads = reads_env
+        .map(|name| fill_secret::environment_text("--reads-env", name))
+        .transpose()
+        .map_err(|why| CliError::said(smix_error::Cause::Flow, why))?
+        .or(reads.map(|r| r.0));
+    let ask = smix_sdk::TypedAsk {
+        reads,
+        secret,
+        key_events: force_key_events,
+    };
+    act::cmd_fill(selector, text, ask, p, plat, set_text)
+        .await
+        .map_err(CliError::from)?;
+    Ok(ExitCode::SUCCESS)
+}
+
+pub(crate) async fn clear(
+    ClearArgs {
+        selector,
+        force_key_events,
+        port,
+        device,
+        platform,
+    }: ClearArgs,
+) -> Result<ExitCode, CliError> {
+    let (p, plat) = runner_dial_target(port, device.as_deref(), platform)?;
+    let ask = smix_sdk::TypedAsk {
+        key_events: force_key_events,
+        ..Default::default()
+    };
+    act::cmd_clear(selector, ask, p, plat)
         .await
         .map_err(CliError::from)?;
     Ok(ExitCode::SUCCESS)

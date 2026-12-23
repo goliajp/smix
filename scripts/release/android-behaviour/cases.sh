@@ -1,4 +1,4 @@
-# A1 — with the flag, the flow passes.
+# Settings in front, for A1 and A3.
 #
 # The last two fixed waits in this file. The comment further down already
 # says what they cost: "`sleep 3` made that a coin toss and the 7.0.0
@@ -31,21 +31,7 @@ settings_home() {
   adb -s "$SERIAL" shell am start -W -a android.settings.SETTINGS >/dev/null 2>&1
   await_settings
 }
-settings_home
-if ! run_flow with-flag --force-key-events; then
-  die "A1: the flow failed WITH --force-key-events. Log: $WORK/with-flag.log"
-fi
-echo "  A1a: flow passes with --force-key-events"
-
-# A1 control — without it, the flow must fail. This is a pass condition.
-settings_home
-if run_flow without-flag; then
-  die "A1: the flow ALSO passed without --force-key-events, so it no longer
-  proves anything about that flag. Either the flow stopped depending on it, or
-  resolution started finding an id that is supposed to be absent.
-  Log: $WORK/without-flag.log"
-fi
-echo "  A1b: flow fails without it — the flag is what decides"
+. "$SCRIPT_DIR/android-behaviour/a1-key-events.sh"
 
 # A2 — every driving request carried the app under test.
 #

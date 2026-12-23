@@ -4,8 +4,6 @@ use smix_authoring_ir::{IRAction, RecorderError, RecorderErrorReason};
 use smix_input::SwipeDirection;
 use smix_selector::{Modifiers, Pattern, Selector};
 
-const DEFAULT_WAIT_TIMEOUT_MS: u64 = 5000;
-
 /// Emit a maestro-compatible yaml flow from an action stream.
 ///
 /// Mapping per `IRAction` kind:
@@ -15,7 +13,7 @@ const DEFAULT_WAIT_TIMEOUT_MS: u64 = 5000;
 /// - press_key → `pressKey: <CapitalizedName>` (same convention as the maestro docs)
 /// - swipe → `swipe: { direction: UP|DOWN|LEFT|RIGHT }`
 /// - go_back → `back`
-/// - wait_for → `extendedWaitUntil: { visible: <sel>, timeout: 5000 }`
+/// - wait_for → `extendedWaitUntil: { visible: <sel>, timeout: <TargetLook::USUAL_MS> }`
 /// - hide_keyboard → `hideKeyboard`
 ///
 /// Empty action stream returns `RecorderError(EmptySession)` — same
@@ -165,7 +163,7 @@ fn append_step(steps: &mut Vec<serde_norway::Value>, action: &IRAction) {
             );
             inner.insert(
                 Value::String("timeout".into()),
-                Value::Number(DEFAULT_WAIT_TIMEOUT_MS.into()),
+                Value::Number(smix_sdk::TargetLook::USUAL_MS.into()),
             );
             let mut m = Mapping::new();
             m.insert(

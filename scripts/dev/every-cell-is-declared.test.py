@@ -2,8 +2,10 @@
 """The cell-dispatch gate reads the runtime's whole module tree, and names what is missing.
 
 Only the half that reads source: the gate is copied into a throwaway tree
-and imported, so its ROOT is that tree, and `read_runtime` is asked
-directly. The half that asks cargo for the table runs in the gate itself.
+and imported, so its ROOT is that tree, and `read_runtime` and
+`cell_problems` are asked directly. The half that asks cargo for the table
+runs in the gate itself. The cells are judged on a copy of this
+repository's own source, whole and with one link of the chain taken out.
 """
 
 import importlib.util
@@ -60,13 +62,97 @@ def load(m, without_arm=None, tap_helper="run_tap"):
 
 def gate_in(d):
     os.makedirs(os.path.join(d, "scripts", "dev"), exist_ok=True)
-    for n in ("every-cell-is-declared.py", "_step_arms.py", "_rust_production.py"):
+    for n in ("every-cell-is-declared.py", "_shared_lookup.py", "_step_arms.py", "_rust_production.py"):
         if os.path.isfile(os.path.join(HERE, n)):
             shutil.copy(os.path.join(HERE, n), os.path.join(d, "scripts", "dev", n))
     spec = importlib.util.spec_from_file_location("cells_copy", os.path.join(d, "scripts", "dev", "every-cell-is-declared.py"))
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
+
+
+LOCATE = "crates/smix-driver/src/locate.rs"
+OCR_USERS = {"DragEnd", "TapOnTarget", "DoubleTapTarget", "LongPressTarget", "FillTarget", "AssertVisibleTarget"}
+ANCHOR_USERS = OCR_USERS - {"AssertVisibleTarget"}
+OCR_OF_ITS_OWN = {"SwipeOverTarget", "WaitVisibleTarget", "RunFlowGate", "ScrollTarget"}
+LOOKUP_CELLS = {(s, "OcrText") for s in OCR_USERS} | {(s, "AnchorRelative") for s in ANCHOR_USERS}
+FILL_LOOKUP = {(s, f) for s, f in LOOKUP_CELLS if s == "FillTarget"}
+FILL_LOCALE = {("FillTarget", "LocalizedText")}
+GATE_LOCALE = {("RunFlowGate", "LocalizedText")}
+GATE_CELLS = GATE_LOCALE | {("RunFlowGate", "OcrText")}
+READ = LOOKUP_CELLS | {(s, "OcrText") for s in OCR_OF_ITS_OWN} | FILL_LOCALE | GATE_LOCALE
+INPUT = f"{SRC}/runtime/steps/input.rs"
+TYPED_INTO = f"{SRC}/runtime/typed_into_mask.rs"
+ABSENT = f"{SRC}/runtime/absent.rs"
+CONTROL = f"{SRC}/runtime/steps/control.rs"
+
+# (what is taken out, file, the text, what stands there instead, the cells that must be named)
+BROKEN = [
+    ("the shared lookup's ocr read", LOCATE, "match p.text_by_ocr(ocr_text, locales).await? {", "match nothing() {",
+     {(s, "OcrText") for s in OCR_USERS}),
+    ("the shared lookup's anchor read", LOCATE, "match centre(p, anchor, tree).await? {", "match nothing() {",
+     {(s, "AnchorRelative") for s in ANCHOR_USERS}),
+    ("the lookup's ocr arm", LOCATE, "        Selector::OcrText {\n", "        Selector::Gone {\n",
+     {(s, "OcrText") for s in OCR_USERS}),
+    ("the one-target entry calling the pass", LOCATE, "    locate_all_for(p, [target], bound)\n", "    nothing()\n",
+     {(s, f) for s, f in LOOKUP_CELLS if s != "DragEnd"}),
+    ("the gesture entry calling the shared loop", LOCATE, "locate_all(p, targets, bound, LocateAs::Gesture)",
+     "nothing()", LOOKUP_CELLS),
+    ("the shared loop looking up each gesture target", LOCATE, "one(p, target, &mut tree, last).await",
+     "nothing()", LOOKUP_CELLS),
+    ("the flow's app answering the ocr read", f"{SRC}/drag.rs", "self.0.find_by_text_ocr(text, locales).await", "Ok(None)",
+     {(s, "OcrText") for s in OCR_USERS}),
+    ("the production AppLike's ocr reply", f"{SRC}/runtime/sdk_app.rs",
+     "App::find_by_text_ocr(self, text, locales).await", "Ok(None)",
+     {(s, "OcrText") for s in OCR_USERS | (OCR_OF_ITS_OWN - {"ScrollTarget"})}),
+    ("anchors passing the guard", f"{SRC}/runtime/classes.rs",
+     "Selector::OcrText { .. } | Selector::AnchorRelative { .. } |", "Selector::OcrText { .. } |",
+     {(s, "AnchorRelative") for s in ANCHOR_USERS - {"DragEnd", "TapOnTarget"}}),
+    ("the tap's ocr branch", f"{SRC}/runtime/steps/tap.rs", "return match self.point_for_unreadable(selector, look_for).await? {",
+     "return match None {", {("TapOnTarget", "OcrText")}),
+    ("the tap's anchor branch", f"{SRC}/runtime/steps/tap.rs", "return match smix_driver::locate_for(&target, selector, look_for).await {",
+     "return match nothing() {", {("TapOnTarget", "AnchorRelative")}),
+    ("the named input arm's way to its helper", INPUT, "Step::InputTextInto(args) => {\n                self.run_plain_input(",
+     "Step::InputTextInto(args) => {\n                nothing(", FILL_LOOKUP | FILL_LOCALE),
+    ("the set-text arm's way to its helper", INPUT, "Step::SetText(args) => {\n                self.run_plain_input(",
+     "Step::SetText(args) => {\n                nothing(", FILL_LOOKUP | FILL_LOCALE),
+    ("the secret input arm's way to its helper", INPUT, "self.input_text(&text, into.as_ref(), \"inputSecret\", args.set, ask, warnings)",
+     "nothing()", FILL_LOOKUP | FILL_LOCALE),
+    ("the secret input arm's prepared selector", INPUT, 'self.input_text(&text, into.as_ref(), "inputSecret"',
+     'self.input_text(&text, None, "inputSecret"', FILL_LOOKUP | FILL_LOCALE),
+    ("the input helper's named placement", TYPED_INTO, "self.place_then_target(into, verb).await?",
+     "smix_sdk::focused()", FILL_LOOKUP | FILL_LOCALE),
+    ("the input helper's selector passed to placement", TYPED_INTO, "self.place_then_target(into, verb).await?",
+     "self.place_then_target(None, verb).await?", FILL_LOOKUP | FILL_LOCALE),
+    ("the input helper's locale conversion", INPUT, "let into = selector.map(|sel| self.desugar_localized_text(sel).into_owned());",
+     "let into = selector.cloned();", FILL_LOCALE),
+    ("the swipe's ocr read", f"{SRC}/placed.rs", ".find_by_text_ocr(ocr_text, locales)", ".nothing()",
+     {("SwipeOverTarget", "OcrText")}),
+    ("the wait's ocr reads", f"{SRC}/runtime/not_visible.rs", "self.app.find_by_text_ocr(", "nothing(",
+     {("WaitVisibleTarget", "OcrText")}),
+    ("the condition's ocr reads", ABSENT, ".find_by_text_ocr(", ".nothing(", {("RunFlowGate", "OcrText")}),
+    ("the condition's locale conversion", ABSENT, "&self.desugar_localized_text(sel)", "sel", GATE_LOCALE),
+    ("the condition's way to its look", ABSENT, "this.look_once(sel)", "nothing()", {("RunFlowGate", "OcrText")}),
+    ("the condition asking its selector", CONTROL, "self.absent_now(sel)", "nothing()", GATE_CELLS),
+    ("the flow's arms asking their condition", CONTROL, "self.evaluate_optional_condition(", "nothing(", GATE_CELLS),
+]
+
+
+def real_tree():
+    """This repository's runtime and the driver files the gate follows it to."""
+    d = tempfile.mkdtemp(dir=SCRATCH.name)
+    root = os.path.dirname(os.path.dirname(HERE))
+    shutil.copytree(os.path.join(root, SRC), os.path.join(d, SRC))
+    shutil.copytree(os.path.join(root, "crates/smix-driver/src"), os.path.join(d, "crates/smix-driver/src"))
+    return d
+
+
+def named(d):
+    """The cells the gate names on `d`, each of READ being claimed."""
+    m = gate_in(d)
+    arms, src, problems = m.read_runtime(d)
+    said = m.cell_problems(d, arms, src, lambda s, f: (s, f) in READ)
+    return problems, {(s, f) for s, f in READ if any(x.startswith(f"the table says {s} reads `{f}`") for x in said)}
 
 
 def main():
@@ -130,6 +216,22 @@ def main():
     bad = "Slot::TapOnTarget" not in text and "`pub fn slots(` in selector_support/x.rs was not read"
     print(f"  {'FAIL' if bad else 'ok  '} the table read from selector_support/ as well" + (f": {bad}" if bad else ""))
     ok &= not bad
+    problems, cells = named(real_tree())
+    bad = (problems or cells) and f"{problems} {sorted(cells)}"
+    print(f"  {'FAIL' if bad else 'ok  '} every claimed cell of this repository is read" + (f": {bad}" if bad else ""))
+    ok &= not bad
+    for what, rel, old, new, want in BROKEN:
+        d = real_tree()
+        with open(os.path.join(d, rel), encoding="utf-8") as f:
+            text = f.read()
+        bad = old not in text and f"{rel} has no {old!r} to take out"
+        if not bad:
+            with open(os.path.join(d, rel), "w", encoding="utf-8") as f:
+                f.write(text.replace(old, new))
+            _, cells = named(d)
+            bad = cells != want and f"named {sorted(cells)}, wanted {sorted(want)}"
+        print(f"  {'FAIL' if bad else 'ok  '} without {what}, its cells are named" + (f": {bad}" if bad else ""))
+        ok &= not bad
     print("=== every-cell-is-declared.test:", "PASS" if ok else "FAIL", "===")
     return 0 if ok else 1
 

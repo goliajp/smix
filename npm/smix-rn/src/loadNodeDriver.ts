@@ -6,7 +6,7 @@
 // this is the single place its absence surfaces.
 
 import type { NodeDriver } from './NodeDriver.js'
-import type { LabelsResolver, SelectorResolver } from './SelectorResolver.js'
+import type { FillResolver, LabelsResolver, ScreenReading, SelectorResolver } from './SelectorResolver.js'
 
 /** The runner port to drive, from `SMIX_RUNNER_PORT` or the CLI default. */
 export function defaultRunnerPort(): number {
@@ -32,10 +32,23 @@ export async function loadNodeDriver(port?: number): Promise<NodeDriver> {
 export async function loadNodeResolver(): Promise<{
   resolver: SelectorResolver
   labelsResolver: LabelsResolver
+  fillResolver: FillResolver
+  screenReading: ScreenReading
 }> {
-  const { resolveSelector, resolveSelectorLabels } = await import('@goliapkg/smix-node')
+  const { fillIdentifier, resolveSelector, resolveSelectorLabels, screenUnread } = await import('@goliapkg/smix-node')
   return {
     resolver: async (treeJson, selectorJson) => resolveSelector(treeJson, selectorJson),
     labelsResolver: async (treeJson, selectorJson) => resolveSelectorLabels(treeJson, selectorJson),
+    fillResolver: async (treeJson, selectorJson, secret) =>
+      fillIdentifier(treeJson, selectorJson, secret),
+    screenReading: async treeJson => screenUnread(treeJson),
   }
 }
+
+/**
+ * The addon's `screen_unread`, loaded on its first call: an App given its
+ * own resolvers loads the addon only when a count of zero asks whether the
+ * screen it read held the app.
+ */
+export const addonScreenReading: ScreenReading = async treeJson =>
+  (await loadNodeResolver()).screenReading(treeJson)

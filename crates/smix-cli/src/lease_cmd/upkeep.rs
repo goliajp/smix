@@ -8,10 +8,9 @@ pub(super) fn migrate_both(
     from: &[PathBuf],
     dry_run: bool,
 ) -> Result<(), crate::CliError> {
-    let (mut moved, mut recorded) = (Vec::new(), Vec::new());
+    let (mut moved, mut recorded) = (Vec::new(), Default::default());
     let ledgers = migrate(leases, from, dry_run).map(|ids| moved = ids);
-    let registry =
-        crate::registry_migrate::migrate(from, dry_run).map(|aliases| recorded = aliases);
+    let registry = crate::registry_migrate::migrate(from, dry_run).map(|report| recorded = report);
     one_failure_of(ledgers, registry)?;
     read_back::migrated(leases, dry_run, &moved, &recorded);
     Ok(())
@@ -186,7 +185,9 @@ pub(super) async fn prune(
     // simctl and nothing else, so an emulator — which simctl has never
     // heard of — was "cannot tell whether it is still on" for ever,
     // although adb could say.
-    let live = crate::departures::ask_what_is_here(&ids).await;
+    // a list that was not read was said when the ledgers were compared,
+    // before this verb began
+    let (live, _) = crate::departures::ask_what_is_here(&ids).await;
     let mut gone = 0usize;
     let mut rows_gone = 0usize;
     for id in ids {

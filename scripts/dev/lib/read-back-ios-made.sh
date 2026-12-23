@@ -16,9 +16,15 @@
 # make one (a machine whose simulators are someone's to keep): the two
 # commands are then not run and the reason is the skip's words.
 #
+# `sim budget` is read before the create, as for the Android half below.
 # Needs scripts/dev/lib/read-back-checks.sh, `simulator_state`, UDID and
 # WORK. Sets MADE, the UDID of the simulator made, for the script's
 # teardown; it is empty again once the delete was witnessed.
+#
+# The Android half (`android_made`) makes an AVD from the image and the
+# hardware profile of the AVD the run drives (AND), read from that AVD's
+# own config.ini, and never starts it; `sim budget` is read first. Sets
+# MADE_AVD the same way.
 
 SIM_RECORDS="$HOME/Library/Developer/CoreSimulator/Devices"
 
@@ -59,6 +65,11 @@ ios_made() {
     left_out IOS-CREATE "the record of $UDID on disk ($SIM_RECORDS/$UDID/device.plist) gives no device type and runtime to make another simulator from (read \"$type\" and \"$runtime\"), so sim create and sim delete were not run"
     return 0
   fi
+  ask IOS-CREATE-BUDGET 60 sim budget
+  if [ "$RC" != 0 ]; then
+    left_out IOS-CREATE "sim budget exit $RC, read before making a simulator, so none was made :: $(said IOS-CREATE-BUDGET)"
+    return 0
+  fi
   mkdir -p "$WORK/made-book"
   in_made_book ask IOS-CREATE 180 sim create --ios --profile "$type" --runtime "$runtime" --name "$name"
   MADE="$(field IOS-CREATE 'r["device"]["id"]')"
@@ -77,4 +88,56 @@ ios_made() {
   witness IOS-DELETE-WITNESS-DISK independent "its directory is gone from the simulators on disk" 15 made_off_disk
   # only a simulator simctl no longer lists is left to itself at the end
   if made_listed absent; then MADE=""; fi
+}
+
+# where the emulator looks for AVDs: ANDROID_AVD_HOME, then
+# ANDROID_USER_HOME/avd, then ~/.android/avd. smix's own avd_home reads
+# ANDROID_AVD_HOME and then ~/.android/avd, so with ANDROID_USER_HOME set
+# alone the two differ, and the witness reads where the emulator does
+if [ -n "${ANDROID_AVD_HOME:-}" ]; then AVD_HOME="$ANDROID_AVD_HOME"
+elif [ -n "${ANDROID_USER_HOME:-}" ]; then AVD_HOME="$ANDROID_USER_HOME/avd"
+else AVD_HOME="$HOME/.android/avd"; fi
+# avd_config <avd> <key>: a value of the AVD's config.ini, found through the
+# path its own .ini names, or nothing
+avd_config() {
+  local dir
+  dir="$(sed -n 's/^path=//p' "$AVD_HOME/$1.ini" 2>/dev/null | head -1 | tr -d '\r')"
+  [ -n "$dir" ] || return 0
+  sed -n "s/^$2[[:space:]]*=[[:space:]]*//p" "$dir/config.ini" 2>/dev/null | head -1 | tr -d '\r'
+}
+# predicates for `witness`, each over the AVD in MADE_AVD
+avd_ini_there() { SAW="$AVD_HOME/$MADE_AVD.ini: $(head -c 300 "$AVD_HOME/$MADE_AVD.ini" 2>&1 | tr '\n' ';')"; [ -f "$AVD_HOME/$MADE_AVD.ini" ]; }
+# a directory of AVDs that is not there cannot say one of them is gone
+avd_ini_gone() { SAW="$AVD_HOME/$MADE_AVD.ini"; [ -d "$AVD_HOME" ] && [ ! -e "$AVD_HOME/$MADE_AVD.ini" ]; }
+
+# `sim create --android`, then `sim delete` of what it made
+android_made() {
+  local image profile name="smix-read-back-$$"
+  if [ -n "${SMIX_E2E_MAKES_NO_SIMULATOR:-}" ]; then
+    left_out AND-CREATE "sim create and sim delete were not run, so neither has a reading here: $SMIX_E2E_MAKES_NO_SIMULATOR"
+    return 0
+  fi
+  # the image as sdkmanager names it: the directory under the SDK, its slashes made semicolons
+  image="$(avd_config "$AND" image.sysdir.1)"
+  image="${image%/}"
+  image="${image//\//;}"
+  profile="$(avd_config "$AND" hw.device.name)"
+  if [ -z "$image" ] || [ -z "$profile" ]; then
+    left_out AND-CREATE "the config.ini of $AND under $AVD_HOME gives no image and hardware profile to make another AVD from (read \"$image\" and \"$profile\"), so sim create and sim delete were not run"
+    return 0
+  fi
+  ask AND-CREATE-BUDGET 60 sim budget
+  if [ "$RC" != 0 ]; then
+    left_out AND-CREATE "sim budget exit $RC, read before making an AVD, so none was made :: $(said AND-CREATE-BUDGET)"
+    return 0
+  fi
+  mkdir -p "$WORK/made-book"
+  in_made_book ask AND-CREATE 300 sim create --android --image "$image" --profile "$profile" --name "$name"
+  MADE_AVD="$name"
+  verified AND-CREATE "sim create --android --image $image --profile $profile --name $name"
+  witness AND-CREATE-WITNESS-DISK independent "the new AVD's .ini is in $AVD_HOME" 15 avd_ini_there
+  in_made_book ask AND-DELETE 180 sim delete --device "$MADE_AVD"
+  verified AND-DELETE "sim delete"
+  witness AND-DELETE-WITNESS-DISK independent "the AVD's .ini is gone from $AVD_HOME" 15 avd_ini_gone
+  if avd_ini_gone; then MADE_AVD=""; fi
 }

@@ -41,6 +41,20 @@ fn declared() -> BTreeSet<String> {
         .collect()
 }
 
+/// Refusals whose command answers in another shape, each driven by the
+/// test file named beside it: `run` answers with one object a flow.
+const DRIVEN_ELSEWHERE: [(&str, &str); 3] = [
+    ("RunAppLog", "a_phone_s_app_log_is_refused_before_the_run"),
+    (
+        "RunLogFile",
+        "a_log_file_that_is_no_regular_file_is_refused_before_the_run",
+    ),
+    (
+        "RunMetroLogFile",
+        "a_log_file_that_is_no_regular_file_is_refused_before_the_run",
+    ),
+];
+
 /// A command line for each refusal, and words its sentence has.
 pub(super) fn lines() -> Vec<(&'static str, Vec<&'static str>, &'static str)> {
     let on = |device: &'static str, before: &[&'static str], after: &[&'static str]| {
@@ -102,6 +116,24 @@ pub(super) fn lines() -> Vec<(&'static str, Vec<&'static str>, &'static str)> {
             "TerminateReclaim",
             on(PHONE, &["sim", "terminate"], &["--app", "a.b", "--reclaim"]),
             "--reclaim is for simulators and emulators",
+        ),
+        (
+            "TerminateSignal",
+            on(
+                SIM,
+                &["sim", "terminate"],
+                &["--app", "a.b", "--signal", "KILL"],
+            ),
+            "made-up-sim is an iOS Simulator; nothing was sent to it",
+        ),
+        (
+            "TerminateSignal",
+            on(
+                PHONE,
+                &["sim", "terminate"],
+                &["--app", "a.b", "--signal", "KILL"],
+            ),
+            "made-up-phone is a physical Android device; nothing was sent to it",
         ),
         (
             "LocaleReboot",
@@ -221,13 +253,17 @@ fn sent(host: &Host) -> Vec<String> {
 fn each_is_exit_two_before_anything_is_sent_and_one_object_with_its_cause() {
     let host = a_host("typed-for-another-kind");
     let table = lines();
-    let driven: BTreeSet<String> = table.iter().map(|(typed, ..)| typed.to_string()).collect();
+    let driven: BTreeSet<String> = table
+        .iter()
+        .map(|(typed, ..)| typed.to_string())
+        .chain(DRIVEN_ELSEWHERE.iter().map(|(typed, _)| typed.to_string()))
+        .collect();
     assert_eq!(
         driven,
         declared(),
         "a command line for each declared refusal"
     );
-    assert_eq!(declared().len(), 12);
+    assert_eq!(declared().len(), 16);
 
     // the premise: the emulator is registered and not running, so a value
     // it does take is refused for the device's state, which is not usage
@@ -283,9 +319,9 @@ fn each_is_exit_two_before_anything_is_sent_and_one_object_with_its_cause() {
         );
         refused += 1;
     }
-    // fifteen, and `sim boot --window` for a simulator, which was taken
+    // seventeen, and `sim boot --window` for a simulator, which was taken
     // and did nothing: a simulator has no window for the flag to show
-    assert_eq!(refused, 16);
+    assert_eq!(refused, 18);
 }
 
 /// `--window` typed for a simulator is refused by name, and the boot it
@@ -321,7 +357,9 @@ fn window_typed_for_a_simulator_is_refused_and_boots_nothing() {
 fn every_declared_refusal_is_built_somewhere_and_nowhere_by_another_name() {
     let mut named = Vec::new();
     for (path, body) in super::source_tree::files(&src(), "rs") {
-        if path.ends_with("not_for_this_kind.rs") || path.ends_with("error.rs") {
+        // the refusal's own module, and the error type's constructor of it
+        let own = ["not_for_this_kind.rs", "error.rs", "error/build.rs"];
+        if own.iter().any(|f| path.ends_with(f)) {
             continue;
         }
         for (_, after) in body
@@ -339,8 +377,8 @@ fn every_declared_refusal_is_built_somewhere_and_nowhere_by_another_name() {
     }
     // two sites build three of them (a permission of the other platform,
     // either way round; `sim register`'s prefix and its AVD), so the sites
-    // are two more than the twelve declared
-    assert_eq!(named.len(), 14, "{named:?}");
+    // are two more than the sixteen declared
+    assert_eq!(named.len(), 18, "{named:?}");
     let built: BTreeSet<String> = named.into_iter().map(|(_, variant)| variant).collect();
     assert_eq!(built, declared());
 }

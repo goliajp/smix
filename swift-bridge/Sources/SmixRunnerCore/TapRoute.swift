@@ -19,9 +19,12 @@ public enum TapRoute {
   public struct TapRequest: Equatable, Sendable {
     public let selector: RouteSelector
     public let mode: TapMode
-    public init(selector: RouteSelector, mode: TapMode = .resolveAndTap) {
+    /// How long new looks go on being made; 0 is one look, nil waits 3 s.
+    public let lookBoundMs: Int?
+    public init(selector: RouteSelector, mode: TapMode = .resolveAndTap, lookBoundMs: Int? = nil) {
       self.selector = selector
       self.mode = mode
+      self.lookBoundMs = lookBoundMs
     }
   }
 
@@ -85,7 +88,9 @@ public enum TapRoute {
     } else {
       mode = .resolveAndTap
     }
-    return TapRequest(selector: sel, mode: mode)
+    do {
+      return TapRequest(selector: sel, mode: mode, lookBoundMs: try TargetLook.bound(root))
+    } catch let refused as TargetLook.NotABound { throw DecodeError.wrongType(refused.reason) }
   }
 
   // The body shape is the Rust `smix_runner_wire::TapResult` contract:

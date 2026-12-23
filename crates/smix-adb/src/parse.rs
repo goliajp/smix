@@ -176,46 +176,6 @@ pub fn parse_stay_awake(stdout: &str) -> Option<bool> {
     raw.parse::<u32>().ok().map(|mask| mask != 0)
 }
 
-/// The resumed activity out of `dumpsys activity activities`, as
-/// `(package, activity)`.
-///
-/// The line reads
-/// `ResumedActivity: ActivityRecord{<hash> u0 <pkg>/<activity>} t<task>}`
-/// (measured on API 36). The activity half is kept exactly as dumpsys
-/// spells it, relative leading dot and all, because that is what the
-/// caller will compare against what they wrote in a manifest.
-///
-/// Split-screen puts two of these in the dump; the first is taken and
-/// the rest ignored. There is one frontmost app to a caller asking this
-/// question, and picking any later one would be a different arbitrary
-/// choice rather than a better one.
-///
-/// Why this line and not `topResumedActivity=`, measured on API 36
-/// (2026-09-24): `ResumedActivity:` is printed once per display, at
-/// display level, and named the same activity as `dumpsys window`'s
-/// `mFocusedApp` and `mCurrentFocus` both fullscreen and in
-/// `--windowingMode 6`; `topResumedActivity=` is printed inside each
-/// task's section. The runner bring-up in smix-capsule had its own
-/// reader preferring the other line, and a test pinning that — the two
-/// are one reader now, so `runner up` and `smix sim frontmost` cannot
-/// answer the same question differently.
-#[must_use]
-pub fn parse_resumed_activity(dump: &str) -> Option<(String, String)> {
-    let record = dump
-        .lines()
-        .find_map(|line| line.trim().strip_prefix("ResumedActivity:"))?;
-    // `ActivityRecord{27c287f u0 dev.smix.fixture/.ComposeActivity} t2095}`
-    let component = record
-        .split_whitespace()
-        .find(|tok| tok.contains('/'))?
-        .trim_end_matches('}');
-    let (package, activity) = component.split_once('/')?;
-    if package.is_empty() || activity.is_empty() {
-        return None;
-    }
-    Some((package.to_string(), activity.to_string()))
-}
-
 /// One `-v threadtime` line split into its fixed prefix and its message.
 ///
 /// The format is logcat's own and documented:

@@ -2,6 +2,7 @@
 
 use crate::CliError;
 use crate::host;
+use smix_adb::listing::empty_without_adb;
 use smix_simctl::registry;
 use smix_simctl::registry::SimRegistry;
 use std::path::PathBuf;
@@ -41,9 +42,12 @@ pub(crate) fn emulator_console_path(avd: &str) -> Result<std::path::PathBuf, Cli
 /// asked of the OS, because a port can be held by something adb does not
 /// list — an emulator still starting, or one wedged on its way out.
 pub(crate) fn free_console_serial() -> Result<String, CliError> {
-    let taken: Vec<u16> = smix_adb::AdbClient::new()
-        .live_devices()
-        .unwrap_or_default()
+    let listed = empty_without_adb(smix_adb::AdbClient::new().live_devices()).map_err(|e| {
+        CliError::host(format!(
+            "which console ports are taken could not be read: {e}"
+        ))
+    })?;
+    let taken: Vec<u16> = listed
         .iter()
         .filter_map(|(serial, _)| serial.strip_prefix("emulator-")?.parse().ok())
         .flat_map(|p: u16| [p, p + 1])
@@ -70,13 +74,17 @@ pub(crate) fn free_console_serial() -> Result<String, CliError> {
 /// became registrable, and `smix sim boot` starts the device by it;
 /// this is the other half, which was missing: reading it back.
 pub(crate) fn emulator_alias_address(
+    alias: &str,
     sim: &smix_simctl::registry::RegisteredSim,
-) -> smix_simctl::registry::EmulatorAddress {
-    host::host().emulator_address(sim)
+) -> Result<smix_simctl::registry::EmulatorAddress, CliError> {
+    let found = host::host().alias_address(alias, sim);
+    found.map_err(crate::cmd::runner::whose::not_dialled)
 }
 
+mod android;
 mod refusal;
-pub(crate) use refusal::{emulator_address_refusal, not_answering};
+pub(crate) use android::{adb_knows, android_devices, running_unread};
+pub(crate) use refusal::{emulator_address_refusal, not_answering, whose};
 
 /// Resolve a device ref to the identifier its platform addresses it by.
 ///
@@ -119,11 +127,7 @@ pub(crate) fn address(device_ref: &str) -> Result<smix_target::Addressed, CliErr
         Err(TargetError::Emulator { sim, address, .. }) => {
             Err(emulator_address_refusal(device_ref, &sim, address))
         }
-        Err(e) => Err(match refusal::whose(&e) {
-            Some(cause) => CliError::said(cause, e.to_string()),
-            // the two arms above took the errors that are judged elsewhere
-            None => CliError::said(smix_error::Cause::Smix, e.to_string()),
-        }),
+        Err(e) => Err(refusal::unaddressed(device_ref, &e)),
     }
 }
 
@@ -174,12 +178,6 @@ pub(crate) fn classify_device(
         return DeviceKind::Emulator;
     }
     DeviceKind::Simulator
-}
-
-/// Does `adb` list a device with this serial, ready to drive? Case is
-/// preserved — `adb` matches serials verbatim.
-pub(crate) fn adb_knows(serial: &str) -> bool {
-    host::host().adb_knows(serial)
 }
 
 /// Where a device fact is written: this machine.
@@ -306,7 +304,9 @@ pub(crate) struct AndroidDevice {
     pub(crate) serial: String,
     pub(crate) state: String,
     pub(crate) model: String,
-    pub(crate) release: String,
+    /// Empty when the device does not say or was not asked; the caller
+    /// words a device that did not answer.
+    pub(crate) release: Result<String, smix_adb::listing::ShellUnanswered>,
     pub(crate) registered: bool,
 }
 
@@ -318,33 +318,6 @@ pub(crate) struct AndroidDevice {
 /// release is left unasked.
 pub(crate) fn may_ask_release(serial: &str, registered: bool) -> bool {
     registered || smix_simctl::registry::is_emulator_serial(serial)
-}
-
-/// Every Android device adb can see, with its OS release.
-///
-/// A machine with no adb has no Android devices, which is the truthful
-/// answer rather than an error — the same way `simctl_knows` answers no
-/// on a machine with no Xcode.
-pub(crate) fn android_devices() -> Vec<AndroidDevice> {
-    let registry = load_registry().registry;
-    smix_adb::listing::devices()
-        .into_iter()
-        .map(|(serial, state, model)| {
-            let registered = registry.lookup(&serial).is_some();
-            let release = if may_ask_release(&serial, registered) {
-                smix_adb::listing::os_release(&serial).unwrap_or_default()
-            } else {
-                String::new()
-            };
-            AndroidDevice {
-                serial,
-                state,
-                model,
-                release,
-                registered,
-            }
-        })
-        .collect()
 }
 
 #[cfg(test)]
@@ -364,7 +337,7 @@ mod tests {
             RegisteredSim {
                 device_name: "a phone".into(),
                 kind: DeviceKind::PhysicalIos,
-                destructive_opt_in: false,
+                destructive_opt_in: Default::default(),
                 udid: "00008120-000000000000000E".into(),
                 runtime: String::new(),
                 device_type: String::new(),
@@ -428,7 +401,7 @@ mod tests {
         RegisteredSim {
             device_name: "sim-smix-android-01".into(),
             kind: DeviceKind::Emulator,
-            destructive_opt_in: false,
+            destructive_opt_in: Default::default(),
             udid: "emulator-6554".into(),
             runtime: String::new(),
             device_type: String::new(),

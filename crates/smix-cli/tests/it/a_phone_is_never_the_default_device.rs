@@ -60,7 +60,6 @@ impl Place {
             .env("ANDROID_HOME", self.dir.path().join("sdk"))
             .env_remove("ANDROID_SDK_ROOT")
             .env_remove("SMIX_SIMS_JSON")
-            .env_remove("SMIX_RUNNER_PORT")
             .env_remove("SMIX_DEVICE")
             .output()
             .expect("run smix")
@@ -115,7 +114,7 @@ fn a_default_that_names_a_phone_stops_the_run() {
         RegisteredSim {
             device_name: "phone".into(),
             kind: DeviceKind::PhysicalAndroid,
-            destructive_opt_in: false,
+            destructive_opt_in: Default::default(),
             udid: SERIAL.into(),
             runtime: String::new(),
             device_type: String::new(),

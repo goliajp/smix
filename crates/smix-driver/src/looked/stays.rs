@@ -2,7 +2,7 @@
 //! display that reads the rotation asked for while it is still turning
 //! and comes to rest the other way.
 
-use super::{BETWEEN_LOOKS, BOUND};
+use super::{BETWEEN_LOOKS, BOUND, Looked, looked};
 use std::future::Future;
 use std::time::Duration;
 use tokio::time::Instant;
@@ -28,12 +28,12 @@ pub enum Stayed {
 /// so. A look that reads otherwise starts that count again. The looking
 /// ends at a look begun [`BOUND`] or later that reads otherwise; looks
 /// that read as asked are followed until they have stayed or are lost.
-/// What was read last is returned with how the looking ended; a read that
+/// The last two reads are returned with how the looking ended; a read that
 /// fails ends it at once.
 pub async fn until_it_stays<T, E, Fut>(
     look: impl FnMut() -> Fut,
     asked: impl Fn(&T) -> bool,
-) -> Result<(T, Stayed), E>
+) -> Result<Looked<(T, Stayed), T>, E>
 where
     Fut: Future<Output = Result<T, E>>,
 {
@@ -46,19 +46,20 @@ async fn until_it_stays_within<T, E, Fut>(
     rest: Duration,
     mut look: impl FnMut() -> Fut,
     asked: impl Fn(&T) -> bool,
-) -> Result<(T, Stayed), E>
+) -> Result<Looked<(T, Stayed), T>, E>
 where
     Fut: Future<Output = Result<T, E>>,
 {
     let began = Instant::now();
     let mut as_asked_since: Option<Instant> = None;
     let mut lost = 0;
+    let mut before = None;
     loop {
         let at = Instant::now();
         let read = look().await?;
         if asked(&read) {
             if at.duration_since(*as_asked_since.get_or_insert(at)) >= stays {
-                return Ok((read, Stayed::Stayed));
+                return Ok(looked((read, Stayed::Stayed), before, began));
             }
         } else {
             if as_asked_since.take().is_some() {
@@ -70,9 +71,10 @@ where
                 } else {
                     Stayed::Lost(lost)
                 };
-                return Ok((read, ended));
+                return Ok(looked((read, ended), before, began));
             }
         }
+        before = Some(read);
         tokio::time::sleep(rest).await;
     }
 }
@@ -98,6 +100,16 @@ pub fn and_did_not_stay(
     )
 }
 
+/// What is read now of a state that was read as asked and lost, and whose
+/// last two looks read two things: the `now` of [`and_did_not_stay`].
+#[must_use]
+pub fn read_before_then(older: impl std::fmt::Display, newer: impl std::fmt::Display) -> String {
+    format!(
+        "read as asked at an earlier look, then {}",
+        super::at_two_looks(older, newer)
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -118,7 +130,11 @@ mod tests {
             |n| *n == 7,
         )
         .await;
-        (last, looks.get(), began.elapsed())
+        let took = began.elapsed();
+        if let Ok(last) = &last {
+            assert_eq!(last.took, took, "the time it says it took");
+        }
+        (last.map(|last| last.read), looks.get(), took)
     }
 
     /// The looks a run that stays takes: its first and one per rest until

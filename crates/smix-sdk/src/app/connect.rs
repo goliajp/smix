@@ -8,15 +8,10 @@ impl App {
     /// `IosDriver`) and `SimctlClient`; internally wraps into
     /// `Box<dyn Driver>` and `Box::new(IosDeviceControl::with_client(...))`.
     pub fn new(driver: SimctlDriver, simctl: SimctlClient) -> Self {
-        App {
-            driver: Box::new(driver),
-            device: Box::new(IosDeviceControl::with_client(simctl)),
-            udid: None,
-            ledger: IssuedLedger::new(),
-            assert_screenshot_strict: None,
-            launch_fresh_force_reinstall: None,
-            lease: None,
-        }
+        App::new_with(
+            Box::new(driver),
+            Box::new(IosDeviceControl::with_client(simctl)),
+        )
     }
 
     /// Generic constructor for cross-platform tests. Use this when
@@ -30,19 +25,21 @@ impl App {
     /// target is physical hands in the client that can actually reach it.
     #[must_use]
     pub fn with_device_control(mut self, device: Box<dyn DeviceControl>) -> Self {
-        self.device = device;
+        self.device = user_state::guarded(device);
         self
     }
 
     pub fn new_with(driver: Box<dyn smix_driver::Driver>, device: Box<dyn DeviceControl>) -> Self {
         App {
             driver,
-            device,
+            device: user_state::guarded(device),
             udid: None,
             ledger: IssuedLedger::new(),
+            last_read: Default::default(),
             assert_screenshot_strict: None,
             launch_fresh_force_reinstall: None,
             lease: None,
+            reads: None,
         }
     }
 
@@ -93,70 +90,6 @@ impl App {
     ///
     /// This is the recommended surface for long-running gates. See the
     /// [`Session`] docs for the lifecycle contract.
-    /// Take the device's lease for the life of this session.
-    ///
-    /// Returns what settling a previous holder's abandoned session
-    /// produced, so the caller can report it rather than have it happen
-    /// invisibly. Empty when the device was already free.
-    ///
-    /// Refuses, naming the holder, while somebody else's session is live.
-    /// That refusal is the whole point: a `smix run` and a
-    /// `smix sim uninstall` aimed at the same device used to proceed side
-    /// by side, and whichever landed second won.
-    ///
-    /// # Errors
-    ///
-    /// [`leased::AdmissionError::InUse`] when another live session holds
-    /// the device; [`leased::AdmissionError::NotSettled`] when a dead
-    /// holder's leftovers could not be closed.
-    pub fn hold_device_lease(
-        &mut self,
-        lease_dir: &smix_lease::store::LeaseDir,
-        device_id: &str,
-        executor: &dyn smix_lease::CleanupExecutor,
-    ) -> Result<Vec<smix_lease::CleanupReport>, leased::AdmissionError> {
-        // The guard lives only for the check. `Leased` borrows the
-        // device control, which this struct owns, so keeping it would
-        // make `App` self-referential; what outlives the block is the
-        // receipt. Releasing is [`Self::release_device_lease`], not a
-        // `Drop` on the guard — so ending the borrow here gives nothing
-        // away.
-        let settled = {
-            let leased =
-                leased::Leased::acquire(self.device.as_ref(), lease_dir, device_id, executor)?;
-            leased.settled().to_vec()
-        };
-        self.lease = Some(LeaseHold {
-            lease_dir: lease_dir.clone(),
-            device_id: device_id.to_string(),
-        });
-        Ok(settled)
-    }
-
-    /// Whether this `App` currently holds a device lease.
-    #[must_use]
-    pub fn holds_device_lease(&self) -> bool {
-        self.lease.is_some()
-    }
-
-    /// Give the device back.
-    ///
-    /// Idempotent, and safe to skip: an unreleased lease is not a leak,
-    /// because the next process finds it, sees the holder is gone, and
-    /// settles it. Releasing simply makes the device available sooner.
-    ///
-    /// # Errors
-    ///
-    /// Propagates a ledger write failure, which the caller should report
-    /// rather than swallow — the device stays marked as held until it is
-    /// fixed or this process exits.
-    pub fn release_device_lease(&mut self) -> Result<(), smix_lease::store::LeaseError> {
-        let Some(hold) = self.lease.take() else {
-            return Ok(());
-        };
-        smix_lease::store::drop_process_rows(&hold.lease_dir, &hold.device_id)
-    }
-
     pub async fn open_session(
         mut self,
         bundle_id: &str,
@@ -208,12 +141,7 @@ impl App {
             activate,
         };
         let resp = runner.open_session(&req).await.map_err(|e| {
-            ExpectationFailure::new(FailureInit {
-                code: Some(FailureCode::DriverError),
-                message: format!("open_session wire: {e}"),
-                no_runner_answered: smix_driver::no_runner_answered(&e),
-                ..FailureInit::caused_by(smix_driver::transport_cause(&e))
-            })
+            smix_driver::runner_call_failure(format!("open_session wire: {e}"), None, &e)
         })?;
         self.driver.set_session_id(Some(resp.session_id));
         // Hook the state atomic into the client so future
@@ -239,8 +167,14 @@ impl App {
         port: u16,
         named: Option<&str>,
         authority: &smix_driver::port_owner::Authority,
+        platform: smix_driver::Platform,
     ) -> Result<(), ExpectationFailure> {
         use smix_driver::port_owner::Verdict;
+        use smix_driver::{Platform, bring_up};
+        let (decides, up) = match platform {
+            Platform::Ios => ("The process on the port", bring_up::RUNNER_UP_IOS),
+            Platform::Android => ("`adb forward --list`", bring_up::RUNNER_UP_ANDROID),
+        };
         match smix_driver::port_owner::decide(port, named, authority) {
             Verdict::Proceed { unchecked, .. } => {
                 if let Some(said) = unchecked {
@@ -251,13 +185,11 @@ impl App {
             Verdict::Refuse { reason } => Err(ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::DriverError),
                 message: format!("refusing to drive port {port}: {reason}"),
-                hint: Some(
-                    "`adb forward --list` (Android) or the process on the port (iOS) \
-                     decides which device a port reaches. Pass the --runner-port that \
-                     belongs to the device you named, or bring one up with \
-                     `smix runner up`."
-                        .into(),
-                ),
+                hint: Some(format!(
+                    "{decides} decides which device a port reaches. Pass the \
+                         --runner-port that belongs to the device you named, or bring one up \
+                         with {up}."
+                )),
                 ..FailureInit::caused_by(smix_error::Cause::Host)
             })),
         }
@@ -269,26 +201,24 @@ impl App {
         port: u16,
         named_device: Option<&str>,
     ) -> Result<Self, ExpectationFailure> {
-        Self::check_port_owner(port, named_device, &smix_driver::port_owner::ask_ios(port))?;
+        Self::check_port_owner(
+            port,
+            named_device,
+            &smix_driver::port_owner::ask_ios(port),
+            smix_driver::Platform::Ios,
+        )?;
         let client = HttpRunnerClient::new(port);
         client.ensure_reachable().await.map_err(|e| {
-            ExpectationFailure::new(FailureInit {
-                code: Some(FailureCode::DriverError),
-                message: probe_said("runner", &e),
-                hint: Some(format!("check SmixRunner started on port {port}")),
-                no_runner_answered: smix_driver::no_runner_answered(&e),
-                ..FailureInit::caused_by(smix_error::Cause::Host)
-            })
+            smix_driver::runner_call_failure(
+                probe_said("runner", &e),
+                Some(format!("check SmixRunner started on port {port}")),
+                &e,
+            )
         })?;
-        Ok(App {
-            driver: Box::new(SimctlDriver::new(client)),
-            device: Box::new(IosDeviceControl::new()),
-            udid: None,
-            ledger: IssuedLedger::new(),
-            assert_screenshot_strict: None,
-            launch_fresh_force_reinstall: None,
-            lease: None,
-        })
+        Ok(App::new_with(
+            Box::new(SimctlDriver::new(client)),
+            Box::new(IosDeviceControl::new()),
+        ))
     }
 
     /// Like [`Self::connect_to_runner`] but WITHOUT the startup health
@@ -310,15 +240,10 @@ impl App {
             named_device.map(str::to_string),
             smix_driver::OwnerProbe::Ios.checker(),
         );
-        App {
-            driver: Box::new(SimctlDriver::new(client)),
-            device: Box::new(IosDeviceControl::new()),
-            udid: None,
-            ledger: IssuedLedger::new(),
-            assert_screenshot_strict: None,
-            launch_fresh_force_reinstall: None,
-            lease: None,
-        }
+        App::new_with(
+            Box::new(SimctlDriver::new(client)),
+            Box::new(IosDeviceControl::new()),
+        )
     }
 
     /// Connect to an Android Kotlin runner on `127.0.0.1:{port}`
@@ -334,28 +259,22 @@ impl App {
             port,
             named_device,
             &smix_driver::port_owner::ask_android(port),
+            smix_driver::Platform::Android,
         )?;
         let client = HttpRunnerClient::new(port);
         client.ensure_reachable().await.map_err(|e| {
-            ExpectationFailure::new(FailureInit {
-                code: Some(FailureCode::DriverError),
-                message: probe_said("Android runner", &e),
-                hint: Some(format!(
+            smix_driver::runner_call_failure(
+                probe_said("Android runner", &e),
+                Some(format!(
                     "check smix-android-runner instrument is up on port {port}"
                 )),
-                no_runner_answered: smix_driver::no_runner_answered(&e),
-                ..FailureInit::caused_by(smix_error::Cause::Host)
-            })
+                &e,
+            )
         })?;
-        Ok(App {
-            driver: Box::new(AndroidDriver::new(client)),
-            device: Box::new(AndroidDeviceControl::new()),
-            udid: None,
-            ledger: IssuedLedger::new(),
-            assert_screenshot_strict: None,
-            launch_fresh_force_reinstall: None,
-            lease: None,
-        })
+        Ok(App::new_with(
+            Box::new(AndroidDriver::new(client)),
+            Box::new(AndroidDeviceControl::new()),
+        ))
     }
 
     /// Bind a UDID for lifecycle operations (launch/terminate/install/etc.).
@@ -486,6 +405,8 @@ fn probe_said(runner: &str, e: &smix_driver::RunnerTransportError) -> String {
         e.to_string()
     }
 }
+
+mod lease;
 
 #[cfg(test)]
 mod port_owner_tests;

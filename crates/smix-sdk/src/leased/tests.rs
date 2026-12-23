@@ -4,6 +4,7 @@ use std::cell::RefCell;
 
 mod grant;
 mod recording;
+mod restart;
 
 /// Records what it was asked to close, and answers however the test
 /// needs it to.
@@ -13,7 +14,7 @@ struct RecordingExecutor {
 }
 
 impl CleanupExecutor for RecordingExecutor {
-    fn execute(&self, actions: &[CleanupAction]) -> Vec<CleanupReport> {
+    fn execute(&self, _: &str, actions: &[CleanupAction]) -> Vec<CleanupReport> {
         self.seen.borrow_mut().extend_from_slice(actions);
         actions
             .iter()
@@ -67,6 +68,9 @@ impl Recorder {
 impl DeviceControl for Recorder {
     fn platform(&self) -> smix_driver::Platform {
         smix_driver::Platform::Ios
+    }
+    fn is_physical(&self, _: &str) -> bool {
+        false
     }
     async fn start_recording(&self, _: &str, path: &Path) -> Result<(), DeviceControlError> {
         self.started
@@ -201,6 +205,9 @@ struct NeverCalled;
 impl DeviceControl for NeverCalled {
     fn platform(&self) -> smix_driver::Platform {
         smix_driver::Platform::Ios
+    }
+    fn is_physical(&self, _: &str) -> bool {
+        false
     }
     async fn launch(&self, _: &str, _: &str) -> Result<u32, DeviceControlError> {
         unreachable!("admission tests never reach the device")

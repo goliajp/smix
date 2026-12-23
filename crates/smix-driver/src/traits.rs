@@ -1,24 +1,10 @@
 //! `Driver` trait: cross-platform sense + act abstraction.
 //!
-//! Two-trait architecture:
-//!
-//! - `Driver` (this trait) — sense + act, backed by an HTTP runner
-//!   client (XCUITest server for iOS, ktor/UIAutomator2 for Android)
-//! - `DeviceControl` (in smix-sdk) — sim/host control, backed by
-//!   simctl (iOS) / adb (Android)
-//!
-//! Methods NOT on this trait (App-layer aggregation or platform-specific
-//! getter):
-//! - `App::describe()` — calls `Driver::tree()` + `collect_visible_summaries()`
-//! - `IosDriver::runner()` — typed HttpRunnerClient getter, iOS-internal
-//!   (Android uses a different runner client type)
-//! - `IosDriver::dispose()` — runner cleanup, internal
-//! - `App::screenshot()` — calls `DeviceControl::screenshot()` (simctl-backed)
-//! - `App::mark_fixture_action()` — pure ledger record, no platform dispatch
+//! A `Driver` senses and acts through the iOS or Android runner.
+//! The SDK's `DeviceControl` handles the simulator or host through simctl
+//! or adb. The SDK combines these capabilities at the app layer.
 
 use async_trait::async_trait;
-use smix_error::FailureCode;
-use smix_selector_resolver::failure::FailureInit;
 use std::time::Duration;
 
 use smix_input::{Drag, KeyCombo, KeyName, Mouse, Pinch, SwipeDirection, WindowBounds, WindowSize};
@@ -27,17 +13,13 @@ use smix_screen::A11yNode;
 use smix_selector::Selector;
 use smix_selector_resolver::failure::ExpectationFailure;
 
-use crate::Orientation;
+use crate::{Orientation, turn_read::TurnRead};
 
 mod crown_turn;
+mod platform;
+mod unsupported;
 pub use crown_turn::crown_turn_check;
-
-/// Platform identifier for cross-platform dispatch.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Platform {
-    Ios,
-    Android,
-}
+pub use platform::Platform;
 
 /// Sense + act capabilities for a single device. Two-trait architecture
 /// pair with `smix_sdk::DeviceControl` (sim/host control in smix-sdk).
@@ -87,9 +69,10 @@ pub trait Driver: Send + Sync {
     /// rather than something to repeat on every request.
     fn set_auto_activate(&mut self, _activate: bool) {}
 
-    /// Force key-event dispatch for text input, bypassing a11y-focus
-    /// resolution. Wires as the `Input-Dispatch-Mode: key-events`
-    /// header. Default no-op.
+    /// Send text input as key events (`Input-Dispatch-Mode: key-events`).
+    /// The same field is looked for and tapped. On iOS the keys are then sent
+    /// even when the focus was not seen in it, to whatever holds it, and the
+    /// reading is unread. Default no-op.
     fn set_force_key_events(&mut self, _force: bool) {}
 
     /// How a tap, double tap or long press waits for its target to stop
@@ -172,52 +155,31 @@ pub trait Driver: Send + Sync {
         include: Option<IncludeScope>,
     ) -> Result<A11yNode, ExpectationFailure>;
 
-    /// Wait until the selector resolves to nothing.
-    ///
-    /// A default method rather than a required one: it is the same poll
-    /// over `find` on either platform, and this capability already
-    /// existed twice — once in the SDK's `App::wait_for_not_visible` and
-    /// nowhere else, so the CLI had presence and not absence. A third
-    /// copy in `act.rs` was the alternative.
-    ///
-    /// `find` and not `find_one`: the on-screen sense of visible is what
-    /// `wait_for`'s mirror has to use, or "gone" would mean "scrolled
-    /// out of view but still in the tree" on one side and not the other.
+    /// Look for `selector` once ([`crate::absence::Look`]). Default: a
+    /// `find`, whose miss is taken as read.
+    async fn look(&self, selector: &Selector) -> Result<crate::absence::Look, ExpectationFailure> {
+        self.find(selector, None)
+            .await
+            .map(crate::absence::Look::from_found)
+    }
+
+    /// Wait until the selector is not on a screen that was read
+    /// ([`crate::absence::wait`]).
     async fn wait_for_not_visible(
         &self,
         selector: &Selector,
         timeout: Duration,
     ) -> Result<(), ExpectationFailure> {
-        let budget = crate::poll::Budget::new(timeout);
-        loop {
-            let look = budget.look();
-            if !self.find(selector, None).await? {
-                return Ok(());
-            }
-            if budget.spent_by(look) {
-                return Err(ExpectationFailure::new(
-                    smix_selector_resolver::failure::FailureInit {
-                        code: Some(smix_error::FailureCode::AssertionFailed),
-                        message: format!(
-                            "wait_for_not_visible: element still visible after {}ms — {}",
-                            timeout.as_millis(),
-                            smix_selector::describe_selector(selector)
-                        ),
-                        selector: Some(selector.clone()),
-                        ..FailureInit::caused_by(FailureCode::AssertionFailed.usual_cause())
-                    },
-                ));
-            }
-            tokio::time::sleep(budget.pause()).await;
-        }
+        crate::absence::wait(self, selector, timeout)
+            .await
+            .map(drop)
     }
 
     // === Act (17) ============================================================
 
-    /// Tap an element (default mode = element-anchored coord tap).
     /// Tap a selector `times` times, spaced on the event timeline.
     ///
-    /// Default is one resolve per touch through [`Self::tap`], which is
+    /// Default is one resolve per touch through [`Self::tap_for`], which is
     /// what every platform can already do. A runner that can take the
     /// touches in one request overrides this and gets an interval the
     /// caller states rather than one the round trip decides.
@@ -228,9 +190,10 @@ pub trait Driver: Send + Sync {
         _interval_ms: Option<u32>,
         _hold_ms: Option<u32>,
         include: Option<IncludeScope>,
+        look_for: Duration,
     ) -> Result<(), ExpectationFailure> {
         for _ in 0..times.max(1) {
-            self.tap(selector, include).await?;
+            self.tap_for(selector, include, look_for).await?;
         }
         Ok(())
     }
@@ -246,14 +209,27 @@ pub trait Driver: Send + Sync {
         &self,
         selector: &Selector,
         include: Option<IncludeScope>,
+    ) -> Result<crate::ActOutcome, ExpectationFailure> {
+        self.tap_for(selector, include, crate::TargetLook::usual())
+            .await
+    }
+
+    /// [`Self::tap`], looking for the target for `look_for` instead of
+    /// the table's default; zero is one look.
+    async fn tap_for(
+        &self,
+        selector: &Selector,
+        include: Option<IncludeScope>,
+        look_for: Duration,
     ) -> Result<crate::ActOutcome, ExpectationFailure>;
 
-    /// Tap with explicit mode (Path A vs Path B).
+    /// Tap with explicit mode (Path A vs Path B), looked for for `look_for`.
     async fn tap_with_mode(
         &self,
         selector: &Selector,
         mode: TapMode,
         include: Option<IncludeScope>,
+        look_for: Duration,
     ) -> Result<(), ExpectationFailure>;
 
     /// Tap at viewport-normalized coordinate (escape hatch), once the
@@ -264,25 +240,15 @@ pub trait Driver: Send + Sync {
         ny: f64,
     ) -> Result<crate::ScreenAtTouch, ExpectationFailure>;
 
-    /// Double-tap at a viewport-normalized coordinate.
-    ///
-    /// Defaulted so an implementor outside this workspace keeps
-    /// compiling, and the default refuses rather than doing nothing:
-    /// a gesture that silently does not happen is the failure mode this
-    /// whole line of work is about. Both drivers here override it.
+    /// Double-tap at a viewport-normalized coordinate. Defaulted so an implementor outside
+    /// this workspace keeps compiling, and to a refusal: a gesture that silently does not
+    /// happen is the failure this guards against. Both drivers here override it.
     async fn double_tap_at_norm_coord(
         &self,
         _nx: f64,
         _ny: f64,
     ) -> Result<crate::ScreenAtTouch, ExpectationFailure> {
-        Err(ExpectationFailure::new(FailureInit {
-            code: Some(FailureCode::DriverError),
-            message: "double_tap_at_norm_coord: this driver has no coordinate \
-                      double-tap. The caller resolved a point and there is no way \
-                      to act on it here."
-                .into(),
-            ..FailureInit::caused_by(smix_error::Cause::Flow)
-        }))
+        Err(unsupported::double_tap())
     }
 
     /// Long-press at a viewport-normalized coordinate. Defaulted for
@@ -293,25 +259,19 @@ pub trait Driver: Send + Sync {
         _ny: f64,
         _duration_ms: u64,
     ) -> Result<crate::ScreenAtTouch, ExpectationFailure> {
-        Err(ExpectationFailure::new(FailureInit {
-            code: Some(FailureCode::DriverError),
-            message: "long_press_at_norm_coord: this driver has no coordinate \
-                      long press. The caller resolved a point and there is no way \
-                      to act on it here."
-                .into(),
-            ..FailureInit::caused_by(smix_error::Cause::Flow)
-        }))
+        Err(unsupported::long_press())
     }
 
-    /// Tap by accessibility identifier via the swift `/tap-by-id`
-    /// route (IOHID synthesize at element-frame center).
-    async fn tap_by_id(&self, id: &str) -> Result<(), ExpectationFailure>;
+    /// Tap by accessibility identifier via the `/tap-by-id` route, the
+    /// runner looking for the element for `look_for`; zero is one look.
+    async fn tap_by_id(&self, id: &str, look_for: Duration) -> Result<(), ExpectationFailure>;
 
-    /// Double-tap a selector.
+    /// Double-tap a selector, looked for for `look_for`; zero is one look.
     async fn double_tap(
         &self,
         selector: &Selector,
         include: Option<IncludeScope>,
+        look_for: Duration,
     ) -> Result<(), ExpectationFailure>;
 
     /// Long-press a selector for `duration`.
@@ -326,20 +286,80 @@ pub trait Driver: Send + Sync {
         selector: &Selector,
         duration: Duration,
         include: Option<IncludeScope>,
+    ) -> Result<crate::PressTiming, ExpectationFailure> {
+        self.long_press_for(selector, duration, include, crate::TargetLook::usual())
+            .await
+    }
+
+    /// [`Self::long_press`], looking for the target for `look_for`
+    /// instead of the table's default; zero is one look.
+    async fn long_press_for(
+        &self,
+        selector: &Selector,
+        duration: Duration,
+        include: Option<IncludeScope>,
+        look_for: Duration,
     ) -> Result<crate::PressTiming, ExpectationFailure>;
 
-    /// Fill text into a focused / matched input.
-    ///
-    /// `clear_first` empties the field before typing, as "fill" means;
-    /// false appends, as maestro's `inputText` does, so a ported flow that
-    /// types twice into one field continues the first.
+    /// Fill text into a focused / matched input: [`Self::fill_for`] with
+    /// the table's default.
     async fn fill(
         &self,
         selector: &Selector,
         text: &str,
+        ask: &crate::TypedAsk,
         include: Option<IncludeScope>,
         clear_first: bool,
-    ) -> Result<(), ExpectationFailure>;
+    ) -> Result<crate::TypedRead, ExpectationFailure> {
+        let look = crate::TargetLook::usual();
+        self.fill_for(selector, text, ask, include, clear_first, look)
+            .await
+    }
+
+    /// Fill text into a matched input, looked for for `look_for` (zero is
+    /// one look), or into the focused one, which is not looked for. A
+    /// field that was not found fails before anything types or clears.
+    ///
+    /// `clear_first` empties the field before typing, as "fill" means;
+    /// false appends, as maestro's `inputText` does, so a ported flow that
+    /// types twice into one field continues the first.
+    ///
+    /// The result is what the field read back after the keys; a field
+    /// that reads other text fails with that reading.
+    async fn fill_for(
+        &self,
+        selector: &Selector,
+        text: &str,
+        ask: &crate::TypedAsk,
+        include: Option<IncludeScope>,
+        clear_first: bool,
+        look_for: Duration,
+    ) -> Result<crate::TypedRead, ExpectationFailure>;
+
+    /// Put `text` in the field at `point`, a share (0 to 1) of the screen's width and height.
+    ///
+    /// The place is tapped to give the field the focus, unless `tap` is [`crate::PlaceTap::Made`].
+    /// `entry` is the keyboard, or the text set whole, which iOS refuses before it taps.
+    /// `clear_first` empties the field before the text goes in; false adds to what it holds.
+    ///
+    /// Nothing is typed or cleared when the focused field's box does not hold the point, or no
+    /// field took the focus, and that fails. With `ask.key_events` iOS appends all the same into
+    /// whatever holds the focus, clears nothing, and the reading is unread. On Android the field
+    /// is judged for the clear and again for the text, so a refusal of the second leaves it
+    /// emptied; with `clear_first`, a text too long to send is refused there before the tap.
+    ///
+    /// The result is what the field read back, matched only when the runner judged the focus to
+    /// be at the place; other text fails with that reading. On iOS an empty `text` without
+    /// `clear_first` sends nothing after the tap and is unread.
+    async fn fill_at(
+        &self,
+        point: (f64, f64),
+        text: &str,
+        ask: &crate::TypedAsk,
+        clear_first: bool,
+        entry: crate::Entry,
+        tap: crate::PlaceTap,
+    ) -> Result<crate::TypedRead, ExpectationFailure>;
 
     /// Put `text` in a focused / matched input without the keyboard:
     /// the field is given its new content as a whole, so an input method
@@ -350,16 +370,21 @@ pub trait Driver: Send + Sync {
         &self,
         selector: &Selector,
         text: &str,
+        ask: &crate::TypedAsk,
         include: Option<IncludeScope>,
         clear_first: bool,
-    ) -> Result<(), ExpectationFailure>;
+        look_for: Duration,
+    ) -> Result<crate::TypedRead, ExpectationFailure>;
 
-    /// Clear text from a focused / matched input.
+    /// Clear the focused input, or a matched one looked for for `look_for`:
+    /// what the field held before, and whether it was read empty after.
     async fn clear(
         &self,
         selector: &Selector,
+        ask: &crate::TypedAsk,
         include: Option<IncludeScope>,
-    ) -> Result<(), ExpectationFailure>;
+        look_for: Duration,
+    ) -> Result<crate::Cleared, ExpectationFailure>;
 
     /// Press a named key (Return / Tab / Backspace / etc).
     async fn press_key(&self, key: KeyName) -> Result<(), ExpectationFailure>;
@@ -398,25 +423,14 @@ pub trait Driver: Send + Sync {
     /// One finger pressed and held, moved, rested and lifted, in one touch.
     /// Refused by default, as [`Driver::double_tap_at_norm_coord`] is.
     async fn drag(&self, _drag: &Drag) -> Result<(), ExpectationFailure> {
-        Err(ExpectationFailure::new(FailureInit {
-            code: Some(FailureCode::DriverError),
-            message: "drag: this driver cannot hold a touch down while it moves".into(),
-            ..FailureInit::caused_by(smix_error::Cause::Flow)
-        }))
+        Err(unsupported::drag())
     }
 
     /// A mouse pointer resting over a point or leaving the app: events a
     /// desktop window's hover styles and menus answer and a touch does not.
     /// A platform with no pointer refuses by name, turning nothing into a touch.
     async fn mouse(&self, mouse: &Mouse) -> Result<(), ExpectationFailure> {
-        Err(ExpectationFailure::new(FailureInit {
-            code: Some(FailureCode::DriverError),
-            message: format!(
-                "mouse {}: this driver has no mouse pointer to move",
-                mouse.kind()
-            ),
-            ..FailureInit::caused_by(smix_error::Cause::Flow)
-        }))
+        Err(unsupported::mouse(mouse))
     }
 
     /// Resize the desktop window of `app` (the app in front when `None`)
@@ -428,32 +442,20 @@ pub trait Driver: Send + Sync {
         _app: Option<&str>,
         size: WindowSize,
     ) -> Result<WindowSize, ExpectationFailure> {
-        Err(ExpectationFailure::new(FailureInit {
-            code: Some(FailureCode::DriverError),
-            message: format!("setWindowSize {size}: this driver has no app window to resize"),
-            ..FailureInit::caused_by(smix_error::Cause::Flow)
-        }))
+        Err(unsupported::window_size(size))
     }
 
     /// Where the desktop window of `app` (the app in front when `None`)
     /// sits on its display, in px, its caption bar included. A platform
     /// whose apps have no window of their own refuses by name.
     async fn window_bounds(&self, _app: Option<&str>) -> Result<WindowBounds, ExpectationFailure> {
-        Err(ExpectationFailure::new(FailureInit {
-            code: Some(FailureCode::DriverError),
-            message: "window screenshot: this driver has no app window of its own".into(),
-            ..FailureInit::caused_by(smix_error::Cause::Flow)
-        }))
+        Err(unsupported::window_bounds())
     }
 
     /// Press a key with modifiers held — a keyboard shortcut. A platform
     /// that cannot send one refuses by name.
     async fn press_key_combo(&self, combo: &KeyCombo) -> Result<(), ExpectationFailure> {
-        Err(ExpectationFailure::new(FailureInit {
-            code: Some(FailureCode::DriverError),
-            message: format!("pressKey {combo}: this driver sends no key combinations"),
-            ..FailureInit::caused_by(smix_error::Cause::Flow)
-        }))
+        Err(unsupported::key_combo(combo))
     }
 
     /// Dismiss the keyboard.
@@ -465,29 +467,26 @@ pub trait Driver: Send + Sync {
     }
 
     /// Trigger "back" gesture (iOS edge-swipe / Android KEYCODE_BACK).
-    async fn back(&self) -> Result<(), ExpectationFailure>;
+    async fn back(&self) -> Result<(), ExpectationFailure> {
+        self.back_saying().await.map(drop)
+    }
 
-    /// Rotate the device.
-    async fn set_orientation(&self, orientation: Orientation) -> Result<(), ExpectationFailure>;
+    /// [`Driver::back`], and the runner's reading that settled it (`settledBy`), if it says.
+    async fn back_saying(&self) -> Result<Option<String>, ExpectationFailure>;
 
-    /// Turn the Digital Crown `rotations` turns, at `velocity` turns a
-    /// second when given. One is a full turn; a positive turn scrolls a
-    /// list on towards its later rows. Callers check the turn with
-    /// [`crate::crown_turn_check`] first. Only an Apple Watch and an Apple
-    /// Vision Pro have a crown, so this is defaulted to a refusal, which the
-    /// Android driver keeps.
+    /// Rotate the device, and what the runner read of it after the turn.
+    async fn set_orientation(&self, to: Orientation) -> Result<TurnRead, ExpectationFailure>;
+
+    /// Turn the Digital Crown `rotations` turns (one is a full turn), at `velocity` turns a
+    /// second when given; a positive turn scrolls a list on towards its later rows. Callers
+    /// check the turn with [`crate::crown_turn_check`] first. Only an Apple Watch and an
+    /// Apple Vision Pro have a crown, so this defaults to a refusal, which Android keeps.
     async fn rotate_crown(
         &self,
         _rotations: f64,
         _velocity: Option<f64>,
     ) -> Result<(), ExpectationFailure> {
-        Err(ExpectationFailure::new(FailureInit {
-            code: Some(FailureCode::DriverError),
-            message: "rotateCrown: this device has no Digital Crown; only an Apple Watch or \
-                      Apple Vision Pro has one"
-                .into(),
-            ..FailureInit::caused_by(smix_error::Cause::Flow)
-        }))
+        Err(unsupported::no_crown())
     }
 
     /// Bring app to foreground.

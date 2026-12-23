@@ -1,7 +1,14 @@
+use std::fmt;
+
 use crate::*;
 
+/// The variables a block is given, by name: a value can be a secret.
+fn names(env: &[(String, String)]) -> Vec<&str> {
+    env.iter().map(|(name, _)| name.as_str()).collect()
+}
+
 /// Arguments for [`Step::RunFlowConditional`].
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct RunFlowConditionalArgs {
     /// Raw path string from the yaml (relative to invoking file).
     pub file: String,
@@ -24,8 +31,28 @@ pub struct RunFlowConditionalArgs {
     pub opts: BlockOptions,
 }
 
+/// `env` is said by its names.
+impl fmt::Debug for RunFlowConditionalArgs {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let RunFlowConditionalArgs {
+            file,
+            when,
+            as_name,
+            env,
+            opts,
+        } = self;
+        f.debug_struct("RunFlowConditionalArgs")
+            .field("file", file)
+            .field("when", when)
+            .field("as_name", as_name)
+            .field("env", &names(env))
+            .field("opts", opts)
+            .finish()
+    }
+}
+
 /// Arguments for [`Step::RunFlowInline`].
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct RunFlowInlineArgs {
     /// Precondition. `None` runs unconditionally.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -40,6 +67,24 @@ pub struct RunFlowInlineArgs {
     /// `label` / `optional`.
     #[serde(default, skip_serializing_if = "BlockOptions::is_default")]
     pub opts: BlockOptions,
+}
+
+/// `env` is said by its names.
+impl fmt::Debug for RunFlowInlineArgs {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let RunFlowInlineArgs {
+            when,
+            steps,
+            env,
+            opts,
+        } = self;
+        f.debug_struct("RunFlowInlineArgs")
+            .field("when", when)
+            .field("steps", steps)
+            .field("env", &names(env))
+            .field("opts", opts)
+            .finish()
+    }
 }
 
 /// Arguments for [`Step::Repeat`].
@@ -75,7 +120,7 @@ pub struct RetryArgs {
 }
 
 /// Arguments for [`Step::RunScript`].
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct RunScriptArgs {
     /// Raw script source (inline literal or file path verbatim).
     pub source: String,
@@ -92,6 +137,24 @@ pub struct RunScriptArgs {
     /// `label` / `optional`.
     #[serde(default, skip_serializing_if = "BlockOptions::is_default")]
     pub opts: BlockOptions,
+}
+
+/// `env` is said by its names.
+impl fmt::Debug for RunScriptArgs {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let RunScriptArgs {
+            source,
+            when,
+            env,
+            opts,
+        } = self;
+        f.debug_struct("RunScriptArgs")
+            .field("source", source)
+            .field("when", when)
+            .field("env", &names(env))
+            .field("opts", opts)
+            .finish()
+    }
 }
 
 /// Arguments for [`Step::EvalScript`].

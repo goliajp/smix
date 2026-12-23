@@ -1,4 +1,5 @@
 use super::*;
+use smix_driver::absence::Gone;
 
 #[async_trait::async_trait]
 impl AppLike for MockApp {
@@ -12,11 +13,19 @@ impl AppLike for MockApp {
     async fn pixels_per_point(&self) -> Result<f64, ExpectationFailure> {
         Ok(2.625)
     }
-    async fn tap(&self, selector: &Selector) -> Result<(), ExpectationFailure> {
+    async fn tap(
+        &self,
+        selector: &Selector,
+        _look_for: std::time::Duration,
+    ) -> Result<(), ExpectationFailure> {
         self.record(MockCall::Tap(selector.clone()));
         Ok(())
     }
-    async fn tap_xcui(&self, id: &str) -> Result<(), ExpectationFailure> {
+    async fn tap_xcui(
+        &self,
+        id: &str,
+        _look_for: std::time::Duration,
+    ) -> Result<(), ExpectationFailure> {
         self.record(MockCall::TapXcui(id.to_string()));
         Ok(())
     }
@@ -123,12 +132,6 @@ impl AppLike for MockApp {
             h: 0.05,
         }))
     }
-    async fn find_norm_coord(
-        &self,
-        _selector: &Selector,
-    ) -> Result<Option<(f64, f64)>, ExpectationFailure> {
-        Ok(Some((0.5, 0.5)))
-    }
     /// A tree with one named box in it.
     ///
     /// `swipe: { over: … }` resolves both ends inside a named element,
@@ -145,6 +148,8 @@ impl AppLike for MockApp {
                 hittable: None,
                 window: None,
                 unreadable_windows: None,
+                unreadable_application_windows: None,
+                window_frame: None,
                 raw_type: "other".into(),
                 element_type_raw: 1,
                 role: None,
@@ -168,6 +173,13 @@ impl AppLike for MockApp {
                 children,
             }
         }
+        // the anchored examples' anchors are named by their words, and
+        // an anchor is read from the tree like any element
+        let showing = |words: &str| smix_sdk::A11yNode {
+            identifier: None,
+            label: Some(words.into()),
+            ..box_named(words, Vec::new())
+        };
         // `btn-ptz-stop` is the guide's `rememberBounds` /
         // `assertBoundsUnchanged` example, which measures a named
         // element's box the same way; `summary-card` is the element the
@@ -190,17 +202,48 @@ impl AppLike for MockApp {
                 box_named("done_column", Vec::new()),
                 box_named("split_divider", Vec::new()),
                 box_named("weather_widget", Vec::new()),
+                showing("Settings"),
+                showing("Header bar"),
+                showing("Header"),
             ],
         ))
     }
     async fn webview_eval(&self, _js: &str) -> Result<serde_json::Value, ExpectationFailure> {
         Ok(serde_json::Value::Null)
     }
-    async fn fill(&self, _selector: &Selector, _text: &str) -> Result<(), ExpectationFailure> {
-        Ok(())
+    async fn fill(
+        &self,
+        _selector: &Selector,
+        _text: &str,
+        _ask: &smix_sdk::TypedAsk,
+    ) -> Result<smix_sdk::TypedRead, ExpectationFailure> {
+        Ok(smix_sdk::TypedRead::unread("a stand-in reads nothing"))
     }
-    async fn set_text(&self, _selector: &Selector, _text: &str) -> Result<(), ExpectationFailure> {
-        Ok(())
+    async fn set_text(
+        &self,
+        _selector: &Selector,
+        _text: &str,
+        _ask: &smix_sdk::TypedAsk,
+    ) -> Result<smix_sdk::TypedRead, ExpectationFailure> {
+        Ok(smix_sdk::TypedRead::unread("a stand-in reads nothing"))
+    }
+    async fn fill_at(
+        &self,
+        _point: (f64, f64),
+        _text: &str,
+        _ask: &smix_sdk::TypedAsk,
+        _tap: smix_sdk::PlaceTap,
+    ) -> Result<smix_sdk::TypedRead, ExpectationFailure> {
+        Ok(smix_sdk::TypedRead::unread("a stand-in reads nothing"))
+    }
+    async fn set_text_at(
+        &self,
+        _point: (f64, f64),
+        _text: &str,
+        _ask: &smix_sdk::TypedAsk,
+        _tap: smix_sdk::PlaceTap,
+    ) -> Result<smix_sdk::TypedRead, ExpectationFailure> {
+        Ok(smix_sdk::TypedRead::unread("a stand-in reads nothing"))
     }
     async fn press_key(&self, _key: KeyName) -> Result<(), ExpectationFailure> {
         Ok(())
@@ -222,15 +265,20 @@ impl AppLike for MockApp {
     }
     async fn wait_for_not_visible(
         &self,
-        _selector: &Selector,
-        _timeout: Duration,
+        _: &Selector,
+        _: Duration,
     ) -> Result<(), ExpectationFailure> {
         Ok(())
     }
-    async fn assert_visible(&self, _selector: &Selector) -> Result<(), ExpectationFailure> {
-        Ok(())
+    async fn absent(&self, _: &Selector, _: Duration) -> Result<Gone, ExpectationFailure> {
+        let (first_read_look, application_windows, unread_looks) = (false, None, 0);
+        Ok(Gone {
+            first_read_look,
+            application_windows,
+            unread_looks,
+        })
     }
-    async fn assert_not_visible(&self, _selector: &Selector) -> Result<(), ExpectationFailure> {
+    async fn assert_visible(&self, _selector: &Selector) -> Result<(), ExpectationFailure> {
         Ok(())
     }
     async fn find(&self, selector: &Selector) -> Result<bool, ExpectationFailure> {
@@ -240,8 +288,16 @@ impl AppLike for MockApp {
         self.record(MockCall::Launch(bundle_id.to_string()));
         Ok(())
     }
-    async fn terminate(&self, _bundle_id: &str) -> Result<(), ExpectationFailure> {
-        Ok(())
+    async fn stop_and_read(
+        &self,
+        _bundle_id: &str,
+    ) -> Result<smix_sdk::lifecycle_read::StopRead, ExpectationFailure> {
+        Ok(smix_sdk::lifecycle_read::StopRead {
+            verdict: Ok(()),
+            read_through: "the mock",
+            took: Duration::ZERO,
+            read_once: true,
+        })
     }
     async fn launch_fresh(
         &self,
@@ -261,6 +317,9 @@ impl AppLike for MockApp {
     async fn open_url(&self, _url: &str) -> Result<(), ExpectationFailure> {
         Ok(())
     }
+    async fn reset_app_data_at(&self, _url: &str) -> Result<(), ExpectationFailure> {
+        Ok(())
+    }
     async fn send_push(&self, _bundle_id: &str, _apns: &str) -> Result<(), ExpectationFailure> {
         Ok(())
     }
@@ -274,15 +333,22 @@ impl AppLike for MockApp {
     ) -> Result<bool, ExpectationFailure> {
         Ok(true)
     }
-    async fn foreground(&self, _bundle_id: &str) -> Result<(), ExpectationFailure> {
-        Ok(())
+    async fn foreground_and_read(
+        &self,
+        bundle_id: &str,
+        _front: Option<&str>,
+    ) -> Result<smix_sdk::lifecycle_read::LaunchRead, ExpectationFailure> {
+        Ok(super::mock::in_front(bundle_id))
     }
-    async fn launch_app_with_options(
+    async fn launch_and_read(
         &self,
         opts: &smix_sdk::LaunchAppOptions,
-    ) -> Result<Vec<String>, ExpectationFailure> {
+    ) -> Result<smix_sdk::lifecycle_read::Launched, ExpectationFailure> {
         self.record(MockCall::Launch(format!("{opts:?}")));
-        Ok(vec![])
+        Ok(smix_sdk::lifecycle_read::Launched {
+            warnings: vec![],
+            read: super::mock::in_front(&opts.bundle_id),
+        })
     }
     async fn pinch(&self, _pinch: &smix_input::Pinch) -> Result<(), ExpectationFailure> {
         Ok(())
@@ -347,8 +413,12 @@ impl AppLike for MockApp {
     async fn get_clipboard(&self) -> Result<String, ExpectationFailure> {
         Ok(String::new())
     }
-    async fn paste_text(&self, _text: Option<&str>) -> Result<(), ExpectationFailure> {
-        Ok(())
+    async fn paste_text(
+        &self,
+        _text: Option<&str>,
+        _ask: &smix_sdk::TypedAsk,
+    ) -> Result<smix_sdk::TypedRead, ExpectationFailure> {
+        Ok(smix_sdk::TypedRead::unread("a stand-in reads nothing"))
     }
     async fn copy_text_from(&self, _selector: &Selector) -> Result<(), ExpectationFailure> {
         Ok(())

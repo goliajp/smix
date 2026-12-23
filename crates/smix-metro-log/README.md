@@ -18,5 +18,5 @@ metro dev server ──WS──▶ MetroLogTail ──▶ ring buffer ──▶ 
 
 ## Non-goals
 
-- Multi-source log merging (single source per `.smix/config.json`)
+- Multi-source log merging (each source feeds one tail)
 - Structured JSON log field querying (regex over `message` only)

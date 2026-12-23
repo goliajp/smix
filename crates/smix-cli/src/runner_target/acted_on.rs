@@ -12,13 +12,13 @@ pub(super) fn dialled(port: u16) {
 /// The device the command line named; for a command that named a port and
 /// no device, the one device whose runner this machine's ledger records as
 /// running on that port. `None` when neither says, or when nothing on this
-/// machine tells the device's kind.
+/// machine tells the device's kind, adb running out of time included.
 pub(crate) fn acted_on() -> Option<Device> {
     let id = match super::NAMED_DEVICE.get() {
         Some((id, _)) => id.clone(),
         None => recorded_on(*DIALLED.get()?)?,
     };
-    let kind = super::known_device_kind(&id)?;
+    let kind = super::known_device_kind(&id).ok()??;
     Some(Device { id, kind })
 }
 

@@ -1,3 +1,5 @@
+from _node_rects import centre, holds, probe_rect, rect_of, whole_off_screen
+
 
 problems = []
 
@@ -317,46 +319,6 @@ def superset(a11y_tree, sem_roots):
     return 0
 
 
-def rect_of(node):
-    """A node's rectangle as (left, top, right, bottom), or None."""
-    b = node.get("bounds") or {}
-    try:
-        x, y = float(b["x"]), float(b["y"])
-        w, h = float(b["w"]), float(b["h"])
-    except (KeyError, TypeError, ValueError):
-        return None
-    return (x, y, x + w, y + h)
-
-
-def probe_rect(node):
-    """What the accessibility reader is answering about: the part that shows.
-
-    The probe reports two rectangles — the node's own, and the part of it
-    inside its scroll container and the screen. The accessibility path
-    reports the second kind, so comparing it against the first would call
-    the two readers wrong about every clipped row while they agree
-    perfectly. `visibleBounds` when it is there; a probe too old to send
-    it only ever had the one rectangle.
-    """
-    b = node.get("visibleBounds")
-    if not isinstance(b, list) or len(b) != 4:
-        b = node.get("bounds")
-    if not isinstance(b, list) or len(b) != 4:
-        return None
-    try:
-        return tuple(float(v) for v in b)
-    except (TypeError, ValueError):
-        return None
-
-
-def centre(r):
-    return ((r[0] + r[2]) / 2, (r[1] + r[3]) / 2)
-
-
-def holds(r, point):
-    return r[0] <= point[0] <= r[2] and r[1] <= point[1] <= r[3]
-
-
 def bounds_agree(a11y_tree, sem_roots, min_compared):
     """The two readers put the same element in the same place.
 
@@ -383,12 +345,14 @@ def bounds_agree(a11y_tree, sem_roots, min_compared):
     """
     a11y = a11y_tags(a11y_tree)
     sem = semantics_tags(sem_roots)
+    screen = rect_of(a11y_tree)
     compared = 0
     for tag in sorted(set(a11y) & set(sem)):
         theirs = rect_of(a11y[tag])
         ours = probe_rect(sem[tag][0])
         if theirs is None or ours is None:
             continue
+        ours = whole_off_screen(sem[tag][0], theirs, screen) or ours
         compared += 1
         if not (holds(theirs, centre(ours)) and holds(ours, centre(theirs))):
             problems.append(

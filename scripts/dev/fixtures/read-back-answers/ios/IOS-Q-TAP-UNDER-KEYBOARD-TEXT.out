@@ -1,0 +1,2 @@
+tapped id:fixture-ask-notifications
+  aimed inside: "following" < SystemInputAssistantView < CenterPageView < "Typing Predictions" < "SmixFixture"

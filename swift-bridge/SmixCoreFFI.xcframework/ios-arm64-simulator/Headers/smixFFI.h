@@ -313,6 +313,11 @@ void uniffi_smix_ffi_fn_free_smixsession(uint64_t handle, RustCallStatus *_Nonnu
 uint64_t uniffi_smix_ffi_fn_method_smixsession_close(uint64_t ptr, RustBuffer cancel
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SMIX_FFI_FN_METHOD_SMIXSESSION_FILL
+#define UNIFFI_FFIDEF_UNIFFI_SMIX_FFI_FN_METHOD_SMIXSESSION_FILL
+uint64_t uniffi_smix_ffi_fn_method_smixsession_fill(uint64_t ptr, RustBuffer text, RustBuffer tapped_id, RustBuffer reads, int8_t secret, RustBuffer cancel
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SMIX_FFI_FN_METHOD_SMIXSESSION_ID
 #define UNIFFI_FFIDEF_UNIFFI_SMIX_FFI_FN_METHOD_SMIXSESSION_ID
 RustBuffer uniffi_smix_ffi_fn_method_smixsession_id(uint64_t ptr, RustCallStatus *_Nonnull out_status
@@ -320,7 +325,7 @@ RustBuffer uniffi_smix_ffi_fn_method_smixsession_id(uint64_t ptr, RustCallStatus
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SMIX_FFI_FN_METHOD_SMIXSESSION_INPUT_TEXT
 #define UNIFFI_FFIDEF_UNIFFI_SMIX_FFI_FN_METHOD_SMIXSESSION_INPUT_TEXT
-uint64_t uniffi_smix_ffi_fn_method_smixsession_input_text(uint64_t ptr, RustBuffer text, RustBuffer cancel
+uint64_t uniffi_smix_ffi_fn_method_smixsession_input_text(uint64_t ptr, RustBuffer text, RustBuffer reads, int8_t secret, RustBuffer tapped_id, RustBuffer cancel
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SMIX_FFI_FN_METHOD_SMIXSESSION_LAUNCH_APP
@@ -360,7 +365,7 @@ uint64_t uniffi_smix_ffi_fn_method_smixsession_tap_at_norm_coord(uint64_t ptr, d
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SMIX_FFI_FN_METHOD_SMIXSESSION_TAP_BY_ID
 #define UNIFFI_FFIDEF_UNIFFI_SMIX_FFI_FN_METHOD_SMIXSESSION_TAP_BY_ID
-uint64_t uniffi_smix_ffi_fn_method_smixsession_tap_by_id(uint64_t ptr, RustBuffer id, RustBuffer cancel
+uint64_t uniffi_smix_ffi_fn_method_smixsession_tap_by_id(uint64_t ptr, RustBuffer id, uint64_t look_bound_ms, RustBuffer cancel
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SMIX_FFI_FN_METHOD_SMIXSESSION_TERMINATE_APP
@@ -381,6 +386,16 @@ uint32_t uniffi_smix_ffi_fn_func_resolve_selector_count(RustBuffer tree_json, Ru
 #ifndef UNIFFI_FFIDEF_UNIFFI_SMIX_FFI_FN_FUNC_RESOLVE_SELECTOR_LABELS
 #define UNIFFI_FFIDEF_UNIFFI_SMIX_FFI_FN_FUNC_RESOLVE_SELECTOR_LABELS
 RustBuffer uniffi_smix_ffi_fn_func_resolve_selector_labels(RustBuffer tree_json, RustBuffer selector_json, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SMIX_FFI_FN_FUNC_SCREEN_UNREAD
+#define UNIFFI_FFIDEF_UNIFFI_SMIX_FFI_FN_FUNC_SCREEN_UNREAD
+RustBuffer uniffi_smix_ffi_fn_func_screen_unread(RustBuffer tree_json, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SMIX_FFI_FN_FUNC_FILL_IDENTIFIER
+#define UNIFFI_FFIDEF_UNIFFI_SMIX_FFI_FN_FUNC_FILL_IDENTIFIER
+RustBuffer uniffi_smix_ffi_fn_func_fill_identifier(RustBuffer tree_json, RustBuffer selector_json, int8_t secret, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_FFI_SMIX_FFI_RUSTBUFFER_ALLOC
@@ -661,6 +676,18 @@ uint16_t uniffi_smix_ffi_checksum_func_resolve_selector_labels(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SMIX_FFI_CHECKSUM_FUNC_SCREEN_UNREAD
+#define UNIFFI_FFIDEF_UNIFFI_SMIX_FFI_CHECKSUM_FUNC_SCREEN_UNREAD
+uint16_t uniffi_smix_ffi_checksum_func_screen_unread(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SMIX_FFI_CHECKSUM_FUNC_FILL_IDENTIFIER
+#define UNIFFI_FFIDEF_UNIFFI_SMIX_FFI_CHECKSUM_FUNC_FILL_IDENTIFIER
+uint16_t uniffi_smix_ffi_checksum_func_fill_identifier(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SMIX_FFI_CHECKSUM_METHOD_CANCELTOKEN_CANCEL
 #define UNIFFI_FFIDEF_UNIFFI_SMIX_FFI_CHECKSUM_METHOD_CANCELTOKEN_CANCEL
 uint16_t uniffi_smix_ffi_checksum_method_canceltoken_cancel(void
@@ -700,6 +727,12 @@ uint16_t uniffi_smix_ffi_checksum_method_smixdriver_tree(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SMIX_FFI_CHECKSUM_METHOD_SMIXSESSION_CLOSE
 #define UNIFFI_FFIDEF_UNIFFI_SMIX_FFI_CHECKSUM_METHOD_SMIXSESSION_CLOSE
 uint16_t uniffi_smix_ffi_checksum_method_smixsession_close(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SMIX_FFI_CHECKSUM_METHOD_SMIXSESSION_FILL
+#define UNIFFI_FFIDEF_UNIFFI_SMIX_FFI_CHECKSUM_METHOD_SMIXSESSION_FILL
+uint16_t uniffi_smix_ffi_checksum_method_smixsession_fill(void
     
 );
 #endif

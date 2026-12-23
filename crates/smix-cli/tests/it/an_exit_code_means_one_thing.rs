@@ -181,7 +181,6 @@ fn run_flow(m: &Path, dir: &Path, flow: &str) -> Output {
     )
     .current_dir(dir)
     .env_remove("SMIX_DEVICE")
-    .env_remove("SMIX_RUNNER_PORT")
     .output()
     .unwrap()
 }

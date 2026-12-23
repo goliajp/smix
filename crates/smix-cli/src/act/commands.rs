@@ -1,4 +1,9 @@
 use super::*;
+use crate::outcome::{Fields, fields};
+use smix_driver::looked::Unverified;
+use smix_runner_wire::typed::{Held, TypedAsk, TypedRead};
+use smix_runner_wire::{READ, READ_OUTCOME, ReadOutcome};
+use smix_selector_resolver::failure::{ExpectationFailure, typed_without_secret};
 
 /// `smix tap <selector>` — host-resolve + tap_at_norm_coord on the running
 /// runner. Routes through `SimctlDriver::tap` so id/label/role selectors
@@ -15,6 +20,7 @@ pub async fn cmd_tap_then_screenshot(
     port: u16,
     platform: Platform,
     out: &std::path::Path,
+    timeout_ms: Option<u64>,
 ) -> Result<(), ActError> {
     let selector = parse_selector(&selector_str)
         .map_err(|why| ActError::BadSelector(selector_str.clone(), why))?;
@@ -28,10 +34,12 @@ pub async fn cmd_tap_then_screenshot(
                 .to_string(),
         ));
     }
+    let bound = tap_look::bound(&selector_str, &selector, timeout_ms)?;
     let d = driver_for(platform, port);
-    let (outcome, captured) = smix_sdk::tap_then_capture_with(d.as_ref(), &selector)
+    let began = std::time::Instant::now();
+    let (outcome, captured) = smix_sdk::tap_then_capture_with(d.as_ref(), &selector, bound)
         .await
-        .map_err(ActError::prompt)?;
+        .map_err(|e| tap_look::not_there(ActError::prompt(e), bound, began.elapsed()))?;
     // Only now: a tap that failed returned above, so nothing on disk can
     // be mistaken for a picture of something that happened.
     std::fs::write(out, &captured.png).map_err(|e| {
@@ -58,39 +66,23 @@ pub async fn cmd_tap(
     port: u16,
     platform: Platform,
     ocr_locales: Vec<String>,
+    timeout_ms: Option<u64>,
 ) -> Result<(), ActError> {
     let selector = parse_selector(&selector_str)
         .map_err(|why| ActError::BadSelector(selector_str.clone(), why))?;
+    let bound = tap_look::bound(&selector_str, &selector, timeout_ms)?;
     let d = driver_for(platform, port);
     if let Some(needle) = ocr_needle(&selector) {
-        return match ocr_frame(d.as_ref(), needle, &ocr_locales).await? {
-            Some(f) => {
-                d.tap_at_norm_coord(f.mid_x(), f.mid_y())
-                    .await
-                    .map_err(ActError::prompt)?;
-                println!(
-                    "tapped: ocrText={needle} at ({:.3}, {:.3}) — not verified: an OCR hit is a text frame, not a resolved element",
-                    f.mid_x(),
-                    f.mid_y()
-                );
-                let unresolved = "an OCR hit is a text frame, not a resolved element";
-                changes::TAP
-                    .done(acted_on(), Verified::No(unresolved.into()))
-                    .noted()
-                    .print();
-                Ok(())
-            }
-            None => Err(ActError::Timeout {
-                selector: format!("ocrText:{needle}"),
-                timeout_ms: 0,
-                read: serde_json::Map::new(),
-            }),
-        };
+        return tap_look::tap_ocr(d.as_ref(), needle, &ocr_locales, bound).await;
     }
+    let began = std::time::Instant::now();
     if let Selector::Point { nx, ny } = selector {
         return crate::drag_cmd::tap_point(d.as_ref(), nx, ny).await;
     }
-    let outcome = d.tap(&selector, None).await.map_err(ActError::line)?;
+    let outcome = d
+        .tap_for(&selector, None, bound)
+        .await
+        .map_err(|e| tap_look::not_there(ActError::line(e), bound, began.elapsed()))?;
     // Say what the touch landed on, not just that one was sent.
     //
     // A consumer hit "the step is green and the app did nothing" three
@@ -180,7 +172,16 @@ pub async fn cmd_find(
     // because it IS there — changing that would be a different lie. What
     // it adds is the second fact, so a reader is not left to discover it
     // from a tap that gets refused a moment later.
-    let node = d.find_one(&selector, None).await.map_err(ActError::line)?;
+    // A miss on a screen without the app is no answer: it is looked at
+    // again, and fails `SCREEN_NOT_READ` when the app does not come back.
+    let node = match smix_driver::absence::found_now(d.as_ref(), &selector).await {
+        Ok(node) => node,
+        Err(e) if e.code == smix_error::FailureCode::ScreenNotRead => {
+            let unread = e.unread_looks.unwrap_or(0);
+            return Err(ActError::prompt(e).with_own("unreadLooks", unread.into()));
+        }
+        Err(e) => return Err(ActError::line(e)),
+    };
     let reachable = node.as_ref().and_then(|n| n.hittable);
     said_whether_it_exists(&selector_str, node.is_some(), reachable);
     Ok(())
@@ -192,78 +193,121 @@ pub async fn cmd_find(
 pub async fn cmd_fill(
     selector_str: String,
     text: String,
+    ask: TypedAsk,
     port: u16,
     platform: Platform,
     set: bool,
 ) -> Result<(), ActError> {
-    let selector = parse_selector(&selector_str)
-        .map_err(|why| ActError::BadSelector(selector_str.clone(), why))?;
-    if ocr_needle(&selector).is_some() {
-        return Err(ActError::BadSelector(
-            selector_str.clone(),
-            "an OCR hit is a text frame on the screen, not a field with a value — find it with `smix find ocrText:…` or tap it, then act on \
-             what the tap put on screen"
-                .into(),
-        ));
-    }
-    if matches!(selector, Selector::Point { .. }) {
-        return Err(ActError::BadSelector(
-            selector_str.clone(),
-            "a point names a place, not an element, so there is nothing here to \
-             fill. Only `smix tap` takes one"
-                .into(),
-        ));
-    }
+    let selector = field_named(&selector_str, "fill")?;
     let d = driver_for(platform, port);
     // Same rule as the SDK: a named field is replaced, the focused one
     // is typed into. See `App::fill`.
     let names_a_field = !matches!(selector, smix_selector::Selector::Focused { .. });
+    let look = TargetLook::usual();
     let entered = if set {
-        d.set_text(&selector, &text, None, names_a_field).await
+        d.set_text(&selector, &text, &ask, None, names_a_field, look)
+            .await
     } else {
-        d.fill(&selector, &text, None, names_a_field).await
+        d.fill_for(&selector, &text, &ask, None, names_a_field, look)
+            .await
     };
-    entered
-        // Same refusal, same sentence, one definition of it — see
-        // `smix_sdk::focused_fill_refusal`.
-        .map_err(|e| {
-            if names_a_field {
-                e
-            } else {
-                smix_sdk::focused_fill_refusal(e)
-            }
-        })
-        // a runner's refusal quotes what it typed and what the field held
-        .map_err(|e| ActError::line(e.without_secret(&text)))?;
-    // The value never comes back out. smix's output is a transcript that
-    // persists and is read by an AI, so a password typed through here
-    // would live in the record forever — and it did: a staging account's
-    // password reached a session log on 2026-08-09 because this line
-    // echoed what the caller had deliberately kept in a shell variable.
-    //
-    // Not a `--secret` flag and not secure-field detection: a default
-    // that protects you only when you remember to ask for it is not a
-    // default, and detection fails open on the fields it cannot read.
-    // The length is confirmation enough — the caller already knows the
-    // value, and what they need to know is that it arrived whole.
+    let read = entered.map_err(|e| {
+        let e = if names_a_field {
+            e
+        } else {
+            smix_sdk::focused_fill_refusal(e)
+        };
+        let e = in_this_surface_s_words(e, platform);
+        // smix never quotes the input itself; only a differing read from a
+        // plain field may be shown, and either environment flag hides it
+        let e = e.without_typed(&text);
+        let secrets: Vec<&str> = ask.secrets(&text).collect();
+        let e = secrets.iter().fold(e, |e, secret| e.without_secret(secret));
+        fill_failure(e.without_what_is_left(&secrets))
+    })?;
+    let read = ask.secrets(&text).fold(read, typed_without_secret);
+    let selector_said = super::clear::field_said(&selector_str, &text, &ask);
     let how = if set {
         ", set without the keyboard"
     } else {
         ""
     };
-    println!(
-        "filled {selector_str} ({} chars{how})",
-        text.chars().count()
-    );
-    let read = field_after_typing(|| d.find_one(&selector, None), &text).await;
-    let (held, verified) = typed_read_back(&selector_str, read, &text);
-    let result = changes::FILL.done(acted_on(), verified);
-    match held {
-        Some(held) => result.after(&held),
-        None => result,
-    }
-    .print();
+    let chars = text.chars().count();
+    println!("filled {selector_said} ({chars} chars{how})");
+    print_fill(&read);
     Ok(())
+}
+
+impl Fields for Held {}
+
+fn fill_fields(read: &TypedRead) -> serde_json::Map<String, serde_json::Value> {
+    let mut own = fields!({ "identifiedBy": read.identified_by() });
+    if let Some(focus) = read.focus_judged() {
+        own.insert("focusJudged".into(), serde_json::json!(focus));
+    }
+    if let Some(by) = read.cleared_by() {
+        own.insert("clearedBy".into(), serde_json::json!(by));
+    }
+    own
+}
+
+fn print_fill(read: &TypedRead) {
+    let verified = match read.read_outcome() {
+        ReadOutcome::Matched => Verified::read_as_asked(read),
+        ReadOutcome::Unread => {
+            let why = read.why().unwrap_or_default();
+            match read.last_reads() {
+                Some([older, newer]) => {
+                    Verified::from(Unverified::still_changing(why, older, newer))
+                }
+                None => Verified::unread(why),
+            }
+        }
+        ReadOutcome::Differs => unreachable!("the driver returns a differing read as a failure"),
+    };
+    let mut own = fill_fields(read);
+    if let Some(warning) = read.warning() {
+        eprintln!("warning: {warning}");
+        own.insert("warning".into(), warning.into());
+    }
+    let mut result = changes::FILL.done(acted_on(), verified).with(&own);
+    if let Some(before) = read.before() {
+        result = result.before(before);
+    }
+    result.after_read(read.after()).print();
+}
+
+/// `failure` with the hint naming the flag of this surface; made before
+/// anything is masked in it.
+pub(super) fn in_this_surface_s_words(
+    failure: ExpectationFailure,
+    platform: Platform,
+) -> ExpectationFailure {
+    smix_sdk::key_events_hint(failure, platform, "pass --force-key-events")
+}
+
+pub(super) fn fill_failure(failure: ExpectationFailure) -> ActError {
+    let Some(read) = failure.typed.as_ref() else {
+        return ActError::line(failure);
+    };
+    let mut own = fill_fields(read);
+    // a failure that carries the value read prints its reading itself
+    let said_here = failure.read.is_none();
+    if said_here {
+        own.insert(READ_OUTCOME.into(), serde_json::json!(read.read_outcome()));
+    }
+    own.extend(fields!({ "before": read.before() }));
+    if let Some(value) = read.read_value().filter(|_| said_here) {
+        own.insert(READ.into(), serde_json::json!(value));
+    }
+    let after = read.remains().or(read.after()).cloned();
+    ActError::Failed {
+        said: failure.to_string(),
+        failure: Box::new(failure),
+        after: None,
+        own,
+    }
+    .read_after(after.as_ref())
 }
 
 /// `smix scroll <selector> --direction <up|down|left|right>` — swipe
@@ -306,62 +350,6 @@ pub async fn cmd_scroll(
     Ok(())
 }
 
-/// Swipe between two normalised points.
-///
-/// The authorised coordinate escape hatch for swipe (§9 #3), on the
-/// same grounds as tap's: a screen with nothing nameable to swipe
-/// between leaves a flow author with no other move. Two points rather
-/// than one, because a swipe is a path — tap's single-point shape does
-/// not describe it.
-pub async fn cmd_swipe_between(
-    from: &str,
-    to: &str,
-    port: u16,
-    platform: Platform,
-) -> Result<(), ActError> {
-    // The same parser the `point:` selector uses, so `50%,80%` and
-    // `0.5,0.8` mean the same thing here as everywhere else and pixels
-    // are refused with the same sentence.
-    let from_pt = smix_selector::point_from_str(from)
-        .map_err(|why| ActError::BadSelector(format!("--from {from}"), why))?;
-    let to_pt = smix_selector::point_from_str(to)
-        .map_err(|why| ActError::BadSelector(format!("--to {to}"), why))?;
-    let d = driver_for(platform, port);
-    d.swipe_at_norm_coord(from_pt, to_pt)
-        .await
-        .map_err(|e| crate::swipe_cmd::refused(e, from_pt, to_pt))?;
-    println!(
-        "swiped ({:.3}, {:.3}) → ({:.3}, {:.3})",
-        from_pt.0, from_pt.1, to_pt.0, to_pt.1
-    );
-    changes::SWIPE.done(acted_on()).print();
-    Ok(())
-}
-
-/// `smix swipe --direction <direction>` — one swipe across the middle of
-/// the screen, the finger travelling `direction`: the gesture a flow's
-/// `swipe: { direction }` sends, on either platform.
-pub async fn cmd_swipe(
-    direction_str: String,
-    port: u16,
-    platform: Platform,
-) -> Result<(), ActError> {
-    let direction = parse_direction(&direction_str).ok_or_else(|| {
-        ActError::BadSelector(
-            format!("direction:{direction_str}"),
-            "expected up / down / left / right".into(),
-        )
-    })?;
-    let d = driver_for(platform, port);
-    let (from, to) = direction.finger_path();
-    d.swipe_at_norm_coord(from, to)
-        .await
-        .map_err(|e| crate::swipe_cmd::refused(e, from, to))?;
-    println!("swiped {direction_str}");
-    changes::SWIPE.done(acted_on()).print();
-    Ok(())
-}
-
 /// `smix hide-keyboard` — dismiss the soft keyboard if visible.
 pub async fn cmd_hide_keyboard(port: u16, platform: Platform) -> Result<(), ActError> {
     let d = driver_for(platform, port);
@@ -378,11 +366,14 @@ pub async fn cmd_hide_keyboard(port: u16, platform: Platform) -> Result<(), ActE
         None => println!("keyboard hidden"),
     }
     let (after, verified) = keyboard_left(d.as_ref(), LEAVES_WITHIN).await;
-    let result = changes::HIDE_KEYBOARD.done(acted_on(), verified);
-    match after {
-        Some(after) => result.after(&after),
-        None => result,
-    }
-    .print();
+    changes::HIDE_KEYBOARD
+        .done(acted_on(), verified)
+        // a bare port is driven as iOS whatever is there, and either platform reads once
+        .read_at_on(
+            crate::outcome::read_once::ReadOnceAt::HideKeyboard,
+            platform,
+        )
+        .after_read(after.as_ref())
+        .print();
     Ok(())
 }

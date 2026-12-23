@@ -12,7 +12,7 @@ use smix_sdk::{App, HttpRunnerClient, SimctlClient, SimctlDriver};
 struct NothingToClose;
 
 impl CleanupExecutor for NothingToClose {
-    fn execute(&self, actions: &[CleanupAction]) -> Vec<CleanupReport> {
+    fn execute(&self, _: &str, actions: &[CleanupAction]) -> Vec<CleanupReport> {
         panic!("asked to close {actions:?}");
     }
 }
@@ -79,4 +79,89 @@ fn giving_the_lease_back_drops_what_this_process_started() {
             .all(|r| !matches!(r, Resource::Runner { .. }))),
         "the runner row outlived the release: {left:?}"
     );
+}
+
+// red when a release forgets a runner that was up before the device was taken,
+// or leaves this process, which goes on, named as the device's user
+#[test]
+fn a_runner_that_was_up_before_stays_recorded_also_when_it_was_restarted() {
+    let runner_of = |proc| Resource::Runner {
+        port: 22097,
+        bundle: None,
+        log: None,
+        proc,
+    };
+    let tmp = tempfile::tempdir().expect("tmpdir");
+    let dir = LeaseDir::at(tmp.path());
+    let before = smix_lease::ProcIdentity {
+        pid: 1,
+        started_at: "Thu Jan  1 00:00:01 1970".into(),
+        cmd: "smix runner up (long gone)".into(),
+    };
+    store::add_resource(&dir, "UDID-UP", runner_of(store::identify_self())).expect("runner row");
+    store::set_holder(&dir, "UDID-UP", before.clone()).expect("dead holder");
+    let mut app = app();
+    app.hold_device_lease(&dir, "UDID-UP", &NothingToClose)
+        .expect("adopted");
+    let restarted = runner_of(
+        smix_lease::holder::identify_checked(1)
+            .expect("the process table answers")
+            .expect("pid 1 is always there"),
+    );
+    store::add_resource(&dir, "UDID-UP", restarted.clone()).expect("its row is replaced");
+
+    app.release_device_lease().expect("released");
+
+    let left = store::read(&dir, "UDID-UP")
+        .expect("read")
+        .expect("the runner is still recorded");
+    assert_eq!(left.resources, [Row::Known(restarted)]);
+    assert_eq!(left.holder, before);
+}
+
+// red when a release leaves the row of a runner that ended while the device
+// was held: the next holder is then asked to close it and what smix booted
+#[test]
+fn a_runner_that_ended_meanwhile_is_not_left_to_the_next_holder() {
+    let tmp = tempfile::tempdir().expect("tmpdir");
+    let dir = LeaseDir::at(tmp.path());
+    let mut child = std::process::Command::new("sleep")
+        .arg("600")
+        .spawn()
+        .expect("a stand-in for the runner");
+    let up = smix_lease::holder::identify_checked(child.id())
+        .expect("the process table answers")
+        .expect("it was just started");
+    let ended = smix_lease::ProcIdentity {
+        pid: 1,
+        started_at: "Thu Jan  1 00:00:01 1970".into(),
+        cmd: "smix runner up (long gone)".into(),
+    };
+    let row = Resource::Runner {
+        port: 22097,
+        bundle: None,
+        log: None,
+        proc: up,
+    };
+    store::record_boot(&dir, "UDID-ENDED", true).expect("smix booted it");
+    store::add_resource(&dir, "UDID-ENDED", row).expect("runner row");
+    store::set_holder(&dir, "UDID-ENDED", ended.clone()).expect("dead holder");
+    let mut app = app();
+    app.hold_device_lease(&dir, "UDID-ENDED", &NothingToClose)
+        .expect("adopted");
+    child.kill().expect("end this test's own child");
+    child.wait().expect("reap it");
+
+    app.release_device_lease().expect("released");
+
+    let left = store::read(&dir, "UDID-ENDED")
+        .expect("read")
+        .expect("smix booted it");
+    assert_eq!(
+        left.resources,
+        [Row::Known(Resource::Booted { by_us: true })]
+    );
+    assert_eq!(left.holder, ended, "this process let go");
+    app.hold_device_lease(&dir, "UDID-ENDED", &NothingToClose)
+        .expect("free, with nothing to close");
 }

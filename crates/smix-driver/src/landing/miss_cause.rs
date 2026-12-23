@@ -18,7 +18,7 @@ use smix_selector::Selector;
 use smix_selector_resolver::failure::ExpectationFailure;
 use smix_selector_resolver::resolve_selector;
 
-use super::describe_hit;
+use super::{describe_hit, warn_of_a_miss};
 use crate::{
     ActOutcome, Aimed, AndroidDriver, HitElement, IosDriver, RunnerFrame, hit_element,
     landing_outcome,
@@ -110,24 +110,34 @@ fn find(tree: &A11yNode, selector: &Selector, frame: RunnerFrame) -> Option<HitE
 /// `failure` with its hint from a second reading; any other failure as it is.
 fn explained(
     mut failure: ExpectationFailure,
-    aimed: Option<&HitElement>,
+    aimed: &HitElement,
     landed: &TapAtCoordResult,
     since_of: impl FnOnce(&HitElement) -> Since,
 ) -> ExpectationFailure {
     if failure.code != FailureCode::TapMissed {
         return failure;
     }
-    if let Some(aimed) = aimed
-        && let Some(h) = hint(aimed, &since_of(aimed), over(landed).as_deref())
-    {
+    if let Some(h) = hint(aimed, &since_of(aimed), over(landed).as_deref()) {
         failure.hint = Some(h);
     }
     failure
 }
 
 impl IosDriver {
-    /// [`landing_outcome`], and on a miss, why.
+    /// [`Self::judged`], and a miss that was let through is warned of.
     pub(crate) async fn landed(
+        &self,
+        selector: &Selector,
+        aim: Aimed,
+        landed: &TapAtCoordResult,
+    ) -> Result<ActOutcome, ExpectationFailure> {
+        let outcome = self.judged(selector, aim, landed).await?;
+        warn_of_a_miss(&outcome, str::to_owned);
+        Ok(outcome)
+    }
+
+    /// [`landing_outcome`], and on a miss, why.
+    pub(crate) async fn judged(
         &self,
         selector: &Selector,
         aim: Aimed,
@@ -137,7 +147,7 @@ impl IosDriver {
         match landing_outcome(selector, aim, landed) {
             Err(e) if e.code == FailureCode::TapMissed => {
                 let now = self.tree(None).await.ok();
-                Err(explained(e, target.as_ref(), landed, |aimed| match &now {
+                Err(explained(e, &target, landed, |aimed| match &now {
                     Some(tree) => since(aimed, find(tree, selector, RunnerFrame::Whole)),
                     None => Since::Unread,
                 }))
@@ -150,7 +160,7 @@ impl IosDriver {
 impl AndroidDriver {
     /// [`landing_outcome`], and on a miss, why — read again by the reader
     /// the touch was aimed from, since two readers can place one element
-    /// differently.
+    /// differently. A miss that was let through is warned of.
     pub(crate) async fn landed(
         &self,
         selector: &Selector,
@@ -165,10 +175,14 @@ impl AndroidDriver {
                     .await
                     .ok()
                     .filter(|p| crate::verdict_reader(p.source) == reader);
-                Err(explained(e, target.as_ref(), landed, |aimed| match &now {
+                Err(explained(e, &target, landed, |aimed| match &now {
                     Some(p) => since(aimed, find(&p.root, selector, RunnerFrame::Shown)),
                     None => Since::Unread,
                 }))
+            }
+            Ok(outcome) => {
+                warn_of_a_miss(&outcome, str::to_owned);
+                Ok(outcome)
             }
             other => other,
         }
@@ -192,19 +206,19 @@ mod tests {
     fn an_element_where_it_was_is_covered_and_the_cover_is_named() {
         let s = since(&button(932.0, 142.0), Some(button(932.5, 142.0)));
         assert_eq!(s, Since::Stayed);
-        let h = hint(&button(932.0, 142.0), &s, Some("id=toast_close")).unwrap();
+        let h = hint(&button(932.0, 142.0), &s, Some(r#"id="toast_close""#)).unwrap();
         assert!(
             h.contains("still where it was aimed at (932,142 126x126)"),
             "{h}"
         );
-        assert!(h.contains("id=toast_close is drawn over it"), "{h}");
+        assert!(h.contains(r#"id="toast_close" is drawn over it"#), "{h}");
         assert!(!h.contains("moved"), "{h}");
     }
 
     #[test]
     fn an_element_elsewhere_moved_and_both_places_are_given() {
         let s = since(&button(932.0, 142.0), Some(button(932.0, 300.0)));
-        let h = hint(&button(932.0, 142.0), &s, Some("id=toast_close")).unwrap();
+        let h = hint(&button(932.0, 142.0), &s, Some(r#"id="toast_close""#)).unwrap();
         assert!(h.contains("moved"), "{h}");
         assert!(
             h.contains("(932,142 126x126)") && h.contains("(932,300 126x126)"),
@@ -239,7 +253,7 @@ mod tests {
                 FailureCode::DriverError.usual_cause(),
             )
         });
-        let e = explained(other, Some(&button(0.0, 0.0)), &landed, |_| Since::Gone);
+        let e = explained(other, &button(0.0, 0.0), &landed, |_| Since::Gone);
         assert_eq!(e.hint.as_deref(), Some("as it was"));
     }
 }

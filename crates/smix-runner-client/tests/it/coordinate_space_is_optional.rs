@@ -12,20 +12,17 @@
 //! rolling it into either one is how a question quietly stops being
 //! asked.
 
+use crate::plain_runner::stand_in::serving;
 use smix_runner_client::HttpRunnerClient;
 use std::io::{BufRead, BufReader, Write};
-use std::net::TcpListener;
-use std::thread;
 
 /// A one-shot server that answers the first request with `response` and
 /// exits. Enough to pin what the client does with a status code, and
 /// nothing more — the runner's own behaviour is the runner's tests.
 fn serve_once(response: &'static str) -> u16 {
-    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
-    let port = listener.local_addr().expect("addr").port();
-    thread::spawn(move || {
-        if let Ok((mut stream, _)) = listener.accept() {
-            let mut reader = BufReader::new(stream.try_clone().expect("clone"));
+    serving(move |mut incoming| {
+        if let Some(mut stream) = incoming.next() {
+            let mut reader = BufReader::new(&*stream);
             let mut line = String::new();
             while reader.read_line(&mut line).unwrap_or(0) > 0 {
                 if line == "\r\n" || line == "\n" {
@@ -36,8 +33,7 @@ fn serve_once(response: &'static str) -> u16 {
             let _ = stream.write_all(response.as_bytes());
             let _ = stream.flush();
         }
-    });
-    port
+    })
 }
 
 fn body(json: &str) -> String {

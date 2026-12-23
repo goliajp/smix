@@ -689,6 +689,10 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_smix_ffi_checksum_func_resolve_selector_labels(
     ): Int
+    external fun uniffi_smix_ffi_checksum_func_screen_unread(
+    ): Int
+    external fun uniffi_smix_ffi_checksum_func_fill_identifier(
+    ): Int
     external fun uniffi_smix_ffi_checksum_method_canceltoken_cancel(
     ): Int
     external fun uniffi_smix_ffi_checksum_method_canceltoken_is_cancelled(
@@ -702,6 +706,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_smix_ffi_checksum_method_smixdriver_tree(
     ): Int
     external fun uniffi_smix_ffi_checksum_method_smixsession_close(
+    ): Int
+    external fun uniffi_smix_ffi_checksum_method_smixsession_fill(
     ): Int
     external fun uniffi_smix_ffi_checksum_method_smixsession_id(
     ): Int
@@ -775,9 +781,11 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_smix_ffi_fn_method_smixsession_close(`ptr`: Long,`cancel`: RustBuffer.ByValue,
     ): Long
+    external fun uniffi_smix_ffi_fn_method_smixsession_fill(`ptr`: Long,`text`: RustBuffer.ByValue,`tappedId`: RustBuffer.ByValue,`reads`: RustBuffer.ByValue,`secret`: Byte,`cancel`: RustBuffer.ByValue,
+    ): Long
     external fun uniffi_smix_ffi_fn_method_smixsession_id(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_smix_ffi_fn_method_smixsession_input_text(`ptr`: Long,`text`: RustBuffer.ByValue,`cancel`: RustBuffer.ByValue,
+    external fun uniffi_smix_ffi_fn_method_smixsession_input_text(`ptr`: Long,`text`: RustBuffer.ByValue,`reads`: RustBuffer.ByValue,`secret`: Byte,`tappedId`: RustBuffer.ByValue,`cancel`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_smix_ffi_fn_method_smixsession_launch_app(`ptr`: Long,`cancel`: RustBuffer.ByValue,
     ): Long
@@ -793,7 +801,7 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_smix_ffi_fn_method_smixsession_tap_at_norm_coord(`ptr`: Long,`nx`: Double,`ny`: Double,`cancel`: RustBuffer.ByValue,
     ): Long
-    external fun uniffi_smix_ffi_fn_method_smixsession_tap_by_id(`ptr`: Long,`id`: RustBuffer.ByValue,`cancel`: RustBuffer.ByValue,
+    external fun uniffi_smix_ffi_fn_method_smixsession_tap_by_id(`ptr`: Long,`id`: RustBuffer.ByValue,`lookBoundMs`: Long,`cancel`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_smix_ffi_fn_method_smixsession_terminate_app(`ptr`: Long,`cancel`: RustBuffer.ByValue,
     ): Long
@@ -802,6 +810,10 @@ internal object UniffiLib {
     external fun uniffi_smix_ffi_fn_func_resolve_selector_count(`treeJson`: RustBuffer.ByValue,`selectorJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Int
     external fun uniffi_smix_ffi_fn_func_resolve_selector_labels(`treeJson`: RustBuffer.ByValue,`selectorJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_smix_ffi_fn_func_screen_unread(`treeJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_smix_ffi_fn_func_fill_identifier(`treeJson`: RustBuffer.ByValue,`selectorJson`: RustBuffer.ByValue,`secret`: Byte,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun ffi_smix_ffi_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -931,6 +943,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_smix_ffi_checksum_func_resolve_selector_labels() and 0xFFFF) != 22287) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_smix_ffi_checksum_func_screen_unread() and 0xFFFF) != 42420) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_smix_ffi_checksum_func_fill_identifier() and 0xFFFF) != 41145) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_smix_ffi_checksum_method_canceltoken_cancel() and 0xFFFF) != 2759) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -946,16 +964,19 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_smix_ffi_checksum_method_smixdriver_open_session() and 0xFFFF) != 37650) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_smix_ffi_checksum_method_smixdriver_tree() and 0xFFFF) != 59557) {
+    if ((lib.uniffi_smix_ffi_checksum_method_smixdriver_tree() and 0xFFFF) != 20059) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_smix_ffi_checksum_method_smixsession_close() and 0xFFFF) != 50364) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_fill() and 0xFFFF) != 39134) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_smix_ffi_checksum_method_smixsession_id() and 0xFFFF) != 21990) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_input_text() and 0xFFFF) != 30584) {
+    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_input_text() and 0xFFFF) != 46387) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_smix_ffi_checksum_method_smixsession_launch_app() and 0xFFFF) != 33092) {
@@ -979,7 +1000,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_smix_ffi_checksum_method_smixsession_tap_at_norm_coord() and 0xFFFF) != 54376) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_tap_by_id() and 0xFFFF) != 30230) {
+    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_tap_by_id() and 0xFFFF) != 59106) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_smix_ffi_checksum_method_smixsession_terminate_app() and 0xFFFF) != 14976) {
@@ -1232,6 +1253,29 @@ public object FfiConverterUInt: FfiConverter<UInt, Int> {
 
     override fun write(value: UInt, buf: ByteBuffer) {
         buf.putInt(value.toInt())
+    }
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterULong: FfiConverter<ULong, Long> {
+    override fun lift(value: Long): ULong {
+        return value.toULong()
+    }
+
+    override fun read(buf: ByteBuffer): ULong {
+        return lift(buf.getLong())
+    }
+
+    override fun lower(value: ULong): Long {
+        return value.toLong()
+    }
+
+    override fun allocationSize(value: ULong) = 8UL
+
+    override fun write(value: ULong, buf: ByteBuffer) {
+        buf.putLong(value.toLong())
     }
 }
 
@@ -1763,7 +1807,8 @@ public interface SmixDriverInterface {
     suspend fun `openSession`(`bundleId`: kotlin.String, `cancel`: CancelToken?): SmixSession
     
     /**
-     * The accessibility tree, as JSON.
+     * The accessibility tree, as JSON: its root node, in the form
+     * `resolve_selector` takes. Which reader it came from is not said.
      *
      * JSON rather than a typed tree: `A11yNode` is recursive, and the
      * selector core on this same boundary already takes the tree as JSON.
@@ -1963,7 +2008,8 @@ open class SmixDriver: Disposable, AutoCloseable, SmixDriverInterface
 
     
     /**
-     * The accessibility tree, as JSON.
+     * The accessibility tree, as JSON: its root node, in the form
+     * `resolve_selector` takes. Which reader it came from is not said.
      *
      * JSON rather than a typed tree: `A11yNode` is recursive, and the
      * selector core on this same boundary already takes the tree as JSON.
@@ -2136,14 +2182,37 @@ public interface SmixSessionInterface {
     suspend fun `close`(`cancel`: CancelToken?)
     
     /**
+     * Empty the field the caller tapped, type `text` into it, and return
+     * what the field read.
+     *
+     * `tapped_id` is the identifier of that field; an empty one is refused
+     * before any request. Nothing is typed when the runner still saw text in
+     * the field after clearing it, or did not see the keyboard focus in it.
+     * A runner older than this library can type without seeing it there:
+     * unless the reading's focus judgment is `in` or `inBox`, the text may
+     * then have gone to another field, and the reading is not `matched`. A
+     * cancelled call may already have emptied the field or typed into it.
+     */
+    suspend fun `fill`(`text`: kotlin.String, `tappedId`: kotlin.String, `reads`: kotlin.String?, `secret`: kotlin.Boolean, `cancel`: CancelToken?): TypedReadFfi
+    
+    /**
      * The runner's token for this session.
      */
     fun `id`(): kotlin.String
     
     /**
-     * Type into the focused element.
+     * Type where the keyboard focus is, after what is there, and return
+     * what the field read.
+     *
+     * `tapped_id` names the element the caller tapped for this text: nothing
+     * is typed when the runner did not see the keyboard focus in it. A
+     * runner older than this library can type without seeing it there:
+     * unless the reading's focus judgment is `in` or `inBox`, the text may
+     * then have gone to another field, and the reading is not `matched`. An
+     * empty one is refused before any request. `None` types into whatever
+     * holds the focus without asking the runner to judge it.
      */
-    suspend fun `inputText`(`text`: kotlin.String, `cancel`: CancelToken?)
+    suspend fun `inputText`(`text`: kotlin.String, `reads`: kotlin.String?, `secret`: kotlin.Boolean, `tappedId`: kotlin.String?, `cancel`: CancelToken?): TypedReadFfi
     
     /**
      * Launch the session's app.
@@ -2192,13 +2261,18 @@ public interface SmixSessionInterface {
     
     /**
      * Tap the element with this accessibility id. Returns whether the
-     * runner found one to tap.
+     * runner found one to tap; fails with `NOT_VISIBLE` when the runner's
+     * last look saw it and the runner reported it not hittable, and with
+     * `SCREEN_NOT_READ` when the runner's time ran out before any look was read.
+     *
+     * The runner looks for it for `look_bound_ms`: its last look begins at
+     * or after that and runs whole, so zero is one look.
      *
      * This is how the SDKs tap: they resolve a selector to an id and pass
      * it here, so no coordinate crosses the boundary. There is deliberately
      * no absolute-pixel tap — the runner does not take one.
      */
-    suspend fun `tapById`(`id`: kotlin.String, `cancel`: CancelToken?): kotlin.Boolean
+    suspend fun `tapById`(`id`: kotlin.String, `lookBoundMs`: kotlin.ULong, `cancel`: CancelToken?): kotlin.Boolean
     
     /**
      * Terminate the session's app.
@@ -2342,6 +2416,44 @@ open class SmixSession: Disposable, AutoCloseable, SmixSessionInterface
 
     
     /**
+     * Empty the field the caller tapped, type `text` into it, and return
+     * what the field read.
+     *
+     * `tapped_id` is the identifier of that field; an empty one is refused
+     * before any request. Nothing is typed when the runner still saw text in
+     * the field after clearing it, or did not see the keyboard focus in it.
+     * A runner older than this library can type without seeing it there:
+     * unless the reading's focus judgment is `in` or `inBox`, the text may
+     * then have gone to another field, and the reading is not `matched`. A
+     * cancelled call may already have emptied the field or typed into it.
+     */
+    @Throws(DriveException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `fill`(`text`: kotlin.String, `tappedId`: kotlin.String, `reads`: kotlin.String?, `secret`: kotlin.Boolean, `cancel`: CancelToken?) : TypedReadFfi {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_smix_ffi_fn_method_smixsession_fill(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`text`),
+        FfiConverterString.lower(`tappedId`),
+        FfiConverterOptionalString.lower(`reads`),
+        FfiConverterBoolean.lower(`secret`),
+        FfiConverterOptionalTypeCancelToken.lower(`cancel`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_smix_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_smix_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_smix_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeTypedReadFfi.lift(it) },
+        // Error FFI converter
+        DriveException.ErrorHandler,
+    )
+    }
+
+    
+    /**
      * The runner's token for this session.
      */override fun `id`(): kotlin.String {
             return FfiConverterString.lift(
@@ -2358,26 +2470,37 @@ open class SmixSession: Disposable, AutoCloseable, SmixSessionInterface
 
     
     /**
-     * Type into the focused element.
+     * Type where the keyboard focus is, after what is there, and return
+     * what the field read.
+     *
+     * `tapped_id` names the element the caller tapped for this text: nothing
+     * is typed when the runner did not see the keyboard focus in it. A
+     * runner older than this library can type without seeing it there:
+     * unless the reading's focus judgment is `in` or `inBox`, the text may
+     * then have gone to another field, and the reading is not `matched`. An
+     * empty one is refused before any request. `None` types into whatever
+     * holds the focus without asking the runner to judge it.
      */
     @Throws(DriveException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `inputText`(`text`: kotlin.String, `cancel`: CancelToken?) {
+    override suspend fun `inputText`(`text`: kotlin.String, `reads`: kotlin.String?, `secret`: kotlin.Boolean, `tappedId`: kotlin.String?, `cancel`: CancelToken?) : TypedReadFfi {
         return uniffiRustCallAsync(
         callWithHandle { uniffiHandle ->
             UniffiLib.uniffi_smix_ffi_fn_method_smixsession_input_text(
                 uniffiHandle,
                 
         FfiConverterString.lower(`text`),
+        FfiConverterOptionalString.lower(`reads`),
+        FfiConverterBoolean.lower(`secret`),
+        FfiConverterOptionalString.lower(`tappedId`),
         FfiConverterOptionalTypeCancelToken.lower(`cancel`),
             )
         },
-        { future, callback, continuation -> UniffiLib.ffi_smix_ffi_rust_future_poll_void(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_smix_ffi_rust_future_complete_void(future, continuation) },
-        { future -> UniffiLib.ffi_smix_ffi_rust_future_free_void(future) },
+        { future, callback, continuation -> UniffiLib.ffi_smix_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_smix_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_smix_ffi_rust_future_free_rust_buffer(future) },
         // lift function
-        { },
-        
+        { FfiConverterTypeTypedReadFfi.lift(it) },
         // Error FFI converter
         DriveException.ErrorHandler,
     )
@@ -2581,7 +2704,12 @@ open class SmixSession: Disposable, AutoCloseable, SmixSessionInterface
     
     /**
      * Tap the element with this accessibility id. Returns whether the
-     * runner found one to tap.
+     * runner found one to tap; fails with `NOT_VISIBLE` when the runner's
+     * last look saw it and the runner reported it not hittable, and with
+     * `SCREEN_NOT_READ` when the runner's time ran out before any look was read.
+     *
+     * The runner looks for it for `look_bound_ms`: its last look begins at
+     * or after that and runs whole, so zero is one look.
      *
      * This is how the SDKs tap: they resolve a selector to an id and pass
      * it here, so no coordinate crosses the boundary. There is deliberately
@@ -2589,13 +2717,14 @@ open class SmixSession: Disposable, AutoCloseable, SmixSessionInterface
      */
     @Throws(DriveException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `tapById`(`id`: kotlin.String, `cancel`: CancelToken?) : kotlin.Boolean {
+    override suspend fun `tapById`(`id`: kotlin.String, `lookBoundMs`: kotlin.ULong, `cancel`: CancelToken?) : kotlin.Boolean {
         return uniffiRustCallAsync(
         callWithHandle { uniffiHandle ->
             UniffiLib.uniffi_smix_ffi_fn_method_smixsession_tap_by_id(
                 uniffiHandle,
                 
         FfiConverterString.lower(`id`),
+        FfiConverterULong.lower(`lookBoundMs`),
         FfiConverterOptionalTypeCancelToken.lower(`cancel`),
             )
         },
@@ -2675,6 +2804,101 @@ public object FfiConverterTypeSmixSession: FfiConverter<SmixSession, Long> {
 
 
 
+/**
+ * What the runner could verify after typing.
+ */
+data class TypedReadFfi (
+    /**
+     * `matched` when the field read as asked, or `unread` when it could not be judged.
+     */
+    var `readOutcome`: kotlin.String
+    , 
+    /**
+     * Why the runner could not judge the reading, when unread.
+     */
+    var `why`: kotlin.String?
+    , 
+    /**
+     * How many characters the field held before the call, in the runner's unit.
+     */
+    var `beforeChars`: kotlin.UInt?
+    , 
+    /**
+     * How many characters the field held after the call, in the runner's unit.
+     */
+    var `afterChars`: kotlin.UInt?
+    , 
+    /**
+     * Whether the field masks its contents, if the runner read the field.
+     */
+    var `masked`: kotlin.Boolean?
+    , 
+    /**
+     * A warning when the runner was older or could not judge focus.
+     */
+    var `warning`: kotlin.String?
+    , 
+    /**
+     * The runner's focus judgment.
+     */
+    var `focusJudged`: kotlin.String?
+    , 
+    /**
+     * How Android emptied the field before the text: `select-delete`, `set-text`, `key-events` or `already-empty`.
+     */
+    var `clearedBy`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeTypedReadFfi: FfiConverterRustBuffer<TypedReadFfi> {
+    override fun read(buf: ByteBuffer): TypedReadFfi {
+        return TypedReadFfi(
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalUInt.read(buf),
+            FfiConverterOptionalUInt.read(buf),
+            FfiConverterOptionalBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: TypedReadFfi) = (
+            FfiConverterString.allocationSize(value.`readOutcome`) +
+            FfiConverterOptionalString.allocationSize(value.`why`) +
+            FfiConverterOptionalUInt.allocationSize(value.`beforeChars`) +
+            FfiConverterOptionalUInt.allocationSize(value.`afterChars`) +
+            FfiConverterOptionalBoolean.allocationSize(value.`masked`) +
+            FfiConverterOptionalString.allocationSize(value.`warning`) +
+            FfiConverterOptionalString.allocationSize(value.`focusJudged`) +
+            FfiConverterOptionalString.allocationSize(value.`clearedBy`)
+    )
+
+    override fun write(value: TypedReadFfi, buf: ByteBuffer) {
+            FfiConverterString.write(value.`readOutcome`, buf)
+            FfiConverterOptionalString.write(value.`why`, buf)
+            FfiConverterOptionalUInt.write(value.`beforeChars`, buf)
+            FfiConverterOptionalUInt.write(value.`afterChars`, buf)
+            FfiConverterOptionalBoolean.write(value.`masked`, buf)
+            FfiConverterOptionalString.write(value.`warning`, buf)
+            FfiConverterOptionalString.write(value.`focusJudged`, buf)
+            FfiConverterOptionalString.write(value.`clearedBy`, buf)
+    }
+}
+
+
+
 
 
 /**
@@ -2693,7 +2917,7 @@ sealed class DriveException: kotlin.Exception() {
     class Transport(
         
         /**
-         * What the transport reported, verbatim.
+         * The failure's own words.
          */
         val `detail`: kotlin.String, 
         
@@ -2850,6 +3074,70 @@ public object FfiConverterTypeFfiError : FfiConverterRustBuffer<FfiException> {
 /**
  * @suppress
  */
+public object FfiConverterOptionalUInt: FfiConverterRustBuffer<kotlin.UInt?> {
+    override fun read(buf: ByteBuffer): kotlin.UInt? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterUInt.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.UInt?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterUInt.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.UInt?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterUInt.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalBoolean: FfiConverterRustBuffer<kotlin.Boolean?> {
+    override fun read(buf: ByteBuffer): kotlin.Boolean? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterBoolean.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.Boolean?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterBoolean.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.Boolean?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterBoolean.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?> {
     override fun read(buf: ByteBuffer): kotlin.String? {
         if (buf.get().toInt() == 0) {
@@ -2977,6 +3265,42 @@ public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.Str
         
         FfiConverterString.lower(`treeJson`),
         FfiConverterString.lower(`selectorJson`),_status)
+}
+    )
+    }
+    
+
+    @Throws(FfiException::class) fun `screenUnread`(`treeJson`: kotlin.String): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_smix_ffi_fn_func_screen_unread(
+    
+        
+        FfiConverterString.lower(`treeJson`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The identifier a fill of `selector_json` on the screen `tree_json` taps
+         * and fills by: the first match's, empty when that match has none. `None`
+         * when nothing matches.
+         *
+         * Throws, before any request, when no match with that identifier is a text
+         * field or holds one and another element carries it too, unless two or more
+         * text fields go by it: the runner refuses that fill itself.
+         * With `secret` the failure shows no label, text or value of the screen.
+         */
+    @Throws(DriveException::class) fun `fillIdentifier`(`treeJson`: kotlin.String, `selectorJson`: kotlin.String, `secret`: kotlin.Boolean): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    uniffiRustCallWithError(DriveException) { _status ->
+    UniffiLib.uniffi_smix_ffi_fn_func_fill_identifier(
+    
+        
+        FfiConverterString.lower(`treeJson`),
+        FfiConverterString.lower(`selectorJson`),
+        FfiConverterBoolean.lower(`secret`),_status)
 }
     )
     }

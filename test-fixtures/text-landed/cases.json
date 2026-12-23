@@ -1,0 +1,14 @@
+[
+  {"name": "typed at the end", "before": "abc", "after": "abcdef", "want": "def", "masked": false, "landed": true},
+  {"name": "typed at the start", "before": "abc", "after": "defabc", "want": "def", "masked": false, "landed": true},
+  {"name": "typed in the middle", "before": "abc", "after": "adefbc", "want": "def", "masked": false, "landed": true},
+  {"name": "a doubled start is not the text put in once", "before": "", "after": "mocmock@example.com", "want": "mock@example.com", "masked": false, "landed": false},
+  {"name": "case matters", "before": "", "after": "HELLO", "want": "hello", "masked": false, "landed": false},
+  {"name": "a separator is not ignored", "before": "", "after": "555-1234", "want": "5551234", "masked": false, "landed": false},
+  {"name": "whitespace is not trimmed", "before": "", "after": "abc ", "want": "abc", "masked": false, "landed": false},
+  {"name": "the text as it reads", "before": "", "after": "555-1234", "want": "555-1234", "masked": false, "landed": true},
+  {"name": "nothing wanted and nothing changed", "before": "abc", "after": "abc", "want": "", "masked": false, "landed": true},
+  {"name": "masked: 10 read for 10 typed", "before": "", "after": "••••••••••", "want": "hunter2abc", "masked": true, "landed": true},
+  {"name": "masked: 3 read for 10 typed", "before": "", "after": "•••", "want": "hunter2abc", "masked": true, "landed": false},
+  {"name": "masked: 4 before, 14 after, 10 typed", "before": "••••", "after": "••••••••••••••", "want": "hunter2abc", "masked": true, "landed": true}
+]

@@ -1,5 +1,8 @@
 use super::*;
 
+mod recording_left;
+use recording_left::recording_left;
+
 /// Failure variants for a device-control invocation.
 ///
 /// `DeviceControl` is one trait across iOS and Android, and this is its error
@@ -22,13 +25,17 @@ pub enum DeviceControlError {
     #[error(
         "app {bundle_id} is not installed on {udid} — install it \
          (`smix sim install --device <device> /path/to/YourApp.app`) or check the \
-         flow's `appId:` matches what is actually installed"
+         flow's `appId:` matches what is actually installed{}",
+        .readings.as_ref().map_or_else(String::new, |r| format!(". What was read: {r}"))
     )]
     AppNotInstalled {
         /// The bundle the caller asked about.
         bundle_id: String,
         /// The device it is missing from.
         udid: String,
+        /// Which query got which answer, when the verdict was read from
+        /// device queries (since smix 27.0.0).
+        readings: Option<String>,
     },
     /// An Android device whose user is still locked: a PIN, pattern or
     /// password is set and has not been entered since it booted, and until
@@ -50,9 +57,10 @@ pub enum DeviceControlError {
     /// read as.
     #[error(
         "{udid} has not finished starting, so how {bundle_id} is started could not be \
-         read: {readings}. The device is still booting, or its system is restarting. \
-         Run the command again once it has booted; `smix sim boot --device {udid}` \
-         waits for an emulator adb lists"
+         read: {readings}. These answers come from a device still booting or from one \
+         whose system is restarting; which of the two was not read. Run the command \
+         again once it has booted; `smix sim boot --device {udid}` waits for an \
+         emulator adb lists"
     )]
     DeviceStarting {
         /// The app that was to start.
@@ -62,16 +70,36 @@ pub enum DeviceControlError {
         /// Which query got which answer.
         readings: String,
     },
-    /// The package has no activity a launcher starts.
+    /// The package has no activity a launcher starts, by the answers said.
     #[error(
         "{bundle_id} on {udid} has no MAIN activity in LAUNCHER or LEANBACK_LAUNCHER \
-         — name the one to start with `activity:` in the flow's apps config"
+         — name the one to start with `activity:` in the flow's apps config. \
+         What was read: {readings}"
     )]
     NoLauncher {
         /// The package.
         bundle_id: String,
         /// The device it is installed on.
         udid: String,
+        /// Which query got which answer, with its exit (since smix 27.0.0).
+        readings: String,
+    },
+    /// The package manager described the package in a dump with no
+    /// activity resolver table, so whether it has a launcher was not read.
+    #[error(
+        "{bundle_id} on {udid} was described by the package manager in a dump with no \
+         `Activity Resolver Table:` section, so whether it has a MAIN activity in LAUNCHER \
+         or LEANBACK_LAUNCHER was not read. Run the command again; if the section stays \
+         absent, name the activity to start with `activity:` in the flow's apps config. \
+         What was read: {readings}"
+    )]
+    LauncherTableAbsent {
+        /// The package.
+        bundle_id: String,
+        /// The device it is installed on.
+        udid: String,
+        /// Which query got which answer, with its exit.
+        readings: String,
     },
     /// The device-control command exited non-zero.
     ///
@@ -135,6 +163,36 @@ pub enum DeviceControlError {
     NotForThisKind {
         /// The refusal, naming what was asked and why this device has
         /// nothing to take it.
+        why: String,
+    },
+    /// A physical device has not been opted in to what was asked, and it
+    /// was refused before anything was sent.
+    ///
+    /// Since smix 27.0.0.
+    #[error("{why}")]
+    OptInMissing {
+        /// What was asked.
+        action: String,
+        /// The device, as it was addressed.
+        device: String,
+        /// The refusal, naming the command that lifts it.
+        why: String,
+    },
+    /// Whether a physical device has been opted in to what was asked could
+    /// not be read, so it was refused before anything was sent.
+    ///
+    /// Since smix 27.0.0.
+    #[error(
+        "whether {device} allows destructive actions could not be read from the device \
+         registry ({why}), and a physical device is left alone until that is known.\n\
+         Refused before anything was sent to it: {action}"
+    )]
+    OptInUnread {
+        /// What was asked.
+        action: String,
+        /// The device, as it was addressed.
+        device: String,
+        /// What stopped the reading.
         why: String,
     },
     /// The lock button was not pressed: the simulator's keyboard, which
@@ -216,18 +274,15 @@ pub enum DeviceControlError {
     },
 }
 
-/// What became of a recording the ledger does not name.
-fn recording_left(stopped: &Result<(), String>, pid: Option<u32>) -> String {
-    match stopped {
-        Ok(()) => "stopped it again rather than leave one nobody finds".into(),
-        Err(stop) => {
-            let pid = pid.map_or_else(|| "(unknown)".into(), |p| p.to_string());
-            format!("stopping it failed: {stop}; pid {pid} still writes")
-        }
-    }
-}
-
 impl DeviceControlError {
+    /// Whether `simctl` could not be run because this machine has no
+    /// `xcrun`: no simulators are here to list. Any other failure of the
+    /// list leaves what it would have said unknown.
+    #[must_use]
+    pub fn no_xcrun(&self) -> bool {
+        matches!(self, Self::Spawn(e) if e.kind() == io::ErrorKind::NotFound)
+    }
+
     /// Synthetic `NonZeroExit` for callers translating a foreign
     /// subprocess error into `DeviceControlError` (e.g.
     /// AndroidDeviceControl adapting adb failures). Fills

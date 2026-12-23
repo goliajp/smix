@@ -45,7 +45,7 @@ pub enum SigningError {
     #[error(
         "this machine has development identities for {} teams: {}\n\
          Which one signs the runner is not something to guess — pass it:\n  \
-         smix runner up --device <device> --team <TEAM_ID>",
+         smix runner up --device <device> --app <bundle-id> --team <TEAM_ID>",
         teams.len(),
         teams.join(", ")
     )]

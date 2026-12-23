@@ -80,7 +80,7 @@ fn an_alias_resolves_to_what_was_stored_not_to_an_upper_cased_copy() {
             locale: None,
             runner_port: None,
             kind: DeviceKind::Emulator,
-            destructive_opt_in: false,
+            destructive_opt_in: Default::default(),
         },
     );
     let reg = SimRegistry { sims };
@@ -114,7 +114,7 @@ fn a_registry_written_before_this_field_reads_as_simulator() {
     let sim: RegisteredSim = serde_json::from_str(json).expect("old record still parses");
     assert_eq!(sim.kind, DeviceKind::Simulator);
     assert!(!sim.kind.is_physical());
-    assert!(!sim.destructive_opt_in, "opt-in defaults to off");
+    assert!(!sim.destructive_opt_in.is_on(), "opt-in defaults to off");
 }
 
 #[test]
@@ -130,7 +130,7 @@ fn kind_roundtrips_with_its_wire_spelling_pinned() {
     let sim = RegisteredSim {
         device_name: "panda".into(),
         kind: DeviceKind::PhysicalIos,
-        destructive_opt_in: true,
+        destructive_opt_in: RowOptIn::of(true),
         udid: "00008120-001410C11A42201E".into(),
         runtime: "iOS-26-5".into(),
         device_type: "iPhone15,4".into(),
@@ -143,5 +143,5 @@ fn kind_roundtrips_with_its_wire_spelling_pinned() {
     assert!(json.contains("\"destructiveOptIn\":true"), "got: {json}");
     let back: RegisteredSim = serde_json::from_str(&json).expect("deserialize");
     assert_eq!(back.kind, DeviceKind::PhysicalIos);
-    assert!(back.destructive_opt_in);
+    assert!(back.destructive_opt_in.is_on());
 }

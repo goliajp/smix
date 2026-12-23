@@ -200,6 +200,31 @@ def main():
     check("a node in two places should red", rc != 0, out.strip()[:200])
     check("and should print both rectangles", "is in two places" in out, out.strip()[:200])
 
+    # 7b2. A chart's bar scrolled off the screen: the accessibility side
+    #      gives its whole rectangle, the probe says none of it shows. The
+    #      same place is agreement, another place is not, and a probe that
+    #      calls a node on the screen hidden is still wrong.
+    def with_bar(a11y_y, probe_y):
+        a, s = copy.deepcopy(base_a), copy.deepcopy(base_s)
+        find_id(a, "compose_submit").setdefault("children", []).append({
+            "identifier": "bar-3", "rawType": "android.view.View",
+            "elementTypeRaw": 0, "enabled": True, "hasFocus": False,
+            "selected": False, "visible": True,
+            "bounds": {"x": 0, "y": a11y_y, "w": 500, "h": 100},
+        })
+        find_tag(s, "compose_submit").setdefault("children", []).append({
+            "id": -1, "resourceId": "bar-3", "bounds": [0, probe_y, 500, probe_y + 100],
+            "visibleBounds": [0, probe_y, 0, probe_y], "focused": False,
+            "enabled": True, "visible": False, "actions": [], "children": [],
+        })
+        return run(a, s, "--min-both", "17", tmp=tmp)
+    rc, out = with_bar(9000, 9000)
+    check("a bar both readers put off the screen should agree", rc == 0, out.strip()[:200])
+    rc, out = with_bar(9000, 9500)
+    check("a bar put off the screen in two places should red", rc != 0 and "`bar-3` is in two places" in out, out.strip()[:200])
+    rc, out = with_bar(600, 600)
+    check("a bar on the screen the probe calls hidden should red", rc != 0 and "`bar-3` is in two places" in out, out.strip()[:200])
+
     # 7c. The two readers report different rectangles for a good reason —
     #     accessibility gets Compose's touch target, padded to 48dp, and
     #     semantics gets the visual box. Measured on these very payloads:

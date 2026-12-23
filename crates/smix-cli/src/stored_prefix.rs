@@ -7,7 +7,7 @@
 use crate::CliError;
 use smix_error::Cause;
 use smix_lease::owners::runner_bundle_prefix as kept;
-use smix_simctl::registry::{DeviceKind, RegisteredSim, runner_bundle_prefix_refusal};
+use smix_simctl::registry::{DeviceKind, RegisteredSim, SimRegistry, runner_bundle_prefix_refusal};
 use std::path::PathBuf;
 
 fn machine() -> Option<PathBuf> {
@@ -174,6 +174,16 @@ fn forgotten(e: &kept::PrefixError) -> Cause {
         // removing never reads or writes a prefix
         E::NotAPrefix { .. } | E::NotHeld { .. } => Cause::Smix,
     }
+}
+
+/// Whether an alias names the device `id` still: in the registry this
+/// command reads, or in this machine's own when `SMIX_SIMS_JSON` names
+/// another. One that does not read may name it.
+pub(crate) fn still_named(id: &str) -> bool {
+    let in_book = |book: &SimRegistry| book.all().any(|(_, r)| r.udid.eq_ignore_ascii_case(id));
+    in_book(&crate::load_registry().registry)
+        || SimRegistry::machine_dir()
+            .is_some_and(|own| SimRegistry::load(&own).map_or(true, |own| in_book(&own)))
 }
 
 /// What `forget_device` could not remove, and whose failure that is.

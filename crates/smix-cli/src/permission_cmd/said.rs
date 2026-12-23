@@ -2,6 +2,8 @@
 //! held against the one asked for, or why there is none to read.
 
 use crate::outcome::Verified;
+use smix_error::Cause;
+use smix_runner_wire::ReadValue;
 use smix_sdk::PermissionAction;
 use smix_sdk::device_control::Permission;
 
@@ -61,12 +63,18 @@ pub(super) fn said(
         not_applied,
         read,
     );
-    match (&state, &verified) {
-        (Some(got), Verified::Yes(_)) => println!("  reads back: {got}"),
-        (None, Verified::No(why)) => println!("  not read back: {why}"),
-        (Some(_), Verified::No(_)) | (None, Verified::Yes(_)) => {}
+    if let Some(line) = read_line(state.as_deref(), &verified) {
+        println!("{line}");
     }
     (state, verified)
+}
+
+fn read_line(state: Option<&str>, verified: &Verified) -> Option<String> {
+    match (state, verified.why()) {
+        (Some(got), None) => Some(format!("  reads back: {got}")),
+        (None, Some(why)) => Some(format!("  not read back: {why}")),
+        (Some(_), Some(_)) | (None, None) => None,
+    }
 }
 
 /// What was read of the permission after the change, held against what
@@ -82,24 +90,30 @@ fn verdict(
     read: Result<Option<String>, String>,
 ) -> (Option<String>, Verified) {
     match (read, not_applied) {
-        (Ok(state), Some(detail)) => (
-            state,
-            Verified::No(format!(
-                "{app} {permission} was set to {want}, and {detail}"
-            )),
-        ),
+        (Ok(state), Some(detail)) => {
+            let read = ReadValue::of(serde_json::json!({"state": state, "applied": false}));
+            (
+                state,
+                Verified::differs(
+                    Cause::Device,
+                    read,
+                    format!("{app} {permission} was set to {want}, and {detail}"),
+                ),
+            )
+        }
         (Ok(Some(got)), None) if got == want => {
             let read = Verified::read_as_asked(&got);
             (Some(got), read)
         }
         (Ok(Some(got)), None) => {
             let why = format!("{app} {permission} was set to {want} and reads {got}");
-            (Some(got), Verified::No(why))
+            let verified = Verified::differs(Cause::Device, ReadValue::word(got.clone()), why);
+            (Some(got), verified)
         }
-        (Ok(None), None) => (None, Verified::No(unread())),
+        (Ok(None), None) => (None, Verified::unread(unread())),
         (Err(e), _) => (
             None,
-            Verified::No(format!("{permission} could not be read back: {e}")),
+            Verified::unread(format!("{permission} could not be read back: {e}")),
         ),
     }
 }
@@ -112,6 +126,29 @@ mod tests {
     use smix_simctl::SimctlPermission;
     use smix_simctl::registry::DeviceKind;
     use smix_simctl::tcc::Grant;
+
+    #[test]
+    fn the_permission_text_uses_the_same_line_for_both_unverified_outcomes() {
+        use smix_error::Cause;
+        use smix_runner_wire::ReadValue;
+
+        let differs = Verified::differs(Cause::Device, ReadValue::word("denied"), "x");
+        let unread = Verified::unread("x");
+        let matched = Verified::read_in_a_test();
+        assert_eq!(
+            read_line(None, &differs).as_deref(),
+            Some("  not read back: x")
+        );
+        assert_eq!(
+            read_line(None, &unread).as_deref(),
+            Some("  not read back: x")
+        );
+        assert_eq!(
+            read_line(Some("granted"), &matched).as_deref(),
+            Some("  reads back: granted")
+        );
+        assert_eq!(read_line(Some("denied"), &differs), None);
+    }
 
     #[test]
     fn only_a_state_read_and_equal_to_the_one_asked_is_verified() {
@@ -133,18 +170,22 @@ mod tests {
             read(Ok(Some("denied"))),
             (
                 Some("denied".into()),
-                Verified::No("a.b camera was set to granted and reads denied".into())
+                Verified::differs(
+                    Cause::Device,
+                    ReadValue::word("denied"),
+                    "a.b camera was set to granted and reads denied"
+                )
             )
         );
         assert_eq!(
             read(Ok(None)),
-            (None, Verified::No("nowhere to read it".into()))
+            (None, Verified::unread("nowhere to read it"))
         );
         assert_eq!(
             read(Err("sqlite3: unable to open")),
             (
                 None,
-                Verified::No("camera could not be read back: sqlite3: unable to open".into())
+                Verified::unread("camera could not be read back: sqlite3: unable to open")
             )
         );
     }
@@ -163,9 +204,10 @@ mod tests {
         assert_eq!(state, Some("not asked".into()));
         assert_eq!(
             verified,
-            Verified::No(
-                "a.b camera was set to not asked, and a.b has no runtime state for it afterwards"
-                    .into()
+            Verified::differs(
+                Cause::Device,
+                ReadValue::of(serde_json::json!({"state": "not asked", "applied": false})),
+                "a.b camera was set to not asked, and a.b has no runtime state for it afterwards",
             )
         );
     }
@@ -236,7 +278,7 @@ mod tests {
             Ok(Some("denied".into())),
         );
         assert_eq!(state, Some("denied".into()));
-        assert!(!matches!(verified, Verified::No(_)), "{verified:?}");
+        assert!(verified.why().is_none(), "{verified:?}");
 
         let mut asked = 0;
         for &p in Permission::ALL {
@@ -326,7 +368,9 @@ mod tests {
                         );
                         let json = serde_json::to_value(&said).expect("a result serializes");
                         let object = json.as_object().unwrap_or_else(|| panic!("{at}: {json}"));
-                        assert_eq!(object["ok"], true, "{at}");
+                        // a reading that differs fails the command
+                        let ok = object["readOutcome"] != "differs";
+                        assert_eq!(object["ok"], ok, "{at}");
                         assert_eq!(object["verb"], "sim permission", "{at}");
                         let state = match read {
                             Ok(Some(state)) => Some(state.as_str()),
@@ -358,5 +402,21 @@ mod tests {
         );
         // of the states a read gives, one is the one an action asks for
         assert_eq!(as_asked, Permission::ALL.len() * ACTIONS.len() * 2);
+    }
+
+    #[test]
+    fn a_permission_read_in_another_state_fails() {
+        let (_, verified) = verdict(
+            "camera",
+            "a.b",
+            "granted",
+            || unreachable!("a state was read"),
+            None,
+            Ok(Some("denied".into())),
+        );
+        crate::outcome::held::result_fails_on_what_it_read(
+            crate::outcome::changes::SIM_PERMISSION.done(None, verified),
+            "sim permission",
+        );
     }
 }

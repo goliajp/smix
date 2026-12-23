@@ -47,7 +47,7 @@ internal fun SmixHttpServer.serveProbeTree(session: NanoHTTPD.IHTTPSession): Res
     val app = probeTarget(session)
     val ctx = InstrumentationRegistry.getInstrumentation().context
     val (status, roots) = ProbeTreeAnswer.answer(app) {
-        ProbeCall.call(ctx, app.orEmpty(), "tree")?.getString("tree")
+        ProbeCall.tree(ctx, app.orEmpty())
     }
     if (status != 200) {
         val refused = Response.Status.lookup(status) ?: Response.Status.INTERNAL_ERROR
@@ -95,7 +95,7 @@ internal fun SmixHttpServer.serveTree(session: IHTTPSession): Response {
     } else {
         null
     }
-    val hollow = if (asked == HOLLOW_IF_PROBE) probe?.first else asked
+    val hollow = if (asked == HOLLOW_IF_PROBE) probe?.app else asked
     val ids = hollow?.let(::appWindowIds).orEmpty()
     val askedMs = System.currentTimeMillis() - walkStart
     val root = TreeBuilder.fromWindows(automation, displaySize(), hollow, ids)
@@ -111,7 +111,7 @@ internal fun SmixHttpServer.serveTree(session: IHTTPSession): Response {
     // the part of the wall spent asking the app's probe which windows are its own
     resp.addHeader("X-Tree-App-Windows-Ms", askedMs.toString())
     if (asked == HOLLOW_IF_PROBE) {
-        resp.addHeader(PROBE_HEADER, probe?.let { (app, library) -> "present $app $library" } ?: "absent")
+        resp.addHeader(PROBE_HEADER, ProbeWire.header(probe))
     }
     return resp
 }

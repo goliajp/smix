@@ -1,0 +1,9 @@
+# A field the flow names and the screen does not hold: the step fails as
+# not found and nothing is typed, with --force-key-events as without it.
+# The flag once made the driver skip the look and type into whatever held
+# focus, and this exact step passed.
+appId: com.google.android.settings.intelligence
+---
+- tapOn: { id: "search_action_bar" }
+- extendedWaitUntil: { visible: { id: "open_search_view_edit_text" }, timeout: 8000 }
+- inputText: { id: "smix-c4-no-such-field", text: "smixkeyevents" }

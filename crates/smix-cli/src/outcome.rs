@@ -6,6 +6,8 @@ pub(crate) mod failure;
 #[cfg(test)]
 pub(crate) mod held;
 pub(crate) mod looked;
+pub(crate) mod read_from;
+pub(crate) mod read_once;
 pub(crate) mod result;
 pub(crate) mod unparsed;
 pub(crate) mod verified;
@@ -15,9 +17,11 @@ pub(crate) use failure::Failure;
 pub(crate) use result::{Device, Outcome};
 use serde::Serialize;
 use smix_error::Cause;
+use smix_runner_wire::ReadOutcome;
 use smix_simctl::registry::DeviceKind;
+use std::process::ExitCode;
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 pub(crate) use verified::Verified;
 
 /// The commands that cannot answer in an object: one hands through what
@@ -40,8 +44,62 @@ static ANSWERED: AtomicBool = AtomicBool::new(false);
 /// Set once the command has printed a line of a stream.
 static STREAMED: AtomicBool = AtomicBool::new(false);
 
-/// `cli` with `--json` on every leaf command that does not declare one,
-/// [`NO_JSON`] excepted.
+/// The worst exit code the results a command printed asked for.
+pub(crate) struct ExitAsked(AtomicU8);
+
+impl ExitAsked {
+    pub(crate) const fn new() -> Self {
+        Self(AtomicU8::new(0))
+    }
+
+    fn record(&self, code: u8) {
+        self.0.fetch_max(code, Ordering::Relaxed);
+    }
+
+    /// The code of a command that returned `ran` and printed its results.
+    pub(crate) fn exit(&self, ran: ExitCode) -> ExitCode {
+        if ran == ExitCode::SUCCESS {
+            ExitCode::from(self.0.load(Ordering::Relaxed))
+        } else {
+            ran
+        }
+    }
+}
+
+static EXIT_ASKED: ExitAsked = ExitAsked::new();
+
+/// The exit code a result that says `ok` gives its command: 1 for a
+/// reading that differs and no switch accepted.
+pub(crate) fn exit_code(verified: &Verified) -> u8 {
+    match verified.read_outcome() {
+        ReadOutcome::Matched | ReadOutcome::Unread => 0,
+        ReadOutcome::Differs => u8::from(verified.fails()),
+    }
+}
+
+pub(crate) fn exit(ran: ExitCode) -> ExitCode {
+    EXIT_ASKED.exit(ran)
+}
+
+/// Every command that reads nothing back says so in its help, in the words
+/// its result gives.
+pub(crate) fn with_read_backs_said(cli: clap::Command) -> clap::Command {
+    changes::ALL
+        .iter()
+        .fold(cli, |cli, row| match changes::help_of(&row.readback) {
+            Some(said) => said_at(cli, &row.verb.split(' ').collect::<Vec<_>>(), said),
+            None => cli,
+        })
+}
+
+fn said_at(cmd: clap::Command, path: &[&str], said: String) -> clap::Command {
+    match path {
+        [] => cmd.after_help(said),
+        [name, rest @ ..] => cmd.mut_subcommand(name, |sub| said_at(sub, rest, said)),
+    }
+}
+
+/// `cli` with `--json` on every leaf command that does not declare one, [`NO_JSON`] excepted.
 pub(crate) fn with_json_everywhere(cli: clap::Command) -> clap::Command {
     fn walk(cmd: clap::Command, path: &str) -> clap::Command {
         if cmd.has_subcommands() {
@@ -266,6 +324,43 @@ mod tests {
     use super::*;
 
     #[test]
+    fn only_a_difference_no_switch_accepted_asks_for_exit_one() {
+        use smix_driver::looked::Unverified;
+        use smix_runner_wire::ReadValue;
+
+        let differs = Verified::differs(Cause::Device, ReadValue::flag(true), "x");
+        assert_eq!(exit_code(&differs), 1);
+        let allowed =
+            Unverified::differs_allowed_by("S=warn", Cause::App, ReadValue::flag(false), "x");
+        assert_eq!(exit_code(&allowed.into()), 0);
+        assert_eq!(exit_code(&Verified::unread("x")), 0);
+        assert_eq!(exit_code(&Verified::read_in_a_test()), 0);
+    }
+
+    #[test]
+    fn a_successful_command_with_a_zero_request_exits_zero() {
+        let asked = ExitAsked::new();
+        asked.record(0);
+        assert_eq!(asked.exit(ExitCode::SUCCESS), ExitCode::SUCCESS);
+    }
+
+    #[test]
+    fn a_nonzero_request_changes_only_a_successful_exit() {
+        let asked = ExitAsked::new();
+        asked.record(1);
+        assert_eq!(asked.exit(ExitCode::SUCCESS), ExitCode::from(1));
+        assert_eq!(asked.exit(ExitCode::from(3)), ExitCode::from(3));
+    }
+
+    #[test]
+    fn a_later_successful_result_keeps_an_earlier_nonzero_request() {
+        let asked = ExitAsked::new();
+        asked.record(1);
+        asked.record(0);
+        assert_eq!(asked.exit(ExitCode::SUCCESS), ExitCode::from(1));
+    }
+
+    #[test]
     fn ok_sits_beside_the_command_s_own_fields() {
         #[derive(Serialize)]
         struct Listed {
@@ -326,6 +421,43 @@ mod tests {
         }
         // a group of commands is not a command
         assert_eq!(jsons(leaf(&after, "sim")), 0);
+    }
+
+    #[test]
+    fn the_help_of_a_command_that_reads_nothing_back_says_so() {
+        use changes::Readback;
+        use clap::CommandFactory;
+        let mut cli = with_read_backs_said(crate::Cli::command());
+        let (mut none, mut part, mut silent) = (0, 0, 0);
+        for row in changes::ALL {
+            let leaf = row.verb.split(' ').fold(&mut cli, |at, name| {
+                at.find_subcommand_mut(name)
+                    .unwrap_or_else(|| panic!("no `{name}` of `{}`", row.verb))
+            });
+            let help = leaf.render_help().to_string();
+            let says = |start: &str, why: &str| help.contains(&format!("{start}: {why}."));
+            let nothing = "Nothing is read back, so the result says verified: false";
+            let not_all = "Not every use is read back; one that is not says verified: false";
+            match row.readback {
+                Readback::Unread(why) => {
+                    assert!(says(nothing, why), "smix {}: {help}", row.verb);
+                    none += 1;
+                }
+                Readback::InPart(why) => {
+                    assert!(says(not_all, why), "smix {}: {help}", row.verb);
+                    part += 1;
+                }
+                Readback::Read | Readback::ReadAt(_) | Readback::ReadAtOneOf(_) => {
+                    assert!(!help.contains("says verified: false"), "{help}");
+                    silent += 1;
+                }
+            }
+        }
+        assert!(none > 0 && part > 0 && silent > 0, "{none} {part} {silent}");
+        assert_eq!(none + part + silent, changes::ALL.len());
+        // a command added or taken away changes this count; the integration
+        // test every_changing_command_reads_back_or_says_why_not holds its read back
+        assert_eq!((none, part, silent), (17, 4, 52));
     }
 
     #[test]

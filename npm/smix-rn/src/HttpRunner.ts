@@ -30,6 +30,11 @@ export type HttpFetch = (
  * production RN/Expo test targets via fetch.
  */
 export class HttpSimRuntime {
+  /**
+   * Pass it to the App constructor or to Smix.launchApp. `App.fill` also
+   * needs a `fillResolver`, which this class has none of: pass the one
+   * `loadNodeResolver()` returns.
+   */
   readonly resolver: SelectorResolver
   /**
    * Backs toHaveCount (count = labels.length) and toHaveLabel. Pass it to

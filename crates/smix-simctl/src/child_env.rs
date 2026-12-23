@@ -23,7 +23,7 @@ pub(crate) async fn simctl_capture_env(
     env: &[(String, String)],
 ) -> Result<(Vec<u8>, String), DeviceControlError> {
     let mut cmd = Command::new("xcrun");
-    cmd.arg("simctl");
+    cmd.arg("simctl").stdin(std::process::Stdio::null());
     for a in args {
         cmd.arg(a);
     }

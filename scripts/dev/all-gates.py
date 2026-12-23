@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run every Python gate CI runs, read each one's exit code, name the red ones.
+"""Run every gate CI runs from scripts/dev, read each one's exit code, name the red ones.
 
 Running every gate used to mean retyping the same loop: grep the
 workflows for `python3 scripts/dev/*.py`, run each, read `$?`. A loop that
@@ -8,12 +8,17 @@ and reports nothing wrong — the same shape as a gate reading air. This is
 that loop, written once, with the gate list derived from the workflows
 rather than written down, and with a second reader that has to agree.
 
+A gate is `python3 scripts/dev/<name>.py`, or a shell self-test
+`bash scripts/dev/<name>.test.sh` / `<name>.selftest.sh` (fakes only, no
+device); other shell scripts CI runs are not gates here.
+
 Two readers:
 
-* the first parses each workflow line for `python3 scripts/dev/<name>.py`
-  plus its arguments, and is what gets run;
+* the first parses each workflow line for a gate plus its arguments, and
+  is what gets run;
 * the second only asks whether a line mentions `python3` and a
-  `scripts/dev/*.py` at all. A line the second sees and the first cannot
+  `scripts/dev/*.py`, or `bash` and a `scripts/dev/*.test.sh` or
+  `*.selftest.sh`, at all. A line the second sees and the first cannot
   parse is red, naming the line — so when the first reader's pattern
   drifts, the two disagree instead of both going quiet.
 
@@ -35,9 +40,15 @@ REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 SELF = "scripts/dev/all-gates.py"
 
 # The command, then its arguments up to the first shell operator.
-COMMAND = re.compile(r"python3 (scripts/dev/[A-Za-z0-9._-]+\.py)((?: [^|&;#\n]*)?)")
+COMMAND = re.compile(
+    r"(?:python3 (scripts/dev/[A-Za-z0-9._-]+\.py)"
+    r"|bash (scripts/dev/[A-Za-z0-9._-]+\.(?:test|selftest)\.sh))((?: [^|&;#\n]*)?)"
+)
 # The second reader: anything that looks like it names a gate.
-MENTIONS = re.compile(r"python3\b.*scripts/dev/[A-Za-z0-9._-]+\.py")
+MENTIONS = re.compile(
+    r"python3\b.*scripts/dev/[A-Za-z0-9._-]+\.py"
+    r"|bash\b.*scripts/dev/[A-Za-z0-9._-]+\.(?:test|selftest)\.sh"
+)
 
 
 def derive(root: str) -> tuple[list[list[str]], list[str]]:
@@ -55,7 +66,7 @@ def derive(root: str) -> tuple[list[list[str]], list[str]]:
                 if MENTIONS.search(line) and not found:
                     unread.append(f"{rel}:{n}: {line.strip()}")
                 for m in found:
-                    argv = [m.group(1), *shlex.split(m.group(2))]
+                    argv = [m.group(1) or m.group(2), *shlex.split(m.group(3))]
                     if argv[0] == SELF or tuple(argv) in seen:
                         continue
                     seen.add(tuple(argv))
@@ -83,8 +94,9 @@ def main() -> int:
         if not os.path.isfile(path):
             problems.append(f"{argv[0]} is named in CI and is not on disk")
             continue
+        how = "bash" if argv[0].endswith(".sh") else sys.executable
         r = subprocess.run(
-            [sys.executable, *argv], cwd=root, capture_output=True, text=True, check=False
+            [how, *argv], cwd=root, capture_output=True, text=True, check=False
         )
         if r.returncode != 0:
             said = (r.stdout + r.stderr).strip().splitlines()[-6:]

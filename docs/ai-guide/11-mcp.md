@@ -99,7 +99,7 @@ What driving actually looks like:
 ```
 smix_launch_app { "bundleId": "com.example.app" }
 smix_describe                                        → what's on screen
-smix_tap        { "id": "tab-form" }
+smix_tap        { "id": "tab-form", "timeoutMs": 2000 }
 smix_tap        { "id": "form-email-input" }
 smix_fill       { "target": { "id": "form-email-input" }, "text": "alice@example.com" }
 smix_press_key  { "key": "return" }
@@ -126,8 +126,8 @@ Every element-facing tool takes the same shape. Exactly one of:
 | `{ "role": "button", "name": "Reload" }` | Kind, optionally narrowed. |
 | `{ "ocrText": "Submit" }` | Read off the pixels. Slower than the tree. |
 | `{ "ocrText": "Zulassen", "locales": ["de"] }` | Which languages to read it in. |
-| `{ "fallback": [ … ] }` | Ways to name the same thing, tried in order, first hit wins. |
-| `{ "point": "50%,80%" }` | A place, not a thing. Only `smix_tap` takes one. |
+| `{ "fallback": [ … ] }` | Ways to name the same thing. In each pass, the first present layer wins. |
+| `{ "point": "50%,80%" }` | A place on screen for `smix_tap`, `smix_long_press` or either end of `smix_drag`. |
 
 `locales` is worth naming whenever the text is not English. Left out, the
 recogniser works out the language itself; told the wrong one it does not fail,
@@ -136,17 +136,24 @@ word is plainly on. Android refuses a
 script it cannot read rather than reporting the screen: its recogniser ships
 the Latin package only.
 
-`fallback` is the one to reach for when a name might not hold: each entry is a
-whole selector, so `[{"id":"submit"},{"text":"Send"},{"point":"50%,90%"}]`
-survives a missing testID and a copy edit without you looking first and
-choosing. `point` may only be last — a coordinate always hits, so anything
-after it would never be tried, and a chain with a dead tail reads as a plan
-and is not one.
+Put `timeoutMs` beside the selector keys in the slot shown below. It sets
+the wait for the tool and does not help identify the element.
 
-`point` is a fraction of the viewport, never pixels: `"50%,80%"`, or the same
-place written `"0.5,0.8"`. Only tapping takes one — nothing is named at a
-coordinate, so `smix_find`, the asserts, `smix_fill` and `smix_scroll` refuse
-it and say so rather than answering about somewhere you did not ask.
+A tap or visible assertion walks a `fallback` chain within one bound, 5 s
+by default. Each pass looks at the layers in order and stops at the first
+hit. If two layers are present on that pass, the earlier one wins. No
+layer gets its own wait. For `smix_tap`, a point must come last, even in a
+nested chain. The tap uses it only after the bound is spent with no other
+hit, or after one pass with `timeoutMs: 0`. A chain of only a point taps it
+immediately. The assertions refuse points, including point layers.
+`smix_tap_then_screenshot` requires a tree element. A point or an
+`ocrText` selector on its own is invalid. In a chain, reaching a point
+or matching an OCR layer returns `INVALID_PARAMS` without error data.
+
+`point` is a fraction of the viewport, as in `"50%,80%"` or `"0.5,0.8"`.
+A bare point takes no wait. `smix_tap` and `smix_long_press` refuse
+`timeoutMs` on a bare point. `smix_drag` refuses it when both ends are
+points and applies it to the element end when the other end is a point.
 
 Ids survive copy edits and translation. Text does not — a flow written against
 `{"text": "Submit"}` breaks when someone changes the button to "Send", and
@@ -167,13 +174,13 @@ goes under `target`:
 They are written to be read back:
 
 ```
-FAIL [ELEMENT_NOT_FOUND]: no element matched id=form-submit-btn
+FAIL [ELEMENT_NOT_FOUND]: no element matched id="form-submit-btn"
   suggestions:
     - form-submit-button
   on screen: com.example.app (application, focused)
   visible elements (10 of 23, the focused app's first):
-    - button "Submit" id=form-submit-button
-    - textField id=form-email-input
+    - button "Submit" id="form-submit-button"
+    - textField id="form-email-input"
 ```
 
 The suggestion is the answer: the id has `-button`, not `-btn`. The failure
@@ -206,8 +213,65 @@ what it did before 4.3.
 **Diagnose** — `smix_session_state` · `smix_diagnostic_dump`
 **Device** — `smix_devices` · `smix_use` · `smix_release`
 
-`smix_find` returns true/false; `smix_assert_visible` fails. Use `find` to
-decide what to do next, `assert` when absence is a problem.
+### Target lookup with `timeoutMs`
+
+| Tool | `timeoutMs` | Default | Use instead |
+|---|---|---|---|
+| `smix_assert_not_visible` | Honours | 5 s | — |
+| `smix_assert_visible` | Honours | 5 s | — |
+| `smix_drag` | Honours | 5 s | — |
+| `smix_fill` | Honours | 5 s | — |
+| `smix_find` | Refuses | One look | `smix_assert_visible` |
+| `smix_long_press` | Honours | 5 s | — |
+| `smix_scroll` | Honours | 20 s | — |
+| `smix_tap` | Honours | 5 s | — |
+| `smix_tap_then_screenshot` | Honours | 5 s | — |
+
+Give `timeoutMs` at the root for the tap tools and the assertions, inside
+`target` for fill, long press and scroll, and inside `from` or `to` for
+drag. It covers the search for the target only: once the field of a fill is
+found, emptying it, typing and reading it back have the runner's own limits.
+Drag shares one bound across both ends. If you set it on both ends,
+the values must match. Zero means one look. For scroll, that look succeeds
+if the element is wholly in view and fails as not found otherwise. It sends
+no swipe. An already absent element passes `smix_assert_not_visible` on
+the first look, even with a positive bound. Use `smix_find` for a true/false
+answer about what's on screen now.
+
+For a fallback chain, `smix_tap`, `smix_tap_then_screenshot` and
+`smix_assert_visible` name the hit in their text and include `chainHit`
+beside `lookedMs` and `lookedOnce` in the structured result. `lookedMs`
+is the total time spent looking. For a chain that missed or stopped on a
+layer failure, `chainHit` goes in the error's `data`. A miss also carries
+`lookedMs` and `lookedOnce`. The object
+always includes `outcome` and uses zero-based layer indices:
+
+```json
+[
+  {"layer": 1, "selector": "{ id=\"b\" }", "pass": 3, "outcome": "hit"},
+  {"layer": null, "selector": null, "pass": 11, "outcome": "missed"},
+  {"layer": 0, "selector": "{ id=\"a\" }", "pass": 1, "outcome": "failed"}
+]
+```
+
+For example, a single pass with no match returns this error `data`:
+
+```json
+{"chainHit": {"layer": null, "selector": null, "pass": 1, "outcome": "missed"}, "lookedMs": 28, "lookedOnce": true}
+```
+
+A runner error on the first layer returns this `data`:
+
+```json
+{"chainHit": {"layer": 0, "selector": "{ id=\"a\" }", "pass": 1, "outcome": "failed"}}
+```
+
+On a miss, `pass` is the number of passes walked. On a failure, the
+object names the layer that failed. An invalid selector or unsupported
+point layer is refused as a parameter error. A successful single-selector
+`smix_assert_visible` answers with text only. `smix_assert_not_visible`
+reports absence without `chainHit`. The CLI's `sim notification tap`
+and `system-popup-action` have no MCP equivalent.
 
 ### What a tool that changes something answers
 
@@ -221,30 +285,97 @@ and carry the same in the structured result:
 ```
 
 `verified` is true only when something was read after the act and read as
-asked; `why` is null then. `verified: false` is not a failure — the act
-went — but it is not to be taken as checked either: look with
-`smix_describe` or `smix_find` before building on it. A tool whose act
-failed answers with an error, never with `ok: false`.
+asked; `why` is null then. The structured result also carries
+`readOutcome`: `matched`, `differs` or `unread`, as on the CLI (see [the
+CLI guide](05-cli.md), "The result of a command that changes something").
+
+A reading that differs from what was asked is an error: a JSON-RPC error
+with code -32603 whose `data` holds `ok: false`, `cause`, `readOutcome:
+"differs"`, `verb` (the tool's name), `read` (the value read) and `why`.
+`smix_fill` is the exception in its keys: its `data` has `ok`, `cause`,
+`readOutcome`, `verb`, `read`, `code`, `before` and `after` (and
+`focusJudged` when the focus was judged; `ok`, `cause`, `verb`, `code`
+and `focus` when the runner refused to type), and no `why`; the reason is
+in the error's message. The one exception to the error is a tap whose hit check is accepted by
+`SMIX_TAP_HIT_MISMATCH=warn`: it answers a result with `verified: false`,
+`readOutcome: "differs"`, `read`, and `allowedBy` naming the switch.
+
+`verified: false` with `readOutcome: "unread"` is not a failure — the act
+went and could not be read back — but it is not to be taken as checked
+either: look with `smix_describe` or `smix_find` before building on it.
+A reading still changing when the looking ended carries `lastReads`, the
+last two reads, older first. A tool whose act failed answers with an
+error, never with `ok: false` in a result.
+
+`smix_launch_app`, `smix_stop_app` and `smix_press_key` (tab, return and
+shift+tab) read again until they have an answer (the rows below say when),
+and their structured result also carries `lookedMs`:
+how long that took in whole milliseconds, from the start of the first read
+to the end of the last, whichever way it ended. A `why` at the 3 s bound
+names the bound (`after looking until the 3 s bound`), not the time taken.
+The result of `smix_fill`, whose field the runner reads, and of the other
+tools has no `lookedMs`.
+
+`smix_launch_app` answers at the read that finds the app in front and
+listed, and `smix_stop_app` at the first read that finds it gone; nothing
+after it is read: a `verified: true` from them also carries `readOnce:
+true` in the structured result. An app that crashes a moment after it was
+listed, another app that comes in front, or something that starts the app
+again after it stopped, can undo it; on a simulator neither was seen in 20 and
+10 rounds read after the answer. The same flag on the CLI is described in
+[the CLI guide](05-cli.md).
 
 `verified: true` says what was read, and no more: each row below names the
 read. None of these tools reads back a setting it wrote itself; the
 commands that do (`smix sim orientation`, `sim settings`, `sim
 permission` and others) are listed with what their read-back does not
-read in the CLI guide, under "The result of a command that changes something".
+read in the CLI guide, under "The result of a command that changes something",
+and say in `after.read` where their read was made.
 
 | Tool | `verified: true` means | `verified: false` when |
 |---|---|---|
-| `smix_tap`, `smix_tap_then_screenshot` | the touch was checked to land on the element named; in a fallback chain, on the layer that answered | the target, or the chain's layer that answered, was a point or an `ocrText` hit: there is no element to compare the touch with. Or the hit check could not compare the touch with the element, and `why` says what it lacked: the element carries neither an identifier nor a label, say, or the runner could not be sure where the touch went |
-| `smix_fill` | the field's value, read from the tree afterwards, is the text typed at two reads in a row, 0.1 s apart (one read of it is not the answer: an input whose app writes its own value back shows it for a moment); it is read again every 0.1 s, for up to 3 s, while it is empty, shows its placeholder or the beginning of the text, or while two reads in a row differ | the value differs: two reads in a row of the same other text are the answer (`why` says `read the same at two looks in a row`), and a field still on its way after 3 s says `after looking for 3 s`; or it cannot be read; a secure field shows it masked. A field that reads back its placeholder is an empty one: verified only when the text typed was empty. `why` gives character counts and never the text |
+| `smix_tap_then_screenshot` | the touch landed on the named tree element | the runner could not verify the landing and `why` explains what was missing. A point or OCR hit is a parameter error |
+| `smix_tap` | the touch was checked to land on the element named; in a fallback chain, on the layer that answered | the target, or the chain's layer that answered, was a point or an `ocrText` hit: there is no element to compare the touch with. Or the hit check could not compare the touch with the element, and `why` says what it lacked: the element carries neither an identifier nor a label, say, or the runner could not be sure where the touch went |
+| `smix_fill` | the expected value is present at two consecutive reads 100 ms apart. A masking field is checked by length. Two reads in a row that agree on other text fail the call; while the field shows nothing of the expected text yet, or only its beginning, smix first keeps reading, for up to 3 s by default | the runner could not judge what the field held, for example when it lost focus or continued changing for 3 s. `why` explains the reason |
 | `smix_scroll` | the scroll stopped on a look that found the element wholly in view; it fails otherwise | never |
-| `smix_launch_app` | the simulator lists the app among its running apps | it does not, or the list could not be read |
-| `smix_stop_app` | the simulator no longer lists it | it still does, or the list could not be read. The list is read for up to 3 s after the stop; an app still listed then answers `verified: false`, and `why` ends in `after looking for 3 s` |
-| `smix_use` | the runner's port answers `/health` with a 200 | the port refuses the connection, answers another status, or gives nothing in time |
-| `smix_release` | the runner's port refuses a connection: nothing listens there | a runner still answers; or the port was not refused and gave nothing to go on (no answer in time, another status), which does not say the runner is gone; or nothing was bound, so nothing was done and nothing read |
+| `smix_launch_app` | XCUITest sees the app in front and the simulator's launchd lists its process, both read before the session is opened; an app already running is launched as it is, never stopped first. The structured result carries `after`: `running`, `front` and `readThrough` (the reads made, joined with `, `), each where the read told it | XCUITest did not answer, or the process list could not be read; `why` says which. No process of the app after the launch is an error, and so is an app XCUITest sees in the background: a reading that differs, with the cause of `APP_NOT_IN_FOREGROUND` (`device`) and `read: "running-background"`. An app under a system alert still reads as in front |
+| `smix_stop_app` | the simulator no longer lists it | the list could not be read. The list is read for up to 3 s after the stop: a process listed the same at the last two reads is an error, and `why` ends in `after looking until the 3 s bound`; one that changed between the last two reads answers `verified: false` with `lastReads`, and a single read that outlasted the bound answers `verified: false` without them |
+| `smix_use` | the runner's port answers `/health` with a 200 | the port answers another status or gives nothing in time. A port that refuses the connection is an error |
+| `smix_release` | the runner's port refuses a connection: nothing listens there | the port was not refused and gave nothing to go on (no answer in time, another status), which does not say the runner is gone; or another device's runner is recorded on the port, or its ledger could not be read, so the port was not asked; or nothing was bound, so nothing was done and nothing read. A runner that still answers `/health` is an error |
 | `smix_long_press` | — | always: a press that missed its element fails the call, but one with nothing to be compared against returns the same as one that landed |
 | `smix_swipe` | — | always: a swipe names no target to read back |
 | `smix_drag` | — | always: where a drop lands is the app's to decide |
-| `smix_press_key` | the focused element read after the key is another one than before it (an iPhone or iPad whose runner reports the keyboard state) | focus stayed on the same element, which `why` names; or nothing was read around the key: a device button, or a runner that reports no keyboard state |
+| `smix_press_key` | tab, return and shift+tab: the focused element, read again until it is another one than before the key or 3 s have passed, is another one (an iPhone or iPad whose runner reports the keyboard state); the structured result carries `lookedMs`. back, on either platform: the runner's back answered that it saw the title (`titleChanged`) or the screen (`screenChanged`) change, as `smix press-key back` reads it | tab, return or shift+tab whose focus stayed on the same element, which `why` names with `after looking until the 3 s bound`; back whose runner settled another way (`the runner did not see the screen change after the back press: it settled by <word>`) or did not say (`the runner did not say what it saw after the back press`); every other key and every combination but shift+tab at once, with no wait and no `lookedMs`, and `why` naming the kind of key (`an arrow key has no read-back: it may move a caret, a selection or nothing`, and the same sentences as `smix press-key`). The arrow, delete, space, escape and combination sentences hold where the keyboard state was read before the key; the device-button sentence holds everywhere. Nothing was read around every key but a device button and back where the runner reports no keyboard state (as on an Apple TV): `why` is the reason below |
+
+`smix_fill` takes optional `reads` for the value a formatter leaves in
+the field. For example, use
+`{"target":{"id":"phone"},"text":"5551234","reads":"555-1234"}`.
+Set `secret: true` when entering confidential text into a plain field.
+The call then reports lengths without returning the field's contents.
+If the field settles on another value, the error's `data` contains
+`code: "ASSERTION_FAILED"`, `cause: "app"` and `read`, which holds
+the text or `{"chars": N}` for a masking field or a declared secret.
+On a fill's result `lastReads` is at the top level. It appears only
+when the field is still changing and gives the two reads, older first.
+Read these keys. Do not take the value out of the message.
+
+`focusJudged` on the result is `in` or `inBox` when the focus was seen
+in the tapped element, under it, or drawn inside its bounds. If the
+runner does not see the focus there, it refuses with
+`ELEMENT_NOT_FOUND` before typing. It looks for the focus in the element
+for up to 6 s; on iOS a fill first allows 2 s for any focus or keyboard
+to appear, and stops there when neither does. The answer of a 26.16
+runner leaves the key out, and the result is then not `verified: true`.
+The key is also absent for a fill of the existing focus.
+
+`forceKeyEvents: true` sends that one call's keys as key events, for a
+field whose focus the accessibility tree cannot report. On iOS the keys
+are then sent even when the runner's one look does not see the focus in
+the field: 4 delete keys, then the text, to whichever element holds the
+focus, which can be another field. The result is then not
+`verified: true`, `focusJudged` is what the look saw (`elsewhere`,
+`noFocusSeen` or `tappedNotSeen`), nothing is read after the keys, and
+text the field already held may remain.
 
 `smix_swipe`, `smix_drag` and `smix_press_key` give the reason `smix
 swipe`, `smix drag` and `smix press-key` give on the command line.
@@ -255,6 +386,14 @@ or `runner key` to its text. On an iPhone or iPad simulator tab, escape,
 the arrows and combinations are hardware keys: they need `smix sim
 settings --device <udid> hardware-keyboard=on` first, and are refused
 naming that setting without it. A key press never connects a keyboard.
+
+`smix_tap` on an element every part of which that shows is under the
+keyboard touches nothing and fails with `NOT_VISIBLE`, as `smix tap`
+does: put the keyboard away first, with `smix hide-keyboard` (no tool
+does it). On iOS the
+keyboard counts as the keys and the row drawn above them; before 27 a
+tap on a button between the two pressed a suggestion and answered
+`verified: true`. A key, a suggestion and a point are touched as before.
 
 `smix_scroll` beats a loop of `smix_swipe` — it knows when to stop.
 

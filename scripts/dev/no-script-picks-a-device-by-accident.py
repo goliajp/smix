@@ -177,6 +177,7 @@ NOT_A_SUBJECT = {
     "a-test-reaches-no-real-emulator-port.test.py": "writes Rust test files into scratch trees for the console-port gate to judge; the serials are text it must refuse, and nothing runs them",
     "no-script-picks-a-device-by-accident.test.py": "this gate's own harness: its fixtures ARE the accidents, written down to be refused",
     "no-script-picks-a-device-by-accident.py": "this gate: its patterns spell the accidents in order to find them",
+    "smoke-chain-e2e.test.py": "its smix and xcrun are stand-ins, and emulator-5990 is what its stand-in `sim resolve` answers so the chain under test accepts it; nothing it runs reaches adb or a device",
     "v4.1-c1-android-payload-e2e.sh": "its serial is emulator-9999, one nobody can hold: the check is what smix says about a device that is not there",
     "v6.1-c5-two-devices-one-is-not-yours-e2e.sh": "two devices are its subject: it starts one by hand and reads `adb devices` to prove it stays up after a refusal, never to pick one to drive — ours comes from `sim resolve`",
 }

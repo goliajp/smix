@@ -20,6 +20,33 @@ pub fn executable(path: &Path, body: &str) {
 /// A stand-in that writes its pid beside itself and then only waits.
 pub const WAITS: &str = "echo $$ >> \"$0.pids\"\nexec sleep 300";
 
+/// Writes each call on a line of its own beside itself; to the device
+/// listing it answers with the file beside it, to anything else it fails.
+/// The machine's own `xcrun simctl` is never reached: on a host where it
+/// has not run yet, its listing can take the whole minute smix waits for it.
+pub const RECORDS_AND_LISTS: &str = "echo \"$*\" >> \"$0.calls\"\n\
+    [ \"$*\" = 'simctl list devices -j' ] || exit 1\n\
+    cat \"$0.lists\"";
+
+/// `simulator`, listed under a watch runtime: the only runtime whose
+/// scheme differs from a phone's, so the scheme built with says the
+/// listing was read.
+pub fn listing(simulator: &str) -> String {
+    format!(
+        r#"{{"devices":{{"com.apple.CoreSimulator.SimRuntime.watchOS-27-2":[{{"udid":"{simulator}","name":"a made-up watch","state":"Shutdown","isAvailable":true}}]}}}}"#
+    )
+}
+
+/// Every call the stand-in `xcrun` in `root` took, its arguments on one
+/// line each.
+pub fn xcrun_calls(root: &Path) -> Vec<String> {
+    std::fs::read_to_string(root.join("xcrun.calls"))
+        .unwrap_or_default()
+        .lines()
+        .map(str::to_string)
+        .collect()
+}
+
 pub fn pids_in(file: &Path) -> Vec<u32> {
     std::fs::read_to_string(file)
         .unwrap_or_default()
@@ -189,4 +216,32 @@ pub fn answer_as_a_runner(
             body.len()
         );
     }
+}
+
+/// A process that has ended, for a row to name.
+pub fn ended() -> ProcIdentity {
+    let mut child = std::process::Command::new("true").spawn().expect("true");
+    let pid = child.id();
+    child.wait().expect("reap");
+    ProcIdentity {
+        pid,
+        started_at: "Thu Jan  1 00:00:00 1970".into(),
+        cmd: "xcodebuild test".into(),
+    }
+}
+
+/// How many rows of `device` in the ledger under `root` are `is`.
+pub fn rows(root: &Path, device: &str, is: impl Fn(&Resource) -> bool) -> usize {
+    smix_lease::store::read(&LeaseDir::at(root.join("leases")), device)
+        .expect("read the ledger")
+        .iter()
+        .flat_map(|l| l.known_resources())
+        .filter(|r| is(r))
+        .count()
+}
+
+/// The stand-in `xcrun` in `root` was never started.
+pub fn xcrun_never_asked(root: &Path, said: &str) {
+    let calls = xcrun_calls(root);
+    assert!(calls.is_empty(), "xcrun was asked {calls:?}:\n{said}");
 }

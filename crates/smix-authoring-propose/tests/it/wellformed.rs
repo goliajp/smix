@@ -33,6 +33,7 @@ fn fixture_flow() -> Vec<Step> {
             arguments: Vec::new(),
             stop_app: true,
             wait_for_interactive_ms: None,
+            front: None,
         }),
         Step::TapOn(smix_adapter_maestro::TapOnArgs {
             selector: id("old-btn"),
@@ -42,6 +43,7 @@ fn fixture_flow() -> Vec<Step> {
         Step::InputTextInto(smix_adapter_maestro::InputTextIntoArgs {
             selector: id("email"),
             text: "x".to_string(),
+            reads: None,
         }),
         Step::AssertVisible(smix_adapter_maestro::AssertVisibleArgs {
             selector: text("Done"),

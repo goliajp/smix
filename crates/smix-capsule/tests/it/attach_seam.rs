@@ -33,8 +33,14 @@ impl BringUpAttempter for FakeUp {
         _timeout_secs: u64,
     ) -> Result<Attempt, AttemptError> {
         self.attach_flags.push(attach);
-        Ok(Attempt::Up)
+        Ok(Attempt::Up {
+            runner: this_process(),
+        })
     }
+}
+
+fn this_process() -> smix_lease::ProcIdentity {
+    smix_lease::store::identify_self()
 }
 
 #[test]
@@ -59,9 +65,10 @@ fn up_on_with_drives_the_attempter_and_returns_on_up() {
         UpOptions::default(),
         RunnerTarget::Simulator,
     );
-    assert!(
-        result.is_ok(),
-        "up_on_with returns on the attempter's Up: {result:?}"
+    assert_eq!(
+        result.expect("up_on_with returns on the attempter's Up"),
+        Some(this_process()),
+        "the process the attempt started is not given back"
     );
     assert_eq!(
         fake.attach_flags,

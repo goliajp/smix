@@ -4,7 +4,7 @@
 
 use smix_screen::{A11yNode, derive_roles_recursive};
 
-use super::probe_source::probe_version_note;
+use super::probe_source::say_probe_notes;
 use crate::{HttpRunnerClient, IncludeScope, PerceivedTree, RunnerTransportError, TreeSource};
 
 /// `hollow=` value asking the runner to leave hollow the app the probe
@@ -16,8 +16,13 @@ const HOLLOW_IF_PROBE: &str = "@probe";
 pub(super) enum ProbeSaid {
     /// No probe: the tree is the whole screen.
     Absent,
-    /// The app whose windows were left hollow, and its probe library.
-    Present { app: String, library: String },
+    /// The app whose windows were left hollow, its probe library, and what
+    /// that probe says it could not read on this device.
+    Present {
+        app: String,
+        library: String,
+        unread: Option<String>,
+    },
 }
 
 pub(super) fn probe_said(header: &str) -> Option<ProbeSaid> {
@@ -27,6 +32,7 @@ pub(super) fn probe_said(header: &str) -> Option<ProbeSaid> {
         "present" => Some(ProbeSaid::Present {
             app: words.next()?.to_owned(),
             library: words.next().unwrap_or("?").to_owned(),
+            unread: Some(words.collect::<Vec<_>>().join(" ")).filter(|w| !w.is_empty()),
         }),
         _ => None,
     }
@@ -57,8 +63,15 @@ impl HttpRunnerClient {
             .and_then(|v| v.to_str().ok())
             .and_then(probe_said);
         let app_tree = app_tree.ok().flatten();
-        let (app, library) = match (said, app_tree.is_some()) {
-            (Some(ProbeSaid::Present { app, library }), _) => (app, library),
+        let (app, library, unread) = match (said, app_tree.is_some()) {
+            (
+                Some(ProbeSaid::Present {
+                    app,
+                    library,
+                    unread,
+                }),
+                _,
+            ) => (app, library, unread),
             (Some(ProbeSaid::Absent), _) | (None, false) => {
                 smix_screen::clip_to_scrollers(&mut screen);
                 self.mark_a_one_app_root(&mut screen);
@@ -69,10 +82,7 @@ impl HttpRunnerClient {
             }
             (None, true) => return Ok(None),
         };
-        if let Some(note) = probe_version_note(Some(&library), env!("CARGO_PKG_VERSION")) {
-            static SAID: std::sync::Once = std::sync::Once::new();
-            SAID.call_once(|| eprintln!("{note}"));
-        }
+        say_probe_notes(Some(&library), unread.as_deref());
         if named == Some(app.as_str()) {
             self.remember_probe(&app);
         }
@@ -95,20 +105,30 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_header_says_absent_or_which_app_and_library() {
+    fn the_header_says_absent_or_which_app_and_library_and_what_is_unread() {
         assert_eq!(probe_said("absent"), Some(ProbeSaid::Absent));
         assert_eq!(
             probe_said("present dev.smix.fixture 26.16.0"),
             Some(ProbeSaid::Present {
                 app: "dev.smix.fixture".into(),
-                library: "26.16.0".into()
+                library: "26.16.0".into(),
+                unread: None,
+            })
+        );
+        assert_eq!(
+            probe_said("present dev.smix.fixture 27.0.0 virtual nodes are not read"),
+            Some(ProbeSaid::Present {
+                app: "dev.smix.fixture".into(),
+                library: "27.0.0".into(),
+                unread: Some("virtual nodes are not read".into()),
             })
         );
         assert_eq!(
             probe_said("present dev.smix.fixture"),
             Some(ProbeSaid::Present {
                 app: "dev.smix.fixture".into(),
-                library: "?".into()
+                library: "?".into(),
+                unread: None,
             })
         );
         assert_eq!(probe_said("present"), None, "present names its app");

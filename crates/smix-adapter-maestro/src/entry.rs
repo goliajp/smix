@@ -14,6 +14,10 @@ pub(crate) use step_summary::summarize_step;
 
 mod prepare;
 use prepare::*;
+mod registered;
+pub use registered::{Registration, registered_device};
+mod seen;
+use seen::*;
 mod report;
 use report::*;
 pub use report::{StoppedAt, parse_error_exit, unstarted_report};
@@ -30,7 +34,7 @@ pub enum FlowPlatform {
 }
 
 impl FlowPlatform {
-    fn to_driver(self) -> DriverPlatform {
+    pub(crate) fn to_driver(self) -> DriverPlatform {
         match self {
             Self::Ios => DriverPlatform::Ios,
             Self::Android => DriverPlatform::Android,
@@ -109,6 +113,8 @@ pub struct FlowArgs {
     /// `file://<path>` starts a file tail. None → no metro tail
     /// (`expect.signal` verbs will error if used).
     pub metro_log_url: Option<String>,
+    /// Regular expressions of the log lines `expectLogClean` lets pass.
+    pub metro_log_allowlist: Vec<String>,
     /// Read the app's own log on its device as a signal source as well:
     /// the iOS unified log (subsystem = the app's bundle id) or Android's
     /// logcat (the app's uid), live from the start of the run.
@@ -166,23 +172,12 @@ pub struct FlowArgs {
     pub launch_fresh_force_reinstall: Option<bool>,
 }
 
-/// What kind of device `udid` is registered as, and whether it was opted
-/// in to having its own state changed; `None` when it is not registered.
-///
-/// It decides whether a flow reaches the device through its platform's
-/// device tooling or a phone's, and whether steps that change the user's
-/// own state (clipboard, location, photos, animations) may run on it.
-pub fn registered_device(udid: &str) -> Option<(smix_simctl::registry::DeviceKind, bool)> {
-    let cwd = std::env::current_dir().ok()?;
-    let host = smix_target::Host::open(&cwd);
-    let row = host.registered(udid)?;
-    Some((row.kind, row.destructive_opt_in))
-}
-
 /// Run a flow file end-to-end; the [`ExitCode`] goes straight back from
 /// `main`:
 /// - 0  success
-/// - 1  a flow file, or one it names, could not be read
+/// - 1  a flow file, or one it names, could not be read; a physical
+///   device not opted in to what the flow does (`smix sim
+///   allow-destructive`), or whose opt-in could not be read
 /// - 2  no app to open, or an apps config that could not be used
 /// - 3  a step failed at runtime
 /// - 4  the flow file is invalid
@@ -265,9 +260,23 @@ pub async fn run_flow_outcome(args: FlowArgs) -> FlowOutcome {
 }
 
 #[cfg(test)]
+#[path = "entry/typing_tests.rs"]
+mod typing_tests;
+
+#[cfg(test)]
+#[path = "entry/tests/read_back.rs"]
+mod read_back_tests;
+
+#[cfg(test)]
 mod json_failure {
     use super::*;
+    use smix_driver::chain::{Ended, FIELD, listed};
     use smix_sdk::{ExpectationFailure, FailureCode, FailureInit};
+
+    /// The run's list of chains, empty when no step walked one.
+    fn no_chains(said: &serde_json::Value) {
+        assert_eq!(said[FIELD], serde_json::json!([]), "{said}");
+    }
 
     fn payload(code: FailureCode) -> serde_json::Value {
         let f = ExpectationFailure::new(FailureInit {
@@ -275,13 +284,19 @@ mod json_failure {
             message: "m".to_string(),
             ..FailureInit::caused_by(code.usual_cause())
         });
-        json_failure_payload(Path::new("f.yaml"), &crate::RunError::Sdk(f), Some(3), &[])
+        json_failure_payload(
+            Path::new("f.yaml"),
+            &crate::RunError::Sdk(f),
+            Some(3),
+            &Recorded::default(),
+        )
     }
 
     /// The step a run stopped in is named the way every other field is.
     #[test]
     fn a_failure_names_its_step_in_camel_case() {
         let said = payload(FailureCode::ElementNotFound);
+        no_chains(&said);
         assert_eq!(said["failure"]["stepIndex"], 3, "{said}");
         assert!(said["failure"].get("step_index").is_none(), "{said}");
     }
@@ -294,7 +309,13 @@ mod json_failure {
             message: "m".to_string(),
             ..FailureInit::caused_by(smix_sdk::FailureCode::DriverError.usual_cause())
         });
-        let said = json_failure_payload(Path::new("f.yaml"), &crate::RunError::Sdk(f), None, &[]);
+        let said = json_failure_payload(
+            Path::new("f.yaml"),
+            &crate::RunError::Sdk(f),
+            None,
+            &Recorded::default(),
+        );
+        no_chains(&said);
         assert_eq!(said["failure"]["stepIndex"], serde_json::Value::Null);
         assert!(said["failure"].get("stepIndex").is_some(), "{said}");
 
@@ -311,6 +332,7 @@ mod json_failure {
                 "runOutcome": "failure",
                 "cause": "flow",
                 "error": "parse f.yaml: bad",
+                (FIELD): [],
             })
         );
     }
@@ -332,7 +354,9 @@ mod json_failure {
             teardown_ms: 0,
             steps: Vec::new(),
         };
-        let said = json_success_payload(Path::new("f.yaml"), &report, &[], &timing);
+        let said =
+            json_success_payload(Path::new("f.yaml"), &report, &Recorded::default(), &timing);
+        no_chains(&said);
         assert_eq!(said["ok"], true, "{said}");
         assert_eq!(said["expandedSubflows"], 1, "{said}");
         assert_eq!(said["skipped"], 0, "{said}");
@@ -375,7 +399,14 @@ mod json_failure {
             (crate::RunError::RunFlowCycle("a.yaml".into()), "flow"),
             (crate::RunError::Io("a.yaml: gone".into()), "host"),
         ] {
-            let said = json_failure_line(Path::new("f.yaml"), &err, Some(1), &[], &timing);
+            let said = json_failure_line(
+                Path::new("f.yaml"),
+                &err,
+                Some(1),
+                &Recorded::default(),
+                &timing,
+            );
+            no_chains(&said);
             assert_eq!(said["ok"], false, "{said}");
             assert_eq!(said["cause"], cause, "{said}");
             if let crate::RunError::Sdk(_) = err {
@@ -384,5 +415,29 @@ mod json_failure {
             walked += 1;
         }
         assert_eq!(walked, 4);
+    }
+
+    /// A step's failure line lists the chains the run walked beside its
+    /// failure, a miss included.
+    #[test]
+    fn a_failed_step_lists_the_chains_walked() {
+        let chains = vec![(1, Ended::Missed { passes: 2 })];
+        let f = ExpectationFailure::new(FailureInit {
+            code: Some(FailureCode::ElementNotFound),
+            message: "m".to_string(),
+            ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
+        });
+        let said = json_failure_payload(
+            Path::new("f.yaml"),
+            &crate::RunError::Sdk(f),
+            Some(1),
+            &Recorded {
+                steps: vec![],
+                chains: chains.clone(),
+            },
+        );
+        let list = said[FIELD].as_array().expect("a list");
+        assert_eq!(list.len(), 1, "{said}");
+        assert_eq!(list[0], listed(&chains)[FIELD][0], "{said}");
     }
 }

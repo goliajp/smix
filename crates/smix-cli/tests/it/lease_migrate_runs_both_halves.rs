@@ -38,7 +38,7 @@ fn a_checkout(root: &Path) -> PathBuf {
         RegisteredSim {
             device_name: "dev".into(),
             kind: DeviceKind::Simulator,
-            destructive_opt_in: false,
+            destructive_opt_in: Default::default(),
             udid: REGISTERED_ID.into(),
             runtime: String::new(),
             device_type: String::new(),

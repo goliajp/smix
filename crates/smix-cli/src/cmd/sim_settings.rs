@@ -13,7 +13,12 @@ use crate::outcome::{Device, Verified, changes, fields};
 use crate::resolve_device;
 use crate::settings_cmd;
 use crate::sim_split;
+use serde_json::json;
+use smix_driver::looked::Unverified;
+use smix_error::Cause;
+use smix_runner_wire::ReadValue;
 use smix_simctl::SimctlClient;
+use smix_simctl::displays::Screen;
 use smix_simctl::posture::{Folded, Posture};
 use std::process::ExitCode;
 
@@ -26,8 +31,29 @@ fn folded(device: Device, posture: Posture, folded: Folded) -> Outcome {
             .read(Some(device), Verified::read_as_asked(&folded))
             .after(&fields!({ "posture": posture.name() })),
         Folded::CannotTell => changes::SIM_POSTURE.unread(Some(device)),
-        Folded::NotRead(why) => changes::SIM_POSTURE.read(Some(device), Verified::No(why)),
+        Folded::ReadOtherwise { screens, why } => {
+            changes::SIM_POSTURE.read(Some(device), folded_otherwise(&screens, why).into())
+        }
+        Folded::StillChanging { older, newer, why } => changes::SIM_POSTURE.read(
+            Some(device),
+            Unverified::still_changing(why, lit(&older), lit(&newer)).into(),
+        ),
+        Folded::NotRead(why) => changes::SIM_POSTURE.read(Some(device), Verified::unread(why)),
     }
+}
+
+fn folded_otherwise(screens: &[Screen], why: String) -> Unverified {
+    Unverified::differs(Cause::Device, lit(screens), why)
+}
+
+/// The lit panels, as the result names them.
+fn lit(screens: &[Screen]) -> ReadValue {
+    let lit: Vec<_> = screens
+        .iter()
+        .filter(|s| s.active)
+        .map(|s| json!({"display": s.id, "primary": s.primary}))
+        .collect();
+    ReadValue::of(json!({"lit": lit}))
 }
 
 pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitCode, CliError> {
@@ -42,7 +68,9 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
                     "posture: {udid} was sent {name}, not read back: {}",
                     changes::SIM_POSTURE.why()
                 ),
-                Folded::NotRead(_) => println!("posture: {udid} was sent {name}"),
+                Folded::ReadOtherwise { .. }
+                | Folded::StillChanging { .. }
+                | Folded::NotRead(_) => println!("posture: {udid} was sent {name}"),
             }
             let device = Device {
                 id: udid,
@@ -80,11 +108,28 @@ mod tests {
 
     const POSTURES: [Posture; 3] = [Posture::Closed, Posture::HalfOpen, Posture::Open];
 
-    fn readings() -> [Folded; 3] {
+    fn readings() -> [Folded; 5] {
         [
             Folded::Read,
             Folded::CannotTell,
-            Folded::NotRead("the outer panel is still lit".into()),
+            Folded::ReadOtherwise {
+                screens: vec![Screen {
+                    id: 1,
+                    primary: false,
+                    active: true,
+                }],
+                why: "the outer panel is still lit".into(),
+            },
+            Folded::StillChanging {
+                older: vec![],
+                newer: vec![Screen {
+                    id: 1,
+                    primary: true,
+                    active: true,
+                }],
+                why: "devicectl read two panels".into(),
+            },
+            Folded::NotRead("devicectl did not answer".into()),
         ]
     }
 
@@ -95,7 +140,11 @@ mod tests {
             Posture::Closed | Posture::HalfOpen | Posture::Open => {}
         }
         match read {
-            Folded::Read | Folded::CannotTell | Folded::NotRead(_) => {}
+            Folded::Read
+            | Folded::CannotTell
+            | Folded::ReadOtherwise { .. }
+            | Folded::StillChanging { .. }
+            | Folded::NotRead(_) => {}
         }
     }
 
@@ -109,7 +158,8 @@ mod tests {
                 let yes = read == Folded::Read;
                 let got = said(posture, read);
                 let object = got.as_object().unwrap_or_else(|| panic!("{at}: {got}"));
-                assert_eq!(object["ok"], true, "{at}");
+                // a reading that differs fails the command
+                assert_eq!(object["ok"], object["readOutcome"] != "differs", "{at}");
                 assert_eq!(object["verb"], "sim posture", "{at}");
                 assert_eq!(object["verified"], yes, "{at}");
                 match object["why"].as_str() {
@@ -143,5 +193,74 @@ mod tests {
         assert_eq!(got["verified"], false, "{got}");
         assert_eq!(got["why"], why, "{got}");
         assert!(got["after"].is_null(), "{got}");
+    }
+
+    #[test]
+    fn panels_still_changing_print_both_looks_older_first() {
+        let lit = |id| {
+            vec![Screen {
+                id,
+                primary: id == 1,
+                active: true,
+            }]
+        };
+        let (older, newer) = (lit(1), lit(3));
+        let why = "devicectl read two panels".into();
+        let got = said(Posture::Open, Folded::StillChanging { older, newer, why });
+        assert_eq!(got["readOutcome"], "unread", "{got}");
+        assert_eq!(
+            got["lastReads"],
+            json!([
+                {"lit": [{"display": 1, "primary": true}]},
+                {"lit": [{"display": 3, "primary": false}]},
+            ]),
+            "{got}"
+        );
+    }
+
+    #[test]
+    fn a_fold_mismatch_keeps_the_lit_panels() {
+        let lit = Screen {
+            id: 1,
+            primary: true,
+            active: true,
+        };
+        let dark = Screen {
+            id: 2,
+            primary: false,
+            active: false,
+        };
+        let cases = [
+            (
+                vec![lit, dark],
+                json!({"lit": [{"display": 1, "primary": true}]}),
+            ),
+            (
+                vec![
+                    Screen {
+                        active: false,
+                        ..lit
+                    },
+                    dark,
+                ],
+                json!({"lit": []}),
+            ),
+        ];
+        let mut checked = 0;
+        for (screens, expected) in cases {
+            let not = folded_otherwise(&screens, "w".into());
+            assert_eq!(not.read(), Some(&ReadValue::of(expected)));
+            checked += 1;
+        }
+        assert_eq!(checked, 2);
+    }
+
+    #[test]
+    fn panels_lit_otherwise_fail_the_fold() {
+        let not = folded_otherwise(&[], "no panel is lit".into());
+        crate::outcome::held::result_fails_on_what_it_read(
+            changes::SIM_POSTURE.read(None, not.into()),
+            "sim posture",
+        );
     }
 }

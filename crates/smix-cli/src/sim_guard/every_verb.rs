@@ -61,7 +61,13 @@ mod tests {
             ("unregister", SimAction::Unregister { alias: d() }),
             (
                 "allow-destructive",
-                SimAction::AllowDestructive { device: d() },
+                SimAction::AllowDestructive(crate::destructive_consent::AllowArgs { device: d() }),
+            ),
+            (
+                "revoke-destructive",
+                SimAction::RevokeDestructive(crate::destructive_consent::RevokeArgs {
+                    device: d(),
+                }),
             ),
             (
                 "boot",
@@ -96,6 +102,7 @@ mod tests {
                 SimAction::Launch {
                     device: d(),
                     app: d(),
+                    front: None,
                     child_env: Vec::new(),
                     launch_args: Vec::new(),
                 },
@@ -106,6 +113,7 @@ mod tests {
                     device: d(),
                     app: d(),
                     reclaim: false,
+                    signal: None,
                 }),
             ),
             (

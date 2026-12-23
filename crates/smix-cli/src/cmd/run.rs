@@ -3,11 +3,13 @@
 mod attempt;
 mod attribution;
 mod batch;
+mod before;
 mod fanout;
 mod not_run;
 
 use crate::CliError;
 use crate::RunArgs;
+use crate::metro_config::MetroLog;
 use crate::parallel;
 use crate::settle_flags::settle_from_flags;
 use batch::run_sequential;
@@ -52,6 +54,7 @@ pub(crate) async fn run(
         check,
     }: RunArgs,
 ) -> Result<ExitCode, CliError> {
+    let env: Vec<_> = env.into_iter().map(|(k, v)| (k, v.0)).collect();
     let settle = settle_from_flags(settle_max_ms, settle_frames);
     let format = match (json, junit) {
         (true, _) => OutputFormat::Json,
@@ -90,15 +93,18 @@ pub(crate) async fn run(
     if check {
         return run_check(flows, sw_auto_ocr, sw_ai_assertions, warn_if_env).await;
     }
+    let answered: &[PathBuf] = if json { &flows } else { &[] };
+    let metro = match MetroLog::resolve(metro_log_url) {
+        Ok(metro) => metro,
+        Err(why) => return Ok(metro_refused(answered, &format!("smix run: {why}"))),
+    };
 
-    // Federation lane: shard the flows across the nodes in a
-    // roster yaml. Devices come from the roster (`--nodes`
-    // conflicts with `--device`/`--also-device`/`--parallel`),
-    // the leaves run remotely under `--json`, and the
-    // merged report is one JSON document on stdout — exit is
-    // the worst of nodes. Sync/rebuild never happen here: the
-    // readiness gate only judges (repair is the sync script's
-    // job), and a red gate fast-fails before anything fans out.
+    // Federation lane: shard the flows across the roster yaml's nodes.
+    // Devices come from the roster (`--nodes` conflicts with `--device`,
+    // `--also-device`, `--parallel`); leaves run remotely under `--json`; the
+    // merged report is one JSON document on stdout, exit the worst of nodes.
+    // Sync/rebuild never happen here: the readiness gate only judges (repair
+    // is the sync script's job); a red gate fast-fails before anything fans out.
     if let Some(nodes_path) = &nodes {
         return run_nodes(
             flows,
@@ -114,6 +120,8 @@ pub(crate) async fn run(
             fail_fast,
             retry,
             junit,
+            log_sources,
+            metro,
             nodes_path,
         )
         .await;
@@ -156,6 +164,8 @@ pub(crate) async fn run(
             activate,
             fail_fast,
             retry,
+            log_sources,
+            metro,
             all_devices,
             sim_count,
         )
@@ -183,7 +193,7 @@ pub(crate) async fn run(
         gate_signal,
         gate_signal_timeout_ms,
         expect_log_clean,
-        metro_log_url,
+        metro,
         log_sources,
         fixture_registry,
         force_key_events,
@@ -201,6 +211,18 @@ pub(crate) async fn run(
         answer_unstarted(&asked, &e.to_string(), e.whose());
     }
     ran
+}
+
+/// A Metro log source refused before the first flow, said once, or once for
+/// each of the flows that `--json` answers for.
+pub(crate) fn metro_refused(answered: &[PathBuf], why: &str) -> ExitCode {
+    if answered.is_empty() {
+        crate::outcome::failure::say(smix_error::Cause::Flow, &format!("error: {why}"));
+    } else {
+        eprintln!("error: {why}");
+        answer_unstarted(answered, why, smix_error::Cause::Flow);
+    }
+    ExitCode::from(2)
 }
 
 /// With `--json`, answer for flows that were refused before any of them

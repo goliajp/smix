@@ -243,7 +243,7 @@ pub(crate) async fn up(
             ..Default::default()
         },
     };
-    super::up_ios::up(&root, &udid, port, request).await?;
+    let not_read_back = super::up_ios::up(&root, &udid, port, request).await?;
     // past here the runner is up and recorded: a failure says so
     let left = |why: String| {
         let left = smix_capsule::left::Left::RunnerUpAndRecorded {
@@ -268,15 +268,48 @@ pub(crate) async fn up(
     if let Some(note) = &said.note {
         println!("runner up: {note}");
     }
-    read_back::runner::runner_up(&udid, port)
-        .with(&crate::outcome::fields!({ "runnerBundlePrefix": said.prefix }))
-        .print();
+    up_said(
+        read_back::runner::runner_up(&udid, port),
+        said.prefix,
+        &not_read_back,
+    )
+    .print();
     Ok(ExitCode::SUCCESS)
+}
+
+/// An iOS runner up said with its bundle prefix and the defaults not read
+/// back beside it.
+fn up_said(
+    result: crate::outcome::Outcome,
+    prefix: Option<String>,
+    not_read_back: &[crate::settings_cmd::miss::Miss],
+) -> crate::outcome::Outcome {
+    result
+        .with(&crate::outcome::fields!({ "runnerBundlePrefix": prefix }))
+        .misses(not_read_back)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Defaults none of which reads otherwise leave an iOS runner up as its
+    /// own read back says, and are carried beside it.
+    #[test]
+    fn an_ios_runner_up_carries_the_defaults_it_did_not_read_back() {
+        let rows = [crate::settings_cmd::defaults::tests::unread()];
+        let (_, verified) =
+            crate::cmd::host_read_back::runner::serving(22087, Ok(Some(22087)), |_| true);
+        let result = crate::outcome::changes::RUNNER_UP.done(None, verified);
+        let json = serde_json::to_value(up_said(result, Some("jp.a".into()), &rows))
+            .expect("a result serializes");
+        assert_eq!(json["ok"], true, "{json}");
+        assert_eq!(json["readOutcome"], "matched", "{json}");
+        assert_eq!(json["runnerBundlePrefix"], "jp.a", "{json}");
+        let misses = json["misses"].as_array().expect("misses");
+        assert_eq!(misses.len(), 1, "{json}");
+        assert_eq!(misses[0]["readOutcome"], "unread", "{json}");
+    }
 
     #[test]
     fn android_runner_up_refuses_what_it_cannot_do() {

@@ -64,14 +64,14 @@ pub(super) fn for_line(
     cli: &crate::Cli,
     command: &str,
     (args, key): (Vec<String>, Option<String>),
-    env: &[(String, String)],
+    sent: &crate::values_ahead::Sent,
     base: &str,
 ) -> String {
     script(
         &cli.cmd,
         command,
         args,
-        env,
+        sent,
         base,
         &Caller::said(key, cli.owner.as_deref()),
     )
@@ -83,7 +83,7 @@ fn script(
     cmd: &crate::Cmd,
     command: &str,
     args: Vec<String>,
-    env: &[(String, String)],
+    sent: &crate::values_ahead::Sent,
     base: &str,
     caller: &Caller,
 ) -> String {
@@ -121,7 +121,7 @@ fn script(
     let step = command.replace(' ', "-");
     remote_script(
         &args,
-        env,
+        sent,
         (&caller.key(&step), &until),
         &prelude,
         drives,
@@ -135,13 +135,12 @@ fn script(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use clap::{CommandFactory, FromArgMatches};
+    use clap::FromArgMatches;
 
     /// The script for a command line typed here, as `--host` composes it.
     fn composed(line: &[&str], caller: &Caller) -> String {
         let argv: Vec<String> = line.iter().map(|a| (*a).to_owned()).collect();
-        let mut matches = crate::outcome::with_json_everywhere(crate::Cli::command())
-            .try_get_matches_from(&argv)
+        let mut matches = crate::args::parsed::matches(&argv)
             .unwrap_or_else(|e| panic!("{line:?} does not parse: {e}"));
         let command = crate::outcome::command_path(&matches).0;
         let cli = crate::Cli::from_arg_matches_mut(&mut matches).expect("a parsed line");
@@ -149,7 +148,7 @@ mod tests {
             &cli.cmd,
             &command,
             super::super::rewrite(&argv, &[]),
-            &[],
+            &crate::values_ahead::Sent::default(),
             ".cache/smix-host/1",
             caller,
         )
@@ -331,13 +330,18 @@ mod tests {
     fn the_owner_typed_on_the_line_is_the_one_in_the_key() {
         let key_of = |line: &[&str]| -> String {
             let argv: Vec<String> = line.iter().map(|a| (*a).to_owned()).collect();
-            let mut matches = crate::outcome::with_json_everywhere(crate::Cli::command())
-                .try_get_matches_from(&argv)
+            let mut matches = crate::args::parsed::matches(&argv)
                 .unwrap_or_else(|e| panic!("{line:?} does not parse: {e}"));
             let command = crate::outcome::command_path(&matches).0;
             let cli = crate::Cli::from_arg_matches_mut(&mut matches).expect("a parsed line");
             let args = super::super::rewrite(&argv, &[]);
-            let script = for_line(&cli, &command, (args, None), &[], ".cache/smix-host/1");
+            let script = for_line(
+                &cli,
+                &command,
+                (args, None),
+                &crate::values_ahead::Sent::default(),
+                ".cache/smix-host/1",
+            );
             let locks = locks(&script);
             assert_eq!(locks.len(), 1, "{script}");
             locks[0].split(' ').nth(2).expect("a key").to_owned()

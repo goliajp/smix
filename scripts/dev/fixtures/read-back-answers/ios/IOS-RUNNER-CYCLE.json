@@ -1,0 +1,21 @@
+{
+  "ok": true,
+  "device": {
+    "id": "5EED0000-0000-4000-8000-00000000C11A",
+    "kind": "simulator"
+  },
+  "verb": "runner cycle",
+  "before": {
+    "pid": 30795,
+    "startedAt": "Thu Dec 10 09:26:31 2026"
+  },
+  "after": {
+    "answers": true,
+    "pid": 30795,
+    "port": 50776,
+    "recorded": true,
+    "startedAt": "Thu Dec 10 09:26:31 2026"
+  },
+  "verified": false,
+  "why": "the ledger names the same runner process as before the cycle (pid 30795, started Thu Dec 10 09:26:31 2026): the runner was restarted inside it, and neither the ledger nor /health carries anything such a restart changes, so it could not be told from no restart"
+}

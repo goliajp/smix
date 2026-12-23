@@ -4,12 +4,16 @@
 //! 1:1 with the TS runner-client. Not real-sim — real-sim binding lives
 //! in c-final capstone alongside swift-bridge build verification.
 
+use std::time::Duration;
+
 use smix_input::{KeyName, SwipeDirection};
 use smix_runner_client::{HttpRunnerClient, IncludeScope, TapMode};
 use smix_screen::{A11yNode, Rect};
 use smix_selector::{Modifiers, Pattern, Selector};
 use wiremock::matchers::{body_json, header, method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
+
+use crate::plain_runner::{Answer, runner};
 
 fn text_sel(t: &str) -> Selector {
     Selector::Text {
@@ -25,6 +29,8 @@ fn minimal_tree() -> A11yNode {
         hittable: None,
         window: None,
         unreadable_windows: None,
+        unreadable_application_windows: None,
+        window_frame: None,
         raw_type: "application".into(),
         element_type_raw: 1,
         role: None,
@@ -284,6 +290,49 @@ async fn tap_at_norm_coord_posts_nx_ny() {
     client.tap_at_norm_coord(0.5, 0.25).await.unwrap();
 }
 
+/// The answer of a runner that notes the field under a tap, and the one
+/// request it got.
+async fn noting(root: Option<[f64; 4]>, note: u64) -> (Option<u64>, serde_json::Value) {
+    let answer = serde_json::json!({"ok": true, "fieldNote": note}).to_string();
+    let (port, asked) = runner(
+        &[("/tap-at-norm-coord", Answer::new("200 OK", answer))],
+        Answer::new("404 Not Found", ""),
+    );
+    let landed = HttpRunnerClient::new(port)
+        .tap_at_norm_coord_noting(0.5, 0.25, [0.1, 0.2, 0.8, 0.05], root)
+        .await
+        .unwrap();
+    assert_eq!(asked.methods(), ["POST /tap-at-norm-coord"]);
+    let body = asked.lock().unwrap()[0].1.clone();
+    (landed.field_note, body)
+}
+
+/// A fill's tap asks for a note of the field in its box, and reads back the
+/// number the runner keeps it under.
+#[tokio::test]
+async fn tap_at_norm_coord_noting_posts_the_box_and_reads_the_number() {
+    let (number, body) = noting(None, 3).await;
+    assert_eq!(
+        body,
+        serde_json::json!({"nx": 0.5, "ny": 0.25, "noteField": [0.1, 0.2, 0.8, 0.05]})
+    );
+    assert_eq!(number, Some(3));
+}
+
+/// The root the field's box was measured from goes beside it.
+#[tokio::test]
+async fn tap_at_norm_coord_noting_posts_the_root_of_the_box() {
+    let (number, body) = noting(Some([0.0, 0.05, 1.0, 0.9]), 4).await;
+    assert_eq!(
+        body,
+        serde_json::json!({
+            "nx": 0.5, "ny": 0.25, "noteField": [0.1, 0.2, 0.8, 0.05],
+            "noteRoot": [0.0, 0.05, 1.0, 0.9]
+        })
+    );
+    assert_eq!(number, Some(4));
+}
+
 /// A burst names its count and cadence; an ordinary tap does not.
 ///
 /// The test above passes unchanged, which is the point: adding bursts
@@ -323,7 +372,8 @@ async fn tap_posts_selector_and_mode_resolve_camel_case() {
         .and(path("/tap"))
         .and(body_json(serde_json::json!({
             "selector": {"text": "OK"},
-            "mode": "resolve"
+            "mode": "resolve",
+            "lookBoundMs": 0
         })))
         .respond_with(ResponseTemplate::new(200).set_body_string(
             r#"{"ok":true,"matchedLabel":"OK","frame":{"x":20.00,"y":118.50,"w":353.00,"h":44.00},"appFrame":{"x":0.00,"y":0.00,"w":393.00,"h":852.00},"stages":{"resolveMs":12.5,"tapCallMs":0.0,"totalMs":12.5}}"#,
@@ -332,7 +382,7 @@ async fn tap_posts_selector_and_mode_resolve_camel_case() {
         .await;
     let client = HttpRunnerClient::with_base(server.uri());
     let result = client
-        .tap(&text_sel("OK"), TapMode::Resolve, None)
+        .tap_within(&text_sel("OK"), TapMode::Resolve, None, Duration::ZERO)
         .await
         .expect("tap ok");
     // The whole point of mode=resolve is the frame coming back — assert
@@ -700,6 +750,7 @@ async fn health_detail_parses_extended_body() {
             "ok": true,
             "runnerVersion": "1.0.3",
             "uptimeMs": 42_000u64,
+            "startedAtMs": 1_765_500_000_000u64,
             "lastRequestAtMs": 1_720_500_000_000u64,
             "sessionsOpen": 2u32,
             "activationsTotal": 5u64,
@@ -711,6 +762,7 @@ async fn health_detail_parses_extended_body() {
     assert!(resp.ok);
     assert_eq!(resp.runner_version, "1.0.3");
     assert_eq!(resp.uptime_ms, 42_000);
+    assert_eq!(resp.started_at_ms, Some(1_765_500_000_000));
     assert_eq!(resp.sessions_open, 2);
     assert_eq!(resp.activations_total, 5);
 }
@@ -729,6 +781,7 @@ async fn health_detail_tolerates_legacy_empty_body() {
         .await
         .expect("legacy health empty body tolerated");
     assert!(resp.ok);
+    assert_eq!(resp.started_at_ms, None);
     assert_eq!(resp.runner_version, "");
 }
 
@@ -988,8 +1041,14 @@ async fn a_launch_the_host_made_is_reported_to_the_runner_and_its_answer_read() 
         .await;
     let client = HttpRunnerClient::with_base(server.uri());
     let seen = client
-        .app_launched("jp.golia.smix.fixture")
+        .app_launched("jp.golia.smix.fixture", None)
         .await
         .expect("answered");
-    assert_eq!(seen, "running-foreground");
+    assert_eq!(
+        seen,
+        smix_runner_client::AppLaunched {
+            seen: "running-foreground".into(),
+            of: None
+        }
+    );
 }

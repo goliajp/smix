@@ -1,0 +1,20 @@
+What `smix … --json` printed on an iOS simulator (iOS 26, 2026-12-12), kept
+byte for byte: the stand-in smix of read-back-measure-once.test.py prints
+these, so the measurement is driven with the answers' real shape (one
+object indented over many lines), not a shape a test made up.
+
+  sim-lock.json               sim lock
+  sim-terminate.json          sim terminate
+  sim-launch.json             sim launch
+  sim-accessibility-on.json   sim accessibility --reduce-motion on
+  sim-accessibility-off.json  sim accessibility --reduce-motion off
+  press-key.json              press-key home
+  runner-up.json              runner up
+  runner-down.json            runner down
+  system-popup-action.json    system-popup-action
+  tap.json                    tap
+  sim-permission-revoke.json  sim permission … notifications revoke
+  sim-permission-reset.json   sim permission … notifications reset
+
+No Android answer was kept from a read-once run: the Android stand-in
+answers are made in the same indented shape.

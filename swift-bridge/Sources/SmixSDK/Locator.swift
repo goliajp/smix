@@ -20,7 +20,7 @@ public actor Locator {
     private let selector: Selector
 
     /// Poll tick — 250ms matches Rust smix-sdk default + Playwright.
-    private static let pollTick: Duration = .milliseconds(250)
+    static let pollTick: Duration = .milliseconds(250)
 
     public init(app: App, selector: Selector) {
         self.app = app
@@ -33,7 +33,7 @@ public actor Locator {
     ///
     /// Throws [`ExpectationFailure`] with `code: .timeout` on deadline
     /// (populates `visibleElements` from the last polled tree).
-    public func toBeVisible(timeout: Duration = .seconds(5)) async throws {
+    public func toBeVisible(timeout: Duration = TargetLook.usual) async throws {
         try await poll(
             timeout: timeout,
             predicate: { tree, match in
@@ -45,7 +45,7 @@ public actor Locator {
 
     /// Expect the element to contain `text` as a substring of either
     /// its `label`, `title`, or `text` field within `timeout`.
-    public func toContainText(_ text: String, timeout: Duration = .seconds(5)) async throws {
+    public func toContainText(_ text: String, timeout: Duration = TargetLook.usual) async throws {
         try await poll(
             timeout: timeout,
             predicate: { tree, match in
@@ -59,20 +59,33 @@ public actor Locator {
     }
 
     /// Expect the resolver to find exactly `n` matches within `timeout`.
-    public func toHaveCount(_ n: Int, timeout: Duration = .seconds(5)) async throws {
+    /// A count of zero on a tree that holds no window of the app says
+    /// nothing; it fails `screenNotRead` if the last look did not read the app.
+    public func toHaveCount(_ n: Int, timeout: Duration = TargetLook.usual) async throws {
         let budget = PollBudget(limit: timeout.seconds)
-        var lastTree = try await app.snapshotForLocator()
+        var lastTree = try await app.snapshotForLocator().tree
         var lastCount = 0
+        var unread: String?
         while true {
             let began = budget.look()
-            let matchCount = try await app.matchCount(for: selector)
+            let (matchCount, treeJson) = try await app.matchCount(for: selector)
             lastCount = matchCount
-            if matchCount == n {
+            unread = n == 0 && matchCount == 0 ? try app.unreadNote(treeJson, selector) : nil
+            if matchCount == n && unread == nil {
                 return
             }
             if budget.spent(by: began) { break }
             try await Task.sleep(for: Self.pollTick)
-            lastTree = try await app.snapshotForLocator()
+            lastTree = try await app.snapshotForLocator().tree
+        }
+        if let unread {
+            throw ExpectationFailure(
+                code: .screenNotRead,
+                message: "expected 0 matches, but the last look did not read the app's screen: \(unread)",
+                selector: selector,
+                visibleElements: lastTree.flatten().prefix(20).map { $0 },
+                suggestions: ["look again once the app is in front"]
+            )
         }
         throw ExpectationFailure(
             code: .assertionFailed,
@@ -87,7 +100,7 @@ public actor Locator {
     }
 
     /// Expect the matched element's `label` to equal the given string.
-    public func toHaveLabel(_ label: String, timeout: Duration = .seconds(5)) async throws {
+    public func toHaveLabel(_ label: String, timeout: Duration = TargetLook.usual) async throws {
         try await poll(
             timeout: timeout,
             predicate: { tree, match in
@@ -107,12 +120,13 @@ public actor Locator {
         predicate: (A11yNode, String?) -> Bool
     ) async throws {
         let budget = PollBudget(limit: timeout.seconds)
-        var lastTree = try await app.snapshotForLocator()
+        var lastTree = try await app.snapshotForLocator().tree
 
         while true {
             let began = budget.look()
-            lastTree = try await app.snapshotForLocator()
-            let firstMatch = try await app.firstMatchId(for: selector, tree: lastTree)
+            let snapshot = try await app.snapshotForLocator()
+            lastTree = snapshot.tree
+            let firstMatch = try await app.firstMatchId(for: selector, treeJson: snapshot.json)
             if predicate(lastTree, firstMatch) {
                 return
             }
@@ -149,14 +163,14 @@ extension Duration {
 
 extension App {
     /// Capture snapshot — used by Locator poll loops.
-    internal func snapshotForLocator() async throws -> A11yNode {
+    internal func snapshotForLocator() async throws -> (json: String, tree: A11yNode) {
         try await runtimeSnapshot()
     }
 
     /// FFI resolve to find the first match id (or nil) — used by
     /// Locator poll loops.
-    internal func firstMatchId(for selector: Selector, tree: A11yNode) async throws -> String? {
-        let (treeJson, selectorJson) = try encodeForFfi(tree: tree, selector: selector)
+    internal func firstMatchId(for selector: Selector, treeJson: String) throws -> String? {
+        let selectorJson = try encodeSelector(selector)
         let matches: [String]
         do {
             matches = try resolveSelector(treeJson: treeJson, selectorJson: selectorJson)
@@ -176,9 +190,9 @@ extension App {
     /// rather than counting `resolveSelector`'s `[String]`. Index
     /// modifiers are skipped, per Playwright "match all" semantics —
     /// same behaviour as the Kotlin and TS SDKs.
-    internal func matchCount(for selector: Selector) async throws -> Int {
-        let tree = try await runtimeSnapshot()
-        let (treeJson, selectorJson) = try encodeForFfi(tree: tree, selector: selector)
+    internal func matchCount(for selector: Selector) async throws -> (Int, String) {
+        let treeJson = try await runtimeSnapshot().json
+        let selectorJson = try encodeSelector(selector)
         let count: UInt32
         do {
             count = try resolveSelectorCount(treeJson: treeJson, selectorJson: selectorJson)
@@ -189,7 +203,20 @@ extension App {
                 selector: selector
             )
         }
-        return Int(count)
+        return (Int(count), treeJson)
+    }
+
+    /// What `treeJson` did not read of the app, `nil` when it read it.
+    nonisolated internal func unreadNote(_ treeJson: String, _ selector: Selector) throws -> String? {
+        do {
+            return try screenUnread(treeJson: treeJson)
+        } catch {
+            throw ExpectationFailure(
+                code: .driverError,
+                message: "FFI screenUnread raised: \(error)",
+                selector: selector
+            )
+        }
     }
 
     /// FFI resolve to fetch matched node labels — symmetric with Kotlin /
@@ -198,8 +225,8 @@ extension App {
     /// exposed for consumer test authors who want per-match label access
     /// without round-tripping ids.
     internal func matchLabels(for selector: Selector) async throws -> [String] {
-        let tree = try await runtimeSnapshot()
-        let (treeJson, selectorJson) = try encodeForFfi(tree: tree, selector: selector)
+        let treeJson = try await runtimeSnapshot().json
+        let selectorJson = try encodeSelector(selector)
         do {
             return try resolveSelectorLabels(treeJson: treeJson, selectorJson: selectorJson)
         } catch {

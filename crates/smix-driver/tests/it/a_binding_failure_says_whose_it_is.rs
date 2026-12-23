@@ -9,11 +9,53 @@ use std::time::Duration;
 use smix_driver::binding::{BindingDriver, RunnerTransportError};
 use smix_error::{Cause, FailureCode};
 use smix_input::KeyName;
+use smix_runner_wire::typed::TypedAsk;
 
 use crate::a_route_the_runner_lacks_is_explained::apple_health;
 use crate::plain_runner::{Answer, runner};
 
 const OURS: &str = env!("CARGO_PKG_VERSION");
+
+#[tokio::test]
+async fn input_without_a_focused_field_is_an_element_failure_without_secret_text() {
+    const PRIVATE_DIAGNOSTIC: &str = "ONLY THE FIXTURE KNOWS THIS";
+    const EXPECTED_READ: &str = "FORMATTED CONTENT";
+    let body = serde_json::json!({
+        "error": "no_focused_field", "windows": [],
+        "message": format!("no field under a dialog for {PRIVATE_DIAGNOSTIC} to read {EXPECTED_READ}"),
+    });
+    let (port, asked) = runner(
+        &[(
+            "/input-text",
+            Answer::new("500 Internal Server Error", body.to_string()),
+        )],
+        Answer::new("404 Not Found", ""),
+    );
+    let driver = BindingDriver::new(port);
+    for secret in [false, true] {
+        let ask = TypedAsk {
+            secret,
+            reads: Some(EXPECTED_READ.to_lowercase()),
+            ..TypedAsk::default()
+        };
+        let failed = driver
+            .input_text(&PRIVATE_DIAGNOSTIC.to_lowercase(), &ask, Some("email"))
+            .await
+            .expect_err("no field held the keyboard focus");
+        assert_eq!(failed.code, FailureCode::ElementNotFound);
+        assert_eq!(failed.cause, FailureCode::ElementNotFound.usual_cause());
+        assert_eq!(failed.message.contains(PRIVATE_DIAGNOSTIC), !secret);
+        assert_eq!(failed.message.contains(EXPECTED_READ), !secret);
+        assert!(failed.message.contains("under a dialog"));
+        assert!(
+            failed
+                .hint
+                .as_ref()
+                .is_none_or(|hint| !hint.contains(PRIVATE_DIAGNOSTIC))
+        );
+    }
+    assert_eq!(asked.methods(), vec!["POST /input-text"; 2]);
+}
 
 /// A connection refused: nothing listens on port 1 of loopback.
 async fn connect_refused() -> reqwest::Error {
@@ -92,6 +134,15 @@ async fn one_of_each() -> Vec<(RunnerTransportError, FailureCode, Cause)> {
             Cause::Flow,
         ),
         (
+            RunnerTransportError::NoAnswerWithin {
+                endpoint: "/keyboard-state".to_string(),
+                tries: 3,
+                each: Duration::from_secs(51),
+            },
+            FailureCode::DriverError,
+            Cause::Host,
+        ),
+        (
             RunnerTransportError::NonSuccessStatus {
                 endpoint: endpoint(),
                 status: 500,
@@ -134,6 +185,7 @@ async fn one_of_each() -> Vec<(RunnerTransportError, FailureCode, Cause)> {
         (
             RunnerTransportError::Refused {
                 endpoint: endpoint(),
+                saw: None,
             },
             FailureCode::DriverError,
             Cause::Smix,
@@ -201,7 +253,7 @@ async fn every_runner_error_is_handed_on_with_its_code_and_cause() {
     defined.sort();
     seen.sort();
     assert_eq!(seen, defined, "one error of each variant");
-    assert_eq!(seen.len(), 13);
+    assert_eq!(seen.len(), 14);
 }
 
 /// The binding's key path asks the runner what it is, as the iOS driver
@@ -228,7 +280,8 @@ async fn a_key_the_runner_has_no_route_for_names_the_runner() {
                  gives for a path, or a method on a path, that it does not serve. Its `/health` \
                  says it is runner 26.16.0; this smix is {OURS}. Bring up the runner this smix \
                  ships: `smix runner down --device <device>`, then `smix runner up --device \
-                 <device>`, and run the step again."
+                 <device> --app <bundle-id>` (with `--platform android` for an Android device \
+                 that is not registered), and run the step again."
             )
             .as_str()
         )
@@ -250,7 +303,7 @@ async fn a_call_the_runner_has_no_route_for_names_the_runner() {
     );
     let driver = BindingDriver::new(port);
     let failure = driver
-        .told(driver.tap_by_id("save").await)
+        .tap_by_id("save", Duration::ZERO)
         .await
         .expect_err("no /tap-by-id route");
     assert_eq!(failure.message, "runner /tap-by-id returned status 404: ");

@@ -40,7 +40,10 @@ fn who() -> String {
 /// Run this boot again under `SMIX_BOOT_LOCK` and keep the device declared
 /// under `SMIX_DEVICE_HOLD`; `None` when the machine names no lock or this
 /// already is the boot under it. The room has been waited for already.
-pub(crate) fn boot_under_lock(device: &str) -> Result<Option<ExitCode>, CliError> {
+pub(crate) fn boot_under_lock(
+    device: &str,
+    unlock_pin: Option<&str>,
+) -> Result<Option<ExitCode>, CliError> {
     if std::env::var_os(LOCKED).is_some() {
         return Ok(None);
     }
@@ -49,7 +52,7 @@ pub(crate) fn boot_under_lock(device: &str) -> Result<Option<ExitCode>, CliError
     };
     let me =
         std::env::current_exe().map_err(|e| CliError::host(format!("which smix is this: {e}")))?;
-    let args: Vec<String> = without_wait(std::env::args().skip(1));
+    let args: Vec<String> = without(without_wait(std::env::args().skip(1)), "--unlock-pin");
     let mut under_lock = Command::new(&lock[0]);
     under_lock
         .args(&lock[1..])
@@ -57,6 +60,10 @@ pub(crate) fn boot_under_lock(device: &str) -> Result<Option<ExitCode>, CliError
         .arg(&me)
         .args(&args)
         .env(LOCKED, "1");
+    // by name, so that the lock's argument list does not hold it
+    if let Some(pin) = unlock_pin {
+        under_lock.env(crate::boot_unlock::ENV, pin);
+    }
     // the command this machine names as its lock was not started
     let failed = |e| CliError::host(format!("SMIX_BOOT_LOCK ({}): {e}", lock[0]));
     let status = if crate::outcome::json() {
@@ -134,14 +141,17 @@ pub(crate) fn keep_while_up(me: &std::path::Path, device: &str) -> Result<(), Cl
 /// The command line without `--wait-ms`: the boot under the lock finds the
 /// room there or says it is gone, rather than waiting with the lock held.
 pub(crate) fn without_wait(args: impl IntoIterator<Item = String>) -> Vec<String> {
+    without(args, "--wait-ms")
+}
+
+/// The command line without `flag` and its value, in both spellings.
+fn without(args: impl IntoIterator<Item = String>, flag: &str) -> Vec<String> {
+    let mut args = args.into_iter();
     let mut out = Vec::new();
-    let mut skip = false;
-    for a in args {
-        if skip {
-            skip = false;
-        } else if a == "--wait-ms" {
-            skip = true;
-        } else if !a.starts_with("--wait-ms=") {
+    while let Some(a) = args.next() {
+        if a == flag {
+            args.next();
+        } else if a.split_once('=').is_none_or(|(name, _)| name != flag) {
             out.push(a);
         }
     }

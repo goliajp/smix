@@ -4,9 +4,9 @@ impl AdbClient {
     /// `adb -s <serial> shell screencap -p` — capture device screen as PNG.
     /// Returns raw PNG bytes via stdout.
     pub async fn screenshot(&self, serial: &str) -> Result<Vec<u8>, AdbError> {
-        let mut cmd = self.cmd();
-        cmd.args(["-s", serial, "shell", "screencap", "-p"]);
-        let output = cmd.output().await.map_err(AdbError::from)?;
+        let output = self
+            .run_output(Some(serial), "shell", &["screencap", "-p"])
+            .await?;
         if !output.status.success() {
             return Err(AdbError::NonZeroExit {
                 subcommand: "shell screencap -p".into(),
@@ -196,6 +196,14 @@ impl AdbClient {
             .shell(serial, &["dumpsys", "activity", "activities"])
             .await?;
         Ok(parse_resumed_activity(&dump))
+    }
+
+    /// Read what the activity manager says about its resumed activity.
+    pub async fn resumed(&self, serial: &str) -> Result<Resumed, AdbError> {
+        let dump = self
+            .shell(serial, &["dumpsys", "activity", "activities"])
+            .await?;
+        Ok(parse_resumed(&dump))
     }
 
     /// `adb -s <serial> logcat -b crash -d -v threadtime`.

@@ -49,6 +49,8 @@ fn mk_node(label: &str, bounds: Rect) -> A11yNode {
         hittable: None,
         window: None,
         unreadable_windows: None,
+        unreadable_application_windows: None,
+        window_frame: None,
         children: vec![],
     }
 }
@@ -101,6 +103,7 @@ fn perf_gate_tap_request_encode_under_2us() {
             modifiers: Modifiers::default(),
         },
         mode: TapMode::Resolve,
+        look_bound_ms: None,
     };
     let ns = measure_ns(
         || {

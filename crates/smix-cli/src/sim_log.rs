@@ -1,17 +1,24 @@
-//! `smix sim log`: an emulator's logcat, narrowed by app, time, text and
-//! priority, printed once or followed for a set time.
+//! `smix sim log`: the logcat of an Android emulator or a registered
+//! physical Android device, narrowed by app, time, text and priority,
+//! printed once or followed for a set time. An iPhone, an iPad and an iOS
+//! Simulator are refused by name.
 
 use std::time::Duration;
 
 use chrono::{DateTime, Local, NaiveTime, TimeZone};
 
 use crate::CliError;
+use smix_adb::bounded::DEVICE_BOUND;
 use smix_error::Cause;
+use smix_sdk::device_control::{Availability, command_availability};
+use smix_simctl::registry::DeviceKind;
 
 /// What the command line said.
 #[derive(clap::Args, Debug)]
 pub struct LogArgs {
-    /// Which emulator, by serial or registry alias.
+    /// Which Android device: an emulator by serial or alias, or a physical
+    /// Android device registered with `smix sim register`, by its alias or
+    /// serial.
     #[arg(long)]
     pub device: String,
     /// Only lines the app logged: the package name, matched by the uid it
@@ -91,8 +98,66 @@ fn line_fields(raw: &[u8]) -> serde_json::Map<String, serde_json::Value> {
     crate::outcome::fields!({ "line": text.trim_end_matches(['\n', '\r']) })
 }
 
+/// Hand on what adb prints: an object on a line of its own with `--json`,
+/// the bytes as they are without.
+///
+/// # Errors
+///
+/// `silent` passed with nothing new from adb and adb had not ended.
+async fn relay(out: tokio::process::ChildStdout, silent: Option<Duration>) -> Result<(), CliError> {
+    use tokio::io::AsyncBufReadExt;
+    let mut out = tokio::io::BufReader::new(out);
+    let mut raw = Vec::new();
+    loop {
+        let read = out.read_until(b'\n', &mut raw);
+        let read = match silent {
+            None => read.await,
+            Some(bound) => tokio::time::timeout(bound, read).await.map_err(|_| {
+                CliError::host(format!(
+                    "adb logcat did not answer in {} s: nothing new came and it had not ended, \
+                     so it was ended",
+                    bound.as_secs()
+                ))
+            })?,
+        };
+        if !read.is_ok_and(|n| n > 0) {
+            return Ok(());
+        }
+        if crate::outcome::json() {
+            crate::outcome::print_line(&line_fields(&raw));
+        } else {
+            crate::stdout::put_stdout_bytes(&raw);
+        }
+        raw.clear();
+    }
+}
+
+/// The sentence for a kind of device this command has no path to, or
+/// `None` for a kind it reads; the words are the platform table's.
+pub(crate) fn refusal(device: &str, kind: DeviceKind) -> Option<String> {
+    match refusal_cell(kind) {
+        Availability::Works => None,
+        Availability::RefusedByName { why, instead } => {
+            Some(crate::sim_guard::refused_by_name(device, why, instead))
+        }
+    }
+}
+
+/// The platform table's cell for reading a log on `kind`.
+pub(crate) fn refusal_cell(kind: DeviceKind) -> Availability {
+    command_availability("log", kind)
+        .expect("COMMAND_PLATFORMS has a log row, which its own test holds")
+}
+
 pub async fn run(args: LogArgs) -> Result<(), CliError> {
-    let serial = crate::resolve_android_serial(&args.device)?;
+    // resolved first: an unregistered phone is refused here, as `sim resolve`
+    // refuses it, before its kind is read
+    let addressed = crate::device_resolve::address(&args.device)?;
+    if let Some(why) = refusal(&args.device, addressed.kind) {
+        // the caller named a kind of device this command has no path to
+        return Err(CliError::said(Cause::Flow, why));
+    }
+    let serial = addressed.id;
     let since = args
         .since
         .as_deref()
@@ -127,47 +192,49 @@ pub async fn run(args: LogArgs) -> Result<(), CliError> {
         // the one way it fails: this machine's adb does not start
         .map_err(CliError::host)?
         .into();
-    cmd.kill_on_drop(true);
-    if crate::outcome::json() {
+    cmd.kill_on_drop(true).stdin(std::process::Stdio::null());
+    if crate::outcome::json() || !args.follow {
         cmd.stdout(std::process::Stdio::piped());
     }
     let mut child = cmd
         .spawn()
         .map_err(|e| CliError::host(format!("could not run adb: {e}")))?;
-    // with --json each line adb prints becomes an object on a line of its own
-    let relayed = child.stdout.take().map(|out| {
-        tokio::spawn(async move {
-            use tokio::io::AsyncBufReadExt;
-            let mut out = tokio::io::BufReader::new(out);
-            let mut raw = Vec::new();
-            while out.read_until(b'\n', &mut raw).await.is_ok_and(|n| n > 0) {
-                crate::outcome::print_line(&line_fields(&raw));
-                raw.clear();
-            }
-        })
-    });
+    // a log printed once ends by itself; one followed may be quiet for as
+    // long as the app is
+    let silent = (!args.follow).then_some(DEVICE_BOUND);
+    let relayed = child
+        .stdout
+        .take()
+        .map(|out| tokio::spawn(relay(out, silent)));
     let relayed = async move {
-        if let Some(relayed) = relayed {
-            relayed.await.expect("the relay does not panic");
+        match relayed {
+            Some(relayed) => relayed.await.expect("the relay does not panic"),
+            None => Ok(()),
         }
     };
     let status = match args.timeout_ms.filter(|_| args.follow) {
         Some(ms) => match tokio::time::timeout(Duration::from_millis(ms), child.wait()).await {
-            Ok(status) => status,
+            Ok(status) => {
+                relayed.await?;
+                status
+            }
             Err(_) => {
                 child
                     .kill()
                     .await
                     .map_err(|e| CliError::host(e.to_string()))?;
-                relayed.await;
+                relayed.await?;
                 eprintln!("log: stopped following after {ms} ms");
                 return Ok(());
             }
         },
-        None => child.wait().await,
+        // an error here drops the child, which ends it
+        None => {
+            relayed.await?;
+            child.wait().await
+        }
     }
     .map_err(|e| CliError::host(e.to_string()))?;
-    relayed.await;
     if status.success() {
         Ok(())
     } else {
@@ -225,6 +292,40 @@ mod tests {
         );
         // a byte that is not UTF-8 does not end the stream
         assert_eq!(line_fields(b"a\xffb\n")["line"], "a\u{fffd}b");
+    }
+
+    // red when a log printed once is read with no limit
+    #[tokio::test]
+    async fn an_adb_that_goes_quiet_before_its_log_ends_is_given_up() {
+        let mut child = tokio::process::Command::new("/bin/sh")
+            .args(["-c", "echo first; exec sleep 60"])
+            .stdout(std::process::Stdio::piped())
+            .kill_on_drop(true)
+            .spawn()
+            .expect("sh starts");
+        let out = child.stdout.take().expect("piped");
+        let began = std::time::Instant::now();
+        let why = relay(out, Some(Duration::from_secs(1)))
+            .await
+            .expect_err("a log that never ends was taken for one that did");
+        assert!(began.elapsed() < Duration::from_secs(20));
+        assert_eq!(why.whose(), Cause::Host);
+        assert!(why.to_string().contains("did not answer in 1 s"), "{why}");
+    }
+
+    #[test]
+    fn a_simulator_is_refused_in_the_table_s_words() {
+        let cell = command_availability("log", DeviceKind::Simulator);
+        let Some(Availability::RefusedByName { why, instead }) = cell else {
+            panic!("the table does not refuse a simulator's log by name: {cell:?}");
+        };
+        assert_eq!(
+            refusal("MADE-UP-SIM", DeviceKind::Simulator),
+            Some(format!(
+                "MADE-UP-SIM cannot do this: {why}\nInstead: {instead}"
+            ))
+        );
+        assert_eq!(refusal("emulator-5998", DeviceKind::Emulator), None);
     }
 
     #[test]

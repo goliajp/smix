@@ -37,6 +37,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 /// box, a Compose button, `clickable`, `detectTapGestures`, a
 /// `combinedClickable` that also takes long presses, and a button in a
 /// web page, and one that takes a double tap apart from a single one.
+/// Below the web button the page has an input and a text area, and
+/// `web_mirror` shows what its script reads from the input.
 /// `press_counts` reads them all at once.
 class PressActivity : ComponentActivity() {
     @OptIn(ExperimentalFoundationApi::class)
@@ -98,17 +100,29 @@ class PressActivity : ComponentActivity() {
                                 },
                                 "smix",
                             )
-                            loadData(
-                                "<button style='width:100%;height:100%;font-size:24px' " +
-                                    "onclick='smix.clicked()'>web button</button>",
-                                "text/html",
-                                null,
-                            )
+                            loadDataWithBaseURL(null, WEB_PAGE, "text/html", null, null)
                         }
                     },
-                    modifier = Modifier.fillMaxWidth().height(80.dp).testTag("press_web"),
+                    modifier = Modifier.fillMaxWidth().height(144.dp).testTag("press_web"),
                 )
             }
         }
+    }
+
+    private companion object {
+        // the centre of the page stays inside the button: that is where a
+        // tap on `press_web` goes
+        const val WEB_PAGE = """
+<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+body { margin: 0; font: 13px/16px sans-serif }
+button { display: block; width: 100%; height: 80px; font-size: 24px }
+input, textarea { display: block; box-sizing: border-box; width: 100%; height: 24px; padding: 2px; font: inherit }
+</style>
+<button onclick="smix.clicked()">web button</button>
+<input id="web_input" placeholder="web ph" oninput="web_mirror.textContent = 'input: ' + value">
+<textarea id="web_area"></textarea>
+<div id="web_mirror">input: </div>
+"""
     }
 }

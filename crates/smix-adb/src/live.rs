@@ -1,25 +1,27 @@
 //! Which devices adb has, and which AVD each emulator is.
 
-use crate::{AdbClient, adb_path, parse_devices_stdout};
+use crate::{AdbClient, AdbError, adb_path, parse_devices_stdout};
 
-/// Ready serials in server order, or `None` when the listing is unavailable
-/// or malformed. This query does not contact any of the devices it lists.
-pub fn ready_serials() -> Option<Vec<String>> {
-    let mut adb = crate::std_command().ok()?;
-    let out = adb.arg("devices").output().ok()?;
-    if !out.status.success() {
-        return None;
-    }
-    let ready = kept(&String::from_utf8_lossy(&out.stdout), READY)?;
-    Some(ready.into_iter().map(|device| device.serial).collect())
+/// Ready serials in server order. This query does not contact any of the
+/// devices it lists.
+///
+/// # Errors
+///
+/// adb gave no list, or one that is malformed.
+pub fn ready_serials() -> Result<Vec<String>, AdbError> {
+    let ready = kept(&crate::listing::server_list(&[])?, READY)?;
+    Ok(ready.into_iter().map(|device| device.serial).collect())
 }
 
 /// Why it could not be said whether an AVD is running.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum AvdUnknown {
     /// adb gave no list of devices.
-    #[error("adb could not be asked which emulators are running")]
-    AdbNotAsked,
+    #[error("adb could not be asked which emulators are running: {why}")]
+    AdbNotAsked {
+        /// What became of the list, in adb's words where it had any.
+        why: String,
+    },
     /// An emulator is listed and does not say which AVD it is.
     #[error("adb lists {serial} but its AVD name is unknown")]
     Unnamed {
@@ -40,35 +42,49 @@ impl AdbClient {
     /// is called nothing" are different facts, and the second one would
     /// match a row whose identity is missing — turning two unknowns into
     /// a confident wrong answer.
-    pub fn live_emulators(&self) -> Vec<(String, String)> {
-        self.listed(READY)
-            .unwrap_or_default()
+    ///
+    /// # Errors
+    ///
+    /// Why adb gave no list.
+    pub fn live_emulators(&self) -> Result<Vec<(String, String)>, AdbError> {
+        Ok(self
+            .listed(READY)?
             .into_iter()
             .filter_map(|(serial, avd)| Some((serial, avd?)))
-            .collect()
+            .collect())
+    }
+
+    /// Every device adb lists, in any state, each emulator with the AVD it
+    /// answers as or why that could not be read.
+    ///
+    /// # Errors
+    ///
+    /// Why adb gave no list.
+    pub fn listed_devices(&self) -> Result<Vec<ListedDevice>, AdbError> {
+        self.rows(HERE)
     }
 
     /// Every device adb lists, in any state, each emulator paired with the
-    /// AVD it answers as when it will say. `None` when adb could not be
-    /// asked at all.
+    /// AVD it answers as when it will say.
     ///
     /// Any state, because the answer is read as "is this device still
     /// here": an emulator restoring its boot snapshot is listed `offline`
     /// for a moment, and a device listed at all has not left.
     ///
-    /// The `None` is the point. [`Self::live_emulators`] answers an empty
-    /// list both when nothing is running and when there is no adb to ask,
-    /// which is harmless for resolving a name and wrong for judging that
-    /// a device has left: a machine without adb on its PATH would record
-    /// every emulator it ever had as gone.
-    pub fn live_devices(&self) -> Option<Vec<(String, Option<String>)>> {
+    /// # Errors
+    ///
+    /// Why adb gave no list. It is never an empty one: judged by that, a
+    /// machine without adb would record every emulator it ever had as gone.
+    pub fn live_devices(&self) -> Result<Vec<(String, Option<String>)>, AdbError> {
         self.listed(HERE)
     }
 
     /// Whether a particular AVD is present, including offline emulators.
     /// An unidentified emulator may be the requested AVD.
     pub fn avd_is_running(&self, name: &str) -> Result<bool, AvdUnknown> {
-        let live = self.live_devices().ok_or(AvdUnknown::AdbNotAsked)?;
+        let live = self
+            .live_devices()
+            .map_err(|e| AvdUnknown::AdbNotAsked { why: e.to_string() })?;
         if live.iter().any(|(_, avd)| avd.as_deref() == Some(name)) {
             return Ok(true);
         }
@@ -84,59 +100,55 @@ impl AdbClient {
     }
 
     /// Every emulator adb lists, in whatever state it gives, with the AVD
-    /// each answers as when it will say. `None` when adb could not be
-    /// asked at all.
-    pub fn listed_emulators(&self) -> Option<Vec<ListedDevice>> {
+    /// each answers as when it will say.
+    ///
+    /// # Errors
+    ///
+    /// Why adb gave no list.
+    pub fn listed_emulators(&self) -> Result<Vec<ListedDevice>, AdbError> {
         let mut rows = self.rows(HERE)?;
         rows.retain(|row| row.serial.starts_with("emulator-"));
-        Some(rows)
+        Ok(rows)
     }
 
-    fn listed(&self, keep: fn(&str) -> bool) -> Option<Vec<(String, Option<String>)>> {
+    fn listed(&self, keep: fn(&str) -> bool) -> Result<Vec<(String, Option<String>)>, AdbError> {
         let rows = self.rows(keep)?;
-        Some(rows.into_iter().map(|row| (row.serial, row.avd)).collect())
+        Ok(rows.into_iter().map(|row| (row.serial, row.avd)).collect())
     }
 
-    fn rows(&self, keep: fn(&str) -> bool) -> Option<Vec<ListedDevice>> {
+    fn rows(&self, keep: fn(&str) -> bool) -> Result<Vec<ListedDevice>, AdbError> {
         let bin = self
             .binary
             .as_deref()
             .map_or_else(|| adb_path().0.clone(), std::path::PathBuf::from);
-        if self.usable().is_err() {
-            return None;
-        }
+        self.usable()?;
         let _span = smix_timing::span("adb live devices (devices + emu avd name each)");
         // asked of the server's socket; with no server up, the client
         // starts one
         let listed = match crate::server::host_query("host:devices") {
             Ok(text) => text,
-            Err(_) => {
-                let out = std::process::Command::new(&bin)
-                    .arg("devices")
-                    .output()
-                    .ok()?;
-                if !out.status.success() {
-                    return None;
-                }
-                String::from_utf8_lossy(&out.stdout).into_owned()
-            }
+            Err(_) => crate::listing::devices_of(std::process::Command::new(&bin).arg("devices"))?,
         };
-        Some(
-            kept(&listed, keep)?
-                .into_iter()
-                .map(|d| {
-                    let avd = d
-                        .serial
-                        .strip_prefix("emulator-")
-                        .and_then(|port| avd_name_of(&bin, &d.serial, port));
-                    ListedDevice {
-                        serial: d.serial,
-                        state: d.state,
-                        avd,
-                    }
-                })
-                .collect(),
-        )
+        Ok(kept(&listed, keep)?
+            .into_iter()
+            .map(|d| {
+                let read = d
+                    .serial
+                    .strip_prefix("emulator-")
+                    .map(|port| crate::avd_name::avd_name_of(&bin, &d.serial, port));
+                let (avd, name_unread) = match read {
+                    None => (None, None),
+                    Some(Ok(name)) => (Some(name), None),
+                    Some(Err(why)) => (None, Some(why)),
+                };
+                ListedDevice {
+                    serial: d.serial,
+                    state: d.state,
+                    avd,
+                    name_unread,
+                }
+            })
+            .collect())
     }
 }
 
@@ -150,6 +162,9 @@ pub struct ListedDevice {
     /// The AVD an emulator's console named; `None` when it did not say,
     /// and for a device that is not an emulator.
     pub avd: Option<String>,
+    /// Why an emulator's AVD name could not be read: `Some` exactly when
+    /// the row is an emulator's and `avd` is `None`.
+    pub name_unread: Option<crate::NameUnread>,
 }
 
 /// Listed in any state: the device is on this machine.
@@ -158,43 +173,9 @@ const HERE: fn(&str) -> bool = |_| true;
 const READY: fn(&str) -> bool = |state| state == "device";
 
 /// The rows of `adb devices` whose state `keep` accepts.
-fn kept(listed: &str, keep: fn(&str) -> bool) -> Option<Vec<crate::AdbDevice>> {
-    let devices = parse_devices_stdout(listed).ok()?;
-    Some(devices.into_iter().filter(|d| keep(&d.state)).collect())
-}
-
-/// The AVD the emulator `serial` runs, from its console on `port`; through
-/// `adb emu` when the console will not answer this process (a token it
-/// cannot read, a console that is not where the serial says).
-fn avd_name_of(bin: &std::path::Path, serial: &str, port: &str) -> Option<String> {
-    if let Some(name) = port
-        .parse()
-        .ok()
-        .and_then(|p| crate::server::console_avd_name(p).ok())
-    {
-        return Some(name);
-    }
-    std::process::Command::new(bin)
-        .args(["-s", serial, "emu", "avd", "name"])
-        .output()
-        .ok()
-        .filter(|out| out.status.success())
-        .and_then(|out| {
-            let text = String::from_utf8_lossy(&out.stdout);
-            let mut lines = text.lines().map(str::trim).filter(|line| !line.is_empty());
-            let name = lines.next()?;
-            if name == "OK"
-                || !name
-                    .bytes()
-                    .all(|c| c.is_ascii_alphanumeric() || b"._-".contains(&c))
-            {
-                return None;
-            }
-            match (lines.next(), lines.next()) {
-                (None | Some("OK"), None) => Some(name.to_owned()),
-                _ => None,
-            }
-        })
+fn kept(listed: &str, keep: fn(&str) -> bool) -> Result<Vec<crate::AdbDevice>, AdbError> {
+    let devices = parse_devices_stdout(listed)?;
+    Ok(devices.into_iter().filter(|d| keep(&d.state)).collect())
 }
 
 #[cfg(test)]

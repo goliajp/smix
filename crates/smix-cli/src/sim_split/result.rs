@@ -4,6 +4,8 @@
 use crate::outcome::result::Outcome;
 use crate::outcome::{Device, Verified, changes, fields};
 
+use smix_driver::looked::Unverified;
+
 type Object = serde_json::Map<String, serde_json::Value>;
 
 /// The screen read before and after, and whether it reads as asked.
@@ -17,11 +19,11 @@ pub(super) struct Said {
 
 impl Said {
     /// The change was sent and the tasks do not read as asked.
-    pub(super) fn unread(before: Object, why: String) -> Self {
+    pub(super) fn not_split(before: Object, not: Unverified) -> Self {
         Self {
             before,
             after: None,
-            verified: Verified::No(why),
+            verified: not.into(),
         }
     }
 
@@ -59,6 +61,8 @@ pub(super) fn filled_by(package: &str) -> Object {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use smix_error::Cause;
+    use smix_runner_wire::ReadValue;
     use smix_simctl::registry::DeviceKind;
 
     fn device() -> Device {
@@ -82,19 +86,24 @@ mod tests {
         };
         let verdicts = [
             Verified::read_in_a_test(),
-            Verified::No("emulator-5998 did not split".into()),
-            Verified::No(String::new()),
+            Verified::differs(
+                Cause::Device,
+                ReadValue::of(serde_json::json!({ "split": false })),
+                "emulator-5998 did not split",
+            ),
+            Verified::unread(String::new()),
         ];
         let (mut built, mut as_asked) = (0, 0);
+        let mut seen = std::collections::BTreeMap::new();
         for device in devices() {
             for before in screens() {
                 for after in screens().into_iter().map(Some).chain([None]) {
                     for verified in &verdicts {
                         // a verdict added to the enum stops this compiling
                         match verified {
-                            Verified::Yes(_) | Verified::No(_) => {}
+                            Verified::Matched(_) | Verified::Unread(_) | Verified::Differs(_) => {}
                         }
-                        let yes = matches!(verified, Verified::Yes(_));
+                        let yes = matches!(verified, Verified::Matched(_));
                         let at = format!("{device:?} {before:?} {after:?} {verified:?}");
                         let said = Said {
                             before: before.clone(),
@@ -102,7 +111,8 @@ mod tests {
                             verified: verified.clone(),
                         };
                         let device = device.clone();
-                        held("sim split", yes, &at, || said.result(device));
+                        let outcome = held("sim split", yes, &at, || said.result(device));
+                        *seen.entry(outcome).or_insert(0) += 1;
                         built += 1;
                         as_asked += usize::from(yes);
                     }
@@ -112,22 +122,34 @@ mod tests {
         assert_eq!(screens().len(), 8);
         assert_eq!(built, 4 * 8 * 9 * 3);
         assert_eq!(as_asked, 4 * 8 * 9);
+        assert!(seen.contains_key(&Some("differs")), "{seen:?}");
+        assert!(seen.contains_key(&Some("matched")), "{seen:?}");
     }
 
     #[test]
     fn a_split_that_does_not_read_as_asked_has_no_after() {
-        let said = Said::unread(unsplit(), "emulator-5998 did not split".into());
+        let said = Said::not_split(
+            unsplit(),
+            Unverified::differs(
+                Cause::Device,
+                ReadValue::of(serde_json::json!({ "split": false })),
+                "emulator-5998 did not split",
+            ),
+        );
         let got = serde_json::to_value(said.result(device())).expect("a result serializes");
         assert_eq!(
             got,
             serde_json::json!({
-                "ok": true,
+                "ok": false,
+                "cause": "device",
                 "device": { "id": "emulator-5998", "kind": "emulator" },
                 "verb": "sim split",
                 "before": { "split": false },
                 "after": null,
                 "verified": false,
                 "why": "emulator-5998 did not split",
+                "readOutcome": "differs",
+                "read": { "split": false },
             })
         );
     }

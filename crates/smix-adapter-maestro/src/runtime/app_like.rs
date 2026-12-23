@@ -1,6 +1,11 @@
 //! The part of the SDK's `App` a flow drives, as a trait tests can stand in for.
 
 use super::*;
+use smix_driver::absence::{Gone, Look};
+use smix_sdk::lifecycle_read::{LaunchRead, Launched, StopRead};
+
+/// What typing into a field read back, or the failure it is.
+pub(crate) type Typed = Result<smix_sdk::TypedRead, ExpectationFailure>;
 
 /// Subset of [`smix_sdk::App`] needed by [`Adapter::run`]. The blanket
 /// impl below forwards 1:1 to the real `App`; mock impls in tests
@@ -15,14 +20,16 @@ pub trait AppLike: Send + Sync {
     /// what `rememberBounds` / `assertBoundsUnchanged` divide every box by.
     /// Mirrors [`App::pixels_per_point`].
     async fn pixels_per_point(&self) -> Result<f64, ExpectationFailure>;
-    /// Tap an element matched by selector. Mirrors [`App::tap`].
-    async fn tap(&self, selector: &Selector) -> Result<(), ExpectationFailure>;
+    /// Tap an element matched by selector, looking for it for `look_for`
+    /// first. Mirrors [`App::tap`].
+    async fn tap(&self, selector: &Selector, look_for: Duration) -> Result<(), ExpectationFailure>;
     /// Route tap via SDK [`App::tap_xcui`] (swift `/tap-by-id` →
     /// XCUIElement-anchored coord.tap). `Step::TapOn` calls this when
     /// the selector is `Selector::Id` and the id matches the SwiftUI
     /// modal dismiss whitelist (see `is_swiftui_modal_dismiss_id`),
-    /// keeping capability parity with the SDK self-path.
-    async fn tap_xcui(&self, id: &str) -> Result<(), ExpectationFailure>;
+    /// keeping capability parity with the SDK self-path. The runner looks
+    /// for the element for `look_for`, zero being one look.
+    async fn tap_xcui(&self, id: &str, look_for: Duration) -> Result<(), ExpectationFailure>;
     /// Tap with an explicit [`smix_sdk::TapMode`]. Mirrors
     /// [`App::tap_with_mode`]. Used by `tapOn: { dispatch: daemonProxy }`
     /// (XCTRunnerDaemonSession synthesize for stubborn RN Pressables).
@@ -49,20 +56,30 @@ pub trait AppLike: Send + Sync {
         locales: &[String],
     ) -> Result<Option<smix_sdk::OcrFrame>, ExpectationFailure>;
 
-    /// Find a selector's centroid as viewport-normalized
-    /// `(nx, ny)`. Mirrors [`App::find_norm_coord`].
-    async fn find_norm_coord(
-        &self,
-        selector: &Selector,
-    ) -> Result<Option<(f64, f64)>, ExpectationFailure>;
-
     /// Eval JS via fixture-side WKWebView bridge.
     async fn webview_eval(&self, js: &str) -> Result<serde_json::Value, ExpectationFailure>;
     /// Type text into the matched field. Mirrors [`App::fill`].
-    async fn fill(&self, selector: &Selector, text: &str) -> Result<(), ExpectationFailure>;
+    async fn fill(&self, selector: &Selector, text: &str, ask: &smix_sdk::TypedAsk) -> Typed;
     /// Put text in the matched field without the keyboard. Mirrors
     /// [`App::set_text`].
-    async fn set_text(&self, selector: &Selector, text: &str) -> Result<(), ExpectationFailure>;
+    async fn set_text(&self, selector: &Selector, text: &str, ask: &smix_sdk::TypedAsk) -> Typed;
+    /// Type into the field that took the focus at a place, tapping it first
+    /// unless `tap` says it was tapped. Mirrors [`App::fill_at`].
+    async fn fill_at(
+        &self,
+        point: (f64, f64),
+        text: &str,
+        ask: &smix_sdk::TypedAsk,
+        tap: smix_sdk::PlaceTap,
+    ) -> Typed;
+    /// [`AppLike::fill_at`] without the keyboard. Mirrors [`App::set_text_at`].
+    async fn set_text_at(
+        &self,
+        point: (f64, f64),
+        text: &str,
+        ask: &smix_sdk::TypedAsk,
+        tap: smix_sdk::PlaceTap,
+    ) -> Typed;
     /// Press a hardware / IME key. Mirrors [`App::press_key`].
     async fn press_key(&self, key: KeyName) -> Result<(), ExpectationFailure>;
     /// Press a key with modifiers held. Mirrors [`App::press_key_combo`].
@@ -99,10 +116,25 @@ pub trait AppLike: Send + Sync {
     async fn assert_visible(&self, selector: &Selector) -> Result<(), ExpectationFailure>;
     /// Boolean visibility probe. Mirrors [`App::find`].
     async fn find(&self, selector: &Selector) -> Result<bool, ExpectationFailure>;
+    /// One look that says whether the screen it read held the app. Mirrors
+    /// [`App::look`]; the default is a [`Self::find`] whose miss is read.
+    async fn look(&self, selector: &Selector) -> Result<Look, ExpectationFailure> {
+        self.find(selector).await.map(Look::from_found)
+    }
+    /// Wait until `selector` is not on a screen that was read. Mirrors
+    /// [`App::absent`]; the default waits on [`Self::look`].
+    async fn absent(
+        &self,
+        selector: &Selector,
+        bound: Duration,
+    ) -> Result<Gone, ExpectationFailure> {
+        smix_driver::absence::wait_with(selector, bound, || self.look(selector)).await
+    }
     /// Launch the app by bundle id. Mirrors [`App::launch`].
     async fn launch(&self, bundle_id: &str) -> Result<(), ExpectationFailure>;
-    /// Terminate the app by bundle id. Mirrors [`App::terminate`].
-    async fn terminate(&self, bundle_id: &str) -> Result<(), ExpectationFailure>;
+    /// End the app and read whether it has ended. Mirrors
+    /// [`App::stop_and_read`].
+    async fn stop_and_read(&self, bundle_id: &str) -> Result<StopRead, ExpectationFailure>;
     /// Atomic fresh launch with state/keychain wipe. Mirrors
     /// [`App::launch_fresh`](smix_sdk::App::launch_fresh). Returns the
     /// warnings the planner emitted (e.g. graceful fallback when
@@ -119,6 +151,11 @@ pub trait AppLike: Send + Sync {
     ) -> Result<Vec<String>, ExpectationFailure>;
     /// Open a URL / deep link. Mirrors [`App::open_url`].
     async fn open_url(&self, url: &str) -> Result<(), ExpectationFailure>;
+    /// Open the URL on which the app wipes its own data. A backend that can
+    /// reach a physical device asks for its opt-in first, as
+    /// [`App::reset_app_data_at`] does; it has no default, since one that
+    /// opened the URL would leave such a backend never asking.
+    async fn reset_app_data_at(&self, url: &str) -> Result<(), ExpectationFailure>;
     /// Deliver the APNs payload at `apns_json_path` to `bundle_id`.
     /// Mirrors [`App::send_push`]; a backend that cannot says so.
     async fn send_push(
@@ -141,16 +178,21 @@ pub trait AppLike: Send + Sync {
         popup_id: &str,
         button_id: &str,
     ) -> Result<bool, ExpectationFailure>;
-    /// Bring an already-installed bundle to foreground without
-    /// restart. Mirrors [`App::foreground`]. Used by `Step::LaunchApp`
+    /// Bring an already-installed bundle to foreground without restart, and
+    /// read whether it, or `front` when given, is in front. Mirrors
+    /// [`App::foreground_and_read`]. Used by `Step::LaunchApp`
     /// `stopApp=false` arm.
-    async fn foreground(&self, bundle_id: &str) -> Result<(), ExpectationFailure>;
-    /// Typed `launchApp` dispatch entry for the sub-parameter set. Mirrors
-    /// [`App::launch_app_with_options`].
-    async fn launch_app_with_options(
+    async fn foreground_and_read(
+        &self,
+        bundle_id: &str,
+        front: Option<&str>,
+    ) -> Result<LaunchRead, ExpectationFailure>;
+    /// Typed `launchApp` dispatch entry for the sub-parameter set, with its
+    /// read back. Mirrors [`App::launch_and_read`].
+    async fn launch_and_read(
         &self,
         opts: &LaunchAppOptions,
-    ) -> Result<Vec<String>, ExpectationFailure>;
+    ) -> Result<Launched, ExpectationFailure>;
     /// Swipe between two normalized coordinates. Mirrors
     /// [`App::swipe_at_coord`] escape hatch.
     async fn swipe_at_coord(
@@ -199,8 +241,6 @@ pub trait AppLike: Send + Sync {
     /// Viewport scroll one swipe in the given direction. Mirrors
     /// [`App::scroll_screen`].
     async fn scroll_screen(&self, direction: SwipeDirection) -> Result<(), ExpectationFailure>;
-    /// Assert selector is NOT visible. Mirrors [`App::assert_not_visible`].
-    async fn assert_not_visible(&self, selector: &Selector) -> Result<(), ExpectationFailure>;
     /// Dismiss the on-screen keyboard. Mirrors [`App::hide_keyboard`].
     async fn hide_keyboard(&self) -> Result<(), ExpectationFailure>;
     /// Capture a screenshot. Mirrors [`App::screenshot`].
@@ -240,6 +280,11 @@ pub trait AppLike: Send + Sync {
     async fn tree(&self) -> Result<smix_sdk::A11yNode, ExpectationFailure> {
         Err(cannot("AppLike::tree not implemented on this backend"))
     }
+    /// The tree a gesture's place is read from: on iOS, the SDK's asks a
+    /// read lost in transport again, as a find does.
+    async fn place_tree(&self) -> Result<smix_sdk::A11yNode, ExpectationFailure> {
+        self.tree().await
+    }
     /// Write a literal to device pasteboard.
     /// Mirrors [`App::set_clipboard`].
     async fn set_clipboard(&self, text: &str) -> Result<(), ExpectationFailure>;
@@ -250,7 +295,7 @@ pub trait AppLike: Send + Sync {
     async fn get_clipboard(&self) -> Result<String, ExpectationFailure>;
     /// Paste into focused field. `None` reads clipboard first.
     /// Mirrors [`App::paste_text`].
-    async fn paste_text(&self, text: Option<&str>) -> Result<(), ExpectationFailure>;
+    async fn paste_text(&self, text: Option<&str>, ask: &smix_sdk::TypedAsk) -> Typed;
     /// Copy matched element's text content to device pasteboard.
     /// Mirrors [`App::copy_text_from`].
     async fn copy_text_from(&self, selector: &Selector) -> Result<(), ExpectationFailure>;
@@ -269,11 +314,7 @@ pub trait AppLike: Send + Sync {
         _nx: f64,
         _ny: f64,
     ) -> Result<ScreenAtTouch, ExpectationFailure> {
-        Err(cannot(
-            "double_tap_at_coord: this App has no coordinate double-tap. \
-                      The verb resolved a place and there is nothing here to act on \
-                      it with.",
-        ))
+        Err(no_place_gesture("double_tap_at_coord", "double-tap"))
     }
     /// Long-press a place. Mirrors [`App::long_press_at_coord`].
     /// Defaulted for the same reason as [`AppLike::double_tap_at_coord`].
@@ -283,11 +324,7 @@ pub trait AppLike: Send + Sync {
         _ny: f64,
         _duration_ms: u64,
     ) -> Result<ScreenAtTouch, ExpectationFailure> {
-        Err(cannot(
-            "long_press_at_coord: this App has no coordinate long press. \
-                      The verb resolved a place and there is nothing here to act on \
-                      it with.",
-        ))
+        Err(no_place_gesture("long_press_at_coord", "long press"))
     }
     /// Tap one element several times, spaced on the event timeline.
     async fn tap_burst(
@@ -364,9 +401,8 @@ pub trait AppLike: Send + Sync {
     async fn start_recording(&self, path: &str) -> Result<(), ExpectationFailure>;
     /// Stop active recording. Mirrors [`App::stop_recording`].
     async fn stop_recording(&self) -> Result<(), ExpectationFailure>;
-    /// Visual regression assertion. Mirrors
-    /// [`App::assert_screenshot`]. Outcome distinguishes auto-record
-    /// (first run) from diff-matched (steady state).
+    /// Visual regression assertion. Mirrors [`App::assert_screenshot`]. Outcome
+    /// distinguishes auto-record (first run) from diff-matched (steady state).
     async fn assert_screenshot(
         &self,
         check: &smix_sdk::ScreenshotCheck<'_>,

@@ -136,6 +136,9 @@ expect("a call that asks the adb server, two functions down",
        run(adb_crate(ASKS, "AdbClient::new().live_devices()")), 1,
        ["crates/smix-adb/tests/t.rs: does not name ANDROID_ADB_SERVER_PORT: calls live_devices, which reaches adb",
         "crates/smix-adb/tests/t.rs: does not name ANDROID_HOME: calls live_devices, which reaches adb"])
+expect("source matcher patterns printed as data do not call adb",
+       run(adb_crate(ASKS, '("AdbClient::new(", ".live_devices(", "env_clear()", r#"adb_path()"#)')), 0,
+       ["clean"])
 expect("a call that asks the adb server, with the server's port alone",
        run(adb_crate(ASKS, 'AdbClient::new().live_devices(); set("ANDROID_ADB_SERVER_PORT")')), 1,
        ["does not name ANDROID_HOME: calls live_devices, which reaches adb"])
@@ -177,6 +180,9 @@ expect("a client built with the adb smix resolves",
 expect("a test that runs the adb smix resolves",
        run({"crates/a/tests/t.rs": test('Command::new(&smix_adb::adb_path().0).arg("devices").output()')}), 1,
        ["crates/a/tests/t.rs: does not name ANDROID_HOME: calls adb_path, which reaches adb"])
+expect("a function whose message names a server-asking function in words does not call it",
+       run(adb_crate(ASKS + 'pub fn judge() -> String {\n    "the rows (two) were not read".into()\n}\n',
+                     "smix_adb::judge()")), 0, ["clean"])
 expect("a call that does not ask the server",
        run(adb_crate(ASKS, "smix_adb::install()")), 0, ["clean"])
 expect("a smix-adb whose source names no server question",

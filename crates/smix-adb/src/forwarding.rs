@@ -1,7 +1,8 @@
 //! Blocking adb port forwards used during Android runner startup and shutdown.
 
-use std::io;
 use std::process::{Command, Output};
+
+use crate::bounded::{DEVICE_BOUND, SERVER_BOUND, Unfinished, output_within};
 
 pub(crate) fn endpoints(host: u16, device: u16) -> [String; 2] {
     [format!("tcp:{host}"), format!("tcp:{device}")]
@@ -16,10 +17,17 @@ fn command(serial: &str) -> Command {
 /// Forward a TCP port on the host to the given port on the device.
 pub fn install(serial: &str, host: u16, device: u16) -> Result<(), crate::ForwardError> {
     let [host, device] = endpoints(host, device);
-    let out = command(serial)
-        .args([&host, &device])
-        .output()
-        .map_err(crate::ForwardError::NotRun)?;
+    let out = match output_within(command(serial).args([&host, &device]), SERVER_BOUND) {
+        Ok(out) => out,
+        Err(Unfinished::NotRun(e)) => return Err(crate::ForwardError::NotRun(e)),
+        Err(Unfinished::TimedOut { after }) => {
+            return Err(crate::ForwardError::TimedOut {
+                host,
+                device,
+                after,
+            });
+        }
+    };
     if out.status.success() {
         return Ok(());
     }
@@ -31,17 +39,22 @@ pub fn install(serial: &str, host: u16, device: u16) -> Result<(), crate::Forwar
 }
 
 /// Read the forward list, including adb's exit status and stderr.
-pub fn list(serial: &str) -> io::Result<Output> {
-    command(serial).arg("--list").output()
+///
+/// # Errors
+///
+/// adb did not start, or did not answer in [`SERVER_BOUND`].
+pub fn list(serial: &str) -> Result<Output, Unfinished> {
+    output_within(command(serial).arg("--list"), SERVER_BOUND)
 }
 
 /// Remove the forward on the specified host port.
 pub fn remove(serial: &str, port: u16) -> Result<(), crate::NoAnswer> {
     let shown = format!("adb -s {serial} forward --remove tcp:{port}");
-    let out = command(serial)
-        .args(["--remove", &format!("tcp:{port}")])
-        .output()
-        .map_err(|e| crate::NoAnswer::not_run(&shown, &e))?;
+    let out = output_within(
+        command(serial).args(["--remove", &format!("tcp:{port}")]),
+        SERVER_BOUND,
+    )
+    .map_err(|e| crate::NoAnswer::unfinished(&shown, e))?;
     if out.status.success() {
         return Ok(());
     }
@@ -77,10 +90,14 @@ fn all_forwards() -> Result<String, String> {
     if let Ok(text) = crate::server::host_query("host:list-forward") {
         return Ok(text);
     }
-    let out = crate::std_command()?
-        .args(["forward", "--list"])
-        .output()
-        .map_err(|e| format!("`adb` could not be run: {e}"))?;
+    let out = output_within(
+        crate::std_command()?.args(["forward", "--list"]),
+        SERVER_BOUND,
+    )
+    .map_err(|why| match why {
+        Unfinished::NotRun(e) => format!("`adb` could not be run: {e}"),
+        ran_out @ Unfinished::TimedOut { .. } => format!("`adb forward --list` {ran_out}"),
+    })?;
     if !out.status.success() {
         return Err(format!(
             "`adb forward --list` exited {}",
@@ -114,6 +131,19 @@ pub enum ReverseError {
         /// Why it did not start.
         error: std::io::Error,
     },
+    /// adb had not ended when its time was up, and was ended.
+    #[error(
+        "adb -s {serial} reverse --remove tcp:{device_port} did not answer in {} s",
+        after.as_secs()
+    )]
+    TimedOut {
+        /// The device.
+        serial: String,
+        /// The route's port on the device.
+        device_port: u16,
+        /// The limit that passed.
+        after: std::time::Duration,
+    },
     /// adb exited in failure for a device it still has, with its words.
     #[error("adb -s {serial} reverse --remove tcp:{device_port} failed: {stderr}")]
     Refused {
@@ -133,15 +163,21 @@ pub enum ReverseError {
 /// Each place that gives up is its own [`ReverseError`].
 pub fn remove_reverse(serial: &str, device_port: u16) -> Result<ReverseRemoval, ReverseError> {
     let port = format!("tcp:{device_port}");
-    let out = crate::std_command()
-        .map_err(ReverseError::NoAdb)?
-        .args(["-s", serial, "reverse", "--remove", &port])
-        .output()
-        .map_err(|error| ReverseError::NotRun {
+    let mut adb = crate::std_command().map_err(ReverseError::NoAdb)?;
+    adb.args(["-s", serial, "reverse", "--remove", &port]);
+    // the route is the device's own, so its adbd is asked too
+    let out = output_within(&mut adb, DEVICE_BOUND).map_err(|why| match why {
+        Unfinished::NotRun(error) => ReverseError::NotRun {
             serial: serial.to_string(),
             device_port,
             error,
-        })?;
+        },
+        Unfinished::TimedOut { after } => ReverseError::TimedOut {
+            serial: serial.to_string(),
+            device_port,
+            after,
+        },
+    })?;
     if out.status.success() {
         return Ok(ReverseRemoval::Removed);
     }

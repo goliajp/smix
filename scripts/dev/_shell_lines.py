@@ -54,6 +54,7 @@ _RELEASE_STAGE = {
     '. "$ROOT/scripts/release/ship/verify.sh"': "ship/verify.sh",
     '. "$ROOT/scripts/release/ship/publish.sh"': "ship/publish.sh",
     '. "$SCRIPT_DIR/android-behaviour/cases.sh"': "android-behaviour/cases.sh",
+    '. "$SCRIPT_DIR/android-behaviour/a1-key-events.sh"': "android-behaviour/a1-key-events.sh",
 }
 
 

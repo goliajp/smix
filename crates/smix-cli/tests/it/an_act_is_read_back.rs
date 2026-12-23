@@ -8,43 +8,111 @@ use super::an_act_is_read_from_the_tree::adb_reading_stay_awake;
 use super::every_command_answers_in_json::EMULATOR;
 use super::plain_runner::{Answer, runner};
 use std::path::Path;
+use std::process::Output;
 
-pub(super) const RESULT_KEYS: [&str; 7] =
-    ["after", "before", "device", "ok", "verb", "verified", "why"];
+pub(super) const RESULT_KEYS: [&str; 8] = [
+    "after",
+    "before",
+    "device",
+    "ok",
+    "readOutcome",
+    "verb",
+    "verified",
+    "why",
+];
 
-/// The result `smix <args> --json` printed, having exited 0.
+/// The result `smix <args> --json` printed, having exited as what it read
+/// back says (see [`ended_as_read`]).
 pub(super) fn result_of(m: &Path, args: &[&str], port: u16) -> serde_json::Value {
     let port = port.to_string();
     let mut line = args.to_vec();
     line.extend(["--runner-port", &port, "--json"]);
     let out = smix(m, &line)
-        .env_remove("SMIX_RUNNER_PORT")
+        .env_remove("SMIX_DEVICE")
+        .output()
+        .expect("smix runs");
+    let what = format!("smix {}", line.join(" "));
+    let said = ended_as_read(&out, &what, "");
+    assert!(
+        said.get("verified").is_some(),
+        "`{what}` changes state and its result has no `verified`: {said}"
+    );
+    let mut keys = super::a_read_back_says_how_long_it_looked::result_keys(&said);
+    without_failure_keys(&mut keys, &said);
+    assert_eq!(keys, RESULT_KEYS, "`{what}`: {said}");
+    assert_eq!(said["verb"], args[0], "`{what}`: {said}");
+    said
+}
+
+/// The keys a failing `differs` has on every surface.
+pub(super) const FAILING_DIFFERS: [&str; 5] = ["ok", "cause", "readOutcome", "verb", "read"];
+
+/// The result `smix <args> --json` printed, having exited 1 because what
+/// it read back differs from what was asked: the five keys every surface
+/// gives such a failure, the value read, and the sentence beside it.
+pub(super) fn failed_result_of(m: &Path, args: &[&str], port: u16) -> serde_json::Value {
+    let port = port.to_string();
+    let mut line = args.to_vec();
+    line.extend(["--runner-port", &port, "--json"]);
+    let out = smix(m, &line)
         .env_remove("SMIX_DEVICE")
         .output()
         .expect("smix runs");
     let what = format!("smix {}", line.join(" "));
     assert_eq!(
         out.status.code(),
-        Some(0),
-        "`{what}` did what it was asked and did not exit 0: {}",
+        Some(1),
+        "`{what}` read otherwise and did not exit 1: {}",
         text(&out)
     );
     let said = object(&out, &what);
-    assert!(
-        said.get("verified").is_some(),
-        "`{what}` changes state and its result has no `verified`: {said}"
-    );
-    let mut keys: Vec<&str> = said
-        .as_object()
-        .expect("checked")
-        .keys()
-        .map(String::as_str)
-        .collect();
-    keys.sort_unstable();
+    fails_on_what_it_read(&said, args[0]);
+    let mut keys = super::a_read_back_says_how_long_it_looked::result_keys(&said);
+    without_failure_keys(&mut keys, &said);
     assert_eq!(keys, RESULT_KEYS, "`{what}`: {said}");
-    assert_eq!(said["ok"], true, "`{what}`: {said}");
-    assert_eq!(said["verb"], args[0], "`{what}`: {said}");
     said
+}
+
+/// What `out` printed, having exited 1 exactly where what it read back
+/// differs and no switch accepted that, and 0 with `ok` everywhere else;
+/// `aside` follows the transcript when the exit code is the other one.
+pub(super) fn ended_as_read(out: &Output, what: &str, aside: &str) -> serde_json::Value {
+    let said = object(out, what);
+    let fails = said["readOutcome"] == "differs" && said.get("allowedBy").is_none();
+    assert_eq!(
+        out.status.code(),
+        Some(i32::from(fails)),
+        "`{what}` did not end as what it read says: {}{aside}",
+        text(out)
+    );
+    match said["verb"].as_str() {
+        Some(verb) if fails => fails_on_what_it_read(&said, verb),
+        _ => assert_eq!(said["ok"], true, "`{what}`: {said}"),
+    }
+    said
+}
+
+/// `keys` without the two a failing `differs` adds to a result.
+pub(super) fn without_failure_keys(keys: &mut Vec<&str>, said: &serde_json::Value) {
+    if said["ok"] == false {
+        keys.retain(|key| !["cause", "read"].contains(key));
+    }
+}
+
+/// What `verb` printed fails on a reading that differs.
+pub(super) fn fails_on_what_it_read(said: &serde_json::Value, verb: &str) {
+    for key in FAILING_DIFFERS {
+        assert!(said.get(key).is_some(), "{key}: {said}");
+    }
+    assert_eq!(said["ok"], false, "{said}");
+    assert_ne!(said["cause"], "unknown", "{said}");
+    assert_eq!(said["readOutcome"], "differs", "{said}");
+    assert_eq!(said["verb"], verb, "{said}");
+    assert!(!said["read"].is_null(), "{said}");
+    assert!(
+        said["why"].as_str().is_some_and(|why| !why.is_empty()),
+        "{said}"
+    );
 }
 
 pub(super) fn ok() -> Answer {
@@ -133,7 +201,6 @@ fn a_command_addressed_by_port_names_the_device_whose_runner_is_on_it() {
         .env("PATH", path)
         .env("ANDROID_HOME", &sdk)
         .env_remove("ANDROID_SDK_ROOT")
-        .env_remove("SMIX_RUNNER_PORT")
         .env_remove("SMIX_DEVICE")
         .env("HOME", &m)
         .current_dir(bin.path())
@@ -198,24 +265,27 @@ fn the_back_key_is_read_back() {
     std::fs::remove_dir_all(&m).unwrap();
 }
 
-/// What the Android runner answers a resize with: the size the window reads
-/// back at in dp, and whether that is, to the pixel, the size it set.
+/// What the Android runner answers to a resize: a window it did not find
+/// staying is at the same bounds at its last two looks.
 pub(super) fn window(ok: bool, width: u32, height: u32) -> Answer {
-    Answer::new(
-        "200 OK",
-        serde_json::json!({ "ok": ok, "widthDp": width, "heightDp": height }).to_string(),
-    )
+    let previous = serde_json::json!({ "widthDp": width, "heightDp": height, "sameBounds": true });
+    let mut answer = serde_json::json!({ "ok": ok, "widthDp": width, "heightDp": height });
+    if !ok {
+        answer["previous"] = previous;
+    }
+    Answer::new("200 OK", answer.to_string())
 }
 
-/// The window was resized and reads back at another size: the command did
-/// what it was asked, and says what it read instead.
+/// The window was resized and reads back at another size: the command
+/// fails, and says what it read instead.
 #[test]
-fn a_value_that_reads_back_different_is_not_verified_and_not_a_failure() {
+fn a_value_that_reads_back_different_is_not_verified_and_fails() {
     let m = machine("differs");
     let args = ["window-size", "1024x768", "--platform", "android"];
     let (port, _) = runner(&[("/window-size", window(false, 800, 600))], ok());
     let said = result_of(&m, &args, port);
     assert_eq!(said["verified"], false, "{said}");
+    fails_on_what_it_read(&said, "window-size");
     let why = said["why"].as_str().expect("a reason");
     assert!(
         why.contains("800x600"),
@@ -223,7 +293,7 @@ fn a_value_that_reads_back_different_is_not_verified_and_not_a_failure() {
     );
     assert_eq!(
         said["after"],
-        serde_json::json!({ "widthDp": 800, "heightDp": 600 }),
+        serde_json::json!({ "widthDp": 800, "heightDp": 600, "read": "runner-set-value" }),
         "{said}"
     );
 
@@ -233,7 +303,7 @@ fn a_value_that_reads_back_different_is_not_verified_and_not_a_failure() {
     assert!(said["why"].is_null(), "{said}");
     assert_eq!(
         said["after"],
-        serde_json::json!({ "widthDp": 1024, "heightDp": 768 }),
+        serde_json::json!({ "widthDp": 1024, "heightDp": 768, "read": "runner-set-value" }),
         "{said}"
     );
 
@@ -241,11 +311,18 @@ fn a_value_that_reads_back_different_is_not_verified_and_not_a_failure() {
     let (port, _) = runner(&[("/window-size", window(false, 1024, 768))], ok());
     let said = result_of(&m, &args, port);
     assert_eq!(said["verified"], false, "{said}");
+    fails_on_what_it_read(&said, "window-size");
     let why = said["why"].as_str().expect("a reason");
     assert!(
         why.contains("pixel"),
         "the reason does not say the sizes differ in pixels: {why}"
     );
+
+    // a runner that says nothing of its look before the last is not judged
+    let once = r#"{"ok":false,"widthDp":800,"heightDp":600}"#;
+    let (port, _) = runner(&[("/window-size", Answer::new("200 OK", once))], ok());
+    let said = result_of(&m, &args, port);
+    assert_eq!(said["readOutcome"], "unread", "{said}");
     std::fs::remove_dir_all(&m).unwrap();
 }
 

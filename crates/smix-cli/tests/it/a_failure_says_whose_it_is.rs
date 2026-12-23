@@ -14,7 +14,9 @@ use super::a_json_answer_is_one_object::object;
 use super::a_scope_is_taken_in_turn::{machine, smix, text};
 use super::a_simulator_change_is_read_back::{SIMULATOR, simulator};
 use super::an_act_refused_prints_the_failure_shape::{FAILURE_KEYS, dispatched_by, line_for};
-use super::every_command_answers_in_json::EMULATOR;
+use super::runner_command_lines::{Paths, Placed, placed};
+use super::side_by_side::side_by_side;
+use std::ffi::OsStr;
 use std::path::Path;
 use std::process::Output;
 
@@ -85,15 +87,14 @@ pub(super) fn lines_that_ask_a_runner() -> Vec<&'static [&'static str]> {
 
 /// Every such command, sent to the port `at` gives, exits 6 with the one
 /// failure of a runner that never answered. Returns how many were sent.
-pub(super) fn each_is_exit_6_at<P: AsRef<std::ffi::OsStr>>(m: &Path, at: impl Fn() -> P) -> usize {
-    let mut walked = 0;
-    for args in lines_that_ask_a_runner() {
+pub(super) fn each_is_exit_6_at<P: AsRef<OsStr>>(tag: &str, at: impl Fn() -> P + Sync) -> usize {
+    let each = side_by_side(&lines_that_ask_a_runner(), |args| {
+        let m = machine(tag);
         let port = at();
         let port = port.as_ref().to_str().expect("a port is digits");
         let mut line = args.to_vec();
         line.extend(["--runner-port", port, "--json"]);
-        let out = smix(m, &line)
-            .env_remove("SMIX_RUNNER_PORT")
+        let out = smix(&m, &line)
             .env_remove("SMIX_DEVICE")
             .output()
             .expect("smix runs");
@@ -114,17 +115,14 @@ pub(super) fn each_is_exit_6_at<P: AsRef<std::ffi::OsStr>>(m: &Path, at: impl Fn
             "`{what}`: {}",
             text(&out)
         );
-        walked += 1;
-    }
-    walked
+    });
+    each.len()
 }
 
 #[test]
 fn no_runner_answering_is_one_code_and_one_cause_from_every_command_that_needs_one() {
-    let m = machine("no-runner");
-    let walked = each_is_exit_6_at(&m, super::nobody_listens::nobody_listens);
-    assert_eq!(walked, 18);
-    std::fs::remove_dir_all(&m).unwrap();
+    let walked = each_is_exit_6_at("no-runner", super::nobody_listens::nobody_listens);
+    assert_eq!(walked, 19);
 }
 
 /// A runner that answers and refuses is not a runner that did not answer.
@@ -151,7 +149,6 @@ fn a_runner_that_answered_with_a_refusal_is_a_failure_and_not_a_missing_runner()
             "--json",
         ],
     )
-    .env_remove("SMIX_RUNNER_PORT")
     .env_remove("SMIX_DEVICE")
     .output()
     .expect("smix runs");
@@ -291,7 +288,6 @@ fn run_flow(m: &Path, dir: &Path, flow: &str) -> Output {
     )
     .current_dir(dir)
     .env_remove("SMIX_DEVICE")
-    .env_remove("SMIX_RUNNER_PORT")
     .output()
     .unwrap()
 }
@@ -393,7 +389,7 @@ pub(super) struct Walked {
 /// Whether the commands of `file` ask `/health` before anything else:
 /// only the flow runner does, through the SDK's connect, and a file hands
 /// its port to it by naming its crate.
-fn asks_health_first(file: &str) -> bool {
+pub(super) fn asks_health_first(file: &str) -> bool {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("src").join(file);
     let body = std::fs::read_to_string(&path).expect("a source file reads");
     body.contains("smix_adapter_maestro")
@@ -458,57 +454,23 @@ pub(super) fn each_other_command_is_exit_6_at<P: AsRef<std::ffi::OsStr>>(
         by_name: 0,
         asks_nothing: 0,
     };
+    let paths = Paths {
+        out: &out,
+        baseline: &baseline,
+        flow: &flow,
+        shot: &shot,
+    };
     for (file, sites) in files_that_resolve_a_runner_port() {
-        let lines: Vec<Vec<&str>> = match file.as_str() {
-            // walked by name, and held to the whole failure, above
-            "cmd/act.rs" | "cmd/screen.rs" => {
+        let lines = match placed(&file, &paths) {
+            Placed::ByName => {
                 walked.by_name += 1;
                 continue;
             }
-            // these start, stop or look for a runner and ask it for nothing
-            // the command is for: `doctor` reports a runner that is not up
-            // as a finding, `diagnostic dump` prints what this side holds
-            // and warns, `down`, `capsule` and `runner cycle` / `supervise`
-            // end or start one
-            "main.rs" | "cmd/diagnostic.rs" | "cmd/machine.rs" | "cmd/capsule.rs"
-            | "cmd/runner.rs" => {
+            Placed::AsksNothing => {
                 walked.asks_nothing += 1;
                 continue;
             }
-            // a phone devicectl cannot capture is seen through its runner
-            "cmd/sim_io.rs" => vec![vec!["sim", "screenshot", "--device", "phone", &shot]],
-            "cmd/authoring.rs" => vec![
-                vec!["authoring", "suggest", "Sign In"],
-                vec!["authoring", "capture-tree", &out],
-                vec!["authoring", "capture-taps", "--output", &out],
-                vec!["authoring", "diff-tree", &baseline],
-                vec!["authoring", "sample-tree", &out, "--duration-ms", "300"],
-            ],
-            // a simulator: an emulator is laid through its console first
-            "orientation_cmd.rs" => vec![vec![
-                "sim",
-                "orientation",
-                "landscape",
-                "--device",
-                SIMULATOR,
-            ]],
-            "notification_cmd.rs" => vec![vec![
-                "sim",
-                "notification",
-                "tap",
-                "--device",
-                EMULATOR,
-                "--app",
-                APP,
-                "--title",
-                "Order",
-            ]],
-            "cmd/run/batch.rs" => vec![vec!["run", "--platform", "android", &flow]],
-            other => panic!(
-                "{other} resolves a runner port and this test does not say whether its \
-                 commands ask that runner for anything: give it a command line, so it is \
-                 held to the code too"
-            ),
+            Placed::Sent(lines) => lines,
         };
         // a way to a runner's port with no command line here
         assert_eq!(lines.len(), sites, "{file}: {lines:?}");
@@ -523,11 +485,7 @@ pub(super) fn each_other_command_is_exit_6_at<P: AsRef<std::ffi::OsStr>>(
             } else {
                 &host
             };
-            let o = on
-                .command(&line)
-                .env_remove("SMIX_RUNNER_PORT")
-                .output()
-                .expect("smix runs");
+            let o = on.command(&line).output().expect("smix runs");
             assert_eq!(o.status.code(), Some(NO_RUNNER), "{line:?}: {}", text(&o));
             // the object says whose failure it is, the same from each of them
             let stdout = String::from_utf8_lossy(&o.stdout);

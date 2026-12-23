@@ -21,25 +21,14 @@ extension SmixRunnerServer {
     // handling its first notification at 14:40:45.75). This waits until
     // XCUITest sees it in front, and forgets anything recorded about it
     // not running.
-    // OK MEANS: reading — says which state XCUITest sees the app in, after waiting for it to be in front; nothing on the device was touched.
+    // OK MEANS: reading — says which state XCUITest sees `front` in (`bundleId` when no `front` is sent), naming it in `of`, after waiting for it to be in front; nothing on the device was touched.
     // LONGEST WAIT /app/launched: 5000 ms — XCUIApplication.wait(for: .runningForeground)
     await server.appendRoute("POST /app/launched") { request in
       let body: Data
       do { body = try await request.bodyData }
       catch { return SessionRoute.badRequest(reason: "failed to read body: \(error)") }
-      guard
-        let root = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
-        let bundleId = root["bundleId"] as? String, !bundleId.isEmpty
-      else {
-        return SessionRoute.badRequest(reason: "expected {\"bundleId\": \"<id>\"}")
-      }
-      if let cache = Self.currentAppAliveCache {
-        await cache.markAlive(bundleId: bundleId)
-      }
-      let seen = await Self.currentAppRunningWaiter?(bundleId, 5) ?? "not-asked"
-      return HTTPResponse(
-        statusCode: .ok, headers: [.contentType: "application/json"],
-        body: Data(#"{"ok":true,"seen":"\#(seen)"}"#.utf8))
+      return await AppLaunchedRoute.answer(
+        body, alive: Self.currentAppAliveCache, waiter: Self.currentAppRunningWaiter)
     }
 
     // OK MEANS: bookkeeping — a session record was opened; the app it names is activated by the steps that follow, not by this.

@@ -228,7 +228,8 @@ pub async fn ask_with_attachments(
     cmd.args(claude_argv(&prompt, attachments, cfg))
         // Timing out only drops the future — without this the judge keeps
         // running, outliving the step that gave up on it.
-        .kill_on_drop(true);
+        .kill_on_drop(true)
+        .stdin(std::process::Stdio::null());
 
     let output =
         match tokio::time::timeout(Duration::from_secs(cfg.timeout_secs), cmd.output()).await {

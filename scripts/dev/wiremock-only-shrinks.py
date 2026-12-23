@@ -22,7 +22,7 @@ import sys
 
 LINES = 52
 MANIFESTS = 5
-SERVERS = 108
+SERVERS = 107
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 DECLARES = re.compile(r"^\s*(?:wiremock\s*[=.]|\[(?:dev-|build-)?dependencies\.wiremock\])", re.M)

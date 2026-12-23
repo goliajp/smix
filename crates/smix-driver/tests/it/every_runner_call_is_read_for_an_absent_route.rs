@@ -33,7 +33,7 @@ const MAKES_NO_FAILURE: [(&str, &str, &str, &str); 7] = [
         "a second opinion; unread, the first stands",
     ),
     (
-        "ios_driver/input.rs",
+        "ios_driver/input/reads.rs",
         "webview_eval",
         "webview_eval",
         "the app's own bridge, not a runner route",
@@ -209,7 +209,17 @@ fn every_call_on_the_runner_client_is_read_handed_back_or_named() {
         "a runner call whose error is not read for a runner without the route"
     );
     assert_eq!(named, [1; MAKES_NO_FAILURE.len()], "each named call, once");
-    assert_eq!((read, handed_back), (62, 20));
+    // the binding's input_text reads its error where it used to hand it back:
+    // its answer is judged before it is returned
+    // Android clear and fill now use the same call to tap before typing
+    // the binding's fill reads what the runner is, then fills in one request or
+    // clears and types in two
+    // an Android fill at a place makes its own tap, which asks for a note
+    // an Android turn reads its answer through the driver's own turn, and
+    // the iOS turn that read nothing back is gone
+    // the binding's tap by id reads its error: what the last look saw is
+    // judged before it answers
+    assert_eq!((read, handed_back), (66, 18));
 }
 
 /// Runner errors put into a result as words, where the call they came from
@@ -217,10 +227,11 @@ fn every_call_on_the_runner_client_is_read_handed_back_or_named() {
 /// failure.
 const SAID_IN_A_RESULT: [(&str, &str, &str); 1] = [(
     "ios_driver/keys.rs",
-    "AfterKey::Unread(e.to_string())",
-    "the key is already down when the keyboard is read again, so a read that \
-     fails is said in the result's `why` and the press is not reported as failed; \
-     a runner without `/keyboard-state` answers `Ok(None)` and never reaches here",
+    "AfterKey::Unread(why)",
+    "the key is already down when the keyboard is read again until the focus moves, \
+     so a read that fails ends the looking, is said in the result's `why` and the \
+     press is not reported as failed; a runner without `/keyboard-state` answers \
+     `Ok(None)`, which the looking turns into a sentence of this crate's own",
 )];
 
 /// The scan above sees calls on the runner client; a runner error that a
@@ -263,5 +274,9 @@ fn every_runner_error_said_in_a_result_is_named() {
         "a runner error said in a result and not named"
     );
     assert_eq!(named, [1; SAID_IN_A_RESULT.len()], "each named one, once");
-    assert_eq!(own, 1, "the sentence for a runner without the route");
+    // the sentence for a runner without the route is the looking's own read error
+    assert_eq!(
+        own, 0,
+        "a sentence of this crate's own put in AfterKey::Unread"
+    );
 }

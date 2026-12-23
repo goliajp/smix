@@ -328,8 +328,9 @@ pub enum Selector {
     /// Compared to `Selector::Anchor` (spatial-relation chain — "find a
     /// node near/below/leftOf `<anchor>`"), `AnchorRelative` is an escape
     /// hatch family (sibling to `tap_at_coord`) — the target itself
-    /// has no a11y form, only the anchor does. Adapter dispatches directly
-    /// (find_norm_coord(anchor) → tap_at_coord), bypassing resolver.
+    /// has no a11y form, only the anchor does. The anchor is read through
+    /// `smix_driver::locate_for` and the shifted point tapped with
+    /// tap_at_coord, bypassing the resolver for the anchored form.
     AnchorRelative {
         /// Anchor selector — any other Selector form (Id / Text / Role /
         /// LocalizedText / etc.). Must resolve to exactly one node;

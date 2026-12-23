@@ -4,6 +4,7 @@ import android.content.ContentProvider
 import android.content.ContentValues
 import android.database.Cursor
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 
 /**
@@ -44,11 +45,17 @@ class SmixProbeProvider : ContentProvider() {
     private fun callerAllowed(): Boolean =
         isAllowedCaller(callingPackage, context?.packageName)
 
+    /** Why there is no answer, in the probe's own words. What the app's code
+     * threw is named by its class: its message can quote the screen. */
+    private fun Bundle.noTree(why: String) {
+        putString(KEY_ERROR, why)
+        putString(KEY_REASON, why)
+    }
+
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle =
         Bundle().apply {
             if (!callerAllowed()) {
-                putString(
-                    KEY_ERROR,
+                noTree(
                     "smix probe refuses ${callingPackage ?: "an unnamed caller"}: " +
                         "it answers the host app, its instrumentation, and adb, " +
                         "and this is none of them",
@@ -72,9 +79,8 @@ class SmixProbeProvider : ContentProvider() {
                         putInt("screenH", read.value.screenH)
                     }
                     is MainThread.Ran.Threw ->
-                        putString(KEY_ERROR, "the probe could not read the tree: ${read.error}")
-                    MainThread.Ran.Busy -> putString(
-                        KEY_ERROR,
+                        noTree("the probe could not read the tree: ${read.error.javaClass.name}")
+                    MainThread.Ran.Busy -> noTree(
                         "the app's main thread did not take the probe's read in time, and " +
                             "the screen has changed since the last one it took",
                     )
@@ -108,6 +114,7 @@ class SmixProbeProvider : ContentProvider() {
                     putString(KEY_VERSION, PROBE_WIRE_VERSION)
                     putString(KEY_LIBRARY, BuildConfig.SMIX_VERSION)
                     putInt(KEY_ROOTS, SemanticsProbe.rootCount())
+                    virtualNodesUnread(Build.VERSION.SDK_INT)?.let { putString(KEY_UNREAD, it) }
                 }
                 // Naming the method back is what lets a caller tell "this
                 // probe is older than you" from "this probe is broken".
@@ -168,8 +175,18 @@ class SmixProbeProvider : ContentProvider() {
         const val KEY_SAMPLE_LATE_MS = "sampleLateMs"
         const val KEY_FRAMES_PENDING = "framesPending"
         const val KEY_ERROR = "error"
+
+        /**
+         * The same words as [KEY_ERROR]. A probe from before this key could
+         * put what the app's code threw, message and all, under that one, so
+         * a runner passes on only what it finds here.
+         */
+        const val KEY_REASON = "reason"
         const val KEY_WINDOW_IDS = "windowIds"
         const val KEY_LIBRARY = "library"
+
+        /** What is on the screen and missing from the tree on this device, when something is. */
+        const val KEY_UNREAD = "unread"
 
         /**
          * How long a tree read waits for the app's main thread before

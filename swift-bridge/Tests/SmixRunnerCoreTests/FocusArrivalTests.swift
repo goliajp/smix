@@ -105,7 +105,7 @@ final class FocusArrivalTests: XCTestCase {
   func testAFillRefusedAfterTheBudgetCarriesWhatWasSeen() {
     XCTAssertEqual(
       FillFocusPolicy.decide(
-        dispatch: .auto, isFocusedSelector: true,
+        dispatch: .a11y, isFocusedSelector: true,
         looks: [look(0.0), look(1.0), look(2.1)], budget: FocusArrival.fillBudget),
       .refuse(saw: "nothing took keyboard focus and no keyboard came up in 3 looks over 2.1 s"))
   }

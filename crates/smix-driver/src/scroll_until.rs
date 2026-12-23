@@ -22,6 +22,9 @@ use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
 use smix_selector_resolver::{ResolverContext, resolve_selector_compiled};
 use std::time::Duration;
 
+mod failure;
+use failure::not_reached;
+
 use crate::{Driver, OCR_RECOGNITION_LEVEL, ocr_locales};
 
 /// What a scroll-until-visible asks for, and how long it may take.
@@ -213,6 +216,7 @@ pub(crate) async fn run<E: Eyes>(
                 Verdict::Reached => match previous {
                     Some(p) if same_place(p, b) => return Ok(()),
                     Some(_) => Last::Moving,
+                    None if until.timeout.is_zero() => return Ok(()),
                     None => Last::SeenOnce,
                 },
                 Verdict::Recenter => {
@@ -375,62 +379,6 @@ fn ocr_texts(selector: &Selector) -> Vec<(&str, &[String])> {
     }
 }
 
-#[allow(
-    clippy::too_many_arguments,
-    reason = "The failure reports the selector, observed screen, elapsed time and final scroll state"
-)] // one failure, built from everything the loop knew
-fn not_reached(
-    selector: &Selector,
-    direction: SwipeDirection,
-    until: &ScrollUntil,
-    swipes: u32,
-    spent: Duration,
-    looked: Looked,
-    last: Last,
-    visible: ScreenFacts,
-) -> ExpectationFailure {
-    let last = match last {
-        // In place, and not where the look before found it: the content
-        // had not stopped, and a tap into it would be spent stopping it.
-        Last::Moving => {
-            "it was in view and still moving: the last two looks found it in different places".to_string()
-        }
-        Last::SeenOnce => {
-            "the last look saw it in view once, after the limit, with no time left to look again and see it had stopped"
-                .to_string()
-        }
-        Last::Short(share) => format!(
-            "the last look saw {:.0}% of it, and {:.0}% was asked for",
-            share * 100.0,
-            until.reach.visibility * 100.0
-        ),
-        Last::NotSeen => "the last look did not see it".to_string(),
-    };
-    let each = looked.total.as_secs_f64() / f64::from(looked.count.max(1));
-    let target = crate::miss_target::asked(selector);
-    let suggestions =
-        smix_selector_resolver::failure::suggestions_for(target.as_ref(), &visible.elements);
-    ExpectationFailure::new(
-        FailureInit {
-            code: Some(FailureCode::ElementNotFound),
-            message: format!(
-                "scroll({}, '{}'): not reached after {} swipes in {:.1} s (limit {:.1} s; {} looks at the screen, {:.1} s each); {last}",
-                describe_selector(selector),
-                direction,
-                swipes,
-                spent.as_secs_f64(),
-                until.timeout.as_secs_f64(),
-                looked.count,
-                each,
-            ),
-            selector: Some(selector.clone()),
-            suggestions,
-            ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
-        }
-        .with_screen(visible),
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -440,12 +388,14 @@ mod tests {
     struct Scripted {
         looks: Vec<Result<Option<NormBox>, ExpectationFailure>>,
         swipes: u32,
+        reads: u32,
         bar: f64,
     }
 
     #[async_trait]
     impl Eyes for Scripted {
         async fn look(&mut self) -> Result<Look, ExpectationFailure> {
+            self.reads += 1;
             let next = if self.looks.len() > 1 {
                 self.looks.remove(0)
             } else {
@@ -687,10 +637,65 @@ mod tests {
         let mut eyes = Scripted {
             looks,
             swipes: 0,
+            reads: 0,
             bar,
         };
         let r = run(&mut eyes, &sel(), SwipeDirection::Down, &until).await;
         (r, eyes.swipes)
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_zero_scroll_bound_reads_once_without_swiping() {
+        for (seen, expected) in [
+            (Some(nb(0.20, 0.10)), None),
+            (Some(nb(0.95, 0.10)), Some("saw 50% of it")),
+            (None, Some("did not see it")),
+        ] {
+            let mut eyes = Scripted {
+                looks: vec![Ok(seen)],
+                swipes: 0,
+                reads: 0,
+                bar: 0.0,
+            };
+            let until = ScrollUntil {
+                timeout: Duration::ZERO,
+                ..ScrollUntil::default()
+            };
+            let result = run(&mut eyes, &sel(), SwipeDirection::Down, &until).await;
+            assert_eq!((eyes.reads, eyes.swipes), (1, 0), "{result:?}");
+            match expected {
+                None => result.expect("already wholly in view"),
+                Some(words) => {
+                    let failed = result.expect_err("the target was not wholly in view");
+                    assert_eq!(failed.code, FailureCode::ElementNotFound);
+                    assert!(failed.message.contains(words), "{}", failed.message);
+                    assert!(
+                        failed.message.contains("looked once and did not swipe"),
+                        "{}",
+                        failed.message
+                    );
+                }
+            }
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_nonzero_scroll_bound_checks_whether_the_target_stopped() {
+        let mut eyes = Scripted {
+            looks: vec![Ok(Some(nb(0.2, 0.1)))],
+            swipes: 0,
+            reads: 0,
+            bar: 0.0,
+        };
+        run(
+            &mut eyes,
+            &sel(),
+            SwipeDirection::Down,
+            &ScrollUntil::default(),
+        )
+        .await
+        .expect("the target was steady");
+        assert_eq!((eyes.reads, eyes.swipes), (2, 0));
     }
 
     #[tokio::test(start_paused = true)]

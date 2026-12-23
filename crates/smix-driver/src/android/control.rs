@@ -54,6 +54,16 @@ impl Driver for AndroidDriver {
         Ok(resolve_selector(&tree, selector).is_some())
     }
 
+    /// One `/tree`, as `find`; the reading is asked only when nothing
+    /// resolved, so a look that finds its target costs what `find` does.
+    async fn look(&self, selector: &Selector) -> Result<crate::absence::Look, ExpectationFailure> {
+        let tree = self.tree(None).await?;
+        if resolve_selector(&tree, selector).is_some() {
+            return Ok(crate::absence::Look::Seen);
+        }
+        Ok(crate::absence::Look::missing_from(&tree))
+    }
+
     async fn find_one(
         &self,
         selector: &Selector,
@@ -80,17 +90,7 @@ impl Driver for AndroidDriver {
         selector: &Selector,
     ) -> Result<Option<(f64, f64)>, ExpectationFailure> {
         let tree = self.tree(None).await?;
-        match resolve_to_norm_coord(&tree, selector) {
-            Ok(coord) => Ok(Some(coord)),
-            Err(HostResolveError::NotFound | HostResolveError::EmptyMatchedFrame) => Ok(None),
-            Err(HostResolveError::UnknownAppFrame) => Err(ExpectationFailure::new(FailureInit {
-                code: Some(FailureCode::DriverError),
-                message: "AndroidDriver::find_norm_coord: tree bounds w/h ≤ 0 (unknown app frame)"
-                    .into(),
-                ..FailureInit::caused_by(smix_error::Cause::Unknown)
-            })),
-            Err(HostResolveError::CentroidOutOfFrame { .. }) => Ok(None),
-        }
+        AndroidDriver::norm_coord_on(&tree, selector)
     }
 
     async fn find_text_by_ocr(
@@ -99,32 +99,7 @@ impl Driver for AndroidDriver {
         locales: &[String],
         recognition_level: &str,
     ) -> Result<Option<OcrFrame>, ExpectationFailure> {
-        // Google ML Kit Text Recognition, Latin script package. The
-        // Kotlin route reads `locales` and ignores it, which is fine
-        // while every caller sends none and wrong the moment one can
-        // send some: a Chinese needle would be read by a Latin
-        // recogniser and come back "no matching text" — a sentence
-        // about the screen when the truth is about the recogniser.
-        if let Some(tag) = crate::latin_script_only(locales) {
-            return Err(ExpectationFailure::new(FailureInit {
-                code: Some(FailureCode::DriverError),
-                message: format!(
-                    "ocrText locale `{tag}` needs a script this Android runner \
-                     cannot read: it ships ML Kit's Latin package, so Chinese, \
-                     Japanese, Korean and Cyrillic are not available here. Name \
-                     the element from the accessibility tree instead — Android's \
-                     is usually richer than iOS's — or drive this check on iOS"
-                ),
-                ..FailureInit::caused_by(smix_error::Cause::Flow)
-            }));
-        }
-        self.told(
-            "find_text_by_ocr",
-            self.runner
-                .find_text_by_ocr(text, locales, recognition_level)
-                .await,
-        )
-        .await
+        self.ocr_find(text, locales, recognition_level).await
     }
 
     async fn system_popups(
@@ -162,14 +137,13 @@ impl Driver for AndroidDriver {
         self.wait_for_inner(selector, timeout, include).await
     }
 
-    // === Act ===
-
-    async fn tap(
+    async fn tap_for(
         &self,
         selector: &Selector,
         include: Option<IncludeScope>,
+        look_for: Duration,
     ) -> Result<crate::ActOutcome, ExpectationFailure> {
-        self.tap_inner(selector, include).await
+        self.tap_inner(selector, include, look_for).await
     }
 
     /// Found once — read and held still, as a tap is — then touched
@@ -186,8 +160,9 @@ impl Driver for AndroidDriver {
         interval_ms: Option<u32>,
         hold_ms: Option<u32>,
         include: Option<IncludeScope>,
+        look_for: Duration,
     ) -> Result<(), ExpectationFailure> {
-        self.tap_burst_inner(selector, times, interval_ms, hold_ms, include)
+        self.tap_burst_inner(selector, times, interval_ms, hold_ms, include, look_for)
             .await
     }
 
@@ -196,6 +171,7 @@ impl Driver for AndroidDriver {
         _selector: &Selector,
         _mode: TapMode,
         _include: Option<IncludeScope>,
+        _look_for: Duration,
     ) -> Result<(), ExpectationFailure> {
         Err(dispatch_unsupported_err())
     }
@@ -225,13 +201,19 @@ impl Driver for AndroidDriver {
         self.tap_at_point(nx, ny).await
     }
 
-    async fn tap_by_id(&self, id: &str) -> Result<(), ExpectationFailure> {
-        // POST /tap-by-id with {id}. Kotlin side finds
+    async fn tap_by_id(&self, id: &str, look_for: Duration) -> Result<(), ExpectationFailure> {
+        // POST /tap-by-id with {id, lookBoundMs}. Kotlin side finds
         // UiObject2 via By.res(short or fully-qualified) and clicks.
-        let ok = self
-            .told("tap_by_id", self.runner.tap_by_id(id).await)
+        let answer = self
+            .told(
+                "tap_by_id",
+                self.runner.tap_by_id_within(id, look_for).await,
+            )
             .await?;
-        if !ok {
+        if let Some(failure) = crate::by_id_refused::refused(id, &answer) {
+            return Err(failure);
+        }
+        if !answer.ok {
             return Err(ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::ElementNotFound),
                 message: format!("AndroidDriver::tap_by_id: no element with resource-id '{id}'"),
@@ -245,37 +227,23 @@ impl Driver for AndroidDriver {
         &self,
         selector: &Selector,
         include: Option<IncludeScope>,
+        look_for: Duration,
     ) -> Result<(), ExpectationFailure> {
-        // Host-resolve + /double-tap-at-norm-coord (Kotlin
-        // side dispatches 2 clicks 150ms apart), judged like a tap. The
-        // trait has no outcome to return here, so a miss is the error.
-        let aim = resolve_aimed(self, selector, include).await?;
-        let sent = crate::phases::time(
-            "touch",
-            self.runner
-                .double_tap_at_norm_coord_aimed(aim.0, aim.1, Some(aim.3)),
-        )
-        .await;
-        let landed = self.told("double_tap", sent).await?;
-        self.landed(selector, aim, &landed).await.map(drop)
+        self.double_tap_inner(selector, include, look_for).await
     }
 
-    async fn long_press(
+    async fn long_press_for(
         &self,
         selector: &Selector,
         duration: Duration,
         include: Option<IncludeScope>,
+        look_for: Duration,
     ) -> Result<crate::PressTiming, ExpectationFailure> {
-        self.long_press_inner(selector, duration, include).await
+        self.long_press_judged_for(selector, duration, include, look_for)
+            .await
+            .map(|(timing, _)| timing)
     }
 
-    /// Android honours `key-events` by skipping focus resolution.
-    ///
-    /// The iOS driver sends `Input-Dispatch-Mode` to its runner; there
-    /// is nothing to send here, because `/input-text` types into the
-    /// focused field either way. What the mode changes is whether this
-    /// driver resolves and taps the field first — and resolving is
-    /// exactly what fails for the callers who ask for this mode.
     fn set_settle(&mut self, settle: crate::settle::Settle) {
         self.settle = settle;
     }
@@ -284,43 +252,71 @@ impl Driver for AndroidDriver {
         self.give_up_when_still = limit;
     }
 
+    /// Sends `Input-Dispatch-Mode: key-events`, which the runner's
+    /// `/input-text` reads: the characters then go only as `input text`
+    /// key events, and text that cannot be typed is refused rather than
+    /// set on the field.
     fn set_force_key_events(&mut self, force: bool) {
-        self.force_key_events = force;
+        if force {
+            self.runner
+                .set_input_dispatch_mode(smix_runner_client::InputDispatchMode::KeyEvents);
+        } else {
+            self.runner.clear_input_dispatch_mode();
+        }
     }
 
-    async fn fill(
+    async fn fill_for(
         &self,
         selector: &Selector,
         text: &str,
+        ask: &crate::TypedAsk,
         include: Option<IncludeScope>,
         clear_first: bool,
-    ) -> Result<(), ExpectationFailure> {
-        self.enter_text(selector, text, include, clear_first, Entry::Type)
+        look_for: Duration,
+    ) -> Result<crate::TypedRead, ExpectationFailure> {
+        let how = crate::android_input::How::new(ask, clear_first, Entry::Type);
+        self.enter_text(selector, text, include, how, look_for)
             .await
+    }
+
+    /// [`crate::Driver::fill_at`]: tap the viewport-normalized `point` unless
+    /// `tap` says it was tapped, and put `text` through `entry` in the field
+    /// whose box holds it; matched only when the runner judged the focus there.
+    async fn fill_at(
+        &self,
+        point: (f64, f64),
+        text: &str,
+        ask: &crate::TypedAsk,
+        clear_first: bool,
+        entry: Entry,
+        tap: crate::PlaceTap,
+    ) -> Result<crate::TypedRead, ExpectationFailure> {
+        let how = crate::android_input::How::new(ask, clear_first, entry);
+        self.enter_text_at(point, text, how, tap).await
     }
 
     async fn set_text(
         &self,
         selector: &Selector,
         text: &str,
+        ask: &crate::TypedAsk,
         include: Option<IncludeScope>,
         clear_first: bool,
-    ) -> Result<(), ExpectationFailure> {
-        self.enter_text(selector, text, include, clear_first, Entry::Set)
+        look_for: Duration,
+    ) -> Result<crate::TypedRead, ExpectationFailure> {
+        let how = crate::android_input::How::new(ask, clear_first, Entry::Set);
+        self.enter_text(selector, text, include, how, look_for)
             .await
     }
 
     async fn clear(
         &self,
         selector: &Selector,
+        ask: &crate::TypedAsk,
         include: Option<IncludeScope>,
-    ) -> Result<(), ExpectationFailure> {
-        // Host-resolve → tap to focus → the runner's one-request clear,
-        // the same one `fill` reaches once it already holds focus.
-        let ((nx, ny), rect) = resolve_rect_with_implicit_wait(self, selector, include).await?;
-        let tapped = self.runner.tap_at_norm_coord(nx, ny).await;
-        self.told("clear: focus tap failed", tapped).await?;
-        self.clear_focused_field("clear", Some(rect)).await
+        look_for: Duration,
+    ) -> Result<crate::Cleared, ExpectationFailure> {
+        self.clear_input(selector, ask, include, look_for).await
     }
 
     async fn press_key(&self, key: KeyName) -> Result<(), ExpectationFailure> {
@@ -411,22 +407,23 @@ impl Driver for AndroidDriver {
             .map(|_| ())
     }
 
-    async fn back(&self) -> Result<(), ExpectationFailure> {
-        self.back_saying().await.map(|_| ())
+    async fn back_saying(&self) -> Result<Option<String>, ExpectationFailure> {
+        AndroidDriver::back_saying(self).await
     }
 
-    async fn set_orientation(&self, orientation: Orientation) -> Result<(), ExpectationFailure> {
-        self.told(
-            "set_orientation",
-            self.runner.set_orientation(orientation.as_wire()).await,
-        )
-        .await
+    async fn set_orientation(
+        &self,
+        orientation: Orientation,
+    ) -> Result<crate::turn_read::TurnRead, ExpectationFailure> {
+        let turn = self.turn(orientation).await?;
+        Ok(crate::turn_read::of_android_runner(turn))
     }
 
     async fn foreground(&self, bundle_id: &str) -> Result<(), ExpectationFailure> {
         // the runner starts the package's launcher activity with
-        // `--activity-single-top`, the iOS activate semantic
-        let Err(e) = self.runner.foreground(bundle_id).await else {
+        // `--activity-single-top`, the iOS activate semantic; another
+        // package current after the start is for the launch read to judge
+        let Err(e) = self.runner.foreground_started(bundle_id).await else {
             return Ok(());
         };
         Err(self.failed_as(e, |e| foreground_failure(&e)).await)

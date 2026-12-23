@@ -5,7 +5,8 @@ impl IosDriver {
     // ---- wait ----------------------------------------------------------
 
     /// Poll until the selector resolves to a node, or timeout fires.
-    /// Returns the matched node (cloned). 5s default budget; looks are
+    /// Returns the matched node (cloned). The usual bound
+    /// ([`crate::TargetLook::usual`]) by default; looks are
     /// paced by [`poll::pause_after`].
     pub async fn wait_for(
         &self,

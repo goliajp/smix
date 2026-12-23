@@ -7,8 +7,28 @@ impl AdbClient {
     /// which one to start when none is. Registration is the moment both
     /// are knowable — it already refuses a serial adb cannot see — so
     /// that is where the pair gets written down.
+    ///
+    /// Ends at [`crate::AVD_NAME_BOUND`] with [`AdbError::TimedOut`]: a
+    /// console that stops answering keeps adb waiting for as long as it
+    /// stays silent.
     pub async fn avd_name(&self, serial: &str) -> Result<String, AdbError> {
-        Ok(parse_avd_name(&self.emu(serial, &["avd", "name"]).await?))
+        let asked = self.emu(serial, &["avd", "name"]);
+        let said = tokio::time::timeout(crate::AVD_NAME_BOUND, asked)
+            .await
+            .map_err(|_| AdbError::TimedOut {
+                subcommand: "emu avd name".to_string(),
+                serial: Some(serial.to_string()),
+                after: crate::AVD_NAME_BOUND,
+            })??;
+        Ok(parse_avd_name(&said))
+    }
+
+    /// `adb -s <serial> get-state` — what adb itself says of the device
+    /// (`device`, `offline`, …), asked of the adb server and not of the
+    /// emulator's console.
+    pub async fn get_state(&self, serial: &str) -> Result<String, AdbError> {
+        let (stdout, _) = self.run_capture(Some(serial), "get-state", &[]).await?;
+        Ok(stdout.trim().to_string())
     }
 
     /// Console ports an emulator could be started on, best first. Pure.

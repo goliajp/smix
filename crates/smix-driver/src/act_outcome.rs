@@ -1,4 +1,7 @@
+use crate::looked::Unverified;
 use crate::*;
+use smix_error::FailureCode;
+use smix_runner_wire::ReadValue;
 
 /// What an act did, as opposed to what it attempted.
 ///
@@ -196,6 +199,23 @@ pub enum ActVerdict {
     /// `Confirmed` or `Missed`, and a runner that reports nothing about
     /// where a touch went fails the step (see [`landing_outcome`]).
     Unconfirmable(String),
+}
+
+impl ActVerdict {
+    /// The verdict as a read-back of the touch: a miss differs, accepted
+    /// only where `SMIX_TAP_HIT_MISMATCH=warn` let it through.
+    pub fn read_back(&self) -> Result<(), Unverified> {
+        match self {
+            Self::Confirmed => Ok(()),
+            Self::Missed(what) => Err(Unverified::differs_allowed_by(
+                "SMIX_TAP_HIT_MISMATCH=warn",
+                FailureCode::TapMissed.usual_cause(),
+                ReadValue::flag(false),
+                format!("the touch missed: {what}"),
+            )),
+            Self::Unconfirmable(why) => Err(Unverified::unread(why.clone())),
+        }
+    }
 }
 
 /// Wall clock in milliseconds, for anchoring a press window and the

@@ -349,14 +349,16 @@ mod resolve_tests {
         fn simulators(&self) -> Result<Vec<SimctlDevice>, DeviceControlError> {
             Ok(Vec::new())
         }
-        fn adb_serials(&self) -> Option<Vec<String>> {
-            Some(Vec::new())
+        fn adb_serials(&self) -> Result<Vec<String>, smix_target::AdbError> {
+            Ok(Vec::new())
         }
-        fn live_emulators(&self) -> Vec<(String, String)> {
-            Vec::new()
+        fn live_emulators(&self) -> Result<Vec<(String, String)>, smix_target::AdbError> {
+            Ok(Vec::new())
         }
-        fn listed_emulators(&self) -> Option<Vec<smix_target::ListedDevice>> {
-            Some(Vec::new())
+        fn listed_emulators(
+            &self,
+        ) -> Result<Vec<smix_target::ListedDevice>, smix_target::AdbError> {
+            Ok(Vec::new())
         }
         fn emulator_processes(&self) -> Vec<smix_target::EmulatorProcess> {
             Vec::new()
@@ -380,10 +382,8 @@ mod resolve_tests {
                 "udid": "emulator-6554", "runtime": "", "deviceType": "", "avdName": "p"}),
             ),
         );
-        let view = MergedRegistry {
-            registry: reg,
-            ..MergedRegistry::default()
-        };
+        let mut view = MergedRegistry::default();
+        view.registry = reg;
         smix_target::Host::with(view, None, Nothing)
     }
 

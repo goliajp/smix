@@ -3,6 +3,8 @@
 
 use std::process::ExitStatus;
 
+use crate::bounded::Unfinished;
+
 /// A one-shot adb command that did not do what it was run for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NoAnswer {
@@ -14,6 +16,13 @@ pub enum NoAnswer {
         kind: std::io::ErrorKind,
         /// The system's words for it.
         error: String,
+    },
+    /// adb had not ended when its time was up, and was ended.
+    TimedOut {
+        /// The command as it is shown to a reader.
+        command: String,
+        /// The limit that passed.
+        after: std::time::Duration,
     },
     /// adb ran and ended in failure: the words are adb's or the device's.
     Exited {
@@ -37,6 +46,18 @@ impl NoAnswer {
         }
     }
 
+    /// The command gave no output to go on.
+    #[must_use]
+    pub fn unfinished(command: impl Into<String>, why: Unfinished) -> Self {
+        match why {
+            Unfinished::NotRun(e) => Self::not_run(command, &e),
+            Unfinished::TimedOut { after } => NoAnswer::TimedOut {
+                command: command.into(),
+                after,
+            },
+        }
+    }
+
     /// The command ended in failure, with what it wrote to stderr.
     #[must_use]
     pub fn exited(command: impl Into<String>, out: &std::process::Output) -> Self {
@@ -47,11 +68,12 @@ impl NoAnswer {
         }
     }
 
-    /// Whether adb ran: a failure after that is in adb's own words.
+    /// Whether adb ran to its end: a failure after that is in adb's own
+    /// words.
     #[must_use]
     pub fn ran(&self) -> bool {
         match self {
-            NoAnswer::NotRun { .. } => false,
+            NoAnswer::NotRun { .. } | NoAnswer::TimedOut { .. } => false,
             NoAnswer::Exited { .. } => true,
         }
     }
@@ -62,6 +84,9 @@ impl std::fmt::Display for NoAnswer {
         match self {
             NoAnswer::NotRun { command, error, .. } => {
                 write!(f, "could not run `{command}`: {error}")
+            }
+            NoAnswer::TimedOut { command, after } => {
+                write!(f, "`{command}` did not answer in {} s", after.as_secs())
             }
             NoAnswer::Exited {
                 command,
@@ -105,5 +130,16 @@ mod tests {
             "`pm list packages a.b` exited exit status: 1: device offline"
         );
         assert!(exited.ran());
+        let ran_out = NoAnswer::unfinished(
+            "adb -s e shell am force-stop a.b",
+            Unfinished::TimedOut {
+                after: std::time::Duration::from_secs(60),
+            },
+        );
+        assert_eq!(
+            ran_out.to_string(),
+            "`adb -s e shell am force-stop a.b` did not answer in 60 s"
+        );
+        assert!(!ran_out.ran(), "adb said nothing to go on");
     }
 }

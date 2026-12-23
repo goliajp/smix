@@ -47,15 +47,19 @@ fn answered(on_get: &str) -> ReadBack {
 #[test]
 fn a_setting_that_reads_back_as_asked_is_verified() {
     let read = answered("echo 1.15");
-    assert!(read.verified, "{read:?}");
-    assert_eq!(read.why, None);
+    assert!(read.verified(), "{read:?}");
+    assert_eq!(read.read_outcome(), ReadOutcome::Matched);
+    assert_eq!(read.why(), None);
 }
 
 #[test]
 fn a_setting_that_reads_back_as_something_else_says_what_was_read() {
     let read = answered("echo 1.0");
-    assert!(!read.verified, "{read:?}");
-    let why = read.why.expect("an unverified setting says why");
+    assert!(!read.verified(), "{read:?}");
+    assert_eq!(read.read_outcome(), ReadOutcome::Differs);
+    assert_eq!(read.whose(), Some(Cause::Device));
+    assert_eq!(read.read(), Some(&ReadValue::word("1.0")));
+    let why = read.why().expect("an unverified setting says why");
     assert!(why.contains("\"1.15\""), "what was asked for: {why}");
     assert!(why.contains("\"1.0\""), "what was read: {why}");
 }
@@ -63,8 +67,9 @@ fn a_setting_that_reads_back_as_something_else_says_what_was_read() {
 #[test]
 fn a_read_that_fails_is_not_taken_as_verified() {
     let read = answered("exit 1");
-    assert!(!read.verified, "{read:?}");
-    let why = read.why.expect("an unverified setting says why");
+    assert!(!read.verified(), "{read:?}");
+    assert_eq!(read.read_outcome(), ReadOutcome::Unread);
+    let why = read.why().expect("an unverified setting says why");
     assert!(why.contains("could not be read back"), "{why}");
 }
 
@@ -120,6 +125,7 @@ fn a_setting_not_put_back_says_which_step_gave_up() {
             PutFailure::Step(StepFailure::NotStarted { .. }) => "not started",
             PutFailure::Step(StepFailure::NoAdb(_)) => "no adb",
             PutFailure::ReadsBack { .. } => "reads back",
+            PutFailure::Step(StepFailure::TimedOut { .. }) => "timed out",
             PutFailure::Step(StepFailure::Answered { .. }) => "answered",
             PutFailure::NoCommand(_) => "no command",
             PutFailure::NotReadBack { .. } => "not read back",
@@ -133,4 +139,31 @@ fn a_setting_not_put_back_says_which_step_gave_up() {
         seen += 1;
     }
     assert_eq!(seen, 5);
+}
+
+// red when a console command waits for as long as adb does
+#[test]
+fn a_console_that_never_answers_ends_the_command_and_is_the_hosts() {
+    let began = std::time::Instant::now();
+    let failed = step(
+        EMU,
+        &Command {
+            tool: Tool::AdbEmu,
+            args: vec!["network".into(), "status".into()],
+        },
+        &|| {
+            let mut c = std::process::Command::new("/bin/sh");
+            c.args(["-c", "exec sleep 60"]);
+            Ok(c)
+        },
+    );
+    assert!(
+        began.elapsed() < std::time::Duration::from_secs(30),
+        "{failed:?}"
+    );
+    let Err(why @ StepFailure::TimedOut { .. }) = failed else {
+        panic!("a console that never answers gave no answer: {failed:?}");
+    };
+    assert_eq!(why.to_string(), "`network status` did not answer in 5 s");
+    assert_eq!(why.cause(), Cause::Host);
 }

@@ -14,6 +14,10 @@
 # `runner down`, `sim shutdown`): the thing under test is that chain, so
 # no step of it is done by hand.
 #
+# What each link answered under `--json` stays after the run, one file a
+# link, <platform>-<nn>-<verb>.out in a directory the last lines name; a
+# link is judged by its exit code, and its readOutcome is printed beside it.
+#
 # Exit: 0 judged and passed, 1 judged and failed, 2 could not judge.
 set -euo pipefail
 
@@ -31,6 +35,8 @@ IOS_APPID="jp.golia.smix.fixture"
 APK="$ROOT/test-fixtures/android-app/app/build/outputs/apk/debug/app-debug.apk"
 APP="$ROOT/test-fixtures/demo-app/build/SmixFixture.app"
 WORK="$(mktemp -d)"
+RESULTS="$WORK/results"
+mkdir -p "$RESULTS"
 
 log()  { printf '[smoke-chain] %s\n' "$*" >&2; }
 fail() { printf '[smoke-chain] FAIL: %s\n' "$*" >&2; exit 1; }
@@ -46,22 +52,43 @@ cleanup() {
   fi
   if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown --device "$AND_ALIAS" >/dev/null 2>&1 || true; fi
   if [ "$IOS_WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown --device "$UDID" >/dev/null 2>&1 || true; fi
-  rm -rf "$WORK"
+  rm -f "${WORK:?}/a.yaml" "${WORK:?}/i.yaml"
+  links_said
+}
+# links_said: each link's file and the readOutcome in it, and where they are
+links_said() {
+  local f outcome
+  for f in "$RESULTS"/*.out; do
+    [ -e "$f" ] || { rm -rf "${WORK:?}"; return 0; }
+    outcome="$(sed -n 's/^ *"readOutcome": "\([a-z]*\)".*/\1/p' "$f")"
+    log "$(basename "$f"): readOutcome ${outcome:-not said}"
+  done
+  log "what each link answered: $RESULTS"
 }
 trap cleanup EXIT
 
 [ -f "$APK" ] || cannot_judge "no fixture apk — run: bash scripts/dev/build-android-fixture.sh"
 [ -d "$APP" ] || cannot_judge "no iOS fixture — run: bash scripts/dev/build-fixture-app.sh"
 
-# $1 label, $2 what failed, $3 its output. Each link is judged by its own
-# exit code, and a failure names the link rather than the chain.
+# link <platform> <verb> <seconds, 0 for no deadline> <command…>: one link
+# of the chain, its stdout and stderr in a file of its own. Each link is
+# judged by its own exit code, and a failure names the link rather than the
+# chain.
+LINKS=0
+link() {
+  local platform="$1" verb="$2" secs="$3" out
+  shift 3
+  LINKS=$((LINKS + 1))
+  out="$RESULTS/$platform-$(printf '%02d' "$LINKS")-${verb// /-}.out"
+  with_deadline "$secs" "$@" --json >"$out" 2>&1 || link_failed "$platform" "$verb" "$(cat "$out")"
+}
+# $1 label, $2 what failed, $3 its output
 link_failed() { printf '[smoke-chain] FAIL: %s: %s — %s\n' "$1" "$2" "$(printf '%s' "$3" | tail -3 | tr '\n' ' ')" >&2; exit 1; }
 
 # ---- Android ----------------------------------------------------------
-out=""
 if ! SERIAL="$("$SMIX" sim resolve --device "$AND_ALIAS" 2>/dev/null | tail -1)" || [ -z "$SERIAL" ]; then
   WE_BOOTED=1
-  out="$(with_deadline 300 "$SMIX" sim boot --device "$AND_ALIAS" 2>&1)" || link_failed android "sim boot --device $AND_ALIAS" "$out"
+  link android "sim boot" 300 "$SMIX" sim boot --device "$AND_ALIAS"
   SERIAL="$("$SMIX" sim resolve --device "$AND_ALIAS" 2>/dev/null | tail -1)" \
     || link_failed android "sim resolve --device $AND_ALIAS after boot" ""
 fi
@@ -69,42 +96,37 @@ case "$SERIAL" in
   emulator-*) : ;;
   *) cannot_judge "$AND_ALIAS resolves to '$SERIAL', which is not an emulator — refusing" ;;
 esac
-out="$(with_deadline 180 "$SMIX" sim install --device "$AND_ALIAS" "$APK" 2>&1)" || link_failed android "sim install" "$out"
-out="$(with_deadline 300 "$SMIX" runner up --device "$AND_ALIAS" --platform android --runner-port "$AND_PORT" 2>&1)" \
-  || link_failed android "runner up" "$out"
+link android "sim install" 180 "$SMIX" sim install --device "$AND_ALIAS" "$APK"
+link android "runner up" 300 "$SMIX" runner up --device "$AND_ALIAS" --platform android --runner-port "$AND_PORT"
 AND_UPPED=1
 printf 'appId: %s\n---\n- launchApp\n- assertVisible:\n    id: fixture_submit\n' "$AND_APPID" > "$WORK/a.yaml"
-out="$(SMIX_RUNNER_PORT="$AND_PORT" with_deadline 180 "$SMIX_RUN" --device "$SERIAL" "$WORK/a.yaml" 2>&1)" \
-  || link_failed android "run" "$out"
-out="$("$SMIX" runner down --platform android --device "$SERIAL" --runner-port "$AND_PORT" 2>&1)" \
-  || link_failed android "runner down" "$out"
+SMIX_RUNNER_PORT="$AND_PORT" link android "run" 180 "$SMIX_RUN" --device "$SERIAL" "$WORK/a.yaml"
+link android "runner down" 0 "$SMIX" runner down --platform android --device "$SERIAL" --runner-port "$AND_PORT"
 AND_UPPED=0
 # the emulator goes before the simulator boots: a 24 GB host's device budget holds one of them, not both
 if [ "$WE_BOOTED" = 1 ]; then
-  out="$("$SMIX" sim shutdown --device "$AND_ALIAS" 2>&1)" || link_failed android "sim shutdown --device $AND_ALIAS" "$out"
+  link android "sim shutdown" 0 "$SMIX" sim shutdown --device "$AND_ALIAS"
   WE_BOOTED=0
 fi
 log "android: sim boot → runner up → run → runner down, each answered"
 
 # ---- iOS --------------------------------------------------------------
+LINKS=0
 UDID="$("$SMIX" sim resolve --device "$IOS_ALIAS" 2>/dev/null | tail -1)" \
   || cannot_judge "no iOS simulator registered as $IOS_ALIAS"
 if [ "$(simulator_state "$UDID")" != Booted ]; then
   IOS_WE_BOOTED=1
-  out="$(with_deadline 300 "$SMIX" sim boot --device "$IOS_ALIAS" 2>&1)" || link_failed ios "sim boot --device $IOS_ALIAS" "$out"
+  link ios "sim boot" 300 "$SMIX" sim boot --device "$IOS_ALIAS"
 fi
-out="$(with_deadline 180 "$SMIX" sim install --device "$UDID" "$APP" 2>&1)" || link_failed ios "sim install" "$out"
-out="$(with_deadline 600 "$SMIX" runner up --device "$UDID" --app "$IOS_APPID" --runner-port "$IOS_PORT" 2>&1)" \
-  || link_failed ios "runner up" "$out"
+link ios "sim install" 180 "$SMIX" sim install --device "$UDID" "$APP"
+link ios "runner up" 600 "$SMIX" runner up --device "$UDID" --app "$IOS_APPID" --runner-port "$IOS_PORT"
 IOS_UPPED=1
 printf 'appId: %s\n---\n- launchApp\n- assertVisible:\n    id: fixture-submit\n' "$IOS_APPID" > "$WORK/i.yaml"
-out="$(SMIX_RUNNER_PORT="$IOS_PORT" with_deadline 180 "$SMIX_RUN" --device "$UDID" "$WORK/i.yaml" 2>&1)" \
-  || link_failed ios "run" "$out"
-out="$("$SMIX" runner down --device "$UDID" --runner-port "$IOS_PORT" 2>&1)" \
-  || link_failed ios "runner down" "$out"
+SMIX_RUNNER_PORT="$IOS_PORT" link ios "run" 180 "$SMIX_RUN" --device "$UDID" "$WORK/i.yaml"
+link ios "runner down" 0 "$SMIX" runner down --device "$UDID" --runner-port "$IOS_PORT"
 IOS_UPPED=0
 if [ "$IOS_WE_BOOTED" = 1 ]; then
-  out="$("$SMIX" sim shutdown --device "$UDID" 2>&1)" || link_failed ios "sim shutdown --device $UDID" "$out"
+  link ios "sim shutdown" 0 "$SMIX" sim shutdown --device "$UDID"
   IOS_WE_BOOTED=0
 fi
 log "ios: sim boot → runner up → run → runner down, each answered"

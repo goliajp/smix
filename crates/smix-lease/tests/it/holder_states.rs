@@ -3,8 +3,8 @@
 //! then ended a run it could not see.
 
 use smix_lease::holder::{
-    self, HolderProbe, HolderState, HolderUnreadable, Refusal, foreign_holder, may_end, state_from,
-    state_of,
+    self, HolderProbe, HolderState, HolderUnreadable, Refusal, UnreadDevice, foreign_holder,
+    may_end, state_from, state_of,
 };
 use smix_lease::procinfo::ProcUnreadable;
 use smix_lease::store::LeaseDir;
@@ -113,7 +113,7 @@ fn a_ledger_that_is_not_json_is_unreadable_and_names_the_device_and_the_file() {
     let Err(unreadable) = read else {
         panic!("expected the holder to be unreadable, got {read:?}");
     };
-    assert_eq!(unreadable.device, SERIAL);
+    assert_eq!(unreadable.device, UnreadDevice::Id(SERIAL.into()));
     assert_eq!(unreadable.ledger.as_deref(), Some(path.as_path()));
     let text = unreadable.refusal("runner down");
     for needle in [
@@ -172,4 +172,36 @@ fn take_over_replaces_a_holder_that_was_read_and_never_one_that_was_not() {
     );
     assert_eq!(may_end(Ok(Some(stranger)), true), Ok(()));
     assert_eq!(may_end(Ok(None), false), Ok(()));
+}
+
+/// The sentence says whose holder it is about; the command takes an id, so a
+/// port with no ledger to name leaves `smix status` alone.
+// red when the words for the device are put after `--device`
+#[test]
+fn the_advice_names_a_device_only_by_its_id() {
+    let behind = |ledger: Option<&str>| HolderUnreadable {
+        device: UnreadDevice::BehindPort {
+            port: 22095,
+            ledger: ledger.map(str::to_string),
+        },
+        why: "the ledger is not JSON".into(),
+        ledger: ledger.map(|id| format!("/a machine/leases/{id}.json").into()),
+        pid: None,
+    };
+    let known = behind(Some(SERIAL)).refusal("`runner down`");
+    for part in [
+        format!("cannot tell who holds the device behind port 22095 (ledger {SERIAL}) — "),
+        format!(
+            "Check by hand: `smix status --device {SERIAL}`, \
+             `cat '/a machine/leases/{SERIAL}.json'`."
+        ),
+    ] {
+        assert!(known.contains(&part), "{part}\n{known}");
+    }
+    let only_a_port = behind(None).refusal("`runner down`");
+    assert!(
+        only_a_port.contains("cannot tell who holds the device behind port 22095 — ")
+            && only_a_port.ends_with("Check by hand: `smix status`."),
+        "{only_a_port}"
+    );
 }

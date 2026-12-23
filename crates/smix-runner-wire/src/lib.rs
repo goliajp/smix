@@ -38,6 +38,7 @@
 //! - `POST /window-size` `{package?, widthDp, heightDp}` → `{ok, widthDp, heightDp, package}` (Android)
 //! - `POST /press-key-combo` `{key, ctrl?, shift?, alt?, meta?}` → `{ok, key, keyCode}` (Android)
 //! - `POST /window-bounds` `{package?}` → `{ok, package, left, top, right, bottom, displayWidth, displayHeight}` (Android)
+//! - `GET /windows` → [`Windows`] (Android)
 //! - `POST /foreground` `{bundleId}` → `{ok}`
 //! - `POST /hide-keyboard` → `{ok}`
 //! - `POST /back` → `{ok}`
@@ -57,18 +58,27 @@ use serde::{Deserialize, Serialize};
 use smix_selector::Selector;
 use thiserror::Error;
 
+pub mod bring_up;
 mod tap;
-pub use tap::{HitChainEntry, PressResult, TapAtCoordResult, TreeReader};
+pub use tap::{
+    BroughtIntoView, DrawnElement, HitChainEntry, PressResult, TapAtCoordResult, TapByIdAnswer,
+    TapByIdSeen, TreeReader,
+};
 mod diagnostic;
 mod popups;
+mod read_outcome;
 mod schema;
 mod session;
 mod touch;
+pub mod typed;
+pub mod windows;
 pub use diagnostic::*;
 pub use popups::*;
+pub use read_outcome::{LAST_READS, READ, READ_OUTCOME, ReadOutcome, ReadValue};
 pub use schema::*;
 pub use session::*;
 pub use touch::*;
+pub use windows::{Window, Windows};
 
 // -------------------- Errors --------------------------------------------
 

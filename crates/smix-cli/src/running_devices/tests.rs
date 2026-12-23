@@ -25,7 +25,8 @@ fn simctl_unread(registry: SimRegistry) -> Running {
         registry,
         simulators: Err(ListUnread::Simulators(DeviceControlError::Spawn(
             std::io::Error::other("xcrun exited 1"),
-        ))),
+        )))
+        .into(),
         emulators: Ok(vec!["emulator-5998".into(), PHONE.into()]),
     }
 }
@@ -106,7 +107,7 @@ fn whether_a_device_runs_is_asked_only_when_something_would_hold_of_it() {
     );
     let unlisted = |e: DeviceControlError| Running {
         registry: SimRegistry::default(),
-        simulators: Err(ListUnread::Simulators(e)),
+        simulators: Err(ListUnread::Simulators(e)).into(),
         emulators: Ok(Vec::new()),
     };
     let refused = unlisted(DeviceControlError::ListExited {

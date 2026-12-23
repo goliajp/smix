@@ -20,6 +20,8 @@ fn a_tree() -> A11yNode {
         hittable: None,
         window: None,
         unreadable_windows: None,
+        unreadable_application_windows: None,
+        window_frame: None,
         raw_type: "application".into(),
         element_type_raw: 1,
         role: None,
@@ -54,7 +56,10 @@ async fn ios_no_session_tap_is_named_error() {
     let driver = SimctlDriver::new(runner);
     let app = App::new(driver, SimctlClient::new());
 
-    let err = app.tap(&text("Login")).await.unwrap_err();
+    let err = app
+        .tap(&text("Login"), smix_sdk::TargetLook::usual())
+        .await
+        .unwrap_err();
     assert_eq!(err.code, FailureCode::DriverError);
     assert!(
         err.message.contains("session"),

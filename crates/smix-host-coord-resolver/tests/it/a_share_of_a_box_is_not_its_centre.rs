@@ -24,6 +24,8 @@ fn node(id: &str, x: f64, y: f64, w: f64, h: f64, children: Vec<A11yNode>) -> A1
         hittable: None,
         window: None,
         unreadable_windows: None,
+        unreadable_application_windows: None,
+        window_frame: None,
         raw_type: "other".into(),
         element_type_raw: 1,
         role: None,

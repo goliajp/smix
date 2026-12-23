@@ -61,18 +61,24 @@ pub(crate) fn not_answering(device_ref: &str, avd: &str, seen: Unanswering) -> S
     match seen {
         Unanswering::Listed { serial, state } => format!(
             "{device_ref} names the AVD `{avd}`, whose emulator is on this machine and is \
-             not answering adb: adb lists {serial} as `{state}`, not `device`. It is still \
-             starting, restarting or shutting down. Run the command again once \
+             not answering adb: adb lists {serial} as `{state}`, not `device`. Whether it is \
+             starting, restarting or shutting down was not read. Run the command again once \
              `adb devices` lists {serial} as `device`."
         ),
-        Unanswering::Unnamed { serial, state, pid } => {
+        Unanswering::Unnamed {
+            serial,
+            state,
+            pid,
+            unread,
+        } => {
             let process = pid.map_or_else(String::new, |pid| {
                 format!(" The emulator process started for `{avd}` (pid {pid}) took that port.")
             });
+            let why = unread.map_or_else(String::new, |why| format!(" ({why})"));
             format!(
                 "{device_ref} names the AVD `{avd}`, and no emulator answers to that name. \
                  adb lists {serial} as `{state}`, and {serial} did not say which AVD it \
-                 runs, so whether it is `{avd}` is not known.{process} Run the command \
+                 runs{why}, so whether it is `{avd}` is not known.{process} Run the command \
                  again once it says (`adb -s {serial} emu avd name`); if it names another \
                  AVD, yours is not running and `smix sim boot --device {device_ref}` \
                  starts it."
@@ -85,12 +91,35 @@ pub(crate) fn not_answering(device_ref: &str, avd: &str, seen: Unanswering) -> S
             );
             format!(
                 "{device_ref} names the AVD `{avd}`, whose emulator process is running \
-                 ({started}) and adb lists no device for it. It is still starting, or its \
-                 system is restarting and has left adb. Run the command again once \
+                 ({started}) and adb lists no device for it. Whether it is starting, \
+                 restarting or shutting down was not read. Run the command again once \
                  `adb devices` lists it as `device`."
             )
         }
     }
+}
+
+/// What to say when no device answers to `device_ref`. A name nothing
+/// registered is the caller's only when the registry was read: one that
+/// does not open holds nothing, and every name is unknown to it.
+pub(crate) fn unaddressed(device_ref: &str, e: &smix_target::TargetError) -> CliError {
+    use smix_target::TargetError as E;
+    if matches!(e, E::Unknown { .. } | E::NotAddressable(_))
+        && let Some(unread) = unread_registry(device_ref)
+    {
+        return unread;
+    }
+    // the caller turned the errors that are judged elsewhere into their own
+    CliError::said(whose(e).unwrap_or(smix_error::Cause::Smix), e.to_string())
+}
+
+/// The failure of a registry that does not open, for the device that was
+/// looked up in it; `None` when it opens, or when this machine keeps none.
+fn unread_registry(device_ref: &str) -> Option<CliError> {
+    let host = crate::host::host();
+    let (book, why) = host.registry().unread()?;
+    let said = smix_sdk::consent::unread_registry(book, device_ref, why);
+    Some(CliError::host(said))
 }
 
 /// Whose failure it is that a device could not be addressed; `None` where
@@ -103,14 +132,16 @@ pub(crate) fn whose(e: &smix_target::TargetError) -> Option<smix_error::Cause> {
         E::Unknown { .. } | E::NotAddressable(_) | E::MissingPort { .. } | E::BadEnvPort(_) => {
             Some(Cause::Flow)
         }
-        // a ledger of this machine, or its simctl, did not answer
-        E::PortUnreadable { .. } | E::SimctlUnanswered { .. } => Some(Cause::Host),
+        // a ledger of this machine, or its simctl or adb, did not answer
+        E::PortUnreadable { .. } | E::SimctlUnanswered { .. } | E::AdbUnanswered { .. } => {
+            Some(Cause::Host)
+        }
         // these two are judged where they are turned into an error of their own
         E::Registry(_) | E::Emulator { .. } => None,
         // the port answers for another device of this machine's, or for none it can name
         E::PortOwner { .. } => Some(Cause::Host),
         // a device nothing knows, or no device named where the port has two
-        E::NoPlatform(_) => Some(Cause::Flow),
+        E::NoPlatform(e) => Some(crate::cmd::runner::whose::no_platform_cause(e)),
     }
 }
 
@@ -239,6 +270,7 @@ mod tests {
             serial: "emulator-6612".into(),
             state: "device".into(),
             pid: None,
+            unread: None,
         });
         assert!(!sentence.contains("pid"), "{sentence}");
         assert!(
@@ -256,6 +288,7 @@ mod tests {
             serial: "emulator-6612".into(),
             state: "device".into(),
             pid: Some(4242),
+            unread: None,
         });
         assert!(
             sentence

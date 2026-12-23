@@ -57,5 +57,6 @@ pub(crate) fn bare_prompt(failure: smix_sdk::ExpectationFailure) -> crate::act::
         said: failure.to_prompt(),
         failure: Box::new(failure),
         after: None,
+        own: serde_json::Map::new(),
     }
 }

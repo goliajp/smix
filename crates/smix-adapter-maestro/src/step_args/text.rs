@@ -1,3 +1,5 @@
+use std::fmt;
+
 use crate::*;
 
 /// Arguments for [`Step::WebViewEval`].
@@ -12,21 +14,59 @@ pub struct WebViewEvalArgs {
 }
 
 /// Arguments for [`Step::InputTextInto`].
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct InputTextIntoArgs {
     /// The field to fill.
     pub selector: Selector,
     /// What to type.
     pub text: String,
+    /// The text the field is expected to read back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reads: Option<String>,
+}
+
+/// The text can be a password whatever the field: only that there is one is said.
+impl fmt::Debug for InputTextIntoArgs {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let InputTextIntoArgs {
+            selector,
+            text: _,
+            reads,
+        } = self;
+        f.debug_struct("InputTextIntoArgs")
+            .field("selector", selector)
+            .field("text", &format_args!(".."))
+            .field("reads", &reads.as_ref().map(|_| format_args!("..")))
+            .finish()
+    }
 }
 
 /// Arguments for [`Step::SetText`].
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct SetTextArgs {
     /// The field, or `None` for whatever holds focus.
     pub selector: Option<Selector>,
     /// What to put in.
     pub text: String,
+    /// The text the field is expected to read back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reads: Option<String>,
+}
+
+/// The text can be a password whatever the field: only that there is one is said.
+impl fmt::Debug for SetTextArgs {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let SetTextArgs {
+            selector,
+            text: _,
+            reads,
+        } = self;
+        f.debug_struct("SetTextArgs")
+            .field("selector", selector)
+            .field("text", &format_args!(".."))
+            .field("reads", &reads.as_ref().map(|_| format_args!("..")))
+            .finish()
+    }
 }
 
 /// Arguments for [`Step::InputSecret`].
@@ -37,16 +77,33 @@ pub struct InputSecretArgs {
     /// The environment variable holding the value (`--env` first,
     /// then the process environment).
     pub env: String,
+    /// The environment variable holding the expected reading.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reads_secret: Option<String>,
     /// `method: setText`: put it in without the keyboard.
     pub set: bool,
 }
 
 /// Arguments for [`Step::PasteText`].
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct PasteTextArgs {
     /// `None` = read clipboard, `Some(s)` = set clipboard + fill `s`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
+    /// The text the field is expected to read back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reads: Option<String>,
+}
+
+/// The text can be a password whatever the field: only that there is one is said.
+impl fmt::Debug for PasteTextArgs {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let PasteTextArgs { text, reads } = self;
+        f.debug_struct("PasteTextArgs")
+            .field("text", &text.as_ref().map(|_| format_args!("..")))
+            .field("reads", &reads.as_ref().map(|_| format_args!("..")))
+            .finish()
+    }
 }
 
 /// Arguments for [`Step::CopyTextFrom`].

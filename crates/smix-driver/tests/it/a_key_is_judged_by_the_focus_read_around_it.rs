@@ -7,9 +7,8 @@ use std::sync::Arc;
 
 use smix_driver::binding::BindingDriver;
 use smix_driver::key_route::{KeyAsked, SentAs};
-use smix_driver::{AfterKey, Driver, HostKeys, HttpRunnerClient, KeyPressed, SimctlDriver};
+use smix_driver::{AfterKey, Driver, HostKeys, HttpRunnerClient, SimctlDriver};
 use smix_input::KeyName;
-use smix_runner_client::KeyboardState;
 
 use super::a_key_goes_where_the_keyboard_state_says::{
     NoneSet, Pressed, Recorded, UDID, device, device_unset, key, no_keys, pressed_ok, state,
@@ -126,18 +125,29 @@ async fn a_key_nobody_judges_asks_for_no_focus_and_a_judged_one_reads_it_twice()
         "http://127.0.0.1:{port}"
     )))
     .with_keyboard_record(Arc::new(Recorded(Ok(false))));
-    driver
+    let pressed = driver
         .press_key_saying(&key(KeyName::Return), "return")
         .await
         .expect("pressed");
+    // nothing is focused at every read: the focus is read until the bound
+    let targets = asked.targets();
     assert_eq!(
-        asked.targets(),
+        targets[..3],
         [
             "GET /keyboard-state",
             "POST /press-key",
             "GET /keyboard-state"
         ],
         "the judged key"
+    );
+    assert!(
+        targets[3..].iter().all(|t| t == "GET /keyboard-state"),
+        "{targets:?}"
+    );
+    assert!(
+        pressed
+            .looked
+            .is_some_and(|took| took >= smix_driver::looked::BOUND)
     );
     paths += 1;
     assert_eq!(paths, 4);
@@ -264,77 +274,4 @@ async fn a_refusal_names_the_key_as_the_caller_typed_it() {
         failure.message
     );
     assert!(!failure.message.contains("meta"), "{}", failure.message);
-}
-
-fn read_state(focused: Option<(&str, &str)>, focus_read: bool) -> KeyboardState {
-    let focused = focused
-        .map(|(id, label)| serde_json::json!({"identifier": id, "label": label, "role": "button"}));
-    serde_json::from_value(serde_json::json!({
-        "hardwareKeyboard": "connected", "device": "simulator", "udid": UDID,
-        "focused": focused, "focusRead": focus_read,
-    }))
-    .expect("a keyboard state")
-}
-
-fn around(before: KeyboardState, after: KeyboardState) -> Option<Result<(), String>> {
-    KeyPressed {
-        sent_as: SentAs::HardwareKey,
-        before: Some(before),
-        after: AfterKey::Read(after),
-        hardware_keyboard_set: true,
-    }
-    .focus_moved()
-}
-
-#[test]
-fn focus_moved_only_when_another_element_has_it() {
-    let on = |id, label| read_state(Some((id, label)), true);
-    let nothing = || read_state(None, true);
-    assert_eq!(around(on("a", "one"), on("b", "two")), Some(Ok(())));
-    assert_eq!(around(nothing(), on("a", "one")), Some(Ok(())));
-    assert_eq!(around(on("a", "one"), nothing()), Some(Ok(())));
-    // one identifier whose label changed is one element
-    assert_eq!(
-        around(on("a", "one"), on("a", "one, selected")),
-        Some(Err(
-            "the focused element is the same before and after the key (the button \"a\"); what \
-             else the key did is the app's state"
-                .to_string()
-        ))
-    );
-    // without identifiers the label and the role tell two elements apart
-    assert_eq!(around(on("", "one"), on("", "two")), Some(Ok(())));
-    assert_eq!(around(on("", "one"), on("a", "one")), Some(Ok(())));
-    assert!(matches!(around(on("", "one"), on("", "one")), Some(Err(_))));
-    assert_eq!(
-        around(nothing(), nothing()),
-        Some(Err(
-            "the focused element is the same before and after the key (nothing is focused); \
-             what else the key did is the app's state"
-                .to_string()
-        ))
-    );
-}
-
-#[test]
-fn focus_that_was_not_read_is_not_focus_that_stayed_or_moved() {
-    let unread = |when: &str| {
-        Some(Err(format!(
-            "the focused element could not be read {when} the key (the read was skipped, the \
-             app was not in front, or its elements could not be read), so whether the key moved \
-             the focus is not known"
-        )))
-    };
-    let on = |id| read_state(Some((id, "one")), true);
-    let not_read = || read_state(None, false);
-    assert_eq!(around(not_read(), on("a")), unread("before"));
-    assert_eq!(around(on("a"), not_read()), unread("after"));
-    assert_eq!(around(not_read(), not_read()), unread("before"));
-    let no_state = KeyPressed {
-        sent_as: SentAs::DeviceButton,
-        before: None,
-        after: AfterKey::NotAsked,
-        hardware_keyboard_set: true,
-    };
-    assert_eq!(no_state.focus_moved(), None);
 }

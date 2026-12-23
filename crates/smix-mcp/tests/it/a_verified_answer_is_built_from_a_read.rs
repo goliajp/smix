@@ -6,12 +6,12 @@
 //! to what it was bound to, so the request itself or a verdict another
 //! crate made of its own read passes here.
 
-use super::a_change_says_whether_it_was_read_back::code_only;
 use super::source_tree;
+use super::tool_bodies::code_only;
 
 /// Source files under `src/`, every directory of it read.
-// 16 with the reads that are made again (read_again.rs)
-const FILES: usize = 16;
+// Includes the bounded action submodules.
+const FILES: usize = 21;
 /// Calls of the constructor outside the file that defines it.
 const CALLS: usize = 1;
 /// Calls of it in that file, outside its tests.
@@ -62,12 +62,12 @@ fn a_verified_answer_is_built_only_from_a_value_that_was_read() {
     );
     let production = own.expect("src/read_back.rs");
     assert_eq!(
-        production.matches("verified: true").count(),
+        production.matches("not_verified: None").count(),
         1,
-        "read_back.rs writes verified: true in one place"
+        "read_back.rs constructs a matched read-back in one place"
     );
     assert_eq!(
-        production.matches("pub verified:").count(),
+        production.matches("pub not_verified:").count(),
         0,
         "the answer's fields can be written from outside read_back.rs"
     );

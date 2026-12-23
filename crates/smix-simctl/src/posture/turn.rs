@@ -63,6 +63,23 @@ pub fn picker_value(folded: bool, facing: Facing) -> Option<&'static str> {
 pub enum Turned {
     /// The lit screen faces the way asked.
     Done,
+    /// The turn was sent and devicectl read a different facing.
+    ReadOtherwise {
+        /// The facing as reported by devicectl.
+        now: String,
+        /// What was read and what was asked.
+        why: String,
+    },
+    /// The turn was sent and devicectl read two facings at the last two
+    /// looks, neither of them the one asked for.
+    StillChanging {
+        /// The facing devicectl reported at the look before the last.
+        older: String,
+        /// The facing devicectl reported last.
+        newer: String,
+        /// What was read and what was asked.
+        why: String,
+    },
     /// The turn was sent and devicectl did not read the facing: why.
     NotRead(String),
     /// The device has one screen; turning it is the runner's business.
@@ -86,6 +103,7 @@ impl SimctlClient {
     /// touching it, and one devicectl cannot describe [`Turned::CannotTell`].
     ///
     /// A turn that was sent and does not show within fifteen seconds is
+    /// [`Turned::ReadOtherwise`], [`Turned::StillChanging`] or
     /// [`Turned::NotRead`].
     ///
     /// # Errors
@@ -139,6 +157,7 @@ impl SimctlClient {
         let mut sent = started;
         let mut sends = 1u32;
         let mut seen = Readings::default();
+        let mut previous = None;
         loop {
             let json = match crate::displays::read_displays_json(udid).await {
                 Ok(json) => json,
@@ -150,14 +169,16 @@ impl SimctlClient {
                 return Ok(Turned::Done);
             }
             if started.elapsed() >= SHOWS_WITHIN {
-                return Ok(Turned::NotRead(format!(
+                let why = format!(
                     "the orientation report `{value}` was sent and after {} s devicectl reads {} \
                      (sent {sends} times; it read {})",
                     SHOWS_WITHIN.as_secs(),
                     now.as_deref().unwrap_or("no orientation"),
                     seen.describe()
-                )));
+                );
+                return Ok(at_the_bound(why, now, previous.flatten()));
             }
+            previous = Some(now);
             if sent.elapsed() >= RESEND {
                 if let Err(e) = session.send(&report) {
                     return Ok(Turned::NotRead(outcome::not_sent_again(SENT, &e)));
@@ -177,6 +198,18 @@ impl SimctlClient {
         _: Facing,
     ) -> Result<Turned, String> {
         Err("turning a simulator needs macOS".into())
+    }
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn at_the_bound(why: String, now: Option<String>, previous: Option<String>) -> Turned {
+    match (now, previous) {
+        (Some(now), Some(older)) if older == now => Turned::ReadOtherwise { now, why },
+        (Some(newer), Some(older)) => Turned::StillChanging { older, newer, why },
+        (Some(_), None) => Turned::NotRead(format!(
+            "{why}; the look before the last read none, so whether it still turns is not known"
+        )),
+        (None, _) => Turned::NotRead(why),
     }
 }
 
@@ -249,5 +282,51 @@ mod tests {
         );
         assert_eq!(picker_value(true, Facing::PortraitUpsideDown), None);
         assert_eq!(picker_value(false, Facing::LandscapeLeft), None);
+    }
+
+    #[test]
+    fn a_turn_at_its_bound_distinguishes_a_word_from_no_read() {
+        assert_eq!(
+            at_the_bound(
+                "w".into(),
+                Some("landscapeLeft".into()),
+                Some("landscapeLeft".into())
+            ),
+            Turned::ReadOtherwise {
+                now: "landscapeLeft".into(),
+                why: "w".into()
+            },
+        );
+        assert_eq!(
+            at_the_bound("w".into(), None, None),
+            Turned::NotRead("w".into())
+        );
+    }
+
+    #[test]
+    fn two_facings_at_the_last_two_looks_are_still_changing() {
+        let word = |word: &str| Some(word.to_owned());
+        let came_to = |now, previous| at_the_bound("w".into(), now, previous);
+        assert_eq!(
+            came_to(word("portrait"), word("portrait")),
+            Turned::ReadOtherwise {
+                now: "portrait".into(),
+                why: "w".into()
+            }
+        );
+        assert_eq!(
+            came_to(word("portrait"), word("landscapeLeft")),
+            Turned::StillChanging {
+                older: "landscapeLeft".into(),
+                newer: "portrait".into(),
+                why: "w".into()
+            }
+        );
+        let once = "w; the look before the last read none, so whether it still turns is not known";
+        assert_eq!(
+            came_to(word("portrait"), None),
+            Turned::NotRead(once.into())
+        );
+        assert_eq!(came_to(None, word("portrait")), Turned::NotRead("w".into()));
     }
 }

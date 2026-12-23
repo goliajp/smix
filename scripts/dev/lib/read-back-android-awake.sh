@@ -10,9 +10,12 @@
 # what the product reads, and the copy of it the power service keeps and
 # acts on, which the product does not ask.
 #
-# Needs scripts/dev/lib/read-back-checks.sh, the script's `and_sh` and
-# SERIAL. Sets STAY_AWAKE_RAW, what the setting read on arrival, for the
+# Needs scripts/dev/lib/read-back-checks.sh, the script's `and_sh`, SERIAL
+# and AND, the AVD the script booted. Sets STAY_AWAKE_RAW, what the setting read on arrival, for the
 # script's teardown; it is empty again once the setting reads exactly that.
+
+# shellcheck source=SCRIPTDIR/../../lib/avd-name-read.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../lib/avd-name-read.sh"
 
 # stays_on <on|off>: what the device's own setting reads
 stays_on() {
@@ -44,12 +47,25 @@ power_witness() {
   fi
 }
 
+# awake_ours: SERIAL is still the AVD the script booted, by the AVD name
+# adb reads of that serial now; the setting is changed by adb only then, a
+# serial being a slot that can by now be another emulator
+# (timed like every name read, avd-name-read.sh)
+awake_ours() {
+  local name
+  name="$(avd_name_timed "$SERIAL" /dev/null with_deadline 10 adb -s "$SERIAL" emu avd name)"
+  [ "$name" = "$AND" ] && return 0
+  SAW="$SERIAL says its AVD is '$name', not $AND, so stay_on_while_plugged_in was not changed by adb"
+  return 1
+}
+
 # stay_awake_restore: the setting put back by adb to exactly what it read
 # on arrival (STAY_AWAKE_RAW; `null` is a setting that was not there) and
 # read again. The command under test writes 0 or a number of the device's
 # own choosing, so it cannot put back a 1.
 stay_awake_restore() {
   [ -n "$STAY_AWAKE_RAW" ] || return 0
+  awake_ours || return 1
   if [ "$STAY_AWAKE_RAW" = null ]; then
     and_sh settings delete global stay_on_while_plugged_in >/dev/null
   else

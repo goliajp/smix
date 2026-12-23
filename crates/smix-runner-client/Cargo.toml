@@ -16,6 +16,7 @@ categories = ["development-tools::testing"]
 workspace = true
 
 [dependencies]
+smix-error.workspace = true
 smix-timing.workspace = true
 smix-screen.workspace = true
 smix-selector.workspace = true
@@ -32,7 +33,7 @@ thiserror.workspace = true
 smix-target.workspace = true
 # wiremock — mock HTTP server for wire-level integration tests.
 wiremock.workspace = true
-tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }
 criterion.workspace = true
 
 [[bench]]

@@ -32,7 +32,25 @@ This gate holds the three against each other:
   handler reaches: `Poll.until` returns only after a look begun past its
   budget, and on a loaded emulator one look has taken seconds. The runner's
   statement is the total, and so is the limit it keeps to itself
-  (`RouteLimits`), for every route that keeps one.
+  (`RouteLimits`), for every route that keeps one;
+- what `/tap-by-id` waits for once its look is over is the same on both
+  sides, though the request sets the look: the Android runner's is the one
+  its `RouteLimits.tapById` adds to the bound, and the iOS runner stops
+  swiping an element into view, and waiting for it to rest, by the table's
+  numbers. A swipe limit that is not set, or is marked as not measured, is
+  red;
+- what a tap looks for when the request names no bound is the same in the
+  table and on iOS, and on Android no longer than the table's;
+- how long past its bound an iOS `/tap-by-id` goes on before it presses is
+  one number, `IOS_TAP_BY_ID_PAST_BOUND_MS` in the table and
+  `PastBound.pastBoundMs` in the runner, the host's `tap_by_id_longest`
+  waits by it, and the host's wait past the bound (the larger of it and
+  Android's, plus the stall and `ANSWER_MARGIN` the host adds) holds it
+  and the room kept for the press, `IOS_TAP_BY_ID_PRESS_ROOM_MS`: the
+  press has no limit the runner can read, and once sent it is not cut;
+- the parts `/clear-text`'s wait is built from are named on both sides
+  and equal pair by pair, so a part changed on one side is named as the
+  part, not only as a total that moved.
 
 A statement can still be wrong about its handler; the number is read from
 the code by a person. What this makes impossible is the host and the
@@ -49,6 +67,8 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _android_routes import android_dispatch
+from _kotlin_reading import code_only, kotlin_consts, kotlin_functions, polls_in, resolve, route_limits
+from _past_bound import MARGIN, PAST_BOUND, WAITS, past_bound, swift_number
 from _runner_sources import source_texts
 from _rust_production import without_test_items  # noqa: E402
 
@@ -63,6 +83,10 @@ TIMELINE = "swift-bridge/Sources/SmixRunnerCore/TouchTimeline.swift"
 BURST = "android-runner/app/src/main/kotlin/dev/smix/runner/TapBurst.kt"
 ANDROID_MAIN = "android-runner/app/src/main/kotlin/dev/smix/runner"
 ROUTE_LIMITS = ANDROID_MAIN + "/RouteLimits.kt"
+STAYS_RULE = ANDROID_MAIN + "/StaysRule.kt"
+TAP_BY_ID = ANDROID_MAIN + "/TapById.kt"
+SCROLL = IOS + "/ScrollIntoView.swift"
+LOOK = IOS + "/TargetLook.swift"
 
 STATEMENT = re.compile(r"//\s*LONGEST WAIT (/[^:\s]+):\s*(from the request|(\d+) ms)")
 
@@ -73,10 +97,6 @@ def read(root: str, rel: str) -> str:
         return "\n".join(source_texts(path, ".swift" if rel == IOS else ".kt"))
     with open(path, encoding="utf-8") as fh:
         return fh.read()
-
-
-def code_only(text: str) -> str:
-    return "\n".join(re.sub(r"//.*", "", l) for l in text.split("\n") if not l.strip().startswith("//"))
 
 
 def statements(text: str) -> tuple[dict[str, str], list[str]]:
@@ -99,9 +119,15 @@ def ios_routes(text: str) -> set[str]:
     return found
 
 
+def table_consts(text: str) -> dict[str, int]:
+    """Every `pub const NAME: u64 = expr;` of the table, resolved in file order."""
+    code = code_only(without_test_items(text))
+    return resolve(re.findall(r"\bpub const ([A-Z][A-Z0-9_]*): u64 =\s*([^;]+);", code), False)
+
+
 def table(text: str) -> dict[str, dict]:
     """path → {"ios": "req"/ms/None, "android": …, "looks": n}."""
-    consts = {"XCUI_APP_CALL_MS": int(re.search(r"XCUI_APP_CALL_MS: u64 = ([\d_]+)", text).group(1).replace("_", ""))}
+    consts = table_consts(text)
     rows: dict[str, dict] = {}
 
     def side(expr: str) -> str | None:
@@ -113,9 +139,7 @@ def table(text: str) -> dict[str, dict]:
         m = re.fullmatch(r"ms\((.+)\)", expr)
         if not m:
             raise ValueError(f"cannot read {expr!r}")
-        inner = m.group(1)
-        for k, v in consts.items():
-            inner = inner.replace(k, str(v))
+        inner = re.sub(r"\b[A-Z][A-Z0-9_]*\b", lambda n: str(consts.get(n.group(0), "?")), m.group(1))
         inner = inner.replace("_", "")
         if not re.fullmatch(r"[\d\s*+]+", inner):
             raise ValueError(f"cannot read {expr!r}")
@@ -148,53 +172,6 @@ def android_total(row: dict, look: int) -> str | None:
     return str(int(own) + row["looks"] * look)
 
 
-def kotlin_functions(text: str) -> dict[str, str]:
-    """Each `fun name(` → its body (a block, or an expression up to a blank line)."""
-    out: dict[str, str] = {}
-    for m in re.finditer(r"\bfun\s+(?:<[^>]*>\s*)?(?:[A-Za-z_.]+\.)?([A-Za-z_]\w*)\s*\(", text):
-        i, depth = m.end(), 1
-        while depth and i < len(text):
-            depth += {"(": 1, ")": -1}.get(text[i], 0)
-            i += 1
-        k = i
-        while k < len(text) and text[k] not in "{=":
-            k += 1
-        if k >= len(text):
-            continue
-        if text[k] == "=":
-            end = text.find("\n\n", k)
-            body = text[k : end if end > 0 else len(text)]
-        else:
-            depth, e = 0, k
-            while e < len(text):
-                depth += {"{": 1, "}": -1}.get(text[e], 0)
-                if depth == 0:
-                    break
-                e += 1
-            body = text[k : e + 1]
-        out.setdefault(m.group(1), body)
-    return out
-
-
-def polls_in(body: str) -> int:
-    """Looks a handler can make past its budgets: one for each `Poll.until` and
-    hand-written loop that sleeps between looks, two for each `Poll.untilItStays`."""
-    # a look begun past the budget may be the first to read the state asked
-    # for, and untilItStays then makes one more to read whether it stayed
-    n = len(re.findall(r"\bPoll\.until\b", body)) + 2 * len(re.findall(r"\bPoll\.untilItStays\b", body))
-    for m in re.finditer(r"\bwhile\s*\(", body):
-        i = body.find("{", m.end())
-        depth, e = 0, i
-        while 0 <= e < len(body):
-            depth += {"{": 1, "}": -1}.get(body[e], 0)
-            if depth == 0:
-                break
-            e += 1
-        if i >= 0 and re.search(r"\b(?:Thread|SystemClock)\.sleep\b", body[i:e]):
-            n += 1
-    return n
-
-
 def android_polls(root, entries):
     """Each Android route → the polls its handler reaches through calls; and
     the handlers that were not found.
@@ -207,6 +184,22 @@ def android_polls(root, entries):
         if path.name != "Poll.kt":
             for k, v in kotlin_functions(code_only(path.read_text())).items():
                 funcs.setdefault(k, v)
+                # two objects can each have a function of one name
+                funcs[f"{path.stem}.{k}"] = v
+
+    def called(f: str) -> list[str]:
+        """The functions `f` calls, the ones of a named object or of its own first."""
+        own = f.rpartition(".")[0]
+        names = []
+        for of, name in re.findall(r"\b(?:([A-Z]\w*)\.)?([a-z]\w*)\s*\(", funcs[f]):
+            whole = f"{of or own}.{name}"
+            names.append(whole if whole in funcs else name)
+        return [n for n in names if n in funcs]
+
+    at_once = frozenset(
+        name for name, ms in kotlin_consts(read(root, STAYS_RULE)).items()
+        if name.endswith("_STAYS_MS") and ms == 0
+    )
 
     def reached(start: str) -> set[str]:
         seen: set[str] = set()
@@ -216,7 +209,7 @@ def android_polls(root, entries):
             if f in seen or f not in funcs:
                 continue
             seen.add(f)
-            todo += [g for g in re.findall(r"\b([a-z]\w*)\s*\(", funcs[f]) if g in funcs]
+            todo += called(f)
         return seen
 
     out: dict[str, int] = {}
@@ -226,7 +219,7 @@ def android_polls(root, entries):
         if handler not in funcs:
             lost.append(f"android: {path} is served by handler {handler} not found in {ANDROID} or {ANDROID_MAIN}")
         calls = reached(handler)
-        out[path] = sum(polls_in(funcs[f]) for f in calls)
+        out[path] = sum(polls_in(funcs[f], at_once) for f in calls)
         for fn in calls:
             for clock in re.findall(r'\brouteClock\("/([^"]+)"\)', funcs[fn]):
                 clock = "/" + clock
@@ -236,8 +229,101 @@ def android_polls(root, entries):
     return out, clocked, lost
 
 
-def route_limits(text: str) -> dict[str, str]:
-    return {p: v.replace("_", "") for p, v in re.findall(r'"(/[^"]+)" to ([\d_]+)L', code_only(text))}
+# The parts of /clear-text's wait, each named once on each side: the host's
+# total and the runner's are built from them, so a part changed on one side
+# moves one total and is named here too.
+PARTS = [
+    ("ANDROID_FOCUS_SETTLE_MS", "FOCUS_SETTLE_MS"),
+    ("ANDROID_CLEAR_KEYS_MS", "CLEAR_KEYS_MS"),
+    ("ANDROID_DELETE_KEYS_MS", "DELETE_KEYS_MS"),
+    ("CLEAR_BOUND_MS", "CLEAR_BOUND_MAX_MS"),
+    ("CLEAR_RUNS", "CLEAR_RUNS"),
+    ("ANDROID_LOOK_MS", "LOOK_MS"),
+]
+
+
+def parts(table_text: str, limits_text: str) -> tuple[int, list[str]]:
+    """How many pairs were compared equal, and what differs or is missing."""
+    host, runner = table_consts(table_text), kotlin_consts(limits_text)
+    problems: list[str] = []
+    equal = 0
+    for h, k in PARTS:
+        if h not in host:
+            problems.append(f"clear-text parts: {h} is missing from {TABLE}")
+        elif k not in runner:
+            problems.append(f"clear-text parts: {k} is missing from {ROUTE_LIMITS}")
+        elif host[h] != runner[k]:
+            problems.append(
+                f"clear-text parts: {TABLE} has {h} = {host[h]} and {ROUTE_LIMITS} has {k} = {runner[k]}"
+            )
+        else:
+            equal += 1
+    # the six parts written out: a pair dropped from PARTS is a part no longer compared
+    if not problems and equal != 6:
+        problems.append(f"clear-text parts: {equal} pairs compared, wanted 6")
+    return equal, problems
+
+
+def tap_parts(root: str) -> list[str]:
+    """What differs between the table's numbers for a tap and the runners'."""
+    gone = [
+        rel for rel in (SCROLL, LOOK, TAP_BY_ID, PAST_BOUND, WAITS, MARGIN)
+        if not os.path.isfile(os.path.join(root, rel))
+    ]
+    if gone:
+        return [f"tap parts: {', '.join(gone)} missing"]
+    table_text = read(root, TABLE)
+    host = table_consts(table_text)
+    spans = r"\bpub const ([A-Z_]+): Duration = Duration::from_secs\(([\d\s+]+)\);"
+    for name, secs in re.findall(spans, code_only(without_test_items(table_text))):
+        host[name] = 1000 * sum(int(s) for s in secs.split("+"))
+    wanted = ("SCROLL_INTO_VIEW_MS", "SCROLL_SETTLE_MS", "ANDROID_TAP_AFTER_POLL_MS", "ANDROID_LOOK_MS",
+              "TAP_LOOK_WITHOUT_A_BOUND", "TAP_BY_ID_LOOK_WITHOUT_A_BOUND", "IOS_TAP_BY_ID_PAST_BOUND_MS",
+              "IOS_TAP_BY_ID_PRESS_ROOM_MS", "XCUI_STALL_MS")
+    missing = [n for n in wanted if n not in host]
+    if missing:
+        return [f"tap parts: {', '.join(missing)} could not be read from {TABLE}"]
+    problems: list[str] = []
+
+    if re.search(r"NOT MEASURED[^\n]*\n(?:///[^\n]*\n)*pub const SCROLL_INTO_VIEW_MS\b", table_text):
+        problems.append(f"tap parts: SCROLL_INTO_VIEW_MS of {TABLE} is marked NOT MEASURED")
+    for rel, names, part in (
+        (SCROLL, ("limitMs",), "SCROLL_INTO_VIEW_MS"),
+        (SCROLL, ("settleMs",), "SCROLL_SETTLE_MS"),
+        (LOOK, ("unboundedTapMs",), "TAP_LOOK_WITHOUT_A_BOUND"),
+        (LOOK, ("unboundedButtonMs", "unboundedAnyMs"), "TAP_BY_ID_LOOK_WITHOUT_A_BOUND"),
+    ):
+        said = [swift_number(root, rel, n) for n in names]
+        what = " + ".join(names)
+        if None in said:
+            problems.append(f"tap parts: {what} of {rel} could not be read")
+        elif "nil" in said:
+            problems.append(f"tap parts: {what} of {rel} is not set (nil)")
+        elif sum(said) != host[part]:
+            problems.append(f"tap parts: {rel} has {what} = {sum(said)} and {TABLE} has {part} = {host[part]}")
+
+    problems += past_bound(root, host)
+
+    names = {f"TapById.{n}": v for n, v in kotlin_consts(read(root, TAP_BY_ID)).items()}
+    unbounded, most = names.get("TapById.LOOK_BOUND_MS"), host["TAP_BY_ID_LOOK_WITHOUT_A_BOUND"]
+    if unbounded is None:
+        problems.append(f"tap parts: LOOK_BOUND_MS of {TAP_BY_ID} could not be read")
+    elif unbounded > most:
+        problems.append(
+            f"tap parts: {TAP_BY_ID} looks for {unbounded} ms without a bound and {TABLE} allows "
+            f"TAP_BY_ID_LOOK_WITHOUT_A_BOUND = {most}"
+        )
+    limits_text = code_only(read(root, ROUTE_LIMITS))
+    names |= kotlin_consts(limits_text)
+    added = re.search(r"fun tapById\(boundMs: Long\): Long = boundMs \+ ([^\n]+)", limits_text)
+    terms = [t.strip() for t in added.group(1).split("+")] if added else []
+    worth = [int(t[:-1].replace("_", "")) if re.fullmatch(r"[\d_]+L", t) else names.get(t) for t in terms]
+    after = host["ANDROID_TAP_AFTER_POLL_MS"] + host["ANDROID_LOOK_MS"]
+    if not worth or None in worth:
+        problems.append(f"tap parts: {ROUTE_LIMITS} tapById could not be read")
+    elif sum(worth) != after:
+        problems.append(f"tap parts: {ROUTE_LIMITS} adds {sum(worth)} ms to the bound and {TABLE} says {after}")
+    return problems
 
 
 def host_calls(root: str) -> dict[str, str]:
@@ -256,8 +342,8 @@ def host_calls(root: str) -> dict[str, str]:
 def sent_with_its_own_wait(path: str, text: str) -> bool:
     for m in re.finditer(re.escape(f'"{path}"'), text):
         before = text[max(0, m.start() - 200) : m.start()]
-        call = re.findall(r"\.(json_post_within|json_post|json_get|send_with_retry)\s*\(", before)
-        if call and call[-1] == "json_post_within":
+        call = re.findall(r"\.(json_post_within(?:_recorded)?|json_post|json_get|send_with_retry)\s*\(", before)
+        if call and call[-1] in ("json_post_within", "json_post_within_recorded"):
             return True
     return False
 
@@ -317,6 +403,8 @@ def judge(root: str) -> list[str]:
 
     limits_text = read(root, ROUTE_LIMITS)
     limits = route_limits(limits_text)
+    problems += parts(read(root, TABLE), limits_text)[1]
+    problems += tap_parts(root)
     if not clocked:
         problems.append("android: no route keeps a clock (routeClock) — the reading broke")
     for p in sorted(clocked - set(limits)):
@@ -384,7 +472,11 @@ def main() -> int:
             print(f"  - {p}")
         return 1
     rows = table(read(args.root, TABLE))
-    print(f"runner-waits-fit-the-host: clean — {len(rows)} routes, each runner's statement matches the table the host waits by")
+    equal, _ = parts(read(args.root, TABLE), read(args.root, ROUTE_LIMITS))
+    print(
+        f"runner-waits-fit-the-host: clean — {len(rows)} routes, each runner's statement matches the table "
+        f"the host waits by; clear-text parts: {equal} pairs equal"
+    )
     return 0
 
 

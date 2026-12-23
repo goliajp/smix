@@ -98,7 +98,8 @@ impl<'a> RecordingApp<'a> {
         self.app.launch(bundle_id).await
     }
 
-    pub async fn terminate(&self, bundle_id: &str) -> Result<(), ExpectationFailure> {
+    /// `Ok(Some(note))` when the stop was not read back.
+    pub async fn terminate(&self, bundle_id: &str) -> Result<Option<String>, ExpectationFailure> {
         self.app.terminate(bundle_id).await
     }
 
@@ -109,7 +110,10 @@ impl<'a> RecordingApp<'a> {
             selector: selector.clone(),
             timestamp_ms: now_ms(),
         });
-        self.app.tap(selector).await.map(|_| ())
+        self.app
+            .tap(selector, smix_sdk::TargetLook::usual())
+            .await
+            .map(|_| ())
     }
 
     pub async fn fill(&self, selector: &Selector, text: &str) -> Result<(), ExpectationFailure> {
@@ -118,7 +122,10 @@ impl<'a> RecordingApp<'a> {
             text: text.to_string(),
             timestamp_ms: now_ms(),
         });
-        self.app.fill(selector, text).await
+        self.app
+            .fill(selector, text, smix_sdk::TargetLook::usual())
+            .await
+            .map(|_| ())
     }
 
     pub async fn clear(&self, selector: &Selector) -> Result<(), ExpectationFailure> {
@@ -126,7 +133,10 @@ impl<'a> RecordingApp<'a> {
             selector: selector.clone(),
             timestamp_ms: now_ms(),
         });
-        self.app.clear(selector).await
+        self.app
+            .clear(selector, smix_sdk::TargetLook::usual())
+            .await
+            .map(|_| ())
     }
 
     pub async fn press_key(&self, key: KeyName) -> Result<(), ExpectationFailure> {
@@ -158,7 +168,9 @@ impl<'a> RecordingApp<'a> {
             from: Some(from.clone()),
             timestamp_ms: now_ms(),
         });
-        self.app.swipe_from(direction, from).await
+        self.app
+            .swipe_from(direction, from, smix_sdk::TargetLook::usual())
+            .await
     }
 
     pub async fn go_back(&self) -> Result<(), ExpectationFailure> {

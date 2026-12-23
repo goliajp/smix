@@ -264,7 +264,7 @@ class ChunkedLoopTest {
             "abcd",
             listOf(ChunkedInput.Reading("ab", present = true, focused = false)),
         )
-        assertEquals(ChunkedInput.ChunkedResult.FocusLeft(held = "ab", chunk = 0, of = 1), r)
+        assertEquals(ChunkedInput.ChunkedResult.FocusLeft(held = "ab", chunk = 0, of = 1, ChunkedInput.LastChunk.SHORT), r)
         assertEquals(1, calls)
     }
 
@@ -277,6 +277,19 @@ class ChunkedLoopTest {
             listOf(ChunkedInput.Reading("abcd", present = true, focused = false)),
         )
         assertEquals(ChunkedInput.ChunkedResult.Done("abcd", chunks = 1, retyped = 0), r)
+    }
+
+    @Test
+    fun a_whole_chunk_in_a_field_that_lost_focus_is_the_last_one_typed() {
+        val (calls, r) = runReading(
+            "abcdefghij",
+            listOf(
+                ChunkedInput.Reading("abcd", present = true, focused = true),
+                ChunkedInput.Reading("abcdefgh", present = true, focused = false),
+            ),
+        )
+        assertEquals(ChunkedInput.ChunkedResult.FocusLeft("abcdefgh", chunk = 1, of = 3, ChunkedInput.LastChunk.LANDED), r)
+        assertEquals(2, calls)
     }
 
     @Test
@@ -295,9 +308,9 @@ class ChunkedLoopTest {
     fun aSetWhoseFieldLeftSaysItWasASet() {
         // the host checks a set was answered as one: a runner that predates
         // `method` types instead, and this answer is a set's
-        val body = org.json.JSONObject(ChunkedInput.leftWithEverythingBody("8765", "", "", false, 1, "setText"))
-        assertEquals("setText", body.getString("method"))
-        assertEquals("unread", body.getString("readBack"))
-        assertFalse(org.json.JSONObject(ChunkedInput.leftWithEverythingBody("8765", "", "", false, 1)).has("method"))
+        val read = TypedWire.Read(masked = false, secret = false, typedLength = 4, before = "", judged = null)
+        val body = org.json.JSONObject(TypedWire.leftWithEverythingBody(read, "", 1, "setText"))
+        assertEquals(listOf("setText", "unread"), listOf(body.getString("method"), body.getString("readBack")))
+        assertFalse(org.json.JSONObject(TypedWire.leftWithEverythingBody(read, "", 1)).has("method"))
     }
 }

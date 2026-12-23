@@ -1,0 +1,16 @@
+{
+  "ok": true,
+  "device": {
+    "id": "5EED0000-0000-4000-8000-00000000C11A",
+    "kind": "simulator"
+  },
+  "verb": "capsule up",
+  "before": null,
+  "after": {
+    "active": true,
+    "answers": true,
+    "runnerPort": 50776
+  },
+  "verified": true,
+  "why": null
+}

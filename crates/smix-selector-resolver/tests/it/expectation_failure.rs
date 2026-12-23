@@ -1,6 +1,7 @@
 //! Unit tests for smix-error.
 
 use smix_error::{FailureCode, edit_distance, similarity};
+use smix_runner_wire::typed::{FocusRefusal, FocusedSaid};
 use smix_screen::{ElementSummary, Rect, Role};
 use smix_selector::{Modifiers, Pattern, Selector};
 use smix_selector_resolver::failure::{ExpectationFailure, FailureInit, build_suggestions};
@@ -35,6 +36,7 @@ fn failure_code_serde_screaming_snake_case() {
         (FailureCode::AppNotInForeground, "\"APP_NOT_IN_FOREGROUND\""),
         (FailureCode::SimulatorNotBooted, "\"SIMULATOR_NOT_BOOTED\""),
         (FailureCode::DriverError, "\"DRIVER_ERROR\""),
+        (FailureCode::ScreenNotRead, "\"SCREEN_NOT_READ\""),
     ];
     for (c, expected) in codes {
         let json = serde_json::to_string(&c).expect("serialize");
@@ -120,6 +122,39 @@ fn expectation_failure_skip_empty_optionals() {
     assert!(!json.contains("\"selector\""));
     assert!(!json.contains("\"screenshot\""));
     assert!(!json.contains("\"deviceLog\""));
+}
+
+#[test]
+fn what_held_the_focus_travels_in_the_json_and_stays_out_when_there_is_none() {
+    let mut f = ExpectationFailure::new(FailureInit::caused_by(
+        FailureCode::ElementNotFound.usual_cause(),
+    ));
+    let without = serde_json::to_value(&f).expect("serialize");
+    assert!(
+        !without
+            .as_object()
+            .expect("an object")
+            .contains_key("focus")
+    );
+    let back: ExpectationFailure = serde_json::from_value(without).expect("reads back");
+    assert_eq!(back.focus, None);
+    f.focus = Some(FocusRefusal {
+        tapped_seen: false,
+        focused: Some(FocusedSaid {
+            identifier: Some("other".into()),
+            r#type: Some("textField".into()),
+            frame: Some([10.0, 20.0, 100.0, 50.0]),
+        }),
+        waited_ms: Some(6000),
+    });
+    let with = serde_json::to_value(&f).expect("serialize");
+    assert_eq!(
+        with["focus"],
+        serde_json::json!({"tappedSeen": false, "waitedMs": 6000,
+            "focused": {"identifier": "other", "type": "textField", "frame": [10.0, 20.0, 100.0, 50.0]}})
+    );
+    let back: ExpectationFailure = serde_json::from_value(with).expect("reads back");
+    assert_eq!(back.focus, f.focus);
 }
 
 // ---- to_prompt rendering ------------------------------------------------
@@ -318,6 +353,7 @@ fn facts_like_a_consumers_android_failure() -> smix_screen::ScreenFacts {
             },
         ],
         unreadable: 1,
+        application_windows: Some(1),
     }
 }
 
@@ -346,6 +382,41 @@ fn a_failure_names_the_windows_and_how_many_elements_the_list_is_out_of() {
         p.contains("  visible elements (10 of 30, the focused app's first):"),
         "{p}"
     );
+}
+
+/// A screen whose windows are all the system's says so: an element missing
+/// from it may be in an app window the reader did not have.
+#[test]
+fn a_screen_with_no_application_window_says_so() {
+    let mut facts = facts_like_a_consumers_android_failure();
+    facts
+        .windows
+        .retain(|w| w.kind != smix_screen::WindowKind::Application);
+    facts.unreadable = 0;
+    facts.application_windows = Some(0);
+    assert_eq!(facts.windows.len(), 2);
+    let f = ExpectationFailure::new(
+        FailureInit {
+            code: Some(FailureCode::ScreenNotRead),
+            message: "x".into(),
+            ..FailureInit::caused_by(FailureCode::ScreenNotRead.usual_cause())
+        }
+        .with_screen(facts),
+    );
+    let p = f.to_prompt();
+    assert!(
+        p.contains("  on screen: com.android.systemui (system) ×2 · no application window\n"),
+        "{p}"
+    );
+    let with_app = ExpectationFailure::new(
+        FailureInit {
+            code: Some(FailureCode::ElementNotFound),
+            message: "x".into(),
+            ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
+        }
+        .with_screen(facts_like_a_consumers_android_failure()),
+    );
+    assert!(!with_app.to_prompt().contains("no application window"));
 }
 
 #[test]

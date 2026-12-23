@@ -1,12 +1,24 @@
 use super::*;
 
+mod sources;
+use sources::*;
+
 pub(super) async fn run_flow_inner(by: FrontEnd, args: FlowArgs, outcome: &mut FlowOutcome) -> u8 {
     let run_began = std::time::Instant::now();
     let (flow, apps, bundle_id) = match read_flow(&args, by) {
         Ok(v) => v,
         Err(s) => return stopped_before_a_step(&args, &s, StoppedAt::ReadingTheFlow, outcome),
     };
-    let (app, registered, bundle_id) = match connect_runner(&args, bundle_id).await {
+    let tail = smix_metro_log::MetroLogTail::new();
+    if let Err(e) = tail.set_allowlist(&args.metro_log_allowlist) {
+        let s = Stopped::new(Cause::Flow, 2, format!("error: metro log allowlist: {e}"));
+        return stopped_before_a_step(&args, &s, StoppedAt::ReadingTheFlow, outcome);
+    }
+    let seen = match know_the_device(&args) {
+        Ok(seen) => seen,
+        Err((s, at)) => return stopped_before_a_step(&args, &s, at, outcome),
+    };
+    let (app, bundle_id) = match connect_runner(&args, seen, bundle_id).await {
         Ok(v) => v,
         Err(s) => return stopped_before_a_step(&args, &s, StoppedAt::ReachingTheRunner, outcome),
     };
@@ -14,7 +26,7 @@ pub(super) async fn run_flow_inner(by: FrontEnd, args: FlowArgs, outcome: &mut F
         Ok(v) => v,
         Err(s) => return stopped_before_a_step(&args, &s, StoppedAt::OpeningTheSession, outcome),
     };
-    let holds_animations = match prepare_device(&args, &holder, &registered, &bundle_id).await {
+    let holds_animations = match prepare_device(&args, &holder, seen, &bundle_id).await {
         Ok(v) => v,
         Err((s, holds_animations)) => {
             close_down(holder, holds_animations).await;
@@ -77,38 +89,22 @@ pub(super) async fn run_flow_inner(by: FrontEnd, args: FlowArgs, outcome: &mut F
     }
 
     // Every log source feeds one tail, which `expect.signal` reads. The
-    // handles are dropped at scope exit, which stops their tasks.
-    let tail = smix_metro_log::MetroLogTail::new();
+    // sources are stopped, and a log program waited for, before the
+    // session closes; a metro url source stops when its handle drops,
+    // since its connect runs outside any join. Standard input is among
+    // the sources waited for: the next flow reads on where this one stopped.
     let any_source = args.metro_log_url.is_some() || args.app_log || !args.log_files.is_empty();
     if any_source {
         adapter = adapter.with_metro_tail(tail.clone());
     }
-    let mut _source_guards: Vec<smix_metro_log::SubscriberHandle> = Vec::new();
-    for path in &args.log_files {
-        _source_guards.push(smix_metro_log::FileTailSubscriber::start(
-            path.clone(),
-            tail.clone(),
-        ));
+    let mut sources = start_sources(&args, &bundle_id, &tail).await;
+    let metro_url = args.metro_log_url.as_deref();
+    let from_stdin = metro_url.is_some_and(|url| url == "-" || url.starts_with("stdin://"));
+    if from_stdin {
+        sources.extend(smix_metro_log::StdinSubscriber::start(tail.clone()));
     }
-    if args.app_log {
-        match args.udid.as_deref() {
-            Some(device) => {
-                match crate::app_log::for_app(args.platform, device, &bundle_id).await {
-                    Ok(Some((program, cmd_args))) => _source_guards.push(
-                        smix_metro_log::ProcessSubscriber::start(program, cmd_args, tail.clone()),
-                    ),
-                    Err(e) => eprintln!("WARN: --app-log: {e}"),
-                    Ok(None) => eprintln!(
-                        "WARN: --app-log: {bundle_id} is not installed on {device}, so it has no log to read"
-                    ),
-                }
-            }
-            None => eprintln!("WARN: --app-log needs --device to know whose log to read"),
-        }
-    }
-    let _subscriber_guard = args
-        .metro_log_url
-        .as_deref()
+    let _subscriber_guard = metro_url
+        .filter(|_| !from_stdin)
         .and_then(|url| metro_source(url, tail.clone()));
 
     // Race the flow
@@ -158,11 +154,15 @@ pub(super) async fn run_flow_inner(by: FrontEnd, args: FlowArgs, outcome: &mut F
     // Snapshot per-step trace records BEFORE dropping
     // the adapter, so a failed run still surfaces its partial trace
     // in run-summary.json.
-    let debug_records: Vec<crate::StepDebugRecord> = adapter.debug_records().to_vec();
+    let recorded = Recorded {
+        steps: adapter.debug_records().to_vec(),
+        chains: adapter.chains_walked().to_vec(),
+    };
     let last_step = adapter.stopped_in_step();
     let step_timings: Vec<crate::StepTiming> = adapter.step_timings().to_vec();
     let steps_ended = std::time::Instant::now();
     drop(adapter);
+    stop_sources(sources).await;
     close_down(holder, holds_animations).await;
     let timing = crate::RunTiming {
         total_ms: run_began.elapsed().as_millis() as u64,
@@ -178,7 +178,7 @@ pub(super) async fn run_flow_inner(by: FrontEnd, args: FlowArgs, outcome: &mut F
         result,
         last_step,
         interrupted_by,
-        debug_records,
+        recorded,
         timing,
     )
 }
@@ -197,14 +197,6 @@ fn metro_source(
     } else if url.starts_with("ws://") || url.starts_with("wss://") {
         Some(smix_metro_log::WebSocketSubscriber::start(
             url.to_string(),
-            tail,
-        ))
-    } else if url == "-" || url.starts_with("stdin://") {
-        // Consumer pipes metro log lines to stdin (e.g.
-        // `bun run metro-tail | smix run --metro-log-url -`).
-        // Uses the same FileTailSubscriber but polls /dev/stdin.
-        Some(smix_metro_log::FileTailSubscriber::start(
-            std::path::PathBuf::from("/dev/stdin"),
             tail,
         ))
     } else {
@@ -247,7 +239,7 @@ fn exit_code_of(
     result: Result<RunReport, RunError>,
     last_step: Option<usize>,
     interrupted_by: Option<&'static str>,
-    debug_records: Vec<crate::StepDebugRecord>,
+    recorded: Recorded,
     timing: crate::RunTiming,
 ) -> u8 {
     // debug-output + json format handling. debug_output writes a
@@ -255,8 +247,7 @@ fn exit_code_of(
     // Both work together (debug_output for the on-disk artifact,
     // format=Json for pipe consumption).
     if let Some(dir) = &args.debug_output
-        && let Err(e) =
-            write_debug_output(dir, args.flow.as_path(), &result, &debug_records, &timing)
+        && let Err(e) = write_debug_output(dir, args.flow.as_path(), &result, &recorded, &timing)
     {
         eprintln!("WARN: debug-output write failed: {e}");
     }
@@ -269,9 +260,7 @@ fn exit_code_of(
             // summary line (which was already JSON-shaped but under a
             // different schema).
             match args.format {
-                OutputFormat::Json => {
-                    emit_json_success(&args.flow, &report, &debug_records, &timing)
-                }
+                OutputFormat::Json => emit_json_success(&args.flow, &report, &recorded, &timing),
                 OutputFormat::Junit => {
                     *junit = Some(crate::junit::testsuite(
                         &args.flow,
@@ -287,7 +276,7 @@ fn exit_code_of(
             eprintln!("error: {e}");
             match args.format {
                 OutputFormat::Json => {
-                    emit_json_failure(&args.flow, &e, last_step, &debug_records, &timing)
+                    emit_json_failure(&args.flow, &e, last_step, &recorded, &timing)
                 }
                 OutputFormat::Junit => {
                     *junit = Some(crate::junit::testsuite(

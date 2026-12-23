@@ -16,6 +16,8 @@
 
 use smix_driver::{RunnerTransportError, transport_to_failure};
 
+use super::plain_runner::{Answer, runner};
+
 /// A connection refused: nothing is listening.
 async fn connect_refused() -> reqwest::Error {
     // Port 1 on loopback: nothing binds it, so the connect fails rather
@@ -29,14 +31,8 @@ async fn connect_refused() -> reqwest::Error {
 
 /// A read timeout against a socket that accepts and never answers.
 async fn read_timeout() -> reqwest::Error {
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
-    let port = listener.local_addr().expect("addr").port();
-    std::thread::spawn(move || {
-        // Accept and hold: the client connects, then waits for a body
-        // that never comes.
-        let _held = listener.accept();
-        std::thread::sleep(std::time::Duration::from_secs(5));
-    });
+    let an_hour = std::time::Duration::from_secs(3600);
+    let (port, _) = runner(&[], Answer::new("200 OK", "{}").held_for(an_hour));
     reqwest::Client::builder()
         .timeout(std::time::Duration::from_millis(300))
         .build()
@@ -185,15 +181,7 @@ async fn an_action_that_went_unanswered_says_it_may_have_happened() {
 
 /// A server that reads the request, then hangs up without a word.
 async fn hung_up() -> reqwest::Error {
-    use std::io::Read;
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
-    let port = listener.local_addr().expect("addr").port();
-    std::thread::spawn(move || {
-        if let Ok((mut s, _)) = listener.accept() {
-            let mut chunk = [0u8; 4096];
-            let _ = s.read(&mut chunk);
-        }
-    });
+    let (port, _) = runner(&[], Answer::new("200 OK", "{}").hangs_up());
     reqwest::Client::builder()
         .pool_max_idle_per_host(0)
         .timeout(std::time::Duration::from_secs(10))

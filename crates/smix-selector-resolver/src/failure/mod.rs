@@ -1,7 +1,10 @@
 //! Structured automation failures built from selectors and the observed screen.
+mod key_events;
+mod masked_selector;
 mod redact;
 mod render;
 mod suggest;
+pub use redact::{typed_holds_secret, typed_without_secret};
 use serde::{Deserialize, Serialize};
 use smix_error::{Cause, FailureCode, False};
 use smix_screen::{ElementSummary, ScreenFacts, WindowInfo};
@@ -87,6 +90,42 @@ pub struct ExpectationFailure {
     /// failure read back from JSON was built on another process's port.
     #[serde(skip)]
     pub no_runner_answered: bool,
+    /// A runner that had answered is gone: it took this failure's request
+    /// and closed the connection without answering it, or it refused the
+    /// connection with its `/health` not answering healthy (2xx) within a second.
+    ///
+    /// Set where the runner client's error is still a type, never read
+    /// from `message`. A command exits 6 for it as for
+    /// [`ExpectationFailure::no_runner_answered`]; unlike that one, the
+    /// request reached a runner and may have acted. Not on the wire.
+    #[serde(skip)]
+    pub runner_hung_up: bool,
+    /// What typing into a field read back, when this failure is a fill's
+    /// reading: the facts the message was built from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub typed: Option<smix_runner_wire::typed::TypedRead>,
+    /// The verb `typed`'s sentence was built for, so it can be built again.
+    #[serde(skip)]
+    pub typed_verb: Option<String>,
+    /// What the runner said of the keyboard focus, when it answered
+    /// `focus_not_in_target` or `focus_not_seen`. A fill may already have
+    /// sent its clear before it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub focus: Option<smix_runner_wire::typed::FocusRefusal>,
+    /// What `hint` says beside its sentence on the key-events option, when
+    /// it has one ([`ExpectationFailure::hint_key_events`]): smix's own
+    /// words, which hold nothing a caller typed or a screen showed.
+    #[serde(skip)]
+    pub advice_beside_key_events: Option<&'static str>,
+    /// When this failure ends a wait for something to be gone: how many of
+    /// its looks read a screen that did not hold the app, and so answered
+    /// nothing about the target.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unread_looks: Option<u32>,
+    /// The value a read-back read, when this failure is a change read
+    /// back as something other than what was asked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read: Option<smix_runner_wire::ReadValue>,
 }
 
 /// Builder/Init form for ergonomic construction.
@@ -133,6 +172,8 @@ pub struct FailureInit {
     pub unreadable_windows: Option<u32>,
     /// See [`ExpectationFailure::no_runner_answered`].
     pub no_runner_answered: bool,
+    /// See [`ExpectationFailure::runner_hung_up`].
+    pub runner_hung_up: bool,
 }
 
 impl FailureInit {
@@ -154,6 +195,7 @@ impl FailureInit {
             windows: Vec::new(),
             unreadable_windows: None,
             no_runner_answered: false,
+            runner_hung_up: false,
         }
     }
 
@@ -209,6 +251,27 @@ impl ExpectationFailure {
             windows: init.windows,
             unreadable_windows: init.unreadable_windows,
             no_runner_answered: init.no_runner_answered,
+            runner_hung_up: init.runner_hung_up,
+            typed: None,
+            typed_verb: None,
+            focus: None,
+            advice_beside_key_events: None,
+            unread_looks: None,
+            read: None,
         }
+    }
+
+    /// Whether this failure is a verdict about the screen. A change read
+    /// back as something other than asked (`ASSERTION_FAILED` carrying
+    /// `read`) is a verdict about what the change reached, not the screen,
+    /// so an `optional` block does not skip it. Two failures carry `read`
+    /// and still judge the screen: a missed tap, and a field that reads
+    /// other text than was typed (`typed` beside `read`).
+    #[must_use]
+    pub fn judges_the_screen(&self) -> bool {
+        let read_otherwise = self.code == FailureCode::AssertionFailed
+            && self.read.is_some()
+            && self.typed.is_none();
+        !read_otherwise && self.code.judges_the_screen()
     }
 }

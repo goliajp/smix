@@ -113,13 +113,10 @@ fn recording_runner() -> (u16, Asked) {
 /// The same, answering every request with `answer`.
 fn runner_answering(answer: String) -> (u16, Asked) {
     use std::io::{BufRead, BufReader, Read, Write};
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind ephemeral port");
-    let port = listener.local_addr().expect("local addr").port();
     let seen = Asked::default();
     let sink = std::sync::Arc::clone(&seen);
-    std::thread::spawn(move || {
-        for conn in listener.incoming() {
-            let Ok(sock) = conn else { return };
+    let port = super::plain_runner::stand_in::serving(move |incoming| {
+        for sock in incoming {
             let mut reader = BufReader::new(sock);
             let mut request_line = String::new();
             if reader.read_line(&mut request_line).unwrap_or(0) == 0 {
@@ -170,7 +167,6 @@ fn a_direction_is_sent_as_the_fingers_path_on_both_platforms() {
             let machine = tempfile::tempdir().expect("isolated device ledger");
             let out = smix()
                 .env("SMIX_MACHINE_DIR", machine.path())
-                .env_remove("SMIX_RUNNER_PORT")
                 .args([
                     "swipe",
                     "--direction",
@@ -232,7 +228,6 @@ fn an_apple_tv_refuses_a_swipe_and_names_the_key_press() {
             let machine = tempfile::tempdir().expect("isolated device ledger");
             let out = smix()
                 .env("SMIX_MACHINE_DIR", machine.path())
-                .env_remove("SMIX_RUNNER_PORT")
                 .arg("swipe")
                 .args(&how)
                 .args(["--runner-port", &port.to_string(), "--platform", "ios"])

@@ -1,0 +1,25 @@
+ACTIVITY MANAGER ACTIVITIES (dumpsys activity activities)
+Display #0 (activities from top to bottom):
+  * Task{64c8ad4 #570 type=standard A=10250:dev.smix.fixture U=0 visible=true visibleRequested=true mode=fullscreen translucent=false sz=3}
+    mLastPausedActivity: ActivityRecord{158222729 u0 dev.smix.fixture/.MainActivity t570}
+    isSleeping=false
+    topResumedActivity=ActivityRecord{234616396 u0 com.google.android.permissioncontroller/com.android.permissioncontroller.permission.ui.GrantPermissionsActivity t570}
+    * Hist  #2: ActivityRecord{234616396 u0 com.google.android.permissioncontroller/com.android.permissioncontroller.permission.ui.GrantPermissionsActivity t570}
+      packageName=com.google.android.permissioncontroller processName=com.google.android.permissioncontroller
+      rootOfTask=false task=Task{64c8ad4 #570 type=standard A=10250:dev.smix.fixture}
+    * Hist  #1: ActivityRecord{158222729 u0 dev.smix.fixture/.MainActivity t570}
+      packageName=dev.smix.fixture processName=dev.smix.fixture
+      rootOfTask=false task=Task{64c8ad4 #570 type=standard A=10250:dev.smix.fixture}
+    * Hist  #0: ActivityRecord{122619943 u0 dev.smix.fixture/.MainActivity t570}
+      packageName=dev.smix.fixture processName=dev.smix.fixture
+      rootOfTask=true task=Task{64c8ad4 #570 type=standard A=10250:dev.smix.fixture}
+
+  * Task{d11c790 #1 type=home U=0 visible=false visibleRequested=false mode=fullscreen translucent=false sz=1}
+    * Task{fa10c63 #2 type=home I=com.google.android.apps.nexuslauncher/.NexusLauncherActivity U=0 rootTaskId=1 visible=false visibleRequested=false mode=fullscreen translucent=false sz=2}
+      mLastPausedActivity: ActivityRecord{95336477 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t2}
+      isSleeping=false
+      * Hist  #1: ActivityRecord{95336477 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t2}
+        packageName=com.google.android.apps.nexuslauncher processName=com.google.android.apps.nexuslauncher
+        rootOfTask=true task=Task{fa10c63 #2 type=home I=com.google.android.apps.nexuslauncher/.NexusLauncherActivity}
+
+  ResumedActivity: ActivityRecord{234616396 u0 com.google.android.permissioncontroller/com.android.permissioncontroller.permission.ui.GrantPermissionsActivity t570}

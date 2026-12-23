@@ -7,13 +7,13 @@ use smix_driver::{RunnerTransportError, transport_cause, transport_to_failure};
 use smix_error::Cause;
 use std::io::Read;
 
+use super::plain_runner::stand_in::{Connection, serving};
+
 /// The error of a request to a server that does `then` once the request
 /// has arrived.
-async fn asked(then: fn(std::net::TcpStream)) -> reqwest::Error {
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
-    let port = listener.local_addr().expect("addr").port();
-    std::thread::spawn(move || {
-        if let Ok((s, _)) = listener.accept() {
+async fn asked(then: fn(Connection)) -> reqwest::Error {
+    let port = serving(move |mut incoming| {
+        if let Some(s) = incoming.next() {
             // the request is in the socket's buffer before anything closes
             let _ = s.peek(&mut [0u8; 1]);
             then(s);
@@ -32,14 +32,14 @@ async fn asked(then: fn(std::net::TcpStream)) -> reqwest::Error {
 }
 
 /// Closed with the request unread: the system resets the connection.
-fn reset(s: std::net::TcpStream) {
+fn reset(s: Connection) {
     drop(s);
 }
 
 /// The request read to its end, then closed: an ordinary close. The head
 /// and the body may come in separate reads, and a close with any of them
 /// unread would be a reset.
-fn read_and_closed(mut s: std::net::TcpStream) {
+fn read_and_closed(mut s: Connection) {
     let mut got = Vec::new();
     let mut chunk = [0u8; 4096];
     while !whole_request(&got) {
@@ -113,11 +113,14 @@ async fn a_close_with_no_answer_still_does_not_say_whose_it_is() {
 }
 
 #[test]
-fn a_runner_that_died_after_answering_is_the_host_s() {
+fn a_runner_that_died_after_answering_is_the_host_s_and_exit_6() {
     let died = RunnerTransportError::RunnerDied {
         last_seen_ms: 12,
         last_error: "connection refused".to_string(),
     };
     assert_eq!(transport_cause(&died), Cause::Host);
-    assert!(!transport_to_failure(died).no_runner_answered);
+    let failure = transport_to_failure(died);
+    // it answered once: not a port nothing answered on, but gone all the same
+    assert!(!failure.no_runner_answered);
+    assert!(failure.runner_hung_up, "{}", failure.to_prompt());
 }

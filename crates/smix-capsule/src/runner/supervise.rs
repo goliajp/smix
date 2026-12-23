@@ -1,5 +1,8 @@
 use super::*;
 
+mod watch;
+pub use watch::{supervise, supervise_device};
+
 /// Collect ±`context_size` lines surrounding the first occurrence of
 /// `match_line` inside the log file. Best-effort: returns empty on
 /// file-read failure, or on partial matches (log rotated between
@@ -37,16 +40,7 @@ pub(crate) fn spawn_supervisor(
 
     let self_exe = std::env::current_exe().map_err(|e| format!("current_exe: {e}"))?;
     let mut cmd = std::process::Command::new(&self_exe);
-    // The port is how the supervisor finds its runner. Without it the
-    // supervisor read "the iOS runner" of the checkout, and with two
-    // runners that was whichever came up last.
-    cmd.arg("runner")
-        .arg("supervise")
-        .arg("--runner-port")
-        .arg(port.to_string());
-    if let Some(p) = runner_project {
-        cmd.arg("--runner-project").arg(p);
-    }
+    cmd.args(supervise_args(udid, port, runner_project));
     cmd.stdin(std::process::Stdio::null())
         .stdout(log_file)
         .stderr(log_err);
@@ -56,6 +50,20 @@ pub(crate) fn spawn_supervisor(
     }
     let child = cmd.spawn().map_err(|e| format!("spawn supervise: {e}"))?;
     Ok(child.id())
+}
+
+/// The command line of a sidecar. The device is how it finds its runner; the
+/// port beside it is the one this runner was brought up on, so a ledger that
+/// names another by then is refused.
+fn supervise_args(udid: &str, port: u16, runner_project: Option<&Path>) -> Vec<std::ffi::OsString> {
+    let mut args: Vec<std::ffi::OsString> = ["runner", "supervise", "--device", udid]
+        .map(Into::into)
+        .to_vec();
+    args.extend(["--runner-port".into(), port.to_string().into()]);
+    if let Some(project) = runner_project {
+        args.extend(["--runner-project".into(), project.into()]);
+    }
+    args
 }
 
 const COOLDOWN: std::time::Duration = std::time::Duration::from_secs(60);
@@ -167,59 +175,6 @@ impl Supervisor {
     }
 }
 
-/// Host-side XCTest supervisor.
-///
-/// Tails the runner log at `.smix/runner/runner-<UDID>.log` and looks
-/// for interrupt patterns (`** TEST INTERRUPTED **`,
-/// `SchemeActionResultOperation started unexpectedly`). On match:
-/// invokes [`cycle`] to tear the runner down and bring it back up on
-/// the same device/port/bundle. Session persistence preserves the
-/// client's `Session-Id` across the cycle.
-///
-/// Backoff: at most one cycle per 60 s (a spurious hit during boot is
-/// common). If 5 cycles fire inside 10 minutes the supervisor exits
-/// non-zero so a monitoring layer can escalate.
-///
-/// Runs foreground; SIGINT / SIGTERM to the supervisor cleanly shuts
-/// it down. `smix runner down` invoked separately still tears the
-/// runner itself down.
-pub fn supervise(
-    root: &Path,
-    port: u16,
-    runner_project: Option<&Path>,
-) -> Result<(), SuperviseError> {
-    let (st, log_path) = supervise_attach(port)?;
-    let port = st.port;
-
-    let mut state = Supervisor {
-        position: std::fs::metadata(&log_path).map(|m| m.len()).unwrap_or(0),
-        ..Default::default()
-    };
-    loop {
-        std::thread::sleep(std::time::Duration::from_millis(500));
-        if state.probe_due() && state.health_trigger(probe_health(port)) {
-            let now = std::time::Instant::now();
-            if state.may_cycle(now, &CycleTrigger::Health)? {
-                print_cycled_event(&format!("health-unreachable x{HEALTH_FAILURE_LIMIT}"), &[]);
-                cycle(root, port, runner_project).map_err(SuperviseError::Cycle)?;
-                state.cycled(now);
-            }
-        }
-        for marker in state.markers(&log_path) {
-            let now = std::time::Instant::now();
-            let hit = CycleTrigger::XcodebuildLog {
-                line: marker.clone(),
-            };
-            if state.may_cycle(now, &hit)? {
-                print_cycled_event(&marker, &collect_log_context(&log_path, &marker, 5));
-                cycle(root, port, runner_project).map_err(SuperviseError::Cycle)?;
-                state.cycled(now);
-                break;
-            }
-        }
-    }
-}
-
 fn probe_health(port: u16) -> bool {
     use std::io::{Read, Write};
     let addr = format!("127.0.0.1:{port}");
@@ -252,21 +207,6 @@ fn probe_health(port: u16) -> bool {
     }
 }
 
-fn supervise_attach(port: u16) -> Result<(RunnerState, PathBuf), SuperviseError> {
-    let leases = machine_leases().map_err(SuperviseError::NoLedgers)?;
-    let st = crate::runner_state::find(&leases, crate::runner_state::Lookup::Port(port))
-        .map_err(SuperviseError::RunnerUnread)?
-        .ok_or(SuperviseError::NotRecorded(port))?;
-    let log_path = crate::runner_log::runner_output(&st).map_err(SuperviseError::NoLog)?;
-    println!(
-        "smix runner supervise: attached\n  udid={} port={} log={}",
-        st.udid,
-        st.port,
-        log_path.display()
-    );
-    Ok((st, log_path))
-}
-
 fn print_cycled_event(line: &str, context: &[String]) {
     use std::io::Write;
     let mut out = std::io::stdout().lock();
@@ -293,6 +233,26 @@ mod c9_supervise {
     use super::*;
     use std::io::Write;
     use std::time::Instant;
+
+    // red when the sidecar is told only a port, which another device may hold later
+    #[test]
+    fn a_sidecar_is_started_for_the_device_and_the_port_it_came_up_on() {
+        let said = |project| supervise_args("DEVICE-A", 22095, project);
+        let mut expected = vec![
+            "runner",
+            "supervise",
+            "--device",
+            "DEVICE-A",
+            "--runner-port",
+            "22095",
+        ];
+        assert_eq!(said(None), expected);
+        expected.extend(["--runner-project", "/tree/SmixRunner.xcodeproj"]);
+        assert_eq!(
+            said(Some(Path::new("/tree/SmixRunner.xcodeproj"))),
+            expected
+        );
+    }
 
     #[test]
     fn partial_lines_survive_polls_and_rotation_discards_the_old_tail() {

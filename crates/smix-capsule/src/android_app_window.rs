@@ -6,10 +6,12 @@
 //! reads is later: measured at 42 to 418 ms behind on one image, and a
 //! screen read in that gap finds the launcher and system UI only.
 
-use smix_adb::wait::Deadline;
 use std::time::{Duration, Instant};
 
-use crate::android_foreground::{Screen, Step, describe, next_step, parse_windows};
+use smix_adb::Resumed;
+
+use crate::android_bring_back::{Clock, Deadline, SystemClock};
+use crate::android_foreground::{Screen, Step, Window, describe, next_step, parse_windows};
 use crate::runner_android::{NoBody, get_body};
 
 /// How long the app's window may take to be listed: the same ceiling a
@@ -29,8 +31,8 @@ const ELSEWHERE_FOR: Duration = Duration::from_secs(2);
 ///
 /// What was read instead when [`WITHIN`] ran out or another app stayed
 /// resumed, or which of the two reads failed.
-pub fn await_listed(serial: &str, port: u16, app: &str) -> Result<(), String> {
-    await_with(app, WITHIN, LOOK_AGAIN, ELSEWHERE_FOR, || {
+pub fn await_listed(serial: &str, port: u16, app: &str) -> Result<(), NotListed> {
+    await_with(&SystemClock, app, WITHIN, LOOK_AGAIN, ELSEWHERE_FOR, || {
         let body = get_body(port, "/windows").map_err(|e| match e {
             NoBody::NoAnswer => {
                 smix_runner_client::recorded_and_unanswered(port, "its window list")
@@ -52,16 +54,50 @@ pub fn await_listed(serial: &str, port: u16, app: &str) -> Result<(), String> {
             "activity",
             "activities",
         ]));
-        Ok(Screen {
+        Ok(Look {
             resumed: resumed_in(dump)?,
             windows,
         })
     })
 }
 
-/// The package `adb shell dumpsys activity activities` names as resumed;
-/// `None` only when the dump was read and names none.
-fn resumed_in(dump: std::io::Result<std::process::Output>) -> Result<Option<String>, String> {
+/// One look: what the activity manager said of the app in front, beside the
+/// windows the runner listed.
+struct Look {
+    resumed: Resumed,
+    windows: Vec<Window>,
+}
+
+impl Look {
+    fn screen(self) -> (Screen, Option<&'static str>) {
+        let (package, unnamed) = match self.resumed {
+            Resumed::Named { package, .. } => (Some(package), None),
+            Resumed::NoneResumed => (None, None),
+            Resumed::EmptyDump => (None, Some("the activity manager gave an empty dump")),
+            Resumed::NoLine => (
+                None,
+                Some("the activity manager gave a dump with no `ResumedActivity:` line"),
+            ),
+            Resumed::Unparsed => (
+                None,
+                Some(
+                    "the activity manager gave a `ResumedActivity:` line that names no \
+                     component smix can read",
+                ),
+            ),
+        };
+        let screen = Screen {
+            resumed: package,
+            windows: self.windows,
+        };
+        (screen, unnamed)
+    }
+}
+
+/// What `adb shell dumpsys activity activities` says is resumed. A dump
+/// that came and cannot be read is said as that, apart from one that names
+/// no activity.
+fn resumed_in(dump: std::io::Result<std::process::Output>) -> Result<Resumed, String> {
     const UNREAD: &str = "so which app is resumed was not read";
     let out = dump.map_err(|e| format!("adb shell dumpsys activity activities: {e}, {UNREAD}"))?;
     if !out.status.success() {
@@ -71,22 +107,54 @@ fn resumed_in(dump: std::io::Result<std::process::Output>) -> Result<Option<Stri
         ));
     }
     let dump = String::from_utf8_lossy(&out.stdout);
-    Ok(smix_adb::parse_resumed_activity(&dump).map(|(package, _)| package))
+    Ok(smix_adb::parse_resumed(&dump))
+}
+
+/// What stopped the wait for an Android app's window.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NotListed {
+    /// The runner's window list or the activity manager could not be read,
+    /// which ended the wait at that look.
+    Unread(String),
+    /// The wait ran out and its last looks do not say what is in front: two
+    /// read different things, there was time for one only, or the last could
+    /// not be read for the app that is resumed.
+    NotJudged(String),
+    /// Another app stayed resumed.
+    Elsewhere(String),
+    /// No readable window of the requested app appeared before the deadline.
+    NotWithin(String),
+    /// System UI held the focus.
+    SystemInFront(String),
+}
+
+impl NotListed {
+    /// What was read or which read failed.
+    pub fn why(&self) -> &str {
+        match self {
+            Self::Unread(why)
+            | Self::NotJudged(why)
+            | Self::Elsewhere(why)
+            | Self::NotWithin(why)
+            | Self::SystemInFront(why) => why,
+        }
+    }
 }
 
 fn await_with(
+    clock: &impl Clock,
     app: &str,
     within: Duration,
     look_again: Duration,
     elsewhere_for: Duration,
-    mut read: impl FnMut() -> Result<Screen, String>,
-) -> Result<(), String> {
-    let deadline = Deadline::after(within);
+    mut read: impl FnMut() -> Result<Look, String>,
+) -> Result<(), NotListed> {
+    let deadline = Deadline::after(clock, within);
     let mut elsewhere: Option<(Instant, String)> = None;
+    let mut previous: Option<(NotListed, String)> = None;
     loop {
-        let look = deadline.look();
-        let looked = Instant::now();
-        let screen = read()?;
+        let looked = clock.now();
+        let (screen, unnamed) = read().map_err(NotListed::Unread)?.screen();
         let step = next_step(&screen, Some(app), false);
         if step == Step::Ready {
             return Ok(());
@@ -103,21 +171,41 @@ fn await_with(
         if let Some((since, other)) = &elsewhere
             && looked.duration_since(*since) >= elsewhere_for
         {
-            return Err(format!(
+            return Err(NotListed::Elsewhere(format!(
                 "the platform has said {other} is resumed, not {app}, for {}s since the \
                  launch, so the wait for a window of {app} ended there (windows: {})",
                 elsewhere_for.as_secs(),
                 describe(&screen.windows)
-            ));
+            )));
         }
-        if deadline.passed_by(look) {
-            return Err(not_listed(app, &step, &screen, within));
+        let now = not_listed(app, &step, (&screen, unnamed), within);
+        if deadline.passed_by(looked) {
+            return Err(at_the_deadline(now, previous));
         }
-        std::thread::sleep(look_again);
+        previous = Some(now);
+        clock.sleep(look_again);
     }
 }
 
-fn not_listed(app: &str, step: &Step, screen: &Screen, within: Duration) -> String {
+/// What one look that did not find the window read: the variant it ends the
+/// wait with when the look before read the same, and the words for it.
+/// `unnamed` is why the resumed app could not be read; a look that turns on
+/// it read nothing to judge.
+fn not_listed(
+    app: &str,
+    step: &Step,
+    (screen, unnamed): (&Screen, Option<&str>),
+    within: Duration,
+) -> (NotListed, String) {
+    if let (Step::BringForward { .. }, Some(unnamed)) = (step, unnamed) {
+        let why = format!(
+            "whether {app} is in front was not read within {}s of the launch: {unnamed} \
+             (windows: {})",
+            within.as_secs(),
+            describe(&screen.windows)
+        );
+        return (NotListed::NotJudged(why), unnamed.to_string());
+    }
     let instead = match step {
         Step::BringForward { was, .. } => match was {
             Some(other) => format!("the platform says {other} is resumed"),
@@ -129,173 +217,38 @@ fn not_listed(app: &str, step: &Step, screen: &Screen, within: Duration) -> Stri
         }
         Step::NotYet | Step::Ready => "it never appeared".to_string(),
     };
-    format!(
+    let why = format!(
         "the runner's window list had no readable window of {app} within {}s of the launch: \
          {instead} (windows: {})",
         within.as_secs(),
         describe(&screen.windows)
-    )
+    );
+    let not = match step {
+        Step::CollapseShade | Step::Refuse(_) => NotListed::SystemInFront(why),
+        Step::BringForward { .. } | Step::Covered { .. } | Step::NotYet | Step::Ready => {
+            NotListed::NotWithin(why)
+        }
+    };
+    (not, instead)
+}
+
+/// The last look is the answer when the look before it read the same; two
+/// different ones are a screen still changing, which is no answer.
+fn at_the_deadline(
+    (now, instead): (NotListed, String),
+    previous: Option<(NotListed, String)>,
+) -> NotListed {
+    match previous {
+        Some((_, before)) if before == instead => now,
+        Some((_, before)) => {
+            NotListed::NotJudged(format!("{}; at the look before, {before}", now.why()))
+        }
+        None => NotListed::NotJudged(format!(
+            "{}; there was time for one look, so whether it still changes is not known",
+            now.why()
+        )),
+    }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::android_foreground::Window;
-
-    const APP: &str = "dev.smix.fixture";
-
-    fn window(package: &str, kind: u64, focused: bool) -> Window {
-        Window {
-            kind,
-            package: package.to_string(),
-            readable: true,
-            focused,
-        }
-    }
-
-    fn launcher_only() -> Screen {
-        Screen {
-            resumed: Some(APP.to_string()),
-            windows: vec![
-                window("com.android.launcher3", 1, false),
-                window("com.android.systemui", 3, false),
-            ],
-        }
-    }
-
-    fn listed() -> Screen {
-        let mut screen = launcher_only();
-        screen.windows.push(window(APP, 1, true));
-        screen
-    }
-
-    const LONG: Duration = Duration::from_secs(5);
-
-    fn elsewhere() -> Screen {
-        let mut screen = listed();
-        screen.resumed = Some("com.example.other".to_string());
-        screen
-    }
-
-    fn exited(code: i32, stdout: &str, stderr: &str) -> std::io::Result<std::process::Output> {
-        use std::os::unix::process::ExitStatusExt;
-        Ok(std::process::Output {
-            status: std::process::ExitStatus::from_raw(code << 8),
-            stdout: stdout.into(),
-            stderr: stderr.into(),
-        })
-    }
-
-    #[test]
-    fn the_wait_ends_at_the_first_read_that_lists_the_app() {
-        let mut reads = 0;
-        let waited = await_with(APP, LONG, Duration::ZERO, LONG, || {
-            reads += 1;
-            Ok(if reads < 3 { launcher_only() } else { listed() })
-        });
-        assert_eq!(waited, Ok(()));
-        assert_eq!(reads, 3);
-    }
-
-    #[test]
-    fn an_app_never_listed_is_said_with_the_windows_that_were() {
-        let mut reads = 0;
-        let why = await_with(
-            APP,
-            Duration::from_millis(30),
-            Duration::from_millis(5),
-            LONG,
-            || {
-                reads += 1;
-                Ok(launcher_only())
-            },
-        )
-        .unwrap_err();
-        assert!(reads >= 2, "read {reads} time(s)");
-        assert!(
-            why.contains("no readable window of dev.smix.fixture"),
-            "{why}"
-        );
-        assert!(why.contains("it never appeared"), "{why}");
-        assert!(why.contains("com.android.launcher3"), "{why}");
-    }
-
-    #[test]
-    fn another_app_resumed_when_the_time_is_up_is_named() {
-        let why = await_with(
-            APP,
-            Duration::ZERO,
-            Duration::ZERO,
-            LONG,
-            || Ok(elsewhere()),
-        )
-        .unwrap_err();
-        assert!(why.contains("com.example.other is resumed"), "{why}");
-        let none = await_with(APP, Duration::ZERO, Duration::ZERO, LONG, || {
-            let mut screen = listed();
-            screen.resumed = None;
-            Ok(screen)
-        })
-        .unwrap_err();
-        assert!(none.contains("names no resumed app"), "{none}");
-    }
-
-    #[test]
-    fn another_app_that_stays_resumed_ends_the_wait_before_its_limit() {
-        let started = Instant::now();
-        let mut reads = 0;
-        let stays = Duration::from_millis(40);
-        let why = await_with(APP, LONG, Duration::from_millis(5), stays, || {
-            reads += 1;
-            Ok(elsewhere())
-        })
-        .unwrap_err();
-        assert!(
-            why.contains("com.example.other is resumed, not dev.smix.fixture"),
-            "{why}"
-        );
-        assert!(reads >= 2, "read {reads} time(s)");
-        let took = started.elapsed();
-        assert!(
-            took < Duration::from_secs(4),
-            "the wait ran {took:?} of its 5s with another app resumed at every look"
-        );
-    }
-
-    #[test]
-    fn an_app_resumed_after_another_was_is_still_waited_for() {
-        let mut reads = 0;
-        let stays = Duration::from_millis(200);
-        let waited = await_with(APP, LONG, Duration::from_millis(5), stays, || {
-            reads += 1;
-            Ok(if reads < 4 { elsewhere() } else { listed() })
-        });
-        assert_eq!(waited, Ok(()));
-        assert_eq!(reads, 4);
-    }
-
-    #[test]
-    fn a_read_that_failed_ends_the_wait_with_what_failed() {
-        let unanswered = "the runner did not answer /windows".to_string();
-        let why = await_with(APP, LONG, Duration::ZERO, LONG, || Err(unanswered.clone()));
-        assert_eq!(why, Err(unanswered));
-    }
-
-    #[test]
-    fn a_dump_that_was_not_read_is_not_a_dump_naming_nothing() {
-        let named = "  ResumedActivity: ActivityRecord{27c287f u0 dev.smix.fixture/.Main t12}\n";
-        assert_eq!(resumed_in(exited(0, named, "")), Ok(Some(APP.to_string())));
-        assert_eq!(resumed_in(exited(0, "mFocusedApp=null\n", "")), Ok(None));
-        let failed = resumed_in(exited(1, "", "error: device offline\n")).unwrap_err();
-        assert!(
-            failed.contains("device offline") && failed.contains("was not read"),
-            "{failed}"
-        );
-        let stuck = std::io::Error::new(std::io::ErrorKind::TimedOut, "gave no answer within 10s");
-        let unanswered = resumed_in(Err(stuck)).unwrap_err();
-        assert!(
-            unanswered.contains("gave no answer") && unanswered.contains("was not read"),
-            "{unanswered}"
-        );
-    }
-}
+mod tests;

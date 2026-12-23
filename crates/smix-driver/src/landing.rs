@@ -6,14 +6,19 @@ use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
 
 use crate::{ActOutcome, ActVerdict, HitElement, tap_mismatch_is_fatal};
 
+mod miss_cause;
+mod said;
+
+pub(crate) use said::{describe_hit, identifiers_quoted, warn_of_a_miss};
+
 /// Tolerance, in points, for comparing frames.
 ///
 /// A frame makes a round trip — the host normalises the centre against
 /// the app frame, the runner multiplies it back — so exact equality
 /// would fail on arithmetic rather than on aim.
-mod miss_cause;
-
 const FRAME_TOLERANCE_PT: f64 = 1.0;
+
+mod several;
 
 /// What a chain of hit elements leaves out.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -27,7 +32,7 @@ pub enum ChainCoverage {
 
 /// Where a touch aimed at a selector goes: the normalised point, the
 /// element it is aimed at, and the tree that aim was read from.
-pub type Aimed = (f64, f64, Option<HitElement>, smix_runner_wire::TreeReader);
+pub type Aimed = (f64, f64, HitElement, smix_runner_wire::TreeReader);
 
 /// The tree a landing is judged from, given the tree the aim was read
 /// from: the same one, always, and decided here and nowhere else.
@@ -75,15 +80,15 @@ fn describe_touch(
 /// consumer's dialog confirm, pressed below the dialog, was reported as
 /// `tapped` with exit 0.
 ///
-/// `aimed` is `None` when the selector resolved to a point rather than
-/// a node (text found by OCR, for one): there is no element to compare,
-/// and the outcome says so rather than pretending.
-///
 /// A runner that reports NOTHING under the point fails the step. Until
 /// now that was "could not be judged" and counted as a pass, on the
 /// reasoning that failing it would break everyone driving an older
 /// runner — which is how the Android runner, which reported nothing at
 /// all, turned every one of its misses into a pass.
+///
+/// A miss that `SMIX_TAP_HIT_MISMATCH=warn` lets through is in the verdict
+/// and is not printed here: who prints it knows whether the touch was made
+/// to type a secret.
 ///
 /// # Errors
 ///
@@ -96,27 +101,7 @@ pub fn landing_outcome(
     landed: &smix_runner_wire::TapAtCoordResult,
 ) -> Result<ActOutcome, ExpectationFailure> {
     let (nx, ny, aimed, reader) = aim;
-    let chain: Vec<HitElement> = landed
-        .chain
-        .iter()
-        .map(|e| HitElement {
-            identifier: e.identifier.clone(),
-            label: e.label.clone(),
-            frame: (e.frame.x, e.frame.y, e.frame.w, e.frame.h),
-            behind: e.behind,
-        })
-        .collect();
-    let Some(aimed) = aimed else {
-        return Ok(ActOutcome {
-            target: None,
-            observed: chain,
-            verdict: ActVerdict::Unconfirmable(
-                "the selector resolved to a coordinate but not to a node, so \
-                 there is nothing to compare the tapped point against"
-                    .into(),
-            ),
-        });
-    };
+    let chain: Vec<HitElement> = landed.chain.iter().map(hit_element).collect();
     // The runner read the tree it was asked to, or the verdict is on
     // something else. A runner with one reader (iOS) says nothing and
     // answers from the accessibility tree, which is only that one's answer.
@@ -150,12 +135,11 @@ pub fn landing_outcome(
                 describe_hit(&aimed)
             ),
             selector: Some(selector.clone()),
-            hint: Some(
+            hint: Some(format!(
                 "a runner older than the field that carries it answers this \
-                 way; `smix runner up --force` rebuilds the runner from this \
-                 smix"
-                    .into(),
-            ),
+                     way; {} brings up the one this smix ships",
+                smix_runner_wire::bring_up::REPLACE_RUNNER
+            )),
             ..FailureInit::caused_by(smix_error::Cause::Unknown)
         }));
     }
@@ -176,41 +160,53 @@ pub fn landing_outcome(
         ))
     } else {
         match (
-            tap_landed_within(&aimed, &chain, coverage),
+            several::told_apart(tap_landed_within(&aimed, &chain, coverage), &aimed, landed),
             &landed.uncertain,
         ) {
             (ActVerdict::Missed(why), Some(guess)) => ActVerdict::Unconfirmable(format!(
-                "{why} — but the runner could not be sure where the touch went: {guess}"
+                "{why} — but the runner could not be sure where the touch went: {}",
+                identifiers_quoted(guess)
             )),
             (verdict, _) => verdict,
         }
     };
-    if let ActVerdict::Missed(why) = &verdict {
-        if tap_mismatch_is_fatal() {
-            return Err(ExpectationFailure::new(FailureInit {
-                code: Some(FailureCode::TapMissed),
-                message: format!(
-                    "tap did not land where it aimed: {why} ({})",
-                    describe_touch(nx, ny, landed, reader)
-                ),
-                selector: Some(selector.clone()),
-                hint: Some(
-                    "the element moved between the tree fetch and the tap, or \
+    if let ActVerdict::Missed(why) = &verdict
+        && tap_mismatch_is_fatal()
+    {
+        let mut missed = ExpectationFailure::new(FailureInit {
+            code: Some(FailureCode::TapMissed),
+            message: format!(
+                "tap did not land where it aimed: {why} ({})",
+                describe_touch(nx, ny, landed, reader)
+            ),
+            selector: Some(selector.clone()),
+            hint: Some(
+                "the element moved between the tree fetch and the tap, or \
                      the touch went to something over it; wait for the screen \
                      to settle first. Set SMIX_TAP_HIT_MISMATCH=warn to \
                      downgrade this to a warning while migrating a suite."
-                        .into(),
-                ),
-                ..FailureInit::caused_by(FailureCode::TapMissed.usual_cause())
-            }));
-        }
-        eprintln!("smix: warning: tap did not land where it aimed: {why}");
+                    .into(),
+            ),
+            ..FailureInit::caused_by(FailureCode::TapMissed.usual_cause())
+        });
+        // what a miss let through reads back as, the same value
+        missed.read = Some(smix_runner_wire::ReadValue::flag(false));
+        return Err(missed);
     }
     Ok(ActOutcome {
         target: Some(aimed),
         observed: chain,
         verdict,
     })
+}
+
+fn hit_element(e: &smix_runner_wire::HitChainEntry) -> HitElement {
+    HitElement {
+        identifier: e.identifier.clone(),
+        label: e.label.clone(),
+        frame: (e.frame.x, e.frame.y, e.frame.w, e.frame.h),
+        behind: e.behind,
+    }
 }
 
 impl ActOutcome {
@@ -265,9 +261,9 @@ impl ActOutcome {
 /// QA-overlay assertion in v1.0.27.
 ///
 /// So this closes the stale-frame half of "the tap reported success and
-/// nothing happened" and not the covered-element half. The whole chain
-/// travels in the outcome regardless, so a caller can see the scrim
-/// even when the verdict passes.
+/// nothing happened". Of the covered half, the keyboard's whole extent is
+/// refused when the tap is aimed; any other cover is still unseen here.
+/// The chain travels in the outcome, so a caller can see a scrim.
 pub fn tap_landed_within(
     aimed: &HitElement,
     chain: &[HitElement],
@@ -330,17 +326,4 @@ fn same_element(a: &HitElement, b: &HitElement) -> bool {
     // One is named and the other is not: they are describable in
     // different vocabularies, which is not evidence of sameness.
     false
-}
-
-pub(crate) fn describe_hit(e: &HitElement) -> String {
-    if !e.identifier.is_empty() {
-        format!("id={}", e.identifier)
-    } else if !e.label.is_empty() {
-        format!("label={:?}", e.label)
-    } else {
-        format!(
-            "an unnamed element at ({:.0},{:.0} {:.0}x{:.0})",
-            e.frame.0, e.frame.1, e.frame.2, e.frame.3
-        )
-    }
 }

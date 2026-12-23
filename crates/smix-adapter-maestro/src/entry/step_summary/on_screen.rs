@@ -52,13 +52,13 @@ pub(super) fn summarize_on_screen_step(step: &Step) -> String {
             ),
             None => format!("inputText secret {env}"),
         },
-        Step::InputTextInto(crate::InputTextIntoArgs { selector, text }) => {
+        Step::InputTextInto(crate::InputTextIntoArgs { selector, text, .. }) => {
             format!(
                 "inputText into {selector:?} ({} chars)",
                 text.chars().count()
             )
         }
-        Step::SetText(crate::SetTextArgs { selector, text }) => match selector {
+        Step::SetText(crate::SetTextArgs { selector, text, .. }) => match selector {
             Some(selector) => format!(
                 "inputText into {selector:?}, set ({} chars)",
                 text.chars().count()
@@ -118,7 +118,7 @@ pub(super) fn summarize_on_screen_step(step: &Step) -> String {
         Step::AssertNotVisible(..) => "assertNotVisible".into(),
         Step::Back(_) => "back".to_string(),
         Step::SetClipboard(s) => format!("setClipboard ({} chars)", s.chars().count()),
-        Step::PasteText(crate::PasteTextArgs { text }) => match text {
+        Step::PasteText(crate::PasteTextArgs { text, .. }) => match text {
             Some(s) => format!("pasteText ({} chars)", s.chars().count()),
             None => "pasteText (from clipboard)".into(),
         },

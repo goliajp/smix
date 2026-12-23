@@ -52,9 +52,11 @@ mod quotes;
 
 pub use pattern::{CompiledPattern, Pattern};
 
+mod chain_shape;
 mod model;
 mod parse;
 
+pub use chain_shape::{PointNotLast, chain_shape};
 pub use model::{AnchorBox, IndexModifiers, Modifiers, Selector, True};
 pub use parse::{
     ROLE_NAMES, match_text, match_text_compiled, point_from_str, role_from_name, text_is,

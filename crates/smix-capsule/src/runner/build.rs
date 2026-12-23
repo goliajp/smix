@@ -150,6 +150,43 @@ pub fn forget_device(leases: &LeaseDir, udid: &str) -> Result<(), smix_lease::st
     build_record::remove(leases, udid)
 }
 
+/// Clear the ledger closed by this cleanup and the signing owned by its runner.
+/// A replacement ledger or signing record is kept.
+#[doc(hidden)]
+pub fn forget_after_cleanup(
+    leases: &LeaseDir,
+    udid: &str,
+    original: &smix_lease::Lease,
+) -> Result<bool, String> {
+    use smix_lease::store::{read, retain_resources_if};
+    if read(leases, udid).map_err(|e| e.to_string())?.is_some()
+        && !retain_resources_if(
+            leases,
+            udid,
+            |current| {
+                crate::runner_rows::same_lease(original, current)
+                    && current
+                        .resources
+                        .iter()
+                        .all(|row| original.resources.contains(row))
+            },
+            |_| false,
+        )
+        .map_err(|e| e.to_string())?
+    {
+        return Ok(false);
+    }
+    let runner = original.known_resources().find_map(|row| match row {
+        Resource::Runner { proc, .. } => Some(proc),
+        _ => None,
+    });
+    match runner {
+        Some(proc) => build_record::forget_for(leases, udid, proc)?,
+        None => build_record::forget_unowned(leases, udid)?,
+    }
+    Ok(true)
+}
+
 /// The refusal for a phone with no record of how its runner was signed.
 fn unsaid(udid: &str, phone_because: &str) -> String {
     format!(
@@ -158,8 +195,8 @@ fn unsaid(udid: &str, phone_because: &str) -> String {
          bundle id prefix: it was brought up by an smix that did not record that. Building \
          it again here would guess both, and a guess iOS takes for another app is refused \
          at install. Nothing was stopped. Run `smix runner down --device {udid}`, then \
-         `smix runner up --device {udid} --team <TEAM>`, with `--runner-bundle-prefix \
-         <PREFIX>` when the runner on the device was signed under one."
+         `smix runner up --device {udid} --app <bundle-id> --team <TEAM>`, with \
+         `--runner-bundle-prefix <PREFIX>` when the runner on the device was signed under one."
     )
 }
 
@@ -235,8 +272,8 @@ pub(super) fn rebuild_for(
     let note = said.filter(|said| *said != recorded.target()).map(|said| {
         format!(
             "the runner on {udid} is built again as it was recorded ({}), not as this \
-             command would build one ({}); `smix runner down` then `smix runner up` builds \
-             it anew",
+             command would build one ({}); `smix runner down --device {udid}`, then this \
+             command again, builds it anew",
             words(recorded.target()),
             words(said)
         )

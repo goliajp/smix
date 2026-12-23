@@ -20,6 +20,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use smix_capsule::runner::{RealBringUp, RunnerTarget, UpOptions, up_on_with};
+use smix_lease::ProcIdentity;
 use smix_lease::store::LeaseDir;
 
 /// A runner-shaped server: healthy, with a `/tree` we choose, and a
@@ -96,7 +97,7 @@ fn seed(root: &Path, port: u16) {
     .expect("seed the runner record");
 }
 
-fn run_up(root: &Path, port: u16, force_recover: bool) -> Result<(), String> {
+fn run_up(root: &Path, port: u16, force_recover: bool) -> Result<Option<ProcIdentity>, String> {
     up_on_with(
         &mut RealBringUp,
         &ledger(root),
@@ -121,7 +122,7 @@ fn a_working_session_still_reports_already_up() {
     seed(root.path(), port);
     assert_eq!(
         run_up(root.path(), port, false),
-        Ok(()),
+        Ok(None),
         "the path that was never broken has to stay exactly as it was"
     );
 }
@@ -158,7 +159,7 @@ fn force_recovers_our_own_wedged_runner_without_ending_it() {
     seed(root.path(), port);
     assert_eq!(
         run_up(root.path(), port, true),
-        Ok(()),
+        Ok(None),
         "--force on our own wedged runner recovers it"
     );
     let served = seen.lock().expect("stub log").clone();

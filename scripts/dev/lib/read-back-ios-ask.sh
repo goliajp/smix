@@ -10,7 +10,7 @@
 # reached the button, the system answered without prompting, or a prompt
 # stands that the runner does not list.
 #
-# Needs read-back-checks.sh, `launch_fresh`, the script's `on`, and UDID,
+# Needs read-back-checks.sh, read-back-ios-launch.sh, the script's `on`, and UDID,
 # IOS_APPID, IOS_PORT, DEV, PORT, TYPED.
 
 NOTIFICATIONS_ALLOWED=0 NOTIFICATIONS_SAID="nothing: the label was never read"
@@ -51,6 +51,7 @@ notifications_read() {
 ios_ask() {
   local tag=IOS-POPUP-ACTION before kb after why
   launch_fresh IOS-LAUNCH-ASK
+  launch_with_a_runner IOS-LAUNCH-ASK
   until_ok 30 app_says fixture-ask-count "asks 0 unanswered" || { flunk "$tag" "the first screen did not come up with its ask count at zero :: $SAW"; return 0; }
   keyboard_in_tree no
   kb="$SAW"
@@ -77,28 +78,53 @@ ios_ask() {
   fi
 }
 
-# what a tap says when its target lies under the keyboard: a reading, no
-# verdict. The order the run used to ask in, kept on purpose and placed
-# after the prompt was answered: the button no longer prompts then, and
-# its count still counts. Asked with `--json` for `verified`, and without
-# for the line naming what the tap was aimed inside.
+# a tap whose target lies under the keyboard, the row above its keys
+# included, touches nothing; once the keyboard is put away the same tap
+# lands. Placed after the prompt was answered: the button no longer
+# prompts then, and its count still counts. Asked with `--json` for the
+# code, and without for the sentence.
 ios_tap_under_keyboard() {
-  local tag=IOS-Q-TAP-UNDER-KEYBOARD before after
+  local tag=IOS-Q-TAP-UNDER-KEYBOARD before after count read_as
   on "$tag-FILL" 120 fill id:fixture-input --text "$TYPED"
   keyboard_in_tree yes
   before="$(ask_labels)"
   note "$tag-BEFORE" "after a fill (exit $RC) $SAW; as x y w h the ask button is at ($(node fixture-ask-notifications box)) and the keyboard at ($(keyboard_box)); the app's labels: $before"
   on "$tag" 120 tap id:fixture-ask-notifications
   after="$(ask_labels)"
-  note "$tag" "tap id:fixture-ask-notifications with the keyboard up: exit $RC :: stdout: $(whole "$tag" json) stderr: $(whole "$tag" err) :: the app's labels went from $before to $after"
+  if [ "$RC" = 1 ] && is "$tag" 'r["code"] == "NOT_VISIBLE"' && [ "$after" = "$before" ]; then
+    pass "$tag" "tap id:fixture-ask-notifications with the keyboard up: exit 1, NOT_VISIBLE, the app's labels stayed $after :: $(whole "$tag" json)"
+  else
+    flunk "$tag" "tap id:fixture-ask-notifications with the keyboard up: expected exit 1, NOT_VISIBLE and the app's labels unchanged; exit $RC :: stdout: $(whole "$tag" json) stderr: $(whole "$tag" err) :: the app's labels went from $before to $after"
+  fi
   before="$after"
   tell "$tag-TEXT" 120 tap id:fixture-ask-notifications --device "$DEV" --runner-port "$PORT"
   after="$(ask_labels)"
-  note "$tag-TEXT" "the same tap without --json: exit $RC :: stdout: $(whole "$tag-TEXT" out) stderr: $(whole "$tag-TEXT" err) :: the app's labels went from $before to $after"
+  if [ "$RC" = 1 ] && cat "$WORK/$tag-TEXT.out" "$WORK/$tag-TEXT.err" | grep -q 'is under the keyboard' && [ "$after" = "$before" ]; then
+    pass "$tag-TEXT" "the same tap without --json: exit 1, says it is under the keyboard, the app's labels stayed $after"
+  else
+    flunk "$tag-TEXT" "the same tap without --json: expected exit 1, a sentence saying it is under the keyboard and the app's labels unchanged; exit $RC :: stdout: $(whole "$tag-TEXT" out) stderr: $(whole "$tag-TEXT" err) :: the app's labels went from $before to $after"
+  fi
   # a prompt these taps raised would stand over every screen after this
   if popup_listed "allow"; then
     on "$tag-POPUP" 90 system-popup-action "$POPUP" "$BUTTON"
     note "$tag-POPUP" "a prompt stood after the taps under the keyboard and was answered: exit $RC :: $SAW"
+  fi
+  on "$tag-HIDE" 120 hide-keyboard
+  note "$tag-HIDE" "hide-keyboard before the same tap: exit $RC :: $(said "$tag-HIDE")"
+  count=""
+  if look "$DEV" "$PORT"; then
+    read_as="the tree holds fixture-ask-count as \"$(node fixture-ask-count said)\""
+    count="$(node fixture-ask-count said | awk '{ print $2 }')"
+  else
+    read_as="the tree could not be read (exit $?): $(tail -1 "$WORK/tree.err")"
+  fi
+  on "$tag-HIDDEN" 120 tap id:fixture-ask-notifications
+  verified "$tag-HIDDEN" "tap id:fixture-ask-notifications once the keyboard was put away"
+  # without the count before, the label the app already shows would pass
+  if [[ "$count" =~ ^[0-9]+$ ]]; then
+    witness "$tag-HIDDEN-WITNESS" independent "the app counted one more press than its $count before" 15 app_has fixture-ask-count "asks $((count + 1)) "
+  else
+    flunk "$tag-HIDDEN-WITNESS" "the app's press count before the tap could not be read, so one more press cannot be told from none: $read_as"
   fi
   notifications_read
 }
@@ -112,6 +138,7 @@ ios_push() {
   fi
   printf '{"aps":{"alert":{"title":"Read back","body":"one"}}}' >"$WORK/apns.json"
   ask IOS-PUSH 90 sim push --device "$UDID" --app "$IOS_APPID" --payload "$WORK/apns.json"
+  # accepted, and nothing reads the delivery: `unverified` holds readOutcome to unread
   unverified IOS-PUSH "sim push" "sim push"
   ask IOS-PUSH-LISTED 60 sim notification list --device "$UDID" --app "$IOS_APPID"
   note IOS-PUSH-LISTED "sim notification list afterwards: $(head -c 400 "$WORK/IOS-PUSH-LISTED.json")"

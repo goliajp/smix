@@ -15,6 +15,10 @@
 
 package dev.smix.sdk
 
+import kotlin.time.Duration
+import uniffi.smix.DriveException
+import uniffi.smix.TypedReadFfi
+
 /**
  * Sensing + session-lifecycle surface: the accessibility tree, opening
  * a session, and listing the runner's open sessions. Default impl wraps
@@ -46,15 +50,33 @@ interface Session {
      * Tap the element with this accessibility id. Returns whether the
      * runner found one to tap. This is how the SDK taps: it resolves a
      * selector to an id and passes it here, so no coordinate crosses the
-     * boundary.
+     * boundary. The runner looks for the element for [lookFor]: its last
+     * look begins at or after that and runs whole, so zero is one look. A
+     * negative [lookFor] is refused before any request.
      */
-    suspend fun tapById(id: String): Boolean
+    suspend fun tapById(id: String, lookFor: Duration): Boolean
 
     /** Tap at a normalized coordinate, both in `0.0..1.0`. */
     suspend fun tapAtNormCoord(nx: Double, ny: Double)
 
-    /** Type into the focused element. */
-    suspend fun inputText(text: String)
+    /**
+     * Empty the field tapped as [tappedId], type [text] into it and return
+     * what the field read.
+     */
+    suspend fun fill(
+        text: String,
+        tappedId: String,
+        reads: String? = null,
+        secret: Boolean = false,
+    ): TypedReadFfi
+
+    /** Type into the focused element and return what the runner could verify. */
+    suspend fun inputText(
+        text: String,
+        reads: String? = null,
+        secret: Boolean = false,
+        tappedId: String? = null,
+    ): TypedReadFfi
 
     /** Press a hardware-like key. [key] is a runner name ("return", "arrowUp"). */
     suspend fun pressKey(key: String)
@@ -101,11 +123,24 @@ internal class FfiSession(private val inner: uniffi.smix.SmixSession) : Session 
 
     override suspend fun launchApp() = inner.launchApp(null)
 
-    override suspend fun tapById(id: String): Boolean = inner.tapById(id, null)
+    override suspend fun tapById(id: String, lookFor: Duration): Boolean =
+        inner.tapById(id, lookBoundMs(lookFor), null)
 
     override suspend fun tapAtNormCoord(nx: Double, ny: Double) = inner.tapAtNormCoord(nx, ny, null)
 
-    override suspend fun inputText(text: String) = inner.inputText(text, null)
+    override suspend fun fill(
+        text: String,
+        tappedId: String,
+        reads: String?,
+        secret: Boolean,
+    ): TypedReadFfi = inner.fill(text, tappedId, reads, secret, null)
+
+    override suspend fun inputText(
+        text: String,
+        reads: String?,
+        secret: Boolean,
+        tappedId: String?,
+    ): TypedReadFfi = inner.inputText(text, reads, secret, tappedId, null)
 
     override suspend fun pressKey(key: String) = inner.pressKey(key, null)
 
@@ -120,4 +155,16 @@ internal class FfiSession(private val inner: uniffi.smix.SmixSession) : Session 
     override suspend fun renewActivation() = inner.renewActivation(null)
 
     override suspend fun close() = inner.close(null)
+}
+
+/**
+ * [lookFor] in the whole milliseconds the library takes, refused as the
+ * library refuses a value before any request when it is negative: as a
+ * `ULong` it would wrap to the longest bound there is.
+ */
+internal fun lookBoundMs(lookFor: Duration): ULong {
+    if (lookFor.isNegative()) {
+        throw DriveException.Transport("tapById: lookFor $lookFor is negative", null, "flow", null)
+    }
+    return lookFor.inWholeMilliseconds.toULong()
 }

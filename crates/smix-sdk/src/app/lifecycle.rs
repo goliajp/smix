@@ -1,4 +1,10 @@
+use crate::lifecycle_read::Launched;
 use crate::*;
+
+mod asking;
+mod reading;
+mod stop;
+use crate::lifecycle_read::stop_failed;
 
 impl App {
     // ---- lifecycle (simctl-bound, requires UDID) ----------------------
@@ -77,6 +83,7 @@ impl App {
             })?
             .to_string();
         let udid = self.require_udid()?.to_string();
+        self.may("clear_app_sandbox")?;
         // Launch step waits for `.runningForeground`
         // before returning by default. Prevents the caller's next
         // step (or a batch-retry firing another clearAppData) from
@@ -105,12 +112,7 @@ impl App {
             .terminate_session_app(&terminate_req)
             .await
             .map_err(|e| {
-                ExpectationFailure::new(FailureInit {
-                    code: Some(FailureCode::DriverError),
-                    message: format!("clear_app_data terminate: {e}"),
-                    no_runner_answered: smix_driver::no_runner_answered(&e),
-                    ..FailureInit::caused_by(smix_driver::transport_cause(&e))
-                })
+                smix_driver::runner_call_failure(format!("clear_app_data terminate: {e}"), None, &e)
             })?;
         // The response's `ok` went unread — a failed cooperative
         // terminate (crash fallback answers 200 + ok:false) proceeded
@@ -141,12 +143,7 @@ impl App {
         // Step 3 — cooperative launch on runner side. Fresh app
         // instance sees the cleaned sandbox.
         let launched = runner.launch_session_app(&launch_req).await.map_err(|e| {
-            ExpectationFailure::new(FailureInit {
-                code: Some(FailureCode::DriverError),
-                message: format!("clear_app_data launch: {e}"),
-                no_runner_answered: smix_driver::no_runner_answered(&e),
-                ..FailureInit::caused_by(smix_driver::transport_cause(&e))
-            })
+            smix_driver::runner_call_failure(format!("clear_app_data launch: {e}"), None, &e)
         })?;
         if !launched.ok {
             return Err(ExpectationFailure::new(FailureInit {
@@ -171,14 +168,6 @@ impl App {
             .launch(udid, bundle_id)
             .await
             .map(|_| ())
-            .map_err(simctl_to_failure)
-    }
-
-    pub async fn terminate(&self, bundle_id: &str) -> Result<(), ExpectationFailure> {
-        let udid = self.require_udid()?;
-        self.device
-            .terminate(udid, bundle_id)
-            .await
             .map_err(simctl_to_failure)
     }
 
@@ -215,24 +204,12 @@ impl App {
         launch_arguments: &[String],
     ) -> Result<Vec<String>, ExpectationFailure> {
         let udid = self.require_udid()?;
-        // Force the uninstall+install path? CLI-injected config wins; a
-        // non-CLI caller with no injection falls back to the
-        // SMIX_LAUNCH_FRESH_FORCE_REINSTALL env probe. Default is the
-        // in-place clear, which preserves the XCUITest binding and does
-        // not trip ReportCrash.
-        let force_reinstall = self.launch_fresh_force_reinstall.unwrap_or_else(|| {
-            std::env::var("SMIX_LAUNCH_FRESH_FORCE_REINSTALL")
-                .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
-                .unwrap_or(false)
-        });
-        let (ops, mut warnings) =
-            plan_launch_fresh_calls_v2(clear_state, clear_keychain, app_path, force_reinstall);
+        let (ops, mut warnings) = self.planned_launch_fresh(clear_state, clear_keychain, app_path);
+        self.may_run(&ops)?;
         for op in &ops {
             match op {
                 LaunchFreshOp::Terminate => {
-                    let note =
-                        stop_before_launch::stop_before_launch(&*self.device, udid, bundle_id);
-                    warnings.extend(note.await.map_err(simctl_to_failure)?);
+                    warnings.extend(self.stop_before_launch(bundle_id).await?);
                 }
                 LaunchFreshOp::Uninstall => {
                     self.device
@@ -297,77 +274,23 @@ impl App {
 
     /// Typed launch entry: apply permissions in declaration order, then
     /// dispatch to [`Self::launch_fresh`] (when clear_state /
-    /// clear_keychain) or `simctl terminate + launch_with_args`
-    /// (otherwise). Maps maestro yaml `launchApp: { ... }` in full
-    /// (permissions / arguments / clearState / clearKeychain). Returns
-    /// warnings emitted by `launch_fresh` (caller appends to its own
-    /// collector).
+    /// clear_keychain) or a stop and `launch_with_args` (otherwise), and
+    /// read the launch back. Maps maestro yaml `launchApp: { ... }` in full
+    /// (permissions / arguments / clearState / clearKeychain). Returns the
+    /// warnings of the launch, and a read that did not find the app in front
+    /// as one more (caller appends to its own collector);
+    /// [`Self::launch_and_read`] gives the read itself.
     pub async fn launch_app_with_options(
         &self,
         opts: &LaunchAppOptions,
     ) -> Result<Vec<String>, ExpectationFailure> {
-        let udid = self.require_udid()?;
-        let began = std::time::Instant::now();
-        for (perm, action) in &opts.permissions {
-            self.set_permission(&opts.bundle_id, *perm, *action).await?;
-        }
-        if !opts.permissions.is_empty() {
-            smix_driver::phases::mark("permissions", began);
-        }
-        let launching = std::time::Instant::now();
-        let mut warnings = if opts.clear_state || opts.clear_keychain {
-            self.launch_fresh(
-                &opts.bundle_id,
-                opts.clear_state,
-                opts.clear_keychain,
-                opts.app_path.as_deref(),
-                &opts.arguments,
-            )
-            .await?
-        } else {
-            let note = stop_before_launch::stop_before_launch(&*self.device, udid, &opts.bundle_id);
-            let warnings = Vec::from_iter(note.await.map_err(simctl_to_failure)?);
-            self.device
-                .launch_with_args(
-                    udid,
-                    &opts.bundle_id,
-                    &opts.arguments,
-                    opts.launch_activity.as_deref(),
-                )
-                .await
-                .map(|_| ())
-                .map_err(simctl_to_failure)?;
-            warnings
-        };
-        if !opts.environment.is_empty() {
-            self.relaunch_with_environment(udid, opts).await?;
-        }
-        smix_driver::phases::mark("launch", launching);
-        let appearing = std::time::Instant::now();
-        // The app was launched here, not through the runner, and XCUITest
-        // learns of the new process on its own time: on a slow CI machine
-        // the app was in front a second before XCUITest saw it, and the
-        // next step's tree read was answered "not running" (a corpus run,
-        // 2026-10-11). The launch is done when the runner sees the app.
-        // An older runner has no such route and answers 404, and the run
-        // goes on as it always did; a transport failure is met again by
-        // the next step, which reports it.
-        if self.device.platform() == smix_driver::Platform::Ios
-            && let Some(runner) = self.http_runner_client()
-            && let Ok(seen) = runner.app_launched(&opts.bundle_id).await
-            && seen != "running-foreground"
-            && seen != "not-asked"
-        {
+        let Launched { mut warnings, read } = self.launch_and_read(opts).await?;
+        if let Err(not) = read.verdict {
             warnings.push(format!(
-                "{} was launched and after 5 s XCUITest sees it as {seen}, not in front",
-                opts.bundle_id
+                "{} was launched and was not read in front: {}",
+                opts.bundle_id,
+                not.why()
             ));
-        }
-        if self.device.platform() == smix_driver::Platform::Ios {
-            smix_driver::phases::mark("appear", appearing);
-        }
-        if let Some(note) = self.device.take_launch_note(udid).await {
-            warnings.push(note);
         }
         Ok(warnings)
     }

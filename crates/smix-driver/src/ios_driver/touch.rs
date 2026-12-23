@@ -1,16 +1,10 @@
+use std::sync::Mutex;
+
+use crate::shared_name::Count;
 use crate::*;
+use smix_runner_wire::typed::Tapped;
 
 impl IosDriver {
-    // ---- act -----------------------------------------------------------
-
-    /// Tap a selector. Host-side resolve → centroid →
-    /// `runner.tap_at_norm_coord` (Apple native event chain), with a
-    /// 5s implicit wait + retry loop.
-    ///
-    /// The resolve+centroid+normalize pipeline lives in the
-    /// [`smix_host_coord_resolver`] stone; this method orchestrates the
-    /// smix-specific 5s implicit-wait loop plus AI-readable failure
-    /// rendering + runner injection.
     /// Tap a selector, and report what the touch landed on.
     ///
     /// Returns an outcome rather than unit: "the touch was synthesised"
@@ -21,9 +15,36 @@ impl IosDriver {
         selector: &Selector,
         include: Option<IncludeScope>,
     ) -> Result<ActOutcome, ExpectationFailure> {
+        self.tap_for(selector, include, TargetLook::usual()).await
+    }
+
+    /// [`Self::tap`], looking for the target for `look_for`; zero is one
+    /// look.
+    pub async fn tap_for(
+        &self,
+        selector: &Selector,
+        include: Option<IncludeScope>,
+        look_for: Duration,
+    ) -> Result<ActOutcome, ExpectationFailure> {
+        let (outcome, _, _) = self.tap_at_aim(selector, include, look_for).await?;
+        crate::landing::warn_of_a_miss(&outcome, str::to_owned);
+        Ok(outcome)
+    }
+
+    /// [`Self::tap_for`], with the normalised point the touch was sent to
+    /// and who else goes by what names the target. Warning
+    /// of a miss that was let through is the caller's.
+    pub(crate) async fn tap_at_aim(
+        &self,
+        selector: &Selector,
+        include: Option<IncludeScope>,
+        look_for: Duration,
+    ) -> Result<(ActOutcome, [f64; 2], Count), ExpectationFailure> {
+        let named = Mutex::new(Count::default());
         let (aimed, landed) = touch_aimed::touch_where_aimed(
             selector,
-            || self.resolve_aimed(selector, include),
+            look_for,
+            |left| self.resolve_aimed(selector, include, left, Some(&named)),
             |nx, ny, reader, target| async move {
                 self.runner
                     .tap_at_norm_coord_aimed_at(
@@ -40,19 +61,25 @@ impl IosDriver {
             |e| self.failed(e),
         )
         .await?;
-        self.landed(selector, aimed, &landed).await
+        let point = [aimed.0, aimed.1];
+        let named = named.into_inner().expect("never poisoned");
+        let outcome = self.judged(selector, aimed, &landed).await?;
+        Ok((outcome, point, named))
     }
 
     /// Where a touch aimed at `selector` goes, and the node it is aimed
     /// at — the half of a tap that double-tap and long-press share, so
     /// all three are delivered by one route and judged by one
-    /// [`landing_outcome`].
-    async fn resolve_aimed(
+    /// [`landing_outcome`]. `named`, when given, is set by the reading the
+    /// aim comes from: who goes by the node's name.
+    pub(super) async fn resolve_aimed(
         &self,
         selector: &Selector,
         include: Option<IncludeScope>,
+        look_for: Duration,
+        named: Option<&Mutex<Count>>,
     ) -> Result<Aimed, ExpectationFailure> {
-        let budget = poll::Budget::new(Duration::from_millis(TOTAL_TIMEOUT_MS));
+        let budget = poll::Budget::new(look_for);
         let began = std::time::Instant::now();
 
         // Before aiming: if the point this is about to compute will be read
@@ -125,15 +152,13 @@ impl IosDriver {
                         sleep(poll::pause_after(began.elapsed())).await;
                         continue;
                     };
+                    note_named(named, &tree, selector);
                     phases::mark("find", began);
                     // Aimed only at a target that has stopped moving: this
                     // tree may be a frame of an entrance still under way.
                     // iOS frames are in points.
-                    let wait = settle::with_runner_check(
-                        self.settle,
-                        &first,
-                        self.runner.aim_checks().frame(),
-                    );
+                    let wait =
+                        settle::with_runner_check(self.settle, self.runner.aim_checks().frame());
                     let (nx, ny, aimed) = phases::time(
                         "settle",
                         settle::until_settled(
@@ -141,6 +166,7 @@ impl IosDriver {
                             || async {
                                 let t = self.perceived_with_retry(include).await?;
                                 *read_by.lock().expect("never poisoned") = t.source;
+                                note_named(named, &t.root, selector);
                                 settle_reading(&t.root, selector, RunnerFrame::Whole)
                             },
                             1.0,
@@ -163,50 +189,7 @@ impl IosDriver {
                     sleep(poll::pause_after(began.elapsed())).await;
                     continue;
                 }
-                Err(HostResolveError::EmptyMatchedFrame) => {
-                    return Err(ExpectationFailure::new(FailureInit {
-                        code: Some(FailureCode::ElementNotFound),
-                        message: format!(
-                            "matched node has empty/offscreen frame: {}",
-                            describe_selector(selector)
-                        ),
-                        selector: Some(selector.clone()),
-                        hint: Some(
-                            "node bounds w*h == 0; element may be offscreen or hidden".into(),
-                        ),
-                        ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
-                    }));
-                }
-                Err(HostResolveError::UnknownAppFrame) => {
-                    return Err(ExpectationFailure::new(FailureInit {
-                        code: Some(FailureCode::DriverError),
-                        message: format!(
-                            "tree bounds w/h ≤ 0 — unknown app frame: {}",
-                            describe_selector(selector)
-                        ),
-                        selector: Some(selector.clone()),
-                        hint: Some(
-                            "runner returned a tree with empty app frame; app may not be foregrounded"
-                                .into(),
-                        ),
-                        ..FailureInit::caused_by(smix_error::Cause::Unknown)
-                    }));
-                }
-                Err(HostResolveError::CentroidOutOfFrame { nx, ny }) => {
-                    return Err(ExpectationFailure::new(FailureInit {
-                        code: Some(FailureCode::ElementNotFound),
-                        message: format!(
-                            "matched node centroid out of app frame: {}",
-                            describe_selector(selector)
-                        ),
-                        selector: Some(selector.clone()),
-                        hint: Some(format!(
-                            "centroid (nx={:.3}, ny={:.3}) outside (0,1); element offscreen",
-                            nx, ny
-                        )),
-                        ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
-                    }));
-                }
+                Err(e) => return Err(unplaced(selector, &e)),
             }
         }
     }
@@ -230,10 +213,12 @@ impl IosDriver {
         interval_ms: Option<u32>,
         hold_ms: Option<u32>,
         include: Option<IncludeScope>,
+        look_for: Duration,
     ) -> Result<(), ExpectationFailure> {
         let (aimed, landed) = touch_aimed::touch_where_aimed(
             selector,
-            || self.resolve_aimed(selector, include),
+            look_for,
+            |left| self.resolve_aimed(selector, include, left, None),
             |nx, ny, reader, target| async move {
                 self.runner
                     .tap_at_norm_coord_aimed_at(
@@ -253,51 +238,6 @@ impl IosDriver {
         self.landed(selector, aimed, &landed).await.map(|_| ())
     }
 
-    /// Tap a selector via an explicit dispatch mode. Used to opt into
-    /// the runner-side `daemonProxySynthesize` path for RN Pressable
-    /// buttons whose `RCTTouchHandler` gesture recognizer does not fire
-    /// `onPress` when the host-side `tap_at_norm_coord` Apple native
-    /// event chain is used.
-    ///
-    /// `TapMode::DaemonProxySynthesize` routes through `POST /tap`
-    /// (runner resolves selector + synthesizes via
-    /// `XCTRunnerDaemonSession.daemonProxy
-    /// ._XCT_synthesizeEvent:completion:`). The existing
-    /// [`SimctlDriver::tap`] method keeps the host-resolve +
-    /// `tap_at_norm_coord` default for callers that don't need the
-    /// daemonProxy alternative.
-    pub async fn tap_with_mode(
-        &self,
-        selector: &Selector,
-        mode: TapMode,
-        include: Option<IncludeScope>,
-    ) -> Result<(), ExpectationFailure> {
-        require_runner_resolvable_selector(selector, "/tap")?;
-        let start = Instant::now();
-        let timeout = Duration::from_millis(TOTAL_TIMEOUT_MS);
-
-        loop {
-            match self.runner.tap(selector, mode, include).await {
-                Ok(_result) => return Ok(()),
-                Err(e) => {
-                    // a 4xx refuses the request's shape and a runner without
-                    // the route has none: neither answers otherwise next time
-                    let permanent = crate::absent_route::route(&e).is_some()
-                        || matches!(
-                            &e,
-                            RunnerTransportError::NonSuccessStatus { status, .. }
-                                if (400..500).contains(status) && *status != 404
-                        );
-                    if permanent || start.elapsed() > timeout {
-                        return Err(self.failed(e).await);
-                    }
-                    sleep(poll::pause_after(start.elapsed())).await;
-                    continue;
-                }
-            }
-        }
-    }
-
     /// Double-tap a selector: two touches in one synthesise on the tap
     /// route, judged like a tap. Same as Maestro `doubleTapOn`. A burst
     /// of two separate taps would arrive too far apart to be one gesture.
@@ -309,8 +249,11 @@ impl IosDriver {
         &self,
         selector: &Selector,
         include: Option<IncludeScope>,
+        look_for: Duration,
     ) -> Result<(), ExpectationFailure> {
-        let aim = self.resolve_aimed(selector, include).await?;
+        let aim = self
+            .resolve_aimed(selector, include, look_for, None)
+            .await?;
         let landed = phases::time(
             "touch",
             self.runner
@@ -320,36 +263,48 @@ impl IosDriver {
         let landed = self.told(landed).await?;
         self.landed(selector, aim, &landed).await.map(drop)
     }
+}
 
-    /// [`Self::long_press`], with what the hit check said of the press.
-    pub async fn long_press_judged(
-        &self,
-        selector: &Selector,
-        duration: Duration,
-        include: Option<IncludeScope>,
-    ) -> Result<(PressTiming, ActVerdict), ExpectationFailure> {
-        let aim = self.resolve_aimed(selector, include).await?;
-        let hold_ms = u32::try_from(duration.as_millis()).unwrap_or(u32::MAX);
-        let sent_ms = host_now_ms();
-        let landed = phases::time(
-            "touch",
-            self.runner
-                .tap_at_norm_coord_aimed(aim.0, aim.1, 1, None, Some(hold_ms), Some(aim.3)),
-        )
-        .await;
-        let landed = self.told(landed).await?;
-        let received_ms = host_now_ms();
-        let verdict = self.landed(selector, aim, &landed).await?.verdict;
-        let timing = match landed.press() {
-            Some(p) => PressTiming {
-                sent_ms,
-                received_ms,
-                latest_down_offset_ms: p.latest_down_offset_ms,
-                earliest_up_offset_ms: p.earliest_up_offset_ms,
-                handler_wall_ms: p.handler_wall_ms,
-            },
-            None => PressTiming::unplaceable(),
-        };
-        Ok((timing, verdict))
-    }
+fn note_named(named: Option<&Mutex<Count>>, tree: &A11yNode, selector: &Selector) {
+    let Some(named) = named else {
+        return;
+    };
+    let count = resolve_selector(tree, selector).map_or_else(Count::default, |node| {
+        let name = |s: &Option<String>| s.clone().unwrap_or_default();
+        let name = Tapped::of(&name(&node.identifier), &name(&node.label), None);
+        Count::of(tree, node, name.as_ref())
+    });
+    *named.lock().expect("never poisoned") = count;
+}
+
+/// The failure for an element the tree holds at no place a touch can go.
+fn unplaced(selector: &Selector, e: &HostResolveError) -> ExpectationFailure {
+    let said = describe_selector(selector);
+    let (code, message, hint, cause) = match e {
+        HostResolveError::UnknownAppFrame => (
+            FailureCode::DriverError,
+            format!("tree bounds w/h ≤ 0 — unknown app frame: {said}"),
+            "runner returned a tree with empty app frame; app may not be foregrounded".to_string(),
+            smix_error::Cause::Unknown,
+        ),
+        HostResolveError::CentroidOutOfFrame { nx, ny } => (
+            FailureCode::ElementNotFound,
+            format!("matched node centroid out of app frame: {said}"),
+            format!("centroid (nx={nx:.3}, ny={ny:.3}) outside (0,1); element offscreen"),
+            FailureCode::ElementNotFound.usual_cause(),
+        ),
+        HostResolveError::EmptyMatchedFrame | HostResolveError::NotFound => (
+            FailureCode::ElementNotFound,
+            format!("matched node has empty/offscreen frame: {said}"),
+            "node bounds w*h == 0; element may be offscreen or hidden".to_string(),
+            FailureCode::ElementNotFound.usual_cause(),
+        ),
+    };
+    ExpectationFailure::new(FailureInit {
+        code: Some(code),
+        message,
+        selector: Some(selector.clone()),
+        hint: Some(hint),
+        ..FailureInit::caused_by(cause)
+    })
 }

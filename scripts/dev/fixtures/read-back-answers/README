@@ -1,0 +1,27 @@
+What smix answered on an Android emulator and an iOS simulator when
+v27.0-c11-what-a-command-says-is-read-back-e2e.sh drove them (2026-12-10,
+smix 27.0.0), kept for v27.0-c11-what-a-command-says-is-read-back-e2e.test.sh,
+which replays the script's legs against them with no device.
+
+  <platform>/<TAG>.json   the command's stdout under `--json`, as printed
+  <platform>/<TAG>.out    its stdout without `--json`, where the script asked so
+  <platform>/<TAG>.err    its stderr
+  <platform>/<TAG>.rc     its exit status, as the script's own line said it
+                          ("exit N"), 0 where the line says none
+  <platform>/script.out   the lines the script printed for that platform
+
+The boot the script runs without `--json` (its ios-boot.out and .err) is
+kept as ios/ios-boot-lines.*: ios-boot and IOS-BOOT are one name on a
+file system that ignores case, and the run kept one stderr for both;
+it was empty, so both are kept empty.
+
+Each answer is the one the script's SMIX_E2E_EVIDENCE directory kept under
+answers/, byte for byte but for the identifiers: the emulator's serial, the
+simulators' UDIDs, the AVD's name, the host's name and its home directory
+are replaced by made-up ones of the same shape.
+
+The run had four checks red (hide-keyboard on two screens, as it then
+was); they are not replayed. Checks written after the run have no answer
+here and are not replayed either: the test prints how many of the
+device's passes it replayed. Answers from a later run that passed whole
+replace these files, and its script.out with them.

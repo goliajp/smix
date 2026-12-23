@@ -111,6 +111,17 @@ pub enum TargetError {
         /// What stopped simctl.
         why: String,
     },
+    /// An emulator alias, while adb gave no list to find its AVD in.
+    #[error(
+        "{alias} names an emulator, and whether and where it is running could not be read: \
+         {why}. Run the command again once `adb devices` answers"
+    )]
+    AdbUnanswered {
+        /// The alias as given.
+        alias: String,
+        /// What became of the list.
+        why: String,
+    },
     /// An emulator alias whose AVD is not running, whose emulator is here
     /// and not answering adb, or whose identity was never recorded.
     #[error("{alias} names an emulator that cannot be reached now: {address:?}")]
@@ -133,11 +144,61 @@ impl From<NotAddressable> for TargetError {
 fn class_of(sim: &RegisteredSim) -> Known {
     Known::Registered(DeviceClass {
         physical: sim.kind.is_physical(),
-        destructive_opt_in: sim.destructive_opt_in,
     })
 }
 
 impl<S: Sources> Host<S> {
+    /// [`Self::emulator_address`], with a list that was not read said as
+    /// the failure of `alias`.
+    ///
+    /// # Errors
+    ///
+    /// [`TargetError::AdbUnanswered`].
+    pub fn alias_address(
+        &self,
+        alias: &str,
+        sim: &RegisteredSim,
+    ) -> Result<EmulatorAddress, TargetError> {
+        self.emulator_address(sim)
+            .map_err(|e| TargetError::AdbUnanswered {
+                alias: alias.to_string(),
+                why: e.to_string(),
+            })
+    }
+
+    /// What simctl says of a UDID nothing registered.
+    fn known_to_simctl(&self, udid: &str) -> Result<Known, TargetError> {
+        match self.simulators() {
+            Ok(listed) if listed.iter().any(|r| r.udid.eq_ignore_ascii_case(udid)) => {
+                Ok(Known::UnregisteredVirtual)
+            }
+            Ok(_) => Ok(Known::Unknown),
+            Err(e) => Err(TargetError::SimctlUnanswered {
+                device: udid.to_string(),
+                why: e.to_string(),
+            }),
+        }
+    }
+
+    /// Whether the platform itself calls the identifier `id` a simulator or
+    /// an emulator, whatever a registry book says of it: simctl lists it, or
+    /// adb's own name for an emulator is its form.
+    ///
+    /// # Errors
+    ///
+    /// [`TargetError::NotAddressable`] when neither does, and
+    /// [`TargetError::SimctlUnanswered`] when simctl could not be asked.
+    pub fn platform_calls_it_virtual(&self, id: &str) -> Result<(), TargetError> {
+        let known = if registry::is_emulator_serial(id) {
+            Known::UnregisteredVirtual
+        } else if registry::is_udid(id) {
+            self.known_to_simctl(id)?
+        } else {
+            Known::Unknown
+        };
+        Ok(smix_lease::may_address(id, known)?)
+    }
+
     /// Which device `name` is, and whether it may be addressed at all.
     ///
     /// A UDID is addressable when it is registered or simctl lists it; an
@@ -155,18 +216,7 @@ impl<S: Sources> Host<S> {
             let sim = self.registered(&udid);
             let known = match sim {
                 Some(s) => class_of(s),
-                None => match self.simulators() {
-                    Ok(listed) if listed.iter().any(|r| r.udid.eq_ignore_ascii_case(&udid)) => {
-                        Known::UnregisteredVirtual
-                    }
-                    Ok(_) => Known::Unknown,
-                    Err(e) => {
-                        return Err(TargetError::SimctlUnanswered {
-                            device: udid,
-                            why: e.to_string(),
-                        });
-                    }
-                },
+                None => self.known_to_simctl(&udid)?,
             };
             smix_lease::may_address(&udid, known)?;
             return Ok(Addressed {
@@ -211,7 +261,7 @@ impl<S: Sources> Host<S> {
                 moved_from: None,
             });
         }
-        match self.emulator_address(sim) {
+        match self.alias_address(name, sim)? {
             EmulatorAddress::At { serial } => Ok(Addressed {
                 id: serial,
                 alias,

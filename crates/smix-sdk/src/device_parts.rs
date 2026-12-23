@@ -18,14 +18,14 @@ impl App {
     pub async fn set_posture(&self, posture: Posture) -> Result<(), ExpectationFailure> {
         let udid = self.require_udid()?;
         let Some(simctl) = self.device.as_ios_simctl() else {
-            return Err(ExpectationFailure::new(FailureInit {
-                code: Some(FailureCode::DriverError),
-                message: format!(
-                    "setPosture: folding is wired for iOS simulators, and this device is {:?}",
-                    self.device.platform()
-                ),
-                ..FailureInit::caused_by(smix_error::Cause::Flow)
-            }));
+            let device = if self.is_physical_apple() {
+                "a physical iPhone or iPad".to_string()
+            } else {
+                format!("{:?}", self.device.platform())
+            };
+            return Err(refused(format!(
+                "setPosture: folding is wired for iOS simulators, and this device is {device}"
+            )));
         };
         simctl
             .set_posture(udid, posture)

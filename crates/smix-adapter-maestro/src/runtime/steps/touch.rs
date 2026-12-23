@@ -3,20 +3,6 @@
 use crate::runtime::*;
 
 impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
-    /// One end of a drag: a point as it is, an `ocrText` or an anchor plus
-    /// a shift as the point it reads to, an element as its centre.
-    pub(crate) async fn drag_end(
-        &mut self,
-        sel: &Selector,
-        end: &str,
-    ) -> Result<(f64, f64), RunError> {
-        let sel = self.desugar_localized_text(sel).into_owned();
-        if let Some(at) = self.point_for_unreadable(&sel, IMPLICIT_WAIT).await? {
-            return Ok(at);
-        }
-        Ok(crate::drag::element_centre(self.app, &sel, end, IMPLICIT_WAIT).await?)
-    }
-
     /// Where on screen a selector the tree cannot read points to, waited
     /// for: a point as it is, `ocrText:` the middle of the words it
     /// recognises, an anchor plus a shift the anchor moved by it. `None`
@@ -24,6 +10,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
     /// tree: there is nothing here to wait for, and waiting the whole
     /// budget first held a long press by id 5 s before it began to look.
     /// `None` after the budget: the form was read and nothing was there.
+    /// An anchored point off the screen is an error at once.
     pub(crate) async fn point_for_unreadable(
         &mut self,
         sel: &Selector,
@@ -32,52 +19,11 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         if !names_a_point_off_the_tree(sel) {
             return Ok(None);
         }
-        let budget = smix_driver::poll::Budget::new(budget);
-        loop {
-            let look = budget.look();
-            if let Some(point) = self.point_for_unreadable_once(sel).await? {
-                return Ok(Some(point));
-            }
-            if budget.spent_by(look) {
-                return Ok(None);
-            }
-            tokio::time::sleep(Duration::from_millis(250)).await;
-        }
-    }
-
-    /// One look. The polling wrapper above is what the verbs use:
-    /// every tree-based verb has an implicit wait, and an OCR branch
-    /// that snapshots once would make the same step flakier for having
-    /// been given a form it can read — measured, `assertVisible` with
-    /// `ocrText:` missed text that `extendedWaitUntil` found on the
-    /// same screen because one polled and the other did not.
-    pub(crate) async fn point_for_unreadable_once(
-        &mut self,
-        sel: &Selector,
-    ) -> Result<Option<(f64, f64)>, RunError> {
-        match sel {
-            Selector::Point { nx, ny } => Ok(Some((*nx, *ny))),
-            Selector::OcrText {
-                ocr_text, locales, ..
-            } => {
-                let eff: Vec<String> = if locales.is_empty() {
-                    vec![self.last_locale.clone()]
-                } else {
-                    locales.clone()
-                };
-                Ok(self
-                    .app
-                    .find_by_text_ocr(ocr_text, &eff)
-                    .await?
-                    .map(|frame| (frame.mid_x(), frame.mid_y())))
-            }
-            Selector::AnchorRelative { anchor, dx, dy } => self
-                .app
-                .find_norm_coord(anchor)
-                .await?
-                .map(|at| crate::anchored::point(at, *dx, *dy, sel))
-                .transpose(),
-            _ => Ok(None),
+        let sel = self.with_session_locale(sel);
+        match smix_driver::locate_for(&crate::drag::Through(self.app), &sel, budget).await {
+            Ok(at) => Ok(Some(at)),
+            Err(e) if e.code == FailureCode::ElementNotFound => Ok(None),
+            Err(e) => Err(RunError::Sdk(e)),
         }
     }
 
@@ -117,7 +63,11 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                         // sliding away keeps the element out of the query for
                         // a moment, and the first look failing in 64 ms is not
                         // an element that is not there.
-                        let budget = smix_driver::poll::Budget::new(IMPLICIT_WAIT);
+                        let budget =
+                            smix_driver::poll::Budget::new(smix_driver::TargetLook::usual());
+                        // cut to what is left, so the last attempt begins
+                        // no later than the bound's end
+                        let pause = || std::time::Duration::from_millis(100).min(budget.left());
                         let tapped = loop {
                             let look = budget.look();
                             // Not while something covers it: a sheet still
@@ -127,15 +77,16 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                             if !self.ready_to_touch(desugared.as_ref()).await
                                 && !budget.spent_by(look)
                             {
-                                tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+                                tokio::time::sleep(pause()).await;
                                 continue;
                             }
-                            match self.app.tap_xcui(id).await {
+                            // the runner looks for what is left of the bound
+                            match self.app.tap_xcui(id, budget.left()).await {
                                 Err(e)
                                     if e.code == FailureCode::ElementNotFound
                                         && !budget.spent_by(look) =>
                                 {
-                                    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+                                    tokio::time::sleep(pause()).await;
                                 }
                                 other => break other,
                             }
@@ -143,11 +94,9 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                         match tapped {
                             Ok(()) => Ok(RunStepReport::Ok),
                             Err(e) if *optional && e.code == FailureCode::ElementNotFound => {
-                                Ok(RunStepReport::Skipped {
-                                    reason: format!(
-                                        "optional tapOn (dispatch: xcui): element not found (id={id}); skipped"
-                                    ),
-                                })
+                                Ok(RunStepReport::skipped(format!(
+                                    "optional tapOn (dispatch: xcui): element not found (id=\"{id}\"); skipped"
+                                )))
                             }
                             Err(e) => Err(RunError::Sdk(e)),
                         }
@@ -161,18 +110,18 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                         {
                             Ok(()) => Ok(RunStepReport::Ok),
                             Err(e) if *optional && e.code == FailureCode::ElementNotFound => {
-                                Ok(RunStepReport::Skipped {
-                                    reason: format!(
-                                        "optional tapOn (dispatch: daemonProxy): element not found ({}); skipped",
-                                        smix_sdk::describe_selector(selector)
-                                    ),
-                                })
+                                Ok(RunStepReport::skipped(format!(
+                                    "optional tapOn (dispatch: daemonProxy): element not found ({}); skipped",
+                                    smix_sdk::describe_selector(selector)
+                                )))
                             }
                             Err(e) => Err(RunError::Sdk(e)),
                         }
                     }
                     None => {
-                        let tapped = self.run_tap(selector, *optional).await;
+                        let look_for = smix_driver::TargetLook::of(selector)
+                            .map_or(Duration::ZERO, smix_driver::TargetLook::default_bound);
+                        let tapped = self.run_tap(selector, *optional, look_for).await;
                         let named = self.desugar_localized_text(selector);
                         crate::popup_tap::or_a_popup_button(self.app, &named, tapped, warnings)
                             .await
@@ -186,7 +135,9 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             }
             Step::DoubleTapOn(crate::DoubleTapOnArgs { selector }) => {
                 let desugared = self.desugar_localized_text(selector);
-                if let Some((nx, ny)) = self.point_for_unreadable(&desugared, IMPLICIT_WAIT).await?
+                if let Some((nx, ny)) = self
+                    .point_for_unreadable(&desugared, smix_driver::TargetLook::usual())
+                    .await?
                 {
                     self.app.double_tap_at_coord(nx, ny).await?;
                 } else {
@@ -218,8 +169,9 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 let duration = Duration::from_millis(*duration_ms);
                 if !*capture_during {
                     let desugared = self.desugar_localized_text(selector);
-                    if let Some((nx, ny)) =
-                        self.point_for_unreadable(&desugared, IMPLICIT_WAIT).await?
+                    if let Some((nx, ny)) = self
+                        .point_for_unreadable(&desugared, smix_driver::TargetLook::usual())
+                        .await?
                     {
                         self.app
                             .long_press_at_coord(nx, ny, duration.as_millis() as u64)
@@ -271,41 +223,8 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 Ok(RunStepReport::Ok)
             }
             Step::SwipeOver(crate::SwipeOverArgs { selector, from, to }) => {
-                let desugared = self.desugar_localized_text(selector);
-                let tree = self.app.tree().await?;
-                // Both ends come from one reading of the tree. Resolving
-                // twice would let the element move between them and swipe
-                // from one place to somewhere else's four fifths.
-                let ends = smix_host_coord_resolver::resolve_to_norm_point_in_box(
-                    &tree, &desugared, *from,
-                )
-                .and_then(|a| {
-                    smix_host_coord_resolver::resolve_to_norm_point_in_box(&tree, &desugared, *to)
-                        .map(|b| (a, b))
-                });
-                let (a, b) = match ends {
-                    Ok(pair) => pair,
-                    // Not a fall back to shares of the screen. That is
-                    // the form this one exists to replace, and silently
-                    // swiping across the middle of the display instead
-                    // would do something the flow did not ask for and
-                    // report it as done.
-                    Err(e) => {
-                        return Err(RunError::Sdk(ExpectationFailure::new(FailureInit {
-                            code: Some(FailureCode::ElementNotFound),
-                            message: format!(
-                                "swipe over {}: {e:?}",
-                                smix_sdk::describe_selector(&desugared)
-                            ),
-                            selector: Some(desugared.as_ref().clone()),
-                            hint: Some(
-                                "`over:` swipes between two points inside the named                                  element's box, so it needs that box. If the element                                  has no accessibility identity to name,                                  `swipe: { from, to }` takes shares of the screen                                  instead — that is the form `over:` exists to let                                  you stop using."
-                                    .into(),
-                            ),
-                            ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
-                        })));
-                    }
-                };
+                let over = self.with_session_locale(&self.desugar_localized_text(selector));
+                let (a, b) = crate::placed::swipe_ends(self.app, &over, *from, *to).await?;
                 self.app.swipe_at_coord(a, b).await?;
                 Ok(RunStepReport::Ok)
             }
@@ -332,8 +251,9 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 duration_ms,
                 release_ms,
             }) => {
-                let a = self.drag_end(from, "from").await?;
-                let b = self.drag_end(to, "to").await?;
+                let ends = [from, to]
+                    .map(|end| self.with_session_locale(self.desugar_localized_text(end).as_ref()));
+                let [a, b] = crate::drag::ends_at(self.app, &ends).await?;
                 let drag = smix_input::Drag::new(a, b)
                     .with_hold_ms(*hold_ms)
                     .with_duration_ms(*duration_ms)

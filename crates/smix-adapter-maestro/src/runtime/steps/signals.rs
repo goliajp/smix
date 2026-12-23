@@ -23,7 +23,8 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 code: Some(smix_sdk::FailureCode::DriverError),
                 message: format!("fixture `{id}` used but no fixture registry attached"),
                 hint: Some(
-                    "set `.smix/config.yaml` `fixturesRegistry` to the JSON registry path".into(),
+                    "pass `--fixture-registry <path>`, the JSON file that names the fixtures"
+                        .into(),
                 ),
                 ..smix_sdk::FailureInit::caused_by(smix_sdk::Cause::Flow)
             }))
@@ -39,7 +40,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             RunError::Sdk(smix_sdk::ExpectationFailure::new(smix_sdk::FailureInit {
                 code: Some(smix_sdk::FailureCode::DriverError),
                 message: format!(
-                    "fixture `{id}` requires metro tail to await its signal — configure `.smix/config.yaml` `metroLog` or pass `--metro-log-url`"
+                    "fixture `{id}` requires metro tail to await its signal — set `metroLog.url` in `.smix/config.yaml` or pass `--metro-log-url`"
                 ),
                 ..smix_sdk::FailureInit::caused_by(smix_sdk::Cause::Flow)
             }))
@@ -55,9 +56,9 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         };
 
         // 2. open overlay
-        self.app.tap(&toggle_selector).await?;
+        self.app.tap(&toggle_selector, TargetLook::usual()).await?;
         // 3. tap chip
-        self.app.tap(&chip_selector).await?;
+        self.app.tap(&chip_selector, TargetLook::usual()).await?;
         // 4. await signal
         let matcher = smix_metro_log::SignalMatcher::new(
             &decl.signal.regex,
@@ -82,7 +83,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             )
             .await;
         // 5. always close overlay, regardless of outcome
-        let _ = self.app.tap(&toggle_selector).await;
+        let _ = self.app.tap(&toggle_selector, TargetLook::usual()).await;
         outcome.map_err(|e| {
             RunError::Sdk(smix_sdk::ExpectationFailure::new(smix_sdk::FailureInit {
                 code: Some(smix_sdk::FailureCode::Timeout),
@@ -109,7 +110,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         let tail = self.metro_tail.as_ref().ok_or_else(|| RunError::Sdk(
             smix_sdk::ExpectationFailure::new(smix_sdk::FailureInit {
                 code: Some(smix_sdk::FailureCode::DriverError),
-                message: "expect.signal used but no metro log tail attached — add `metroLog` block to .smix/config.yaml or pass `--metro-log-url`".into(),
+                message: "expect.signal used but no metro log tail attached — set `metroLog.url` in `.smix/config.yaml` or pass `--metro-log-url`".into(),
                 ..smix_sdk::FailureInit::caused_by(smix_sdk::Cause::Flow)
             })
         ))?;

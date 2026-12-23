@@ -20,15 +20,19 @@ use std::io;
 pub mod accessibility;
 mod animation_scales;
 pub mod avd;
+mod avd_name;
 mod binary;
 mod boot_wait;
+pub mod bounded;
 pub mod broadcast;
 mod crash;
 pub mod device_state;
 mod emulator_process;
 mod emulator_start;
 pub mod environment;
+pub mod exit_info;
 pub mod forwarding;
+pub mod front;
 mod launch;
 mod launcher;
 mod launcher_lookup;
@@ -37,6 +41,7 @@ mod live;
 pub mod logcat;
 mod no_answer;
 mod one_shot;
+mod package_answer;
 pub mod packages;
 mod parse;
 pub mod recording;
@@ -51,21 +56,24 @@ pub mod system_ui;
 mod unlock;
 pub mod wait;
 pub use parse::*;
+mod resumed;
+pub use resumed::*;
 mod client {
     mod device;
     mod emulator;
     mod run;
 }
 
+pub use avd_name::{AVD_NAME_BOUND, NameUnread};
 pub use binary::{
     AdbSource, adb_path, adb_usable, device_command, did_not_start, resolve_adb, sdk_candidates,
     sdk_root, std_command,
 };
-pub use boot_wait::{BootReading, same_boot};
+pub use boot_wait::{BootReading, Held, Service, same_boot};
 pub use crash::{
     CrashLoop, CrashReport, ENDED_AT_SHUTDOWN, crash_loops, crash_loops_at, crash_time,
 };
-pub use emulator_process::{EmulatorProcess, emulator_process, emulator_processes};
+pub use emulator_process::{EmulatorProcess, emulator_process, emulator_processes, emulators_of};
 pub use emulator_start::EmulatorStartError;
 pub use launch::{LAUNCH_DRAWS_WITHIN, Launched, start_launcher_activity};
 pub use launcher::{
@@ -106,10 +114,10 @@ pub enum AdbError {
     /// The adb in use does not start; the reason is in the text.
     #[error("{0}")]
     CannotStart(String),
-    /// `adb <sub>` did not return within its limit.
-    #[error("adb {subcommand} did not return within {} s{}", after.as_secs(), serial.as_deref().map(|s| format!(" on {s}")).unwrap_or_default())]
+    /// `adb <sub>` did not answer within its limit.
+    #[error("adb {subcommand} did not answer in {} s{}", after.as_secs(), serial.as_deref().map(|s| format!(" on {s}")).unwrap_or_default())]
     TimedOut {
-        /// The subcommand as run.
+        /// The command as run, e.g. `"emu kill"`.
         subcommand: String,
         /// Device serial if scoped to one.
         serial: Option<String>,
@@ -130,7 +138,7 @@ pub enum AdbError {
         serial: Option<String>,
         /// Exit code from `adb`.
         code: i32,
-        /// Captured stderr (truncated).
+        /// Captured stderr, with stdout also reported for uninstall failures.
         stderr: String,
     },
     /// `adb <sub>` exited 0 but stdout didn't match the expected shape.
@@ -154,6 +162,23 @@ pub enum AdbError {
         /// How long adb was asked before giving up.
         waited: std::time::Duration,
     },
+}
+
+impl AdbError {
+    /// Whether this machine has no adb at all. Any other error is of an
+    /// adb that is here, so what it would have said is unknown.
+    #[must_use]
+    pub fn is_absent(&self) -> bool {
+        match self {
+            AdbError::Spawn(e) => e.kind() == io::ErrorKind::NotFound,
+            AdbError::BinaryNotFound | AdbError::NoSdk => true,
+            AdbError::CannotStart(_)
+            | AdbError::TimedOut { .. }
+            | AdbError::NonZeroExit { .. }
+            | AdbError::Malformed { .. }
+            | AdbError::StillListed { .. } => false,
+        }
+    }
 }
 
 /// One Android device known to `adb devices -l`.
@@ -189,6 +214,13 @@ pub struct AdbClient {
 fn command_limit(subcommand: &str) -> std::time::Duration {
     let secs = match subcommand.split_whitespace().next() {
         Some("install") => 600,
+        // asked while reporting a console that went silent; the report
+        // waits no longer on it than on the read it reports
+        Some("get-state") => AVD_NAME_BOUND.as_secs(),
+        // `kill` is the console command that takes longest
+        Some("emu") => bounded::KILL_BOUND.as_secs(),
+        // the server on this machine answers these, not a device
+        Some("devices" | "forward") => bounded::SERVER_BOUND.as_secs(),
         _ => 300,
     };
     std::time::Duration::from_secs(secs)

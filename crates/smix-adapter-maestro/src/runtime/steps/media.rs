@@ -157,8 +157,8 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             }
         }
         match self.app.tree().await {
-            Ok(tree) => match serde_json::to_string_pretty(&smix_sdk::masked(&tree)) {
-                Ok(json) => match std::fs::write(&tree_path, self.scrubbed(json)) {
+            Ok(tree) => match self.scrubbed_json(&smix_sdk::masked(&tree)) {
+                Ok(json) => match std::fs::write(&tree_path, json) {
                     Ok(_) => segments.push(format!("tree={}", tree_path.display())),
                     Err(e) => {
                         eprintln!("WARN: v1.0.22 timeout capture: write {tree_path:?} failed: {e}")

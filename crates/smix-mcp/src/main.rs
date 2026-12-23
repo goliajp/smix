@@ -28,7 +28,8 @@ mod gestures;
 mod idle_release;
 mod read_tools;
 mod stdio;
-mod tap_report;
+
+use smix_mcp::tap_report;
 
 use rmcp::ErrorData as McpError;
 use rmcp::ServiceExt;
@@ -41,10 +42,9 @@ use rmcp::model::{
 use rmcp::{tool, tool_handler, tool_router};
 use schemars::JsonSchema;
 use serde::Deserialize;
-use smix_mcp::{SelectorParams, chain_of, ocr_locales_of, ocr_text_of, point_of};
+use smix_mcp::{SelectorParams, chain_of, ocr_text_of, point_of};
 use smix_sdk::{App, KeyAsked};
 use std::sync::Arc;
-use std::time::Duration;
 use tokio::sync::Mutex;
 
 #[derive(Clone)]
@@ -94,7 +94,7 @@ struct UseParams {
 /// field by its visible text) and the value to type collide on one key, and
 /// the only correct-looking call, `{id, text}`, gets rejected as naming two
 /// selectors.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct FillParams {
     /// Which field to type into. Give exactly one of id / text / label /
@@ -102,6 +102,15 @@ struct FillParams {
     target: SelectorParams,
     /// The text to type.
     text: String,
+    /// What the field will read after typing, when it rewrites what it is given
+    /// (a phone number it formats, letters it capitalises). Without it the field must read the text typed.
+    reads: Option<String>,
+    /// The text is a secret: results and errors give lengths only, never what the field reads.
+    secret: Option<bool>,
+    /// Send the keys even when the keyboard focus is not seen in the field: they can then go to
+    /// another field, and old text may remain. For this call only.
+    #[serde(default)]
+    force_key_events: bool,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -124,36 +133,6 @@ struct PressKeyParams {
 /// — a Rust API an MCP caller cannot reach. Say the thing they can do.
 pub(crate) fn missing_udid_error() -> McpError {
     McpError::invalid_params(smix_mcp::UNBOUND_HINT, None)
-}
-
-/// Is any layer of a chain on screen, and which.
-///
-/// Every layer goes through the same split the single-selector path
-/// takes, because a layer may be an `ocrText` and that never matches in
-/// the tree. Not iterating — handing the chain to `App::find` — is one
-/// no instead of several tries, and it reads exactly like the thing not
-/// being there.
-pub(crate) async fn first_visible_layer(
-    app: &smix_sdk::App,
-    layers: &[smix_selector::Selector],
-) -> Result<Option<usize>, McpError> {
-    for (i, layer) in layers.iter().enumerate() {
-        let seen = match ocr_text_of(layer) {
-            Some(needle) => app
-                .find_by_text_ocr(needle, ocr_locales_of(layer))
-                .await
-                .map_err(|e| McpError::internal_error(e.to_prompt(), None))?
-                .is_some(),
-            None => app
-                .find(layer)
-                .await
-                .map_err(|e| McpError::internal_error(e.to_prompt(), None))?,
-        };
-        if seen {
-            return Ok(Some(i));
-        }
-    }
-    Ok(None)
 }
 
 #[tool_router]

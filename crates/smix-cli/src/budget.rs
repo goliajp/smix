@@ -16,7 +16,7 @@ const LOOK_EVERY: Duration = Duration::from_secs(10);
 const SAY_AGAIN_EVERY: Duration = Duration::from_secs(60);
 
 pub(crate) async fn check_boot(device_ref: &str, wait: Duration) -> Result<(), CliError> {
-    let mut looked = false;
+    let (mut looked, mut noted) = (false, false);
     wait_for_room(
         device_ref,
         wait,
@@ -26,8 +26,18 @@ pub(crate) async fn check_boot(device_ref: &str, wait: Duration) -> Result<(), C
             if std::mem::replace(&mut looked, true) {
                 crate::host::forget();
             }
-            smix_capsule::budget::check_boot(crate::host::host(), device_ref)
-                .map_err(CliError::room_uncounted)
+            let room = smix_capsule::budget::check_boot(crate::host::host(), device_ref)
+                .map_err(CliError::room_uncounted)?;
+            if let Some(why) = room.simulators_unread
+                && !std::mem::replace(&mut noted, true)
+            {
+                eprintln!(
+                    "note: running simulators are not counted in the room for {device_ref}, \
+                     neither the memory they hold nor whether one is a Vision Pro or an \
+                     Apple TV, which run alone: simctl could not list them ({why})"
+                );
+            }
+            Ok(room.verdict)
         },
         |line| eprintln!("{line}"),
     )

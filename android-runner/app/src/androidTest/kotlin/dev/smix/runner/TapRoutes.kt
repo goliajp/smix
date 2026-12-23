@@ -18,14 +18,32 @@ internal fun SmixHttpServer.serveTapAtNormCoord(session: IHTTPSession): Response
     val (w, h) = displaySize()
     val px = RunnerWire.normToPixel(req.nx, w)
     val py = RunnerWire.normToPixel(req.ny, h)
+    val noteAsked = when (val d = TypedRequest.decoded(payload, FieldNote::askedOf)) {
+        is TypedRequest.Decoded.Ok -> d.req
+        is TypedRequest.Decoded.BadRequest -> return newFixedLengthResponse(Response.Status.BAD_REQUEST, "application/json", d.body)
+    }
+    val noteRoot = when (val d = TypedRequest.decoded(payload, FieldNote::rootOf)) {
+        is TypedRequest.Decoded.Ok -> d.req
+        is TypedRequest.Decoded.BadRequest -> return newFixedLengthResponse(Response.Status.BAD_REQUEST, "application/json", d.body)
+    }
+    // one device-independent point, the host's slack between two readings
+    val slack = maxOf(1, kotlin.math.round(instrumentation.targetContext.resources.displayMetrics.density).toInt())
     // Before the touch: a confirm that lands takes its dialog away; a covered target is touched where it shows.
     val placed = clock.timed("aim") {
-        // one device-independent point, the host's slack between two readings
-        val slack = maxOf(1, kotlin.math.round(instrumentation.targetContext.resources.displayMetrics.density).toInt())
         AimCheck.place(AimCheck.decode(payload), px, py, w, h, slack) { x, y -> hitChainAt(session, RunnerWire.decodeAimedBy(payload), x, y) }
     }
     if (placed is AimCheck.Placement.Refuse) return newFixedLengthResponse(Response.Status.CONFLICT, "application/json", placed.body)
     val (tx, ty, chain) = (placed as AimCheck.Placement.Touch).let { Triple(it.x, it.y, it.reading) }
+    // a fill's tap: what is under the point it touches, before the touch moves anything
+    val fieldNote = noteAsked?.let { box ->
+        clock.timed("note") {
+            val noted = noteFieldAt(tx, ty, FieldNote.Asked(focusRectPx(box)!!, focusRectPx(noteRoot)), slack)
+            val kept = (noted as? FieldNote.Noted.Kept)?.field?.ref
+            fieldNotes.keep(kept?.let { FieldNotes.Held(it, seenOf(it)) }).also {
+                android.util.Log.i(RouteLog.TAG, FieldNote.line(it, noted))
+            }
+        }
+    }
     val ok = clock.timed("touch") {
         TapBurst.decode(payload).touch(
             { input.press(tx, ty) }, { input.hold(tx, ty, it) }, Thread::sleep,
@@ -39,7 +57,7 @@ internal fun SmixHttpServer.serveTapAtNormCoord(session: IHTTPSession): Response
     // it, and the host already waits where it reads — a step's
     // implicit wait, and a target holding still across two readings
     // before the next touch.
-    val body = RunnerWire.tapAtNormCoordBody(ok, w, h, tx, ty, chain)
+    val body = RunnerWire.tapAtNormCoordBody(ok, w, h, tx, ty, chain, fieldNote)
     return newFixedLengthResponse(Response.Status.OK, "application/json", body)
 }
 
@@ -50,88 +68,46 @@ internal fun SmixHttpServer.serveTapById(session: IHTTPSession): Response {
     // returns nothing, so on that path `ok` says a gesture was made
     // on a node that existed, and `path` says which of the two it
     // was. Neither is a claim about the app having reacted.
-    val id = RunnerWire.decodeTapById(readBodyString(session))
+    //
     // NanoHTTPD lowercases header names.
     val targetPackage = session.headers["app-bundle-id"]
-    // Prefer AccessibilityNodeInfo.performAction(ACTION_CLICK) over
-    // UiObject2.click() because Compose Button onClick fires
-    // reliably through the a11y action path even when a sibling
-    // AndroidView (MapView / PlayerView / PreviewView) GestureDetector
-    // would intercept a synthesized touch event. Fall back to
-    // UiObject2.click() for non-Compose Views without ACTION_CLICK
-    // in their actions list.
-    //
-    // Poll up to 1500ms for both findNodeByViewId AND ACTION_CLICK
-    // presence. Compose recompose vs. a11y semantics commit is
-    // asynchronous (NavHost transitions especially); a single-shot
-    // probe loses the race intermittently. Polling makes /tap-by-id
-    // auto-await the a11y tree settling without leaking timing
-    // details to the caller. Latency cost for present targets is
-    // small (first iter hits in <100ms); for genuinely missing
-    // targets it adds up to 1500ms (still correct, just slower error).
-    val clock = routeClock("/tap-by-id")
-    val pollDeadlineMs = System.currentTimeMillis() + clock.budget(1500)
-    var clicked = false
-    var path = "none"
-    var sawNode = false
-    var sawActionClick = false
-    var matchedSpelling: String? = null
-    var sawStrictHit = false
-    while (System.currentTimeMillis() < pollDeadlineMs && !clicked) {
-        val (targetNode, matched) = findNodeByViewId(id, targetPackage)
-        if (matched != null) {
-            matchedSpelling = matched
-            sawStrictHit = true
-        }
-        if (targetNode != null) {
-            sawNode = true
-            val actions = targetNode.actionList
-            val hasClickAction =
-                actions.any { it.id == AccessibilityNodeInfo.ACTION_CLICK }
-            if (hasClickAction) {
-                sawActionClick = true
-                clicked = targetNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-                if (clicked) path = "a11y"
-            }
-            targetNode.recycle()
-            if (clicked) break
-        }
-        if (!clicked) Thread.sleep(75)
-    }
-    // Touch fallback only after a11y poll fully exhausted — `path:"touch"`
-    // therefore means "node never grew an ACTION_CLICK within 1.5s, or
-    // never appeared in the a11y tree at all".
-    if (!clicked) {
-        val candidates = listOf(
-            By.res(Regex(".*:id/${Regex.escape(id)}$").toPattern()),
-            By.res(id),
-        )
-        for (sel in candidates) {
-            val obj = device.findObject(sel)
-            if (obj != null) {
-                obj.click()
-                clicked = true
-                path = "touch"
-                break
-            }
-        }
-    }
-    val body = RunnerWire.tapByIdBody(clicked, id, path, sawNode, sawActionClick)
-    val response = newFixedLengthResponse(Response.Status.OK, "application/json", body)
-    // A header, not a body field. v1.0.23 settled the same question
-    // for the tree-snapshot counters: the body of this route has a
-    // Rust-side parser reading its five fields, so adding one is a
-    // wire-contract change while adding a header is not.
-    //
-    // "miss" is distinct from "walk": the walk answering is a
-    // different fact from nothing answering at all.
-    val kind = if (!sawNode && !sawStrictHit) {
-        "miss"
-    } else {
-        RunnerWire.viewIdMatchKind(matchedSpelling, id, targetPackage)
-    }
-    response.addHeader("X-View-Id-Match", kind)
+    val answer = TapById.answerTapById(
+        readBodyString(session),
+        targetPackage,
+        clock = { routeClock(it) },
+        node = { clickableByViewId(it, targetPackage) },
+        // `path:"touch"` means no look within the bound found a node whose
+        // ACTION_CLICK ran: it has none, or it is not in the a11y tree.
+        touchTarget = { id -> device.findObject(By.res(RunnerWire.viewIdPattern(id)))?.let { obj -> { obj.click() } } },
+    )
+    val response = newFixedLengthResponse(Response.Status.lookup(answer.status), "application/json", answer.body)
+    answer.match?.let { response.addHeader("X-View-Id-Match", it) }
     return response
+}
+
+/// One look for the node, with its click.
+///
+/// Prefer AccessibilityNodeInfo.performAction(ACTION_CLICK) over
+/// UiObject2.click() because Compose Button onClick fires reliably
+/// through the a11y action path even when a sibling AndroidView (MapView
+/// / PlayerView / PreviewView) GestureDetector would intercept a
+/// synthesized touch event. Views without ACTION_CLICK in their actions
+/// list are left to the touch.
+///
+/// Looked at again until the bound, for the node AND its ACTION_CLICK:
+/// Compose recompose vs. a11y semantics commit is asynchronous (NavHost
+/// transitions especially), and a single look loses the race
+/// intermittently.
+private fun SmixHttpServer.clickableByViewId(id: String, targetPackage: String?): TapById.Node? {
+    val (node, matched) = findNodeByViewId(id, targetPackage)
+    if (node == null) return null
+    if (node.actionList.none { it.id == AccessibilityNodeInfo.ACTION_CLICK }) {
+        node.recycle()
+        return TapById.Node(matched, null)
+    }
+    return TapById.Node(matched) {
+        node.performAction(AccessibilityNodeInfo.ACTION_CLICK).also { node.recycle() }
+    }
 }
 
 /// Find first node matching `viewIdResourceName`, returning it
@@ -193,7 +169,7 @@ private fun SmixHttpServer.findNodeByViewId(
     // The walk doesn't recycle traversed children (manual recycle
     // during tree traversal evicts framework cache entries that
     // subsequent ops need, breaking optional-tap patterns). Memory
-    // cost per query is small — one walk per /tap-by-id — and the
+    // cost per query is small — one walk per look — and the
     // leak only matters under sustained pressure. Accept it for
     // chained NavHost reliability.
     //
@@ -204,10 +180,11 @@ private fun SmixHttpServer.findNodeByViewId(
     // reports the previous screen unless we wait for the
     // accessibility event stream to settle. `waitForIdle(idleTime,
     // globalTimeout)` blocks until no accessibility events arrived
-    // for `idleTime` ms or `globalTimeout` elapses. 500ms idle /
+    // for `idleTime` ms, and throws once `globalTimeout` elapses: a
+    // screen that keeps moving is walked as it is. 500ms idle /
     // 2000ms cap is generous for Compose recompose + NavHost
     // transition without leaking into pathological slow runs.
-    instrumentation.automation.waitForIdle(500, 2000)
+    TapById.idleOrNot { instrumentation.automation.waitForIdle(500, TapById.LOOK_IDLE_MS) }
     for (window in instrumentation.automation.windows) {
         val root = window.root ?: continue
         root.refresh()

@@ -14,15 +14,58 @@ impl App {
     /// the direct IOSurface path is unavailable. See
     /// [`DeviceControl::capture_bgra`].
     ///
+    /// On a physical iPhone or iPad the frame is a PNG taken by the runner
+    /// on the device: surface capture is a CoreSimulator facility, and the
+    /// phone's device control refuses it.
+    ///
     /// Since smix 2.0.0.
     pub async fn capture_bgra(
         &self,
     ) -> Result<smix_simctl::surface_capture::CapturedFrame, ExpectationFailure> {
         let udid = self.require_udid()?;
+        if self.is_physical_apple() {
+            return self.runner_frame().await;
+        }
         self.device
             .capture_bgra(udid)
             .await
             .map_err(simctl_to_failure)
+    }
+
+    /// One frame from the runner's own screenshot route, the hand that
+    /// drives the device.
+    async fn runner_frame(
+        &self,
+    ) -> Result<smix_simctl::surface_capture::CapturedFrame, ExpectationFailure> {
+        let runner = self.driving()?.runner_client().ok_or_else(|| {
+            ExpectationFailure::new(FailureInit {
+                code: Some(FailureCode::DriverError),
+                message: "capture: a frame of a physical device comes from its runner, \
+                          and this driver has no runner"
+                    .into(),
+                ..FailureInit::caused_by(smix_error::Cause::Flow)
+            })
+        })?;
+        let png = runner.screenshot().await.map_err(|e| {
+            if screenshot_route_absent(&e) {
+                return ExpectationFailure::new(FailureInit {
+                    code: Some(FailureCode::DriverError),
+                    message: format!(
+                        "capture: a frame of a physical device comes from its runner, \
+                         and the runner answered `{e}`. That runner predates the /screenshot route."
+                    ),
+                    hint: Some(format!(
+                        "bring up the runner this smix ships: {}, with `--team <TEAM>` when \
+                         several teams could sign, and `--runner-bundle-prefix <PREFIX>` when \
+                         the runner was signed under one",
+                        smix_driver::bring_up::REPLACE_RUNNER_IOS
+                    )),
+                    ..FailureInit::caused_by(smix_driver::transport_cause(&e))
+                });
+            }
+            smix_driver::transport_to_failure(e)
+        })?;
+        Ok(smix_simctl::surface_capture::CapturedFrame::Png(png))
     }
 
     /// Register a fixture-side action anchor in the SDK ledger so that
@@ -37,6 +80,12 @@ impl App {
     pub fn mark_fixture_action(&self, action_id: &str) {
         self.ledger
             .record_fixture_action(now_ms(), action_id.to_string());
+    }
+
+    /// What the issued-action ledger holds now, oldest first.
+    #[doc(hidden)]
+    pub fn issued_actions(&self) -> Vec<IssuedAction> {
+        self.ledger.get_all()
     }
 
     // ---- sense (driver-bound) -----------------------------------------
@@ -69,22 +118,69 @@ impl App {
                 .duration_since(std::time::UNIX_EPOCH)
                 .map(|d| d.as_millis() as f64)
                 .unwrap_or(0.0),
+            unread: smix_screen::unread_note(&tree),
         })
     }
 
+    /// The node `selector` names now, `None` when it is not on a screen
+    /// that was read. A screen without the app, such as an Android tree
+    /// read just after a launch that holds the status bar alone, is looked
+    /// at again for up to 3 s; a read screen is one look.
+    ///
+    /// # Errors
+    /// `SCREEN_NOT_READ` when no look in that time read the app's screen.
     pub async fn find_one(
         &self,
         selector: &Selector,
     ) -> Result<Option<A11yNode>, ExpectationFailure> {
-        self.driving()?.find_one(selector, None).await
+        smix_driver::absence::found_now(self.driving()?, selector).await
     }
 
+    /// Every node `selector` names now, about a screen that was read, as
+    /// [`Self::find_one`].
+    ///
+    /// # Errors
+    /// As [`Self::find_one`].
     pub async fn find_all(&self, selector: &Selector) -> Result<Vec<A11yNode>, ExpectationFailure> {
-        self.driving()?.find_all(selector, None).await
+        let driver = self.driving()?;
+        smix_driver::absence::answer_now(
+            driver,
+            selector,
+            |tree| {
+                Ok(smix_selector_resolver::resolve_selector_all(tree, selector)
+                    .into_iter()
+                    .cloned()
+                    .collect())
+            },
+            || driver.find_all(selector, None),
+        )
+        .await
     }
 
+    /// Whether `selector` is on screen now, about a screen that was read,
+    /// as [`Self::find_one`]. A loop that looks again on its own asks
+    /// [`Self::look`], which answers each look as it came.
+    ///
+    /// # Errors
+    /// As [`Self::find_one`].
     pub async fn find(&self, selector: &Selector) -> Result<bool, ExpectationFailure> {
-        self.driving()?.find(selector, None).await
+        let driver = self.driving()?;
+        smix_driver::absence::answer_now(
+            driver,
+            selector,
+            |tree| Ok(smix_selector_resolver::resolve_selector(tree, selector).is_some()),
+            || driver.find(selector, None),
+        )
+        .await
+    }
+
+    /// One look for `selector`, saying whether the screen it read held the
+    /// app: what every check that something is absent is built on.
+    pub async fn look(
+        &self,
+        selector: &Selector,
+    ) -> Result<smix_driver::absence::Look, ExpectationFailure> {
+        self.driving()?.look(selector).await
     }
 
     pub async fn system_popups(&self) -> Result<Vec<SystemPopup>, ExpectationFailure> {

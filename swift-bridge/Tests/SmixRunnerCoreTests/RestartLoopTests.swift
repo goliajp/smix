@@ -133,7 +133,8 @@ final class RestartLoopTests: XCTestCase {
     let flag = DoneFlag()
     let loop = Task {
       try? await SmixRunnerServer.runServerLoop(
-        server, shutdownSignal: shutdown, restartSignal: restart, restartGraceSeconds: 2.0)
+        server, shutdownSignal: shutdown, restartSignal: restart, serviceStart: ServiceStart(),
+        restartGraceSeconds: 2.0)
       await flag.mark()
     }
     let up = await waitPing(port)
@@ -151,7 +152,8 @@ final class RestartLoopTests: XCTestCase {
     let (server, shutdown, restart) = await makeServer(port: port)
     let loop = Task {
       try? await SmixRunnerServer.runServerLoop(
-        server, shutdownSignal: shutdown, restartSignal: restart, restartGraceSeconds: 2.0)
+        server, shutdownSignal: shutdown, restartSignal: restart, serviceStart: ServiceStart(),
+        restartGraceSeconds: 2.0)
     }
     let up = await waitPing(port)
     XCTAssertTrue(up, "server did not come up")
@@ -177,7 +179,8 @@ final class RestartLoopTests: XCTestCase {
     let flag = DoneFlag()
     let loop = Task {
       try? await SmixRunnerServer.runServerLoop(
-        server, shutdownSignal: shutdown, restartSignal: restart, restartGraceSeconds: 2.0)
+        server, shutdownSignal: shutdown, restartSignal: restart, serviceStart: ServiceStart(),
+        restartGraceSeconds: 2.0)
       await flag.mark()
     }
     _ = await waitPing(port)
@@ -188,5 +191,60 @@ final class RestartLoopTests: XCTestCase {
     let returned = await waitFlag(flag)
     XCTAssertTrue(returned, "runServerLoop must return after /shutdown following a bounce")
     loop.cancel()
+  }
+
+  // --- /health: a bounce moves startedAtMs ---
+
+  private func startedAt(_ port: UInt16) async -> UInt64? {
+    guard let url = URL(string: "http://127.0.0.1:\(port)/health"),
+      let (data, _) = try? await session().data(from: url),
+      let body = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+    else { return nil }
+    return (body["startedAtMs"] as? NSNumber)?.uint64Value
+  }
+
+  /// The service's start, looked for until it is there and not `old`.
+  private func waitStartedAt(_ port: UInt16, otherThan old: UInt64?) async -> UInt64? {
+    var last: UInt64?
+    for _ in 0..<120 {
+      last = await startedAt(port)
+      if let last, last != old { return last }
+      try? await Task.sleep(nanoseconds: 25_000_000)
+    }
+    return last
+  }
+
+  func test_health_startedAtMs_isLaterAfterASoftCycle_andStaysWithoutOne() async throws {
+    let port = try await freePort()
+    let server = SmixRunnerServer.makeServer(port: port)
+    let shutdown = ShutdownSignal()
+    let restart = RestartSignal()
+    let start = ServiceStart()
+    await SmixRunnerServer().registerServerControlRoutes(
+      server: server,
+      selectResolveHandler: nil,
+      sessionHandlers: nil,
+      softCycleHandler: { .init(rebound: true, mode: "test") },
+      coordinateSpaceHandler: nil,
+      shutdownSignal: shutdown,
+      restartSignal: restart,
+      serviceStart: start)
+    let loop = Task {
+      try? await SmixRunnerServer.runServerLoop(
+        server, shutdownSignal: shutdown, restartSignal: restart, serviceStart: start,
+        restartGraceSeconds: 2.0)
+    }
+    defer { loop.cancel() }
+
+    let first = await waitStartedAt(port, otherThan: nil)
+    let before = try XCTUnwrap(first, "/health says no startedAtMs")
+    let again = await startedAt(port)
+    XCTAssertEqual(again, before, "two reads of one service give one start")
+
+    let status = await post(port, "/soft-cycle")
+    XCTAssertEqual(status, 200)
+    let second = await waitStartedAt(port, otherThan: before)
+    let after = try XCTUnwrap(second, "/health says no startedAtMs after the bounce")
+    XCTAssertGreaterThan(after, before, "the bounce left startedAtMs where it was")
   }
 }

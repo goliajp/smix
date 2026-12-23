@@ -66,6 +66,8 @@ fn node_with(id: Option<&str>, label: Option<&str>, text: Option<&str>) -> smix_
         hittable: None,
         window: None,
         unreadable_windows: None,
+        unreadable_application_windows: None,
+        window_frame: None,
         raw_type: "other".into(),
         element_type_raw: 1,
         role: None,
@@ -134,8 +136,9 @@ use std::sync::Mutex;
 /// Serialize env-touching tests. SMIX_RUNNER_PORT is a
 /// process-global, so the three `runner_port_from_env_*` tests must
 /// not race when cargo runs the test binary multi-threaded (default).
-/// A test that parses a whole command line holds it too: clap reads the
-/// variable for every `--runner-port`.
+/// A test that parses a whole command line goes through
+/// `crate::args::parsed`, which holds it too: clap reads the variable for
+/// every `--runner-port`.
 pub(crate) static ENV_LOCK: Mutex<()> = Mutex::new(());
 
 #[test]
@@ -179,9 +182,10 @@ fn parse_selector_role_button() {
 /// `rawType` strings — while yaml and MCP read the same word through
 /// `role_from_name`, which is what a person writes. So `role:Button`
 /// worked in a flow and was refused here, and the refusal did not
-/// even list what was on offer. The reverse difference is empty: every
-/// word the wire form accepts, the written form accepts too and maps
-/// to the same Role. Widening loses nothing.
+/// even list what was on offer. Every word the wire form accepted then,
+/// the written form accepts too and maps to the same Role; the one later
+/// exception is the wire's `textView`, read as `TextField`, which a
+/// person writes as `textField`. Widening loses nothing.
 #[test]
 fn the_cli_reads_the_same_role_vocabulary_as_yaml_and_mcp() {
     for (written, expected) in [

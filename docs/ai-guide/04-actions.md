@@ -199,10 +199,26 @@ before it acts.
       - ocrText: "Skip"           # tier 3 — Vision (iOS) / ML Kit (Android)
 ```
 
-- Each tier is probed in order; first hit taps. OCR taps at the recognized text's bounding-box center via native event synthesize.
-- When the chain contains any `ocrText`, the whole chain is **polled** for up to `SMIX_TAP_OCR_POLL_MS` (default 3000 ms, 250 ms cadence) before failing — this closes the race where the tap fires while the target is still mounting and a one-shot OCR would snapshot too early. Chains without OCR keep single-pass semantics (no perf change).
-- On full miss the failure hint carries a per-layer trace (`L1 …: MISS; L2 …: MISS; L3 …: MISS`) naming exactly which tiers were probed.
-- One OCR call is ~500 ms on-sim; keep at least one cheap tree tier ahead of `ocrText`.
+Each pass tries the layers in order and stops at its first hit, even
+when the chain has only tree selectors. The whole `tapOn` chain has
+one 5 s lookup bound. A covered layer counts as absent. An OCR hit
+uses the centre of the recognized text's box. A layer that uses the
+iOS `tap_xcui` route can also wait inside the runner, up to about 7 s
+in a pass. Put a point last. It is used only when the lookup ends with
+no other hit, or after the first pass at a zero bound. The flow parser
+refuses a point before any other layer.
+
+The [run report](05-cli.md#output-formats) records every walked chain
+as `chainHit` with a zero-based `layer`, the displayed `selector`, a
+one-based `pass` and an `outcome`:
+
+- A hit names the layer, such as `chainHit: fallback[1] { id="b" }, pass 3`
+- A miss has null `layer` and `selector`, including on an optional skip.
+  The console says `chainHit: no layer after N passes`. The failure hint
+  gives the last pass's per-layer trace, such as `fallback[0] …: MISS`
+- A layer failure, such as a runner error, a touch that misses or a
+  failed last-resort touch, names the layer on the console:
+  `chainHit: failed at fallback[0] { id="a" }, pass 1`
 
 ### Double tap
 
@@ -307,38 +323,111 @@ empties the field first, so returning to a screen and filling it again
 leaves the second value rather than both concatenated — which is
 invisible in a password field and surfaces as a login that fails with
 the right password typed. The scalar form has no field to empty: it
-types wherever focus already is, and appends, which is also what
-maestro's `inputText` and `pasteText` do.
+types wherever focus already is, at the caret, which is also what
+maestro's `inputText` and `pasteText` do. smix never moves the caret,
+so the text lands after the old text only when the caret stands at its
+end; a tap in the middle of a field's text puts the caret there, and the
+new text goes in there, on both platforms. A named field's mapping form,
+`smix fill`, MCP `smix_fill` and the SDK's `fill` replace the whole text, and
+so does the mapping form aimed at words read off the screen (`ocrText:`) or
+an anchored place.
 
 To append to a named field, clear nothing and type into the focus you
 already have: `tapOn` it, then the scalar form.
 
 - iOS: XCUI `typeText` after explicit field tap (focus + type).
-- iOS, typing into the focus: the runner types once some element holds
+- A named field is looked for the way `tapOn` looks for its target, for
+  as long as `tapOn` looks, on both platforms. When it is not on screen
+  the step fails as `ELEMENT_NOT_FOUND` with the elements on screen and
+  nothing is typed anywhere. `smix fill`, MCP `smix_fill` and the SDK's
+  `fill` / `clear` with a selector do the same.
+- `inputText: { secret: NAME }` with an `ocrText:` target uses the same
+  lookup and focus path as plain `inputText`. If the look before the tap
+  does not find the OCR or anchored target, both forms fail before typing,
+  including with `method: setText`. `copyTextFrom` waits up to 5 s
+  for the source element.
+- `inputText` into words found by OCR or into an anchored place: smix taps
+  the place once and looks for it once more. When that second look fails or
+  finds nothing, the point that was tapped is the one checked. The text is
+  typed only when the focused field's frame holds that place, on Android a
+  focused field that takes text. Otherwise the step fails with
+  `ELEMENT_NOT_FOUND` and types nothing. On iOS `--force-key-events` sends
+  the text even then, into whatever holds the focus, adds it to what that
+  field holds without clearing anything, and the result is not verified.
+  Otherwise the step replaces what the field holds, as one aimed at a named
+  field does: the field is emptied first, and the clear goes only where the
+  text would, so a field that fails the check is neither cleared nor
+  written. To add to what the
+  field holds, tap the place, then use the scalar form. With
+  `method: setText` the same holds, on Android only.
+- iOS, typing into the existing focus: the runner types once some element holds
   keyboard focus or a keyboard is up. Focus can follow a tap late (the
   first field after a cold launch), so when it sees neither it looks
   again every 0.1 s for up to 2 s before the step fails as nothing to
-  type into; focus already there costs one look. A field named by `id`,
-  `label` or `role` that was tapped and never took focus fails as
-  `ELEMENT_NOT_FOUND: … was tapped and did not take keyboard focus`,
-  with how long the runner looked and the elements on screen.
+  type into. Focus already there costs one look.
+- A fill or clear that names a field types or deletes only when the
+  runner saw the keyboard focus in the field it tapped: in the element,
+  inside it or drawn inside it, or, when the runner finds no element with
+  the element's identifier, label or (Android) words, in a field at the
+  place that was tapped.
+  Otherwise it looks again for up to 6 s and then
+  fails with `ELEMENT_NOT_FOUND`, saying where the focus was or that no
+  element held it; nothing was sent in that request. On Android a field
+  needs a focused node that takes text, and a fill whose clear went out
+  before the refusal says what that clear did to the field. Give each field
+  its own identifier, and do not give a frame the identifier of another field; when fields share a name smix goes by the place of the
+  tap, and text can still reach another row, with the step passing, if the app
+  moves the rows between the tap and the typing (on iOS; on Android see the
+  next sentences). On Android smix follows the field the fill's tap reached by its node wherever it moves, so text can also reach another row when the app gives that field another row's data while it holds the focus: in a `RecyclerView` whose layout manager scrolls in neither direction (every row reports row and column 0), in a container of the app's own that reuses its views and does not report itself as a list, when a row's data is replaced at the same position of a list, or when a Compose field's content is replaced in place; in these cases the text lands in the field that now shows the other row and the fill reports success (ok). A field a list moved to another row (only the row and column of the nearest list around the field are compared), a field in a staggered grid or in a list that reports itself as one but numbers no rows, and a field whose text changed between the tap and the typing are refused as before. That includes a row the app inserts above the tapped one while the fill runs: the focused field keeps showing the item that was tapped, now one position further down the list, so the text would go to the right item, and the fill can still be refused with `ELEMENT_NOT_FOUND` (the runner answers `focus_not_in_target`) because the field is no longer at the row it was tapped at. Swift, Kotlin and
+  TypeScript `fill`, and their `inputText` given the id that was tapped, send only the
+  identifier: when the runner still sees several fields with it as the wait for
+  the focus ends, it refuses the request. These SDKs' `fill` is refused before
+  the tap when, of what the selector matched, nothing with the identifier it
+  would send is or holds what smix reads as a text field, and another element
+  carries that identifier; when the runner sees two or more text fields with
+  it, the runner refuses instead. Give the field an identifier that nothing else carries and
+  fill by it: one that a caption, a button or a frame carries too can be
+  refused, also when the selector is that identifier.
+  On Android a tap that lands on a frame, a caption or an icon rather than
+  on a field, and makes the app focus a field that then moves away from the
+  place of the tap, is refused as well: smix does not take a field for the
+  one the tap was for only because the app focused it. Name the field itself.
+- iOS, `--force-key-events`: the runner looks for the focus once and, when
+  it does not see it in the field, sends the keys anyway: 4 delete keys
+  when the step clears first, then the text. A fill by id clears blind
+  this way: the 4 backward deletes go into whatever field holds the focus,
+  which can be another field than the one named, and the text follows them
+  there. The result is then not
+  verified, `focusJudged` says what the look saw, and a warning says that
+  text the field already held may remain. On Android the characters are
+  then sent only as key events: text past plain ASCII and `method:
+  setText` are refused, and whether the focus is checked does not change.
+- iOS: a field that shows no focus can also be tapped and then typed into
+  by `inputText` with no selector, while a keyboard is up. This types after
+  what the field holds and clears nothing. On Android there is no such way:
+  `inputText` with no selector needs a focused field that takes text too.
 - Android: Kotlin `/input-text` → `am instrument` shell input (UiAutomation.executeShellCommand wraps `input text`).
 - Android, no field named: nothing is tapped. The text goes to the field
   that holds input focus, read back afterwards; with no such field the
   step fails as nothing to type into. `tapOn` the field first.
-- Android read-back: the runner checks that the characters arrived
-  before answering. A field that masks its contents cannot be asked
-  that question — its accessibility node reports one bullet per
-  character and never the characters — so a masked field is judged by
-  how much longer it got instead. The masked branch is keyed on the
-  node reporting itself as a password, never on the text looking like
-  one, so a plaintext field holding `aaaa` is still checked by content.
-- Android targeting: a named fill tells the runner where the field was
-  tapped, and the runner waits for focus to reach *that* field rather
-  than for any field to have focus. Without it, a fill naming one field
-  could clear and type into whichever field had focus a moment earlier.
-  A scalar `inputText` names no field and still means "wherever focus
-  is".
+- Android, with a named field: the tree read that finds the field also
+  supplies the tap point and the bounds used to check focus; a field with
+  no identifier or label is looked for once more after the tap, for its
+  bounds; so is a target whose name two or more fields carry or lie under,
+  and one that is no field and holds none when another element has its name.
+  Key-events dispatch changes how the characters
+  are sent after that lookup.
+- On both platforms, two consecutive reads of the expected value verify
+  the fill. The runner uses length for a masking field. A fill
+  fails with `ASSERTION_FAILED` and cause `app` when two reads in a row
+  agree on other text. While the field shows nothing of the expected text
+  yet, or only its beginning, smix first keeps reading, for up to 3 s by
+  default. Use `reads:` when the app formats the value and `readsSecret:`
+  when the expected value is a secret. On Android, supplying the expected
+  value turns off the per-chunk checks and repairs. Missing keys show up
+  in the field's reading.
+- On Android, `inputText` and `setText` choose a field first from the
+  selector matches, as do `fill`, `fill --set-text` and SDK clear.
 - Special chars: spaces and backslashes are escaped internally. On
   Android, `input text` cannot type anything past ASCII (it throws), so
   text with such characters — Japanese, emoji, accented letters — is set
@@ -365,10 +454,9 @@ already have: `tapOn` it, then the scalar form.
 the device has up. A keyboard in a Chinese, Japanese or Korean input
 mode composes Latin keys into its own script: on a Samsung S22 in
 Chinese mode, `probe@example.test` landed as `probe@买票了.`. The read-back
-catches it and fails the step with `text_did_not_land`, and the message
-says so: the field gained characters no key makes, which the keyboard
-on screen composed (or the app rewrote), and it names the keyboard's
-package.
+catches it and fails the step with `ASSERTION_FAILED` and cause `app`.
+Use `method: setText` when you want to put the original text in the
+field without passing through the keyboard.
 
 `method: setText` puts the text in without the keyboard: the field is
 given what it held with the new text after it (`ACTION_SET_TEXT`), so no
@@ -376,9 +464,16 @@ input method sees a key. The field is read back as a typed one is, and
 the app's text listeners still hear the change. `method: type` is the
 default spelled out. From the command line it is `smix fill --set-text`.
 
-- Never chosen for you. A typed step that the keyboard rewrote fails;
-  it is not retried as a set, because what typing left in the field is
-  yours to see, and a set would replace it.
+- Android can choose `ACTION_SET_TEXT` before sending keys when the
+  requested characters cannot be typed. Once it has sent keys, a
+  typing mismatch fails and leaves what the field read. The runner
+  does not switch to `ACTION_SET_TEXT` to retry it.
+- A named field is emptied first, by a set as well: no key reaches the
+  app, and a field that refuses the set keeps its text and fails the step.
+  From Android 14 on, `method: type` empties a field that is no Compose one
+  by select all (`Ctrl+A`) and Delete, which an app can act on itself (a
+  list that selects all its rows, a field of chips that removes the last
+  one). Use `method: setText` for an app that this upsets.
 - No pasteboard: the device's clipboard is shared with the user's Mac
   and their other devices.
 - Android only. iOS refuses the step by name: XCUITest enters text by
@@ -386,8 +481,8 @@ default spelled out. From the command line it is `smix fill --set-text`.
 - A masked field that already holds text is refused, as it is for text
   past ASCII: its content cannot be read back to keep. Clear it first,
   or name it — a named field is emptied before the set.
-- An app that rewrites what is set on it (a formatter, a length limit)
-  fails the read-back, as it would when typed.
+- If the app reformats or limits what is set, give the expected value
+  in `reads:` to accept that result.
 
 ### Clear
 
@@ -398,6 +493,12 @@ default spelled out. From the command line it is `smix fill --set-text`.
 
 - iOS: XCUI `typeText(XCUIKeyboardKeyDelete)` × N.
 - Android: dispatched as N "BACK" key events (or N input shell calls if BACK not available).
+
+The Rust SDK's `App::clear` clears a named field or the existing focus
+and returns what it read in `Cleared`. After tapping a named field it
+refuses with `ELEMENT_NOT_FOUND` and deletes nothing if the runner does
+not see the keyboard focus in it for 6 s. If the field still holds text after the
+clear's 2 s read bound, the clear fails.
 
 ### Hide keyboard
 
@@ -423,7 +524,8 @@ default spelled out. From the command line it is `smix fill --set-text`.
   holds focus with no keyboard in the tree yet (the first keyboard on a
   simulator just booted comes up slowly) is given up to 2 s for the
   keyboard to arrive before the answer is "no keyboard".
-- Android: Kotlin runner `/hide-keyboard` → `IME.hide()`.
+- Android: the Kotlin runner's `/hide-keyboard` presses back when a
+  keyboard is up, and presses nothing when none is.
 
 **It answers about the keyboard, not about itself.** No keyboard present
 is success (there is nothing to hide). A keyboard still up after every
@@ -619,6 +721,8 @@ with `from`, `to` and `holdMs` / `durationMs` / `releaseMs`.
 - The scroll also waits for the content to stop: a list is still gliding
   after a swipe, and a tap sent into the glide is spent stopping it.
 - `timeout` (default 20 s) is the only limit. There is no swipe count.
+  With `timeout: 0` the step looks once without a swipe. With the default
+  visibility settings it succeeds only if the element is wholly in view.
 - Failure says how much of the element the last look saw, and what was asked
   for — or that it never appeared.
 - `speed` and `waitToSettleTimeoutMs` (maestro) are **refused by name**: one
@@ -727,7 +831,13 @@ with `from`, `to` and `holdMs` / `durationMs` / `releaseMs`.
 ```
 
 - iOS: `simctl terminate / launch` with clearState wiping `~/Library/Caches` and defaults.
+- Physical iPhone or iPad: `killApp` and `stopApp` end the app the runner session was opened for, through the runner, which reads its state back. Read in any state other than not running, the step fails with `ASSERTION_FAILED`, its `read` naming the state; not read (the runner gave no state), the step passes with a warning that the stop was not read back. Another app is refused by name: devicectl cannot end an app by its bundle id. `launchApp` stops the app first the same way; with no session for the app it launches it as it is and warns.
 - Android: `am force-stop` + `pm clear` (clearState).
+- `launchApp` (also with `clearState`, `clearKeychain` or an environment) reads back the stop it makes before the start. On a simulator, an emulator or an Android phone, an app that still has a process after the stop, such as one the system starts again, fails the step with `ASSERTION_FAILED` and `read: true`, the message naming the process, and the start is not made. A stop that could not be read goes on with a warning.
+- On a physical device every step that clears something needs
+  `smix sim allow-destructive --device <device>` once. Without it the run is
+  refused before its first step, and a step only the run can decide on is
+  refused before the app is stopped (see [05 — CLI](05-cli.md)).
 
 ## Orientation
 
@@ -736,7 +846,7 @@ with `from`, `to` and `holdMs` / `durationMs` / `releaseMs`.
 - setOrientation: PORTRAIT
 ```
 
-- iOS: the runner sets `XCUIDevice.shared.orientation`. On an iPhone or iPad that does not fold the step reads nothing afterwards, so a step that passed says the turn was sent; `smix sim orientation` reads the orientation and says `verified`.
+- iOS: the runner sets `XCUIDevice.shared.orientation` and reads it back for up to 3 s. On an iPhone or iPad that does not fold, a step that passed says the device reported the orientation asked for; a step whose device reported another one fails and names it. What is read is the device's orientation, the value the runner has just set, not the app's layout: an app that only lays out portrait stays portrait and the step still passes. `smix sim orientation` reports whether the app turned as `after.appTurned`.
 - iOS foldable simulator (iPhone Duo): it ignores `XCUIDevice.orientation`, folded or not, so smix turns it the way Device Hub's orientation picker does and waits until the device reads the new orientation back. The orientation is measured against the lit screen. Folded, `PORTRAIT_UPSIDE_DOWN` cannot be reached; unfolded, `LANDSCAPE_LEFT` cannot. Either one is refused by name rather than ignored.
 - visionOS (Vision Pro simulator): refused — a headset has no device orientation.
 - Android: the runner freezes the display's rotation and reads it back; a step that does not arrive fails with `rotation_did_not_take`. Rotation is counted from the display's natural axis, so `PORTRAIT` on a tablet whose screen is landscape at rest turns it to portrait.
@@ -772,7 +882,7 @@ with `from`, `to` and `holdMs` / `durationMs` / `releaseMs`.
 
 ## Vision Pro (visionOS simulators)
 
-The iOS runner also drives an Apple Vision Pro simulator: `smix runner up --device <udid> --platform ios`.
+The iOS runner also drives an Apple Vision Pro simulator: `smix runner up --device <udid> --platform ios --app <bundle-id>`.
 `tree`, `describe`, `tap`, `fill`, `sim screenshot`, `smix system-popups` / `system-popup-action`, and
 flows with `launchApp`, `tapOn`, `inputText`, `extendedWaitUntil` and `assertVisible` work there.
 

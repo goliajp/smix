@@ -1,3 +1,4 @@
+use crate::args::Unsaid;
 use crate::log_sources;
 use crate::parse_kv_pair;
 use crate::platform::RunPlatform;
@@ -83,7 +84,7 @@ pub(crate) struct RunArgs {
     /// line shows to every process on the machine (with `--host` the
     /// variable is sent over too).
     #[arg(long = "env", value_parser = parse_kv_pair, action = clap::ArgAction::Append)]
-    pub(crate) env: Vec<(String, String)>,
+    pub(crate) env: Vec<(String, Unsaid)>,
     /// Directory for debug artifacts: `step-<n>-<verb>.json` as each
     /// step ends (its outcome and `wallMs`), `step-<n>-fail.png` and
     /// `step-<n>-fail.tree.json` for a step that failed, and
@@ -138,7 +139,8 @@ pub(crate) struct RunArgs {
     /// Prepend an implicit `expect.signal { regex, timeoutMs }`
     /// step at the START of the flow, blocking until the regex is
     /// observed in the metro log tail. Symmetric to
-    /// `--await-signal`. Requires `--metro-log-url` also set.
+    /// `--await-signal`. Needs a log source (`--metro-log-url`,
+    /// `metroLog.url`, `--log-file` or `--app-log`).
     /// Useful when a visual/perf gate prelaunches the app and must
     /// wait for a bootstrap-ready signal before the flow starts.
     #[arg(long = "gate-signal")]
@@ -154,7 +156,8 @@ pub(crate) struct RunArgs {
     #[arg(long = "expect-log-clean", default_value_t = false)]
     pub(crate) expect_log_clean: bool,
     /// Metro log source URL, overrides `.smix/config.yaml` `metroLog.url`:
-    /// `ws://127.0.0.1:8081/logs` for expo/metro, or `file:///path/to/log`
+    /// `ws://127.0.0.1:8081/logs` for expo/metro, `file:///path/to/log`, or
+    /// `-` (also `stdin://`) for the lines piped into this command
     #[arg(long = "metro-log-url")]
     pub(crate) metro_log_url: Option<String>,
     /// Signal sources for `expect: { signal }`: the app's log, log files
@@ -164,10 +167,15 @@ pub(crate) struct RunArgs {
     /// `- fixture: <id>` yaml verb.
     #[arg(long = "fixture-registry")]
     pub(crate) fixture_registry: Option<PathBuf>,
-    /// Type into whatever holds focus, skipping a11y-focus
-    /// resolution, for `inputText` / `fill`. For RN apps whose
-    /// hidden `<TextInput>` the a11y tree cannot address — the
-    /// case where the default path finds nothing to tap.
+    /// Send `inputText` / `fill` characters only as key events. A named
+    /// field is still looked for first, and one not on screen fails with
+    /// nothing typed. On iOS the keys are sent even when the keyboard
+    /// focus was not seen in the field: they can go to another field, old
+    /// text may remain, and the result is then not verified. A hidden
+    /// `<TextInput>` the a11y tree cannot see: on iOS tap it, then type
+    /// with no selector. On Android the flag changes only how the
+    /// characters are sent: text past plain ASCII and `method: setText`
+    /// are refused.
     #[arg(long = "force-key-events", default_value_t = false)]
     pub(crate) force_key_events: bool,
     /// Longest a tap, double tap or long press waits for its target
