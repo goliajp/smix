@@ -12,6 +12,7 @@ mod a_key_says_what_it_asks;
 mod a_launch_and_a_stop_say_they_were_read_once;
 mod a_launch_reads_before_it_opens_the_session;
 mod a_phone_keeps_its_app_data_without_an_opt_in;
+mod a_phone_no_longer_registered_is_reached_by_no_tool;
 mod a_read_is_made_again_until_the_bound;
 mod a_read_made_again_says_how_long;
 mod a_reading_that_differs_fails_with_the_keys_a_fill_has;

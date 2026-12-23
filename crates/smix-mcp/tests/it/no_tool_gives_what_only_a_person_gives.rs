@@ -14,7 +14,7 @@ use smix_lease::store::{LeaseDir, lease_path, set_holder};
 fn the_server_s_source_gives_no_opt_in_and_takes_no_device_over() {
     let src_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let files = super::source_tree::files(&src_dir, "rs");
-    assert_eq!(files.len(), 28, "source files read");
+    assert_eq!(files.len(), 29, "source files read");
     let code: String = files
         .iter()
         .map(|(_, text)| text.split("#[cfg(test)]").next().expect("the first part"))

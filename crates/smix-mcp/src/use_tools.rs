@@ -149,7 +149,7 @@ impl SmixMcpService {
     }
 
     #[tool(
-        description = "Take the runner down and unbind this session's device. Leaves the device booted — shutting down a device someone else may be using is not this tool's call. Answers verified: true when the runner's port refuses a connection afterwards, and fails when the port still answers /health, with the error's data naming what was read; a read that gives nothing either way is verified: false with the reason, and so is a release with nothing bound, and one of a device a scope (`smix lease acquire`) keeps this session off: there the runner is left as it is and only this session's lease is given back."
+        description = "Take the runner down and unbind this session's device. Leaves the device booted — shutting down a device someone else may be using is not this tool's call. Answers verified: true when the runner's port refuses a connection afterwards, and fails when the port still answers /health, with the error's data naming what was read; a read that gives nothing either way is verified: false with the reason, and so is a release with nothing bound, and one of a device a scope (`smix lease acquire`) keeps this session off or of a phone that is no longer registered: there the runner is left as it is and only this session's lease is given back."
     )]
     /// CLI: smix runner down
     async fn smix_release(&self) -> Result<CallToolResult, McpError> {
@@ -161,17 +161,13 @@ impl SmixMcpService {
                 &ReadBack::unread(read_back::NOTHING_BOUND),
             );
         };
-        if let Err(scope) = smix_mcp::in_nobody_s_scope(&bound.udid) {
+        if let Err(kept) = smix_mcp::may_reach(bound.kind, &bound.udid) {
             let lease = device_hold::leave(app.as_mut(), &bound.udid)
                 .map_err(|why| McpError::internal_error(why, None))?;
             self.session.release();
             return tap_report::acted(
                 "smix_release",
-                format!(
-                    "unbound {}. A scope keeps this session off it, so its runner was left as it \
-                     is, and {lease}. The scope's answer: {scope}",
-                    bound.udid
-                ),
+                format!("unbound {}. {}", bound.udid, kept.left(lease)),
                 &ReadBack::unread(read_back::RUNNER_LEFT),
             );
         }

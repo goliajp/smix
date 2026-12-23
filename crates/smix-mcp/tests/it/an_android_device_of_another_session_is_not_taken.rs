@@ -44,20 +44,25 @@ pub(super) fn adb(machine: &Path, forwarded: &str) {
     std::fs::set_permissions(&adb, runs).expect("runs");
 }
 
-/// The runner on `port` as `smix runner up` leaves it recorded for this
-/// emulator: its host side runs, and who brought it up has exited.
-pub(super) fn brought_up(machine: &Path, leases: &LeaseDir, port: u16) -> StandIn {
+/// The runner on `port` as `smix runner up` leaves it recorded for
+/// `serial`: its host side runs, and who brought it up has exited.
+pub(super) fn brought_up_on(serial: &str, machine: &Path, leases: &LeaseDir, port: u16) -> StandIn {
     let host_side = StandIn::called("adb-shell", machine);
     let runner = smix_lease::Resource::AndroidRunner {
         port,
-        serial: OURS.into(),
+        serial: serial.into(),
         proc: host_side.proc.clone(),
         bundle: None,
     };
-    add_resource(leases, OURS, runner).expect("record the runner");
+    add_resource(leases, serial, runner).expect("record the runner");
     let exited = StandIn::called("runner-up", machine);
-    set_holder(leases, OURS, exited.proc.clone()).expect("record the holder");
+    set_holder(leases, serial, exited.proc.clone()).expect("record the holder");
     host_side
+}
+
+/// [`brought_up_on`] this emulator.
+pub(super) fn brought_up(machine: &Path, leases: &LeaseDir, port: u16) -> StandIn {
+    brought_up_on(OURS, machine, leases, port)
 }
 
 /// A runner answering on a port, and a machine directory with a built APK in

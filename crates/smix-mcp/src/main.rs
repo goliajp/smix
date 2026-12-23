@@ -171,8 +171,8 @@ impl SmixMcpService {
         let mut app = tokio::sync::MutexGuard::try_map(app, Option::as_mut)
             .map_err(|_| missing_udid_error())?;
         // before the lease: taking it is already in the way of the scope's holder
-        smix_mcp::in_nobody_s_scope(&bound.udid)
-            .map_err(|why| McpError::invalid_params(why, None))?;
+        smix_mcp::may_reach(bound.kind, &bound.udid)
+            .map_err(|kept| McpError::invalid_params(kept.why().to_string(), None))?;
         smix_mcp::device_hold::take(&mut app, bound.kind, &bound.udid)
             .map_err(|why| McpError::internal_error(why, None))?;
         self.note_command(&app, &bound.udid);

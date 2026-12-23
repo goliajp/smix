@@ -37,7 +37,7 @@ pub(super) fn held_by_somebody(machine: &Path, device: &str, session: &StandIn) 
 }
 
 /// Every tool that reaches the device `udid`, with arguments it takes.
-fn driving(udid: &str) -> Vec<(&'static str, Value)> {
+pub(super) fn driving(udid: &str) -> Vec<(&'static str, Value)> {
     let app = json!({"bundleId": "com.example.app"});
     let go = json!({"id": "go"});
     vec![
@@ -73,7 +73,7 @@ fn driving(udid: &str) -> Vec<(&'static str, Value)> {
     ]
 }
 
-fn asked(machine: &Path) -> String {
+pub(super) fn asked(machine: &Path) -> String {
     std::fs::read_to_string(machine.join("asked")).unwrap_or_default()
 }
 
@@ -156,7 +156,7 @@ fn released(server: &mut Server, id: u32) -> String {
 }
 
 /// What the server wrote once it has let its idle device go.
-fn once_idle(machine: &Path) -> String {
+pub(super) fn once_idle(machine: &Path) -> String {
     let began = Instant::now();
     loop {
         let said = std::fs::read_to_string(machine.join("stderr")).expect("stderr");

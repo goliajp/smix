@@ -15,7 +15,9 @@ use std::sync::Mutex;
 
 use smix_simctl::registry::DeviceKind;
 
+mod reach;
 mod target;
+pub use reach::{KeptOff, in_nobody_s_scope, may_reach};
 pub(crate) use target::emulator_away;
 pub use target::{Target, app_for, drives, resolve_use, resolve_use_on};
 
@@ -102,30 +104,6 @@ pub fn use_needs_a_bundle(bundle_id: Option<&str>, udid: &str) -> Result<(), Str
 pub fn use_may_start(bundle_id: Option<&str>, udid: &str) -> Result<(), String> {
     use_needs_a_bundle(bundle_id, udid)?;
     in_nobody_s_scope(udid)
-}
-
-/// Whether `udid` is outside every scope somebody else holds
-/// (`smix lease acquire`), the refusal naming the holder where it is not.
-pub fn in_nobody_s_scope(udid: &str) -> Result<(), String> {
-    let Some(dir) = smix_lease::scope::ScopeDir::machine() else {
-        return Ok(());
-    };
-    // a directory that cannot be listed is refused by the check below
-    if dir.names().is_ok_and(|n| n.is_empty()) {
-        return Ok(());
-    }
-    let cwd = std::env::current_dir().unwrap_or_else(|_| ".".into());
-    let host = smix_target::Host::open(&cwd);
-    let names = host.scope_names([udid]);
-    let ids = |name: &str| names.of(name);
-    let me = std::env::var(smix_lease::scope::HOLDER_ENV)
-        .ok()
-        .filter(|s| !s.is_empty());
-    let alive = smix_lease::scope::holder_alive;
-    match smix_lease::scope::refusal(&dir, &names.targets, &ids, me.as_deref(), &alive) {
-        Some(why) => Err(why),
-        None => Ok(()),
-    }
 }
 
 impl SessionState {

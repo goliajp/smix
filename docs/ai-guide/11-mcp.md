@@ -111,6 +111,13 @@ nothing: they unbind it, give the session's lease back so that nobody is kept
 off by it, and leave the runner running. Set `SMIX_LEASE_HOLDER=<you>` in the
 server's `env` to drive the devices of a scope you hold.
 
+A phone is asked about in the registry before every tool, not only when it is
+bound. Once its owner has removed it (`smix sim unregister`), or while the
+registry cannot be read, every tool that drives it is refused with nothing
+sent, and `smix_release` and the idle release unbind it as above. The runner
+stays on the phone: register the phone again and run `smix runner down` to stop
+it.
+
 ## On another machine
 
 When the simulators are on another machine, run the server there over ssh;

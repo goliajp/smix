@@ -78,7 +78,7 @@ pub fn drives(kind: DeviceKind, name: &str) -> Result<(), String> {
 }
 
 /// Why a name reached no device, for a caller of `smix_use`.
-fn unaddressed(e: TargetError) -> String {
+pub(super) fn unaddressed(e: TargetError) -> String {
     match e {
         TargetError::Emulator { alias, address, .. } => emulator_away(&alias, &address),
         // the text ends in the command that registers a phone, and its reader

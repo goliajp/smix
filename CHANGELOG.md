@@ -2159,7 +2159,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `SMIX_UDID` take one by its alias or serial. An iPhone or iPad is refused as
   before. A phone that is not registered is refused with whose decision that
   is before the command: an agent asks the phone's owner and does not register
-  it on its own.
+  it on its own. The registry is asked
+  again before every tool: once the phone is unregistered, or while the
+  registry cannot be read, a session already bound to it is refused with
+  nothing sent, and `smix_release` only unbinds it and leaves its runner.
 - **`smix_clear_app_data` empties an app's data and starts the app again.** On
   an iOS simulator the app's folders are read before it starts, and `verified`
   is true when nothing was in them. On a phone it is refused until the phone is

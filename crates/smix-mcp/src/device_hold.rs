@@ -37,7 +37,7 @@ pub fn take(app: &mut App, kind: DeviceKind, id: &str) -> Result<(), String> {
     match kind {
         DeviceKind::Simulator | DeviceKind::PhysicalIos => return Ok(()),
         DeviceKind::Emulator => smix_capsule::device_fence::check(id).map_err(String::from)?,
-        // registering it was its owner's answer
+        // registering it was its owner's answer, which `may_reach` asks for
         DeviceKind::PhysicalAndroid => {}
     }
     let leases = smix_capsule::runner::machine_leases()?;
@@ -57,8 +57,8 @@ pub fn holds(app: &App, id: &str) -> bool {
             .is_some_and(|lease| lease.holder.pid == std::process::id())
 }
 
-/// Give `id`'s lease back when `app` holds it, for a device a scope keeps this
-/// session off, and say what became of the lease. Whoever drives the device
+/// Give `id`'s lease back when `app` holds it, for a device this session
+/// may not reach, and say what became of the lease. Whoever drives the device
 /// next is not refused for this server, and finds its runner in the ledger.
 ///
 /// # Errors
