@@ -62,10 +62,12 @@ pub(super) fn a_runner_once_xcodebuild_starts(started: PathBuf) -> (u16, Arc<Mut
 pub(super) fn an_xcodebuild_that_waits(host: &Host) -> (PathBuf, PathBuf) {
     let started = host.dir.path().join("xcodebuild.started");
     let stop = host.dir.path().join("xcodebuild.stop");
+    // a shell that waits for a `sleep` ends by SIGINT on Linux and not on macOS
     executable(
         &host.dir.path().join("bin/xcodebuild"),
         &format!(
             "#!/bin/sh\n\
+             trap 'exit 130' INT\n\
              echo \"$*\" >> \"$0.trace\"\n\
              echo $$ >> \"$0.pids\"\n\
              touch '{started}'\n\

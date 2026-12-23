@@ -402,6 +402,14 @@ mod tests {
             let (write, said) = super::the_recorded_one_quit(&leases, SERIAL, there.map(row));
             assert_eq!(write.is_some(), there.is_some(), "{there:?}");
             assert_eq!(changed().len(), keeps, "{there:?}");
+            // whose they are stays known while who is there is not
+            let lease = read(&leases, SERIAL).expect("read");
+            let names_it = lease.is_some_and(|lease| {
+                lease
+                    .known_resources()
+                    .any(|r| matches!(r, Resource::Emulator { .. }))
+            });
+            assert_eq!(names_it, there.is_none(), "{there:?}");
             let said = said.unwrap_or_default();
             assert_eq!(said.is_empty(), says.is_empty(), "{said}");
             assert!(said.contains(says), "{said}");

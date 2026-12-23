@@ -290,7 +290,7 @@ fn a_capsule_whose_cycle_was_cut_off_is_taken_down() {
     std::fs::write(host.at("on"), "").expect("the simulator is on");
     let project = host.dir.path().join("SmixRunner.xcodeproj");
     std::fs::create_dir_all(&project).expect("a project to name");
-    let (_, stop) = an_xcodebuild_that_waits(&host);
+    let (started, stop) = an_xcodebuild_that_waits(&host);
     // nothing ever answers
     let (port, _) = a_runner_once_xcodebuild_starts(host.dir.path().join("never"));
     let runner = Runner::recorded_on(&host, port);
@@ -309,7 +309,9 @@ fn a_capsule_whose_cycle_was_cut_off_is_taken_down() {
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
     loop {
         let began = std::time::Instant::now();
-        if recorded(&host)["runner"]["pid"] != was || began >= deadline {
+        // the stand-in has written its pid down once `started` is there
+        let named = recorded(&host)["runner"]["pid"] != was && started.exists();
+        if named || began >= deadline {
             break;
         }
         std::thread::sleep(std::time::Duration::from_millis(50));
