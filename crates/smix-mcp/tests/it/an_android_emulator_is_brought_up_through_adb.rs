@@ -25,6 +25,11 @@ fn started(udid: Option<&str>, port: u16) -> (Server, TempDir) {
     let home = machine.path().display().to_string();
     let mut env = vec![
         ("HOME", home.clone()),
+        // whether adb lists anything is not left to this machine's own
+        (
+            "ANDROID_HOME",
+            super::no_adb_sdk::no_adb_sdk().display().to_string(),
+        ),
         ("SMIX_MACHINE_DIR", home),
         ("SMIX_RUNNER_PORT", port.to_string()),
     ];
