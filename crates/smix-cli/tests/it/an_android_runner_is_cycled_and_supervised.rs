@@ -380,3 +380,42 @@ fn a_restart_due_on_a_phone_unregistered_by_then_is_not_made() {
     ended_unregistered(&host, &mut supervisor, port, &before);
     assert_eq!(asked.targets().len(), 3);
 }
+
+/// The ledger changes while the runner is being stopped. The rest of the
+/// close is refused, and what was done by then is said.
+#[test]
+fn a_reconcile_refused_after_the_stop_says_that_the_runner_was_stopped() {
+    let host = Host::new("android-reconcile-stopped");
+    let leases = LeaseDir::at(host.machine.join("leases"));
+    let row = Resource::AndroidRunner {
+        port: 22_986,
+        serial: EMULATOR.into(),
+        proc: a_process_that_has_ended(),
+        bundle: None,
+    };
+    add_resource(&leases, EMULATOR, row).expect("record a runner");
+    set_holder(&leases, EMULATOR, a_process_that_has_ended()).expect("its holder");
+    let ledger = host.machine.join(format!("leases/{EMULATOR}.json"));
+    let later = host.machine.join("later.json");
+    let mut changed = smix_lease::store::read(&leases, EMULATOR)
+        .expect("read")
+        .expect("a ledger");
+    changed.heartbeat_at = "2026-01-01T00:00:00Z".into();
+    let changed = serde_json::to_string(&changed).expect("JSON");
+    std::fs::write(&later, changed).expect("the ledger as it is after the stop");
+    host.adb(&format!(
+        "devices*) echo 'List of devices attached'; echo '{EMULATOR}\tdevice'; exit 0;;\n\
+         *force-stop*) mv '{}' '{}'; exit 0;;",
+        later.display(),
+        ledger.display()
+    ));
+    let out = host.run(&["lease", "reconcile", "--device", EMULATOR]);
+    let said = text(&out);
+    assert_ne!(out.status.code(), Some(0), "{said}");
+    assert!(!later.exists(), "nothing was stopped: {said}");
+    assert!(
+        said.contains("the runner on emulator-6600 was stopped, and "),
+        "{said}"
+    );
+    assert!(said.contains("heartbeat changed during cleanup"), "{said}");
+}

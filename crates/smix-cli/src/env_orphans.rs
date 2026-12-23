@@ -5,6 +5,7 @@
 
 use crate::cleanup_cmd::guard::{Guard, Stopped};
 use crate::running_devices::Runs;
+use smix_capsule::emulator_process::{NotOurs, may_be_the_recorded};
 use smix_error::Cause;
 use smix_lease::procinfo::ProcUnreadable;
 use smix_lease::store::LeaseDir;
@@ -30,6 +31,8 @@ pub(crate) enum Kept {
     NotRunning,
     /// The emulator runs and adb does not list it as ready.
     NotAnswering,
+    /// Another emulator is on the port of the one they were changed on.
+    AnotherEmulator,
     /// A physical device: a cleanup reaches no phone.
     Physical,
     /// Nothing says what kind of device it is.
@@ -50,7 +53,7 @@ impl Kept {
     /// Whether no cleanup will ever settle the row.
     fn only_a_person_ends_it(self) -> bool {
         match self {
-            Kept::Physical | Kept::KindUnknown => true,
+            Kept::Physical | Kept::KindUnknown | Kept::AnotherEmulator => true,
             Kept::HolderRunning
             | Kept::NotRunning
             | Kept::NotAnswering
@@ -70,6 +73,7 @@ impl Kept {
             Kept::HolderRunning
             | Kept::NotRunning
             | Kept::NotAnswering
+            | Kept::AnotherEmulator
             | Kept::Physical
             | Kept::KindUnknown
             | Kept::ScopeProtected
@@ -213,7 +217,16 @@ fn put_back(
         ));
     }
     match running.has(id) {
-        Ok(Runs::Yes) => {}
+        Ok(Runs::Yes) => match may_be_the_recorded(id, leases) {
+            Ok(()) => {}
+            Err(NotOurs::Another(why)) => {
+                let why = format!("{why}. Which of the two a run changed is not known");
+                return Some((Kept::AnotherEmulator, why, None));
+            }
+            Err(NotOurs::Unread(why)) => {
+                return Some((Kept::RunningUnread, why, Some(Cause::Host)));
+            }
+        },
         Ok(Runs::No) => {
             match running.process(id) {
                 Ok(None) => {}
@@ -306,11 +319,10 @@ fn close_party(outcome: &smix_capsule::reconcile::Outcome) -> Option<Cause> {
     use smix_capsule::reconcile::Outcome;
     match outcome {
         Outcome::Failed(why) => crate::cleanup_cmd::party_of(why),
-        // a put-back answers closed or failed; another answer is smix's
-        Outcome::Closed(_)
-        | Outcome::AlreadyGone(_)
-        | Outcome::Skipped(_)
-        | Outcome::Refused(_) => Some(Cause::Smix),
+        // no answer of a put-back
+        Outcome::Closed(_) | Outcome::AlreadyGone(_) | Outcome::Skipped(_) => Some(Cause::Smix),
+        // another emulator took the port in between
+        Outcome::Refused(_) => Some(Cause::Host),
     }
 }
 

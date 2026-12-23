@@ -49,10 +49,9 @@ pub fn cycle(
         opts.app
     );
     // asked once before the stop, and from then on after it
-    let after_the_stop = std::cell::Cell::new(None);
+    let stopped = std::cell::Cell::new(false);
     let not_this_one = || {
-        let after = after_the_stop.get().is_some();
-        after_the_stop.set(Some(after));
+        let after = stopped.replace(true);
         another_recorded(&leases, serial, port, was).or_else(|| {
             let beside = any_live_on_port_except(&leases, port, serial).first()?;
             Some(if after {
@@ -62,14 +61,7 @@ pub fn cycle(
             })
         })
     };
-    down_with_guarded(serial, opts.take_over, not_this_one).map_err(|down| {
-        CycleError::AndroidDown(match down {
-            AndroidDownError::Refused(why) if after_the_stop.get() == Some(true) => {
-                AndroidDownError::Refused(format!("the runner on {serial} was stopped, and {why}"))
-            }
-            down => down,
-        })
-    })?;
+    down_with_guarded(serial, opts.take_over, not_this_one).map_err(CycleError::AndroidDown)?;
     up_with_options(root, serial, port, opts).map_err(|up| {
         // one that was taken back says itself what is left of it
         let taken_back = matches!(up, AndroidUpError::TakenBack { .. });

@@ -157,8 +157,79 @@ fn a_clear_keeps_what_a_run_left_on_the_emulator_that_took_the_port() {
         said.contains("is not the emulator recorded there"),
         "{said}"
     );
-    assert!(!said.contains("cleanup --orphans"), "{said}");
     assert!(away.says_smix_booted_it(), "{said}");
+}
+
+/// A setting changed before the emulator quit is put on no other one, also
+/// after a boot found the other one there.
+#[test]
+fn a_setting_of_one_that_quit_is_not_put_on_the_emulator_that_took_the_port() {
+    let listed = |_: &Host, serial: &str| {
+        format!(
+            "devices*) echo 'List of devices attached'; echo '{serial}\tdevice'; exit 0;;\n\
+             *getprop\\ sys.boot_completed*) echo 1; exit 0;;"
+        )
+    };
+    let mut away = Away::new("port-taken-setting", 6152, listed);
+    let leases = smix_lease::store::LeaseDir::at(away.host.machine.join("leases"));
+    let change = smix_lease::environment::EnvChange {
+        setting: "appearance".into(),
+        before: "light".into(),
+        app: None,
+    };
+    smix_lease::environment::record(&leases, &away.serial, change).expect("a setting");
+    let mut quit = away.process();
+    quit.started_at = "Thu Jan  1 00:00:00 2026".into();
+    away.booted_by_smix(Some(quit));
+
+    let mut done = 0;
+    // the boot judges whose emulator it is, then gets no boot id from adb
+    for (line, code, says) in [
+        (
+            &["sim", "boot", "--device"][..],
+            1,
+            "has quit and another is there",
+        ),
+        (
+            &["lease", "clear", "--device"],
+            1,
+            "is not the emulator recorded there",
+        ),
+        (
+            &["cleanup", "--orphans"],
+            0,
+            "Which of the two a run changed is not known",
+        ),
+        (
+            &["lease", "reconcile", "--device"],
+            1,
+            "no setting was put back",
+        ),
+    ] {
+        let mut line = line.to_vec();
+        if line.last() == Some(&"--device") {
+            line.push(&away.serial);
+        }
+        // a device with no more than settings is no reconcile's
+        if line.contains(&"reconcile") {
+            a_supervisor_that_has_ended(&away);
+        }
+        let out = away.run(&line);
+        let said = text(&out);
+        assert_eq!(out.status.code(), Some(code), "{line:?}: {said}");
+        assert!(said.contains(says), "{line:?}: {said}");
+        assert!(
+            !said.contains("back first: `smix cleanup"),
+            "{line:?}: {said}"
+        );
+        let kept = smix_lease::environment::recorded(&leases, &away.serial).expect("read");
+        assert_eq!(kept.len(), 1, "{line:?}: {said}");
+        done += 1;
+    }
+    assert_eq!(done, 4);
+    assert!(!away.says_smix_booted_it() && away.emulator_runs());
+    let asked = away.host.asked();
+    assert!(!asked.iter().any(|l| l.contains("uimode")), "{asked:?}");
 }
 
 /// A boot that finds another emulator on the port of one that quit does not

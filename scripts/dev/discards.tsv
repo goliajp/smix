@@ -384,7 +384,7 @@ crates/smix-capsule/src/runner/bring_up.rs	let _ = child.kill();	best-effort	it 
 crates/smix-capsule/src/runner/bring_up.rs	let _ = child.wait();	best-effort	only reaps the xcodebuild ended on the line before; how it ended is not said
 crates/smix-cli/src/boot_record.rs	let there = smix_adb::process_on(udid).ok().flatten()?;	best-effort	the recorded emulator was read to have quit; when the one there does not read, no row names its AVD and the next boot asks again
 crates/smix-cli/src/boot_record.rs	let lease = smix_lease::store::read(leases, udid).ok().flatten()?;	optional	a ledger that does not read names no AVD to compare; the caller then keeps what is recorded and says that it was not judged
-crates/smix-cli/src/boot_record.rs	let left = smix_lease::store::read(leases, udid).ok().flatten();	best-effort	the same ledger was read and written a line before, and a failure there is said; this read only decides whether a warning is added
+crates/smix-cli/src/boot_record.rs	let lease = smix_lease::store::read(leases, udid).ok().flatten();	best-effort	the same ledger is written right after, and a failure to read it again is said there; this read only decides whether the row of the one that quit stays
 crates/smix-cli/src/footprint.rs	smix_lease::holder::identify_checked(pid).ok().flatten()	optional	the None is said by capsule up, which then leaves the simulator on at the end
 crates/smix-cli/src/cmd/capsule.rs	let root = root.ok();	optional	capsule down finds its capsule from any directory; one with no workspace holds no older record
 crates/smix-sdk/src/devicectl_device/control.rs	let _ = rec.child.kill().await; // gone already is what is wanted	best-effort	it fails only for a devicectl that ended by itself, which is what the kill is for

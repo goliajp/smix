@@ -76,15 +76,20 @@ fn of_the_one_there(
     found: Option<smix_lease::Resource>,
 ) -> Option<smix_lease::Resource> {
     let judged = may_be_the_recorded(udid, leases);
-    of_the_one_judged(leases, udid, found, judged)
+    let (row, said) = of_the_one_judged(leases, udid, found, judged);
+    if let Some(said) = said {
+        eprintln!("warning: {said}");
+    }
+    row
 }
 
+/// [`of_the_one_there`], with what to warn of.
 fn of_the_one_judged(
     leases: &smix_lease::store::LeaseDir,
     udid: &str,
     found: Option<smix_lease::Resource>,
     judged: Result<(), NotOurs>,
-) -> Option<smix_lease::Resource> {
+) -> (Option<smix_lease::Resource>, Option<String>) {
     use smix_lease::Resource;
     let named = |r: &Resource| match r {
         Resource::Emulator { avd, .. } => Some(avd.clone()),
@@ -97,49 +102,63 @@ fn of_the_one_judged(
         (recorded != there).then_some(())
     };
     match judged {
-        Ok(()) => found,
+        Ok(()) => (found, None),
         // an AVD of another name is another emulator, whatever the table says
         Err(NotOurs::Unread(_)) if of_another_avd().is_some() => {
-            forget_the_one_that_quit(leases, udid);
-            found
+            the_recorded_one_quit(leases, udid, found)
         }
         Err(NotOurs::Unread(why)) => {
-            eprintln!(
-                "warning: whether the boot recorded on {udid} is of the emulator there was not \
-                 read: {why}"
-            );
             // the recorded process stays, which tells the two apart later
-            None
+            let said = format!(
+                "whether the boot recorded on {udid} is of the emulator there was not read: {why}"
+            );
+            (None, Some(said))
         }
         Err(NotOurs::Another(_)) => {
-            forget_the_one_that_quit(leases, udid);
-            found.or_else(|| {
+            let found = found.or_else(|| {
                 let there = smix_adb::process_on(udid).ok().flatten()?;
                 Some(Resource::Emulator {
                     avd: there.avd,
                     console_log: None,
                     proc: None,
                 })
-            })
+            });
+            the_recorded_one_quit(leases, udid, found)
         }
     }
 }
 
-/// Drop the boot of an emulator that quit, now that another is on its port.
-fn forget_the_one_that_quit(leases: &smix_lease::store::LeaseDir, udid: &str) {
-    if let Err(e) =
-        smix_lease::store::retain_resources(leases, udid, |r| !smix_lease::of_the_boot(r))
-    {
-        eprintln!("warning: the boot recorded on {udid} is of an emulator that quit: {e}");
-    }
-    let left = smix_lease::store::read(leases, udid).ok().flatten();
-    if left.is_some_and(|lease| lease.known_resources().any(smix_lease::left_on_the_device)) {
-        eprintln!(
-            "warning: the emulator recorded on {udid} has quit and another is there. The ledger \
-             still says what a run changed, on one of the two: `smix cleanup --orphans` would \
-             put it back on this one. `smix lease clear --device {udid}` clears it once this one \
-             is off"
-        );
+/// Drop the boot of an emulator that quit, and its row for that of `there`,
+/// the one on its port now. While the ledger still says what a run changed,
+/// the row of the one that quit stays: it is what says that the change may not
+/// have been made on this one.
+fn the_recorded_one_quit(
+    leases: &smix_lease::store::LeaseDir,
+    udid: &str,
+    there: Option<smix_lease::Resource>,
+) -> (Option<smix_lease::Resource>, Option<String>) {
+    use smix_lease::Resource;
+    let lease = smix_lease::store::read(leases, udid).ok().flatten();
+    let changed =
+        lease.is_some_and(|lease| lease.known_resources().any(smix_lease::left_on_the_device));
+    let dropped = smix_lease::store::retain_resources(leases, udid, |r| {
+        !smix_lease::of_the_boot(r) || (changed && matches!(r, Resource::Emulator { .. }))
+    });
+    match dropped {
+        Err(e) => {
+            let said = format!("the boot recorded on {udid} is of an emulator that quit: {e}");
+            (None, Some(said))
+        }
+        Ok(()) if changed => {
+            let said = format!(
+                "the emulator recorded on {udid} has quit and another is there. What a run \
+                 changed was on one of the two, which is not known, so nothing is put back and \
+                 the record stays: `smix lease clear --device {udid}` clears it once this one is \
+                 off"
+            );
+            (None, Some(said))
+        }
+        Ok(()) => (there, None),
     }
 }
 
@@ -325,13 +344,16 @@ mod tests {
             record_boot(&leases, SERIAL, true).expect("a boot");
             add_resource(&leases, SERIAL, row("phone", Some(quit.clone()))).expect("a row");
             let judged = Err(super::NotOurs::Unread("a made-up reason".into()));
-            let write =
-                super::of_the_one_judged(&leases, SERIAL, Some(row(avd, None)), judged).is_some();
+            let (write, said) =
+                super::of_the_one_judged(&leases, SERIAL, Some(row(avd, None)), judged);
             let kept = read(&leases, SERIAL).expect("read").is_some();
-            (write, kept)
+            (write.is_some(), kept, said.unwrap_or_default())
         };
-        assert_eq!(unread("phone"), (false, true), "its process stays recorded");
-        assert_eq!(unread("tablet"), (true, false), "another AVD");
+        let (write, kept, said) = unread("phone");
+        assert!(!write && kept, "its process stays recorded");
+        assert!(said.contains("was not read: a made-up reason"), "{said}");
+        let another = unread("tablet");
+        assert_eq!(another, (true, false, String::new()), "another AVD");
     }
 
     /// An emulator smix just started can still be in the process table under

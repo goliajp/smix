@@ -38,8 +38,9 @@ pub enum Outcome {
     /// The close was attempted and failed. Reported, never swallowed:
     /// the next holder needs to know the device is not clean.
     Failed(CloseFailure),
-    /// The close was not attempted: somebody else's run is on the device,
-    /// or whose it is could not be read. Nothing after it in the plan runs.
+    /// Somebody else's run or emulator is on the device, or whose it is could
+    /// not be read. The sentence says what was done before that was seen, if
+    /// anything was. Nothing after it in the plan runs.
     Refused(String),
 }
 
@@ -187,6 +188,12 @@ fn close_action(
             }
         }
         CleanupAction::RestoreEnvironment { device_id, changes } => {
+            let there = crate::runner::machine_leases()
+                .map_err(crate::emulator_process::NotOurs::Unread)
+                .and_then(|l| crate::emulator_process::may_be_the_recorded(device_id, &l));
+            if let Err(why) = there {
+                return Outcome::Refused(format!("{device_id}: {why}; no setting was put back"));
+            }
             let failed =
                 smix_target::environment::restore(device_id, changes, &smix_adb::std_command);
             if !failed.is_empty() {

@@ -6634,10 +6634,11 @@ kept, not only those two. `reason` is one of:
 | `scope-protected` | the device's scope does not authorize this command | no |
 | `not-running` | the simulator or emulator is off | no |
 | `not-answering` | the emulator's process runs and adb does not list it as `device` | no |
+| `another-emulator` | the emulator it was changed on has quit and another is on its port | no |
 | `physical` | it is a registered physical device | no |
 | `kind-unknown` | nothing says what kind of device it is | no |
 | `dry-run` | `--dry-run`: it would have been put back | no |
-| `running-unread` | the list the device would be in could not be read | yes |
+| `running-unread` | the list the device would be in, or whether the emulator there is still the recorded one, could not be read | yes |
 | `holder-unread` | whether its holder still runs could not be read | yes |
 | `put-back-failed` | putting the settings back was tried and failed | yes |
 
