@@ -1127,7 +1127,7 @@ smix runner supervise [OPTIONS]
 
 Remove the Android instrumentation package `runner up` installed.
 
-Android only. xcodebuild installs the iOS runner when it is brought up, and it stays on the device: `smix sim uninstall` removes it, by its bundle id.
+Android only. xcodebuild installs the iOS runner when it is brought up, and it stays on the device: `smix sim uninstall --app <ID>` removes it, once for `dev.smix.SmixRunner` and once for `dev.smix.SmixRunnerUITests.xctrunner`, or the same under the prefix it was built with.
 
 ```text
 smix runner uninstall [OPTIONS] --device <DEVICE>

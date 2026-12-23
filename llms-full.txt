@@ -5719,7 +5719,9 @@ configure anything:
   app of its own, two of them: `dev.smix.SmixRunner` and
   `dev.smix.SmixRunnerUITests`. `--runner-bundle-prefix <PREFIX>` signs
   them as `<PREFIX>.SmixRunner` and `<PREFIX>.SmixRunnerUITests`
-  instead. The prefix is a reverse-DNS string your team may register
+  instead. On the device the second one is installed as
+  `<PREFIX>.SmixRunnerUITests.xctrunner`, the name `sim uninstall --app`
+  takes. The prefix is a reverse-DNS string your team may register
   (`com.example.team`: two or more segments of ASCII letters, digits and
   hyphens, separated by single dots); anything else is a usage error.
   Priority: the flag, then the prefix the device was registered with

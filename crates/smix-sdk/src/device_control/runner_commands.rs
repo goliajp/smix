@@ -18,7 +18,7 @@ pub const RUNNER_PLATFORMS: &[(&str, [Availability; 4])] = {
     const NOT_TAKEN_OFF: Availability = No {
         rule: Rule::NotWiredYet,
         why: "the iOS runner is installed by xcodebuild when it is brought up, and smix is not wired to take it off",
-        instead: "`smix runner down --device <device>` stops it, and `smix sim uninstall --device <device> --app <the runner's bundle id>` removes it",
+        instead: "`smix runner down --device <device>` stops it, and `smix sim uninstall --device <device> --app <ID>` removes it, once for each of its two apps: `dev.smix.SmixRunner` and `dev.smix.SmixRunnerUITests.xctrunner`, or the same under the prefix it was built with",
     };
     const FORWARDED_BY_ADB: Availability = No {
         rule: Rule::AnotherCommandDoesIt,

@@ -3,6 +3,7 @@
 //! phone here has a made-up serial and is registered nowhere; every ledger
 //! is in a machine directory of the test's own.
 
+use super::a_boot_weighs_only_this_run_s_emulators::emulators_in_the_process_table;
 use super::a_device_change_is_read_back::Host;
 use super::a_scope_is_taken_in_turn::text;
 use super::a_simulator_change_is_read_back::{SIMULATOR, simulator};
@@ -225,6 +226,27 @@ fn an_emulator_adb_calls_offline_keeps_a_row_nothing_can_judge() {
     assert!(said.contains("`smix sim shutdown --device"), "{said}");
     host.adb(&listed(""));
     cleared(&host, serial);
+}
+
+/// `sim shutdown` finds no such emulator and calls it off, so it is not what
+/// the refusal names.
+#[test]
+fn an_emulator_whose_process_alone_is_seen_keeps_its_row() {
+    let host = Host::with_adb(
+        "clear-unlisted",
+        "devices*) echo 'List of devices attached'; exit 0;;",
+    );
+    let port = 40_000 + u16::try_from(std::process::id() % 1000).expect("under 1000") * 10;
+    let serial = format!("emulator-{port}");
+    let leases = leases(&host);
+    record_boot(&leases, &serial, true).expect("smix booted it");
+    set_holder(&leases, &serial, a_process_that_has_ended()).expect("an ended holder");
+    let emulator = emulators_in_the_process_table(&host, &[("made-up-avd".into(), port)]);
+    let said = refused(&host, &serial, 1);
+    assert!(said.contains("adb does not list it"), "{said}");
+    assert!(!said.contains("sim shutdown"), "{said}");
+    drop(emulator);
+    cleared(&host, &serial);
 }
 
 /// The kernel cuts a program's name at 15 bytes, here inside a character,

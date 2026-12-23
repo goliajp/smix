@@ -269,10 +269,10 @@ fn about_a_running_device(
     running: &Running,
     at: &str,
 ) -> Result<(), Stays> {
-    let there = match kind {
-        Some(DeviceKind::Simulator) => false,
-        // one that is coming up or hangs is offline to adb, or not listed
-        Some(DeviceKind::Emulator) => running.lists_as_not_ready(id) || emulator_process_of(id),
+    // an emulator that is coming up or hangs is offline to adb, or not listed
+    let (listed, process) = match kind {
+        Some(DeviceKind::Simulator) => (false, None),
+        Some(DeviceKind::Emulator) => (running.lists_as_not_ready(id), emulator_process_of(id)),
         Some(DeviceKind::PhysicalIos | DeviceKind::PhysicalAndroid) | None => return Ok(()),
     };
     if lease.resources.iter().all(|r| of_the_device(r).is_none()) {
@@ -280,15 +280,25 @@ fn about_a_running_device(
     }
     let answers = match running.has(id) {
         Ok(runs) => runs == Runs::Yes,
-        Err(_) if there => false,
+        Err(_) if listed || process.is_some() => false,
         // a machine with no adb runs no emulator
         Err(_) if kind == Some(DeviceKind::Emulator) && running.emulators_unread().is_none() => {
             false
         }
         Err(why) => return Err(Stays(1, format!("{why}; nothing was cleared"))),
     };
-    if !(answers || there) {
-        return Ok(());
+    if !(answers || listed) {
+        return match process {
+            Some(pid) => Err(Stays(
+                1,
+                format!(
+                    "{id} runs as process {pid} and adb does not list it, so no smix command \
+                     reaches it: end that process, or wait until `adb devices` lists it, then run \
+                     this again"
+                ),
+            )),
+            None => Ok(()),
+        };
     }
     match kept_while_on(lease, answers, at) {
         Some(says) => Err(Stays(1, format!("{id} is running and {says}"))),
@@ -296,8 +306,9 @@ fn about_a_running_device(
     }
 }
 
-fn emulator_process_of(serial: &str) -> bool {
+fn emulator_process_of(serial: &str) -> Option<u32> {
     smix_adb::emulator_processes()
         .iter()
-        .any(|emulator| emulator.serial().as_deref() == Some(serial))
+        .find(|emulator| emulator.serial().as_deref() == Some(serial))
+        .map(|emulator| emulator.pid)
 }
