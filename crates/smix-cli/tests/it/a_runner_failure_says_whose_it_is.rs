@@ -127,7 +127,7 @@ fn uninstall_on_ios() -> Output {
 fn cycle_on_android() -> Output {
     run(
         &host("cycle-android"),
-        &["runner", "cycle", "--platform", "android", "--json"],
+        &["runner", "cycle", "--device", "emulator-5998", "--json"],
     )
 }
 
@@ -171,12 +171,6 @@ fn a_phone_with_a_prefix(tag: &str) -> Host {
     host
 }
 
-fn up_on_android_for_a_device_registered_with_a_prefix() -> Output {
-    let host = a_phone_with_a_prefix("up-registered-prefix");
-    let line = ["runner", "up", "--device", "phone", "--json"];
-    run(&host, &[&line[..], &["--platform", "android"]].concat())
-}
-
 fn up_with_a_kept_prefix_that_does_not_read() -> Output {
     let host = a_phone_with_a_prefix("up-prefix-unread");
     let kept = host.machine.join("runner-bundle-prefix").join(PHONE);
@@ -184,19 +178,19 @@ fn up_with_a_kept_prefix_that_does_not_read() -> Output {
     run(&host, &["runner", "up", "--device", "phone", "--json"])
 }
 
-pub(super) const ROWS: [Row; 8] = [
+pub(super) const ROWS: [Row; 7] = [
     Row {
         origin: "cmd/runner.rs:runner (uninstall)",
         fails: "the caller asks an iOS device to uninstall a runner package",
         cause: "flow",
-        says: "runner uninstall is Android-only",
+        says: "x cannot do this: the iOS runner is installed by xcodebuild when it is brought up",
         drive: uninstall_on_ios,
     },
     Row {
         origin: "cmd/runner.rs:runner (cycle)",
         fails: "the caller asks for a cycle on Android, which has none",
         cause: "flow",
-        says: "runner cycle has no Android path",
+        says: "emulator-5998 cannot do this: cycling restarts the xcodebuild test host",
         drive: cycle_on_android,
     },
     Row {
@@ -226,13 +220,6 @@ pub(super) const ROWS: [Row; 8] = [
         cause: "flow",
         says: "SMIX_RUNNER_UP_TIMEOUT_SECS=\"soon\" is not a whole number of seconds",
         drive: up_with_a_wait_that_is_no_number,
-    },
-    Row {
-        origin: "cmd/runner/signed_as.rs:bundle_prefix_for (registered)",
-        fails: "the caller asks for an unsigned runner on a device registered with a prefix",
-        cause: "flow",
-        says: "is registered with runnerBundlePrefix com.example.team",
-        drive: up_on_android_for_a_device_registered_with_a_prefix,
     },
     Row {
         origin: "stored_prefix.rs:stored",
@@ -276,5 +263,5 @@ pub(super) fn driven(rows: &[Row]) -> usize {
 #[test]
 fn a_failed_runner_up_cycle_or_uninstall_says_whose_failure_it_is() {
     assert_eq!(driven(&ROWS), ROWS.len());
-    assert_eq!(ROWS.len(), 8);
+    assert_eq!(ROWS.len(), 7);
 }

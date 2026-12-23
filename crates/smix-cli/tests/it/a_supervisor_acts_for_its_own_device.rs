@@ -475,7 +475,7 @@ fn a_supervisor_is_refused_a_port_that_is_not_the_device_s_and_an_android_device
         ),
         (
             vec!["--device", "an-emulator"],
-            "runner supervise has no Android path.".into(),
+            "an-emulator cannot do this: cycling restarts the xcodebuild test host".into(),
         ),
     ] {
         let out = s.host.run(&[&["runner", "supervise"][..], &args].concat());

@@ -799,6 +799,9 @@ shape every command's failure has, with `cause: "flow"` and `code:
 
 | Command | Typed | Refused for |
 |---|---|---|
+| `runner up`, `runner down`, `runner cycle`, `runner uninstall` | `--platform` | a device of the other platform |
+| `runner cycle` | `--platform android` | no device named |
+| `runner install --platform android` | `--path` | the Android runner's sources, which go under the machine directory |
 | `runner up` | `--team`, `--runner-bundle-prefix` | a simulator, an Android device |
 | `runner up --platform android` | `--runner-project`, `--supervise` | an Android device |
 | `sim register` | `--runner-bundle-prefix`; `--avd` | a `--kind` other than `physical-ios`; a `--kind` other than `emulator` |
@@ -2440,7 +2443,9 @@ cycled. …
 ```
 
 A `--runner-port` typed beside `--device` that is not the port of its runner is
-refused, and so is an Android device, as by `runner cycle`. Without `--device`
+refused, and so is an Android device, as by `runner cycle`; the [capability
+matrix](capability-matrix.md#the-runners-commands) says what each of the
+runner's commands does on each kind of device. Without `--device`
 the supervisor watches the runner recorded on the port; with two running runners
 recorded there it stops and names both. The port `runner up` uses comes from
 `--runner-port`, else `SMIX_RUNNER_PORT`, else the alias's `runnerPort` in the
@@ -2508,8 +2513,8 @@ this command`.
 Nothing to fetch or build first: the runner project ships inside smix,
 the same way the Swift one does. The first `up` of a smix build on a
 machine extracts it to
-`~/.local/share/smix/runner-sources/android/<version>-<digest>/` and runs a
-gradle build there, which takes a build's worth of time; later runs find
+`~/.local/share/smix/runner-sources/android/<version>-<digest>/` (`smix runner
+install --platform android` does that alone) and runs a gradle build there, which takes a build's worth of time; later runs find
 the APK already built. Each set of runner sources has a directory of its
 own, so two smix builds on one machine (an installed release beside one a
 checkout builds) never replace each other's tree; the two most recently
@@ -2593,7 +2598,7 @@ does not re-push 50 MB. When you do want it gone — and on a device that
 is not yours, you do:
 
 ```bash
-smix runner uninstall --platform android --device <SERIAL>
+smix runner uninstall --device <SERIAL>
 ```
 
 It asks whether the package is there before removing it. Android answers a

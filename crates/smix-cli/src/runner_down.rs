@@ -227,6 +227,7 @@ pub(crate) async fn run(
     take_over: bool,
     port: PortSaid,
 ) -> Result<(), CliError> {
+    crate::cmd::runner::by_kind::platform_agrees(platform, device.as_deref())?;
     let kind = device.as_deref().map(crate::device_kind_of);
     // a kind that is known always has a platform: the refusal is for none
     let platform =

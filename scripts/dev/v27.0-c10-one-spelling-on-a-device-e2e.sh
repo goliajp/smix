@@ -329,7 +329,7 @@ android_leg() {
   if ran and-cycle 60 runner cycle --device "$SERIAL" --platform android; then
     fail "android: runner cycle exited 0, and the Android runner has nothing to cycle: $(cat "$WORK/and-cycle.out")"
   fi
-  grep -qF "runner cycle has no Android path" "$WORK/and-cycle.err" || fail "android: runner cycle did not say it has no Android path: $(cat "$WORK/and-cycle.err")"
+  grep -qF "cannot do this: cycling restarts the xcodebuild test host" "$WORK/and-cycle.err" || fail "android: runner cycle did not say why it does nothing here: $(cat "$WORK/and-cycle.err")"
   health_answers "$AND_PORT" || fail "android: the refused runner cycle left nothing answering /health on $AND_PORT"
   must and-down 120 runner down --platform android --device "$SERIAL" --runner-port "$AND_PORT"
   AND_UP=0

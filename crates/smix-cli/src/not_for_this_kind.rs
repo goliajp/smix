@@ -44,6 +44,12 @@ pub(crate) enum Typed {
     /// `runner up --team` or `--runner-bundle-prefix` for a device whose
     /// runner is not signed.
     RunnerUpSigning,
+    /// `--platform` of a runner's command beside a device of the other one.
+    RunnerPlatformOfAnotherKind,
+    /// `runner cycle --platform android` with no device.
+    RunnerAndroidNeedsDevice,
+    /// `runner install --path` for the Android runner's sources.
+    RunnerInstallAndroidPath,
     /// `sim register --runner-bundle-prefix` or `--avd` with a `--kind`
     /// that carries neither.
     RegisterValue,

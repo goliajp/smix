@@ -98,6 +98,8 @@ fn stands_in_these_two_tables(rule: RefusalRule) -> bool {
         | RefusalRule::SimctlOnly => true,
         // the opt-in's own commands, which write a book and touch no device
         RefusalRule::PhysicalOnlyConsent => false,
+        // the runner commands' table
+        RefusalRule::AnotherCommandDoesIt => false,
         // the driving verbs' table
         RefusalRule::UnsupportedOnPlatform => false,
     }
@@ -119,7 +121,7 @@ fn the_two_tables_use_every_rule_that_is_theirs_and_no_other() {
         .filter(|rule| stands_in_these_two_tables(*rule))
         .collect();
     assert_eq!(used, theirs);
-    assert_eq!((RefusalRule::ALL.len(), theirs.len()), (13, 11));
+    assert_eq!((RefusalRule::ALL.len(), theirs.len()), (14, 11));
 }
 
 #[test]

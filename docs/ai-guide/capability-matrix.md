@@ -143,6 +143,35 @@ Rows are what `smix sim` does to a device beside those methods.
 | `app_log` | physical-ios | smix reads an iOS log only through `simctl spawn <udid> log stream`, a CoreSimulator facility, and devicectl has no verb that reads a device's log: `device process launch --console` relays only the output of an app it launches, and `device sysdiagnose` gathers an archive | read the device's log in Console.app on this Mac, with the device chosen in its sidebar |
 | `exec` | emulator, physical-ios, physical-android | this hands its arguments to `xcrun simctl`, which knows simulators and nothing else | run the platform's own tool: `adb -s <serial>` for Android, `xcrun devicectl` for a physical iPhone or iPad |
 
+## The runner's commands
+
+Rows are the commands that bring a runner up, keep it or take it away. Given
+a port and no device, `runner down`, `runner cycle` and `runner supervise`
+act on the iOS runner recorded there.
+
+| Row | Command | MCP tool | simulator | emulator | physical-ios | physical-android |
+|---|---|---|---|---|---|---|
+| `runner_up` | `smix runner up` | `smix_use` | works | works | works | works |
+| `runner_down` | `smix runner down` | `smix_release` | works | works | works | works |
+| `runner_cycle` | `smix runner cycle` | — | works | refused: `not-wired-yet` | works | refused: `not-wired-yet` |
+| `runner_supervise` | `smix runner supervise` | — | works | refused: `not-wired-yet` | works | refused: `not-wired-yet` |
+| `runner_uninstall` | `smix runner uninstall` | — | refused: `not-wired-yet` | works | refused: `not-wired-yet` | works |
+| `runner_forward` | `smix runner forward` | — | refused: `host-shared-network` | refused: `another-command-does-it` | works | refused: `another-command-does-it` |
+| `capsule_up` | `smix capsule up` | — | works | refused: `another-command-does-it` | refused: `owner-device-power` | refused: `owner-device-power` |
+| `capsule_down` | `smix capsule down` | — | works | refused: `another-command-does-it` | refused: `another-command-does-it` | refused: `another-command-does-it` |
+
+| Refused | On | Why | Instead |
+|---|---|---|---|
+| `runner_cycle` | emulator, physical-android | cycling restarts the xcodebuild test host, and the Android runner is an instrumentation smix is not wired to restart in place | `smix runner down --device <serial>`, then `smix runner up --device <serial> --platform android` |
+| `runner_supervise` | emulator, physical-android | cycling restarts the xcodebuild test host, and the Android runner is an instrumentation smix is not wired to restart in place | `smix runner down --device <serial>`, then `smix runner up --device <serial> --platform android` |
+| `runner_uninstall` | simulator, physical-ios | the iOS runner is installed by xcodebuild when it is brought up, and smix is not wired to take it off | `smix runner down --device <device>` stops it |
+| `runner_forward` | simulator | a simulator shares this machine's loopback, so its runner's port is already on 127.0.0.1 | reach the runner on the port `smix runner up` printed |
+| `runner_forward` | emulator, physical-android | `smix runner up` forwards the port over adb itself | bring the runner up; the forward stays for as long as it does |
+| `capsule_up` | emulator | a capsule is a boot without a window plus a runner, and an emulator gets the two from two commands | `smix sim boot --device <device>`, then `smix runner up --device <device> --platform android` |
+| `capsule_up` | physical-ios | a capsule begins by booting the device, and a phone's power is its owner's | `smix runner up --device <device> --app <BUNDLE-ID>` |
+| `capsule_up` | physical-android | a capsule begins by booting the device, and a phone's power is its owner's | `smix runner up --device <device> --platform android` |
+| `capsule_down` | emulator, physical-ios, physical-android | a capsule is brought up on a simulator alone, so there is none on this device to take down | `smix runner down --device <device>` |
+
 ## Verbs by operating system
 
 Rows are methods of `Driver` in the Rust SDK that some system refuses or

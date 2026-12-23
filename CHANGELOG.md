@@ -6,6 +6,13 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Breaking
 
+- **`--platform` beside a device of the other platform is a usage error**
+  (exit 2) for `smix runner up`, `down`, `cycle` and `uninstall`. They went by
+  the option and looked for the wrong runner. Leave it out: the device says
+  which runner it has. `smix runner cycle --platform android` with no device
+  is exit 2 too; it was exit 1.
+- **`RefusalRule` has a value more, `AnotherCommandDoesIt`**
+  (`another-command-does-it`). A `match` over the rules needs an arm for it.
 - **`smix_capsule::budget::Running` has a field more, `serial_known`.** It is
   false for an emulator whose command line names no port; its `id` is then
   `avd:<name>`. Code that builds a `Running` sets it.
@@ -1349,6 +1356,12 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Changed
 
+- **A runner's command refuses a device in the platform table's words.**
+  `smix runner cycle` and `supervise` on Android, `runner uninstall` on iOS,
+  `runner forward` anywhere but on a physical iPhone or iPad, and `capsule up` and `down`
+  anywhere but on a simulator say `<device> cannot do this: …` and `Instead:
+  …`. `runner forward` on a simulator or an Android device named usbmux. The
+  exit code stays 1 and the cause `flow`.
 - **A device ledger that does not parse is no longer said to be yours to
   delete.** The error told its reader to inspect the file and delete it. It
   says now that every smix on the machine reads it, that the person at the
@@ -2167,6 +2180,12 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Added
 
+- **`smix runner install --platform android`** extracts the Android runner's
+  sources, for a machine that builds them with no network. It took the iOS
+  ones alone.
+- **The capability matrix has the runner's commands**, each on each kind of
+  device. In Rust: `smix_sdk::device_control::RUNNER_PLATFORMS` and
+  `runner_availability`.
 - **`smix lease clear --device <ID>` takes away a device's row that nothing
   else settles**: of a phone that is gone, or of a device nobody registered.
   It prints the row, sends the device nothing, and refuses while the holder

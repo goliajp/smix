@@ -106,6 +106,7 @@ pub(crate) async fn up(
     force: bool,
     take_over: bool,
 ) -> Result<ExitCode, CliError> {
+    super::by_kind::platform_agrees(platform, Some(&device))?;
     let platform =
         crate::platform::runner_up_platform(platform, lookup_registered(&device).map(|s| s.kind));
     let row = lookup_registered(&device);

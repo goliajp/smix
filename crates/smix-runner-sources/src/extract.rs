@@ -17,8 +17,11 @@ const CARRIED_ARTEFACTS: &[&str] = &[
 /// Returns `Ok(None)` when the file does not exist. Returns `Err` only
 /// on I/O failure other than not-found.
 pub fn read_installed_version(dst: &Path) -> Result<Option<String>, ExtractError> {
-    let path = dst.join(VERSION_FILE);
-    match std::fs::read_to_string(&path) {
+    read_stamp(&dst.join(VERSION_FILE))
+}
+
+pub(crate) fn read_stamp(path: &Path) -> Result<Option<String>, ExtractError> {
+    match std::fs::read_to_string(path) {
         Ok(s) => Ok(Some(s.trim().to_string())),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(ExtractError::io(format!("reading {}", path.display()), e)),

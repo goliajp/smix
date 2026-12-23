@@ -49,18 +49,16 @@ pub(crate) fn rehearsed() -> Verified {
 }
 
 /// `runner install` left the runner's sources in `dir`.
-pub(crate) fn runner_installed(dir: &Path) {
+pub(crate) fn runner_installed(dir: &Path, platform: smix_runner_sources::RunnerPlatform) {
     let at = dir.display().to_string();
-    let (after, verified) = match smix_runner_sources::read_installed_version(dir) {
+    let (after, verified) = match platform.installed_stamp(dir) {
         Err(e) => (
             None,
             Verified::unread(format!("the stamp in {at} could not be read: {e}")),
         ),
         Ok(stamp) => {
             let verified = match &stamp {
-                _ if smix_runner_sources::stamp_is_current(stamp.as_deref()) => {
-                    Verified::read_as_asked(&stamp)
-                }
+                Some(held) if *held == platform.stamp() => Verified::read_as_asked(&stamp),
                 Some(other) => Verified::differs(
                     Cause::Host,
                     ReadValue::of(other.as_str().into()),

@@ -65,7 +65,8 @@ SRC = os.path.join("crates", "smix-cli", "src")
 # descriptions, and `lease scope --device`, whose attribute spans lines, is read.
 # 393 -> 395: `sim screenshot --window` and `--app`, the desktop window kept and whose it is.
 # 395 -> 396: `lease clear --device`, the device whose row goes.
-EXPECTED_FIELDS = 396
+# 396 -> 397: `runner install --platform`, whose sources go in.
+EXPECTED_FIELDS = 397
 EXPECTED_HIDDEN = 17
 
 ATTR = re.compile(r"^\s*#\[")

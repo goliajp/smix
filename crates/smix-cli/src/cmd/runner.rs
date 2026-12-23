@@ -4,16 +4,19 @@ use super::host_read_back as read_back;
 use crate::CliError;
 use crate::RunnerAction;
 use crate::act;
+use crate::not_for_this_kind::Typed;
 use crate::platform::RunPlatform;
 use crate::platform::said_or_registered;
 use crate::resolve_android_serial;
 use crate::resolve_device;
 use crate::runner_down;
 use smix_error::Cause;
+use smix_runner_sources::RunnerPlatform;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 mod built_as;
+pub(crate) mod by_kind;
 mod forwarded;
 mod install;
 mod signed_as;
@@ -58,7 +61,7 @@ pub(crate) async fn runner(root: PathBuf, action: RunnerAction) -> Result<ExitCo
             device,
             device_port: port,
         } => {
-            let udid = resolve_device(&device)?;
+            let udid = by_kind::resolved("runner_forward", &device)?;
             let Some(found) = smix_usbmux::find_by_serial(&udid).map_err(whose::usbmux)? else {
                 // addressed a moment ago, and not on the bus
                 return Err(CliError::said(
@@ -81,15 +84,14 @@ pub(crate) async fn runner(root: PathBuf, action: RunnerAction) -> Result<ExitCo
             })? {}
         }
         RunnerAction::Uninstall { platform, device } => {
+            by_kind::platform_agrees(platform, Some(&device))?;
             let platform = said_or_registered(platform, Some(&device), RunPlatform::Android)
                 .map_err(whose::no_platform)?;
-            if platform != RunPlatform::Android {
-                return Err(CliError::said(
-                    Cause::Flow,
-                    "runner uninstall is Android-only: the iOS runner is launched by \
-                     xcodebuild and installs no standalone package",
-                ));
-            }
+            by_kind::supported(
+                "runner_uninstall",
+                by_kind::kind_on(platform, &device),
+                &device,
+            )?;
             let serial = resolve_android_serial(&device)?;
             smix_capsule::runner_android::uninstall(&serial).map_err(whose::not_uninstalled)?;
             read_back::runner_uninstalled(&serial);
@@ -118,18 +120,15 @@ pub(crate) async fn runner(root: PathBuf, action: RunnerAction) -> Result<ExitCo
             runner_port: port_flag,
             runner_port_from_env,
         } => {
-            // a capability that is not there is refused by name
-            let platform = said_or_registered(platform, device.as_deref(), RunPlatform::Ios)
-                .map_err(whose::no_platform)?;
-            if platform == RunPlatform::Android {
-                return Err(CliError::said(
-                    Cause::Flow,
-                    "runner cycle has no Android path. Cycling restarts the \
-                     xcodebuild test host, and the Android runner is an \
-                     instrumentation with no counterpart to restart. Use \
-                     `smix runner down --platform android --device <serial>` \
-                     then `smix runner up --platform android --device \
-                     <serial>`.",
+            by_kind::platform_agrees(platform, device.as_deref())?;
+            if let Some(d) = &device {
+                let platform = said_or_registered(platform, Some(d), RunPlatform::Ios)
+                    .map_err(whose::no_platform)?;
+                by_kind::supported("runner_cycle", by_kind::kind_on(platform, d), d)?;
+            } else if platform == Some(RunPlatform::Android) {
+                return Err(CliError::not_for_this_kind(
+                    Typed::RunnerAndroidNeedsDevice,
+                    "an Android runner is reached through its device: add --device <serial>",
                 ));
             }
             let (id, port) = match &device {
@@ -161,13 +160,26 @@ pub(crate) async fn runner(root: PathBuf, action: RunnerAction) -> Result<ExitCo
             let port = runner_down::PortSaid::new(runner_port, runner_port_from_env);
             supervise(&root, device.as_deref(), port, runner_project.as_deref())?;
         }
-        RunnerAction::Install { path, force } => {
-            if let Some(target) = path {
-                install::runner_install_into(&target, force)?;
-            } else {
-                install::runner_install_default(force)?;
+        RunnerAction::Install {
+            platform,
+            path,
+            force,
+        } => match (platform, path) {
+            (RunPlatform::Android, Some(_)) => {
+                return Err(CliError::not_for_this_kind(
+                    Typed::RunnerInstallAndroidPath,
+                    "--path takes the iOS runner's sources; the Android ones are installed under \
+                     the machine directory: leave --path out",
+                ));
             }
-        }
+            (RunPlatform::Ios, Some(target)) => install::runner_install_into(&target, force)?,
+            (RunPlatform::Ios, None) => {
+                install::runner_install_default(RunnerPlatform::Ios, force)?;
+            }
+            (RunPlatform::Android, None) => {
+                install::runner_install_default(RunnerPlatform::Android, force)?;
+            }
+        },
     }
     Ok(ExitCode::SUCCESS)
 }
@@ -187,13 +199,7 @@ fn supervise(
     };
     let platform =
         said_or_registered(None, Some(d), RunPlatform::Ios).map_err(whose::no_platform)?;
-    if platform == RunPlatform::Android {
-        return Err(CliError::said(
-            Cause::Flow,
-            "runner supervise has no Android path. It restarts the xcodebuild test host, and \
-             the Android runner is an instrumentation with no counterpart to restart.",
-        ));
-    }
+    by_kind::supported("runner_supervise", by_kind::kind_on(platform, d), d)?;
     let recorded = runner_down::ios_supervise_port(d, runner_down::recorded_port(d)?, port.typed())
         .map_err(|named| CliError::said(Cause::Flow, named))?;
     let udid = resolve_device(d)?;

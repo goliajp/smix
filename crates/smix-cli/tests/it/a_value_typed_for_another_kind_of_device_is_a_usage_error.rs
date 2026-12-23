@@ -174,6 +174,40 @@ pub(super) fn lines() -> Vec<(&'static str, Vec<&'static str>, &'static str)> {
             "--team ZZTEAM0001 applies to a physical iPhone only",
         ),
         (
+            "RunnerPlatformOfAnotherKind",
+            on(SIM, &["runner", "cycle", "--platform", "android"], &[]),
+            "made-up-sim is an iOS Simulator. Leave --platform out",
+        ),
+        (
+            "RunnerPlatformOfAnotherKind",
+            on(
+                PHONE,
+                &["runner", "up", "--platform", "ios"],
+                &["--app", "a.b"],
+            ),
+            "made-up-phone is a physical Android device. Leave --platform out",
+        ),
+        (
+            "RunnerPlatformOfAnotherKind",
+            on(EMU, &["runner", "down", "--platform", "ios"], &[]),
+            "made-up-emu is an Android emulator. Leave --platform out",
+        ),
+        (
+            "RunnerPlatformOfAnotherKind",
+            on(SIM, &["runner", "uninstall", "--platform", "android"], &[]),
+            "made-up-sim is an iOS Simulator. Leave --platform out",
+        ),
+        (
+            "RunnerAndroidNeedsDevice",
+            vec!["runner", "cycle", "--platform", "android"],
+            "add --device <serial>",
+        ),
+        (
+            "RunnerInstallAndroidPath",
+            vec!["runner", "install", "--platform", "android", "--path", "x"],
+            "leave --path out",
+        ),
+        (
             "RegisterValue",
             on(
                 SIMULATOR,
@@ -263,7 +297,7 @@ fn each_is_exit_two_before_anything_is_sent_and_one_object_with_its_cause() {
         declared(),
         "a command line for each declared refusal"
     );
-    assert_eq!(declared().len(), 16);
+    assert_eq!(declared().len(), 19);
 
     // the premise: the emulator is registered and not running, so a value
     // it does take is refused for the device's state, which is not usage
@@ -319,9 +353,9 @@ fn each_is_exit_two_before_anything_is_sent_and_one_object_with_its_cause() {
         );
         refused += 1;
     }
-    // seventeen, and `sim boot --window` for a simulator, which was taken
+    // twenty-three, and `sim boot --window` for a simulator, which was taken
     // and did nothing: a simulator has no window for the flag to show
-    assert_eq!(refused, 18);
+    assert_eq!(refused, 24);
 }
 
 /// `--window` typed for a simulator is refused by name, and the boot it
@@ -377,8 +411,8 @@ fn every_declared_refusal_is_built_somewhere_and_nowhere_by_another_name() {
     }
     // two sites build three of them (a permission of the other platform,
     // either way round; `sim register`'s prefix and its AVD), so the sites
-    // are two more than the sixteen declared
-    assert_eq!(named.len(), 18, "{named:?}");
+    // are two more than the nineteen declared
+    assert_eq!(named.len(), 21, "{named:?}");
     let built: BTreeSet<String> = named.into_iter().map(|(_, variant)| variant).collect();
     assert_eq!(built, declared());
 }

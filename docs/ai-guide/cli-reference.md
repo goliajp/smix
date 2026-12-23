@@ -1052,7 +1052,7 @@ smix runner cycle [OPTIONS]
 
 | Argument | Default | Environment | What it does |
 |---|---|---|---|
-| `--platform <PLATFORM>` | — | — | Which platform; read from `--device` when left out. iOS only — Android is refused by name<br>One of `ios`, `android` |
+| `--platform <PLATFORM>` | — | — | Which platform, for a device nothing says it of; one that is not the device's is a usage error, and so is `android` with no device<br>One of `ios`, `android` |
 | `--device <DEVICE>` | — | — | The device whose runner to cycle; its recorded port is used |
 | `--runner-project <RUNNER_PROJECT>` | — | `SMIX_RUNNER_PROJECT` | Explicit path to `SmixRunner.xcodeproj`. Same cascade as `runner up` — see `resolve_runner_project` |
 | `--runner-port <RUNNER_PORT>` | — | `SMIX_RUNNER_PORT` | The runner to cycle, by its port. Beside `--device` it has to be the port that device's runner is recorded on |
@@ -1068,7 +1068,7 @@ smix runner down [OPTIONS]
 
 | Argument | Default | Environment | What it does |
 |---|---|---|---|
-| `--platform <PLATFORM>` | — | — | Which runner to stop. Read from `--device` when that is given; iOS when neither is. `android` needs `--device` too: adb commands must name their device, or they act on whichever one happens to be attached<br>One of `ios`, `android` |
+| `--platform <PLATFORM>` | — | — | Which runner to stop. Read from `--device` when that is given; iOS when neither is. `android` needs `--device` too: adb commands must name their device, or they act on whichever one happens to be attached. One that is not the device's is a usage error<br>One of `ios`, `android` |
 | `--device <DEVICE>` | — | — | The device whose runner to stop: an adb serial, a simulator, or an alias. The port is the one this device's runner is recorded on |
 | `--include-unrecorded` | — | — | Also stop a runner on this port that this workspace has no record of.<br>Off by default: an unrecorded runner may belong to another session, and ending one by accident is how a sweep once took out somebody else's work. `runner up` refuses such a port for the same reason — this flag is the sanctioned way through, and it is a sentence somebody says rather than something that happens. |
 | `--take-over` | — | — | Also end a runner on a device a live process other than this one is driving — one that was read; an unreadable one is refused.<br>Without the flag, a device somebody else is driving is refused and their command line is printed. On Android this is the device's only runner -- one instrumentation package, one device-side port -- so there is no version that ends only ours. This is not `--include-unrecorded`, which means "one the ledger does not know about"; the case here is one the ledger knows perfectly well and says is not yours. |
@@ -1094,7 +1094,7 @@ smix runner forward [OPTIONS] --device <DEVICE>
 
 ### `smix runner install`
 
-Extract the CLI's embedded Swift runner sources into the tree for them, `~/.local/share/smix/runner-sources/ios/<version>-<digest>/` — one per set of sources. `smix runner up` does it; this is for troubleshooting or an air-gapped machine. `--path` extracts there instead, backing up any tree already there
+Extract the runner sources this smix carries into the tree for them, `~/.local/share/smix/runner-sources/<platform>/<version>-<digest>/` — one per set of sources. `smix runner up` does it; this is for troubleshooting or an air-gapped machine. `--path` extracts the iOS ones there instead, backing up any tree already there
 
 ```text
 smix runner install [OPTIONS]
@@ -1102,7 +1102,8 @@ smix runner install [OPTIONS]
 
 | Argument | Default | Environment | What it does |
 |---|---|---|---|
-| `--path <PATH>` | — | — | Destination directory. Defaults to this binary's tree under `$XDG_DATA_HOME/smix/runner-sources/ios/` (falling back to `~/.local/share/smix/runner-sources/ios/`) |
+| `--platform <PLATFORM>` | `ios` | — | Whose sources: `ios` (the Swift runner) or `android` (the Kotlin one)<br>One of `ios`, `android` |
+| `--path <PATH>` | — | — | Destination directory, for the iOS sources. Defaults to this binary's tree under `$XDG_DATA_HOME/smix/runner-sources/ios/` (falling back to `~/.local/share/smix/runner-sources/ios/`) |
 | `--force` | — | — | Extract even when the version file already matches the CLI version. Useful when the on-disk tree has been manually edited and you want a clean baseline |
 | `--json` | — | — | Print one JSON object, `ok` among its fields, instead of text |
 
@@ -1134,7 +1135,7 @@ smix runner uninstall [OPTIONS] --device <DEVICE>
 
 | Argument | Default | Environment | What it does |
 |---|---|---|---|
-| `--platform <PLATFORM>` | — | — | Which platform; read from `--device` when left out. Only `android` is meaningful here<br>One of `ios`, `android` |
+| `--platform <PLATFORM>` | — | — | Which platform, for a device nothing says it of; one that is not the device's is a usage error<br>One of `ios`, `android` |
 | `--device <DEVICE>` (required) | — | — | Device serial. Required — an unpinned uninstall would reach whatever is attached |
 | `--json` | — | — | Print one JSON object, `ok` among its fields, instead of text |
 
@@ -1149,7 +1150,7 @@ smix runner up [OPTIONS] --device <DEVICE>
 | Argument | Default | Environment | What it does |
 |---|---|---|---|
 | `--device <DEVICE>` (required) | — | — | The device to bring the runner up on, by UDID, serial or registry alias |
-| `--platform <PLATFORM>` | — | — | Which runner to bring up: `ios` (XCUITest via xcodebuild) or `android` (the instrumentation APK). A registered device's own kind decides when this is left out; an unregistered one is iOS<br>One of `ios`, `android` |
+| `--platform <PLATFORM>` | — | — | Which runner to bring up: `ios` (XCUITest via xcodebuild) or `android` (the instrumentation APK). A registered device's own kind decides when this is left out; an unregistered one is iOS. One that is not the device's is a usage error<br>One of `ios`, `android` |
 | `--app <APP>` | — | — | The app under test: `runner up` finishes with it in front. On a fresh bring-up it is relaunched, or only brought forward with `--no-launch` — the same on both platforms. On Android it is also brought forward when the runner was already up and the app was not in front.<br>Required on iOS, where the runner binds its XCUIApplication to it. Optional on Android, whose runner takes its target from the App-Bundle-Id header per request — without it, `runner up` leaves whatever is in front where it is, and never brings an app nobody named forward. With it, an app killed by `adb install` is brought back rather than leaving the first step of the next flow to find the launcher. |
 | `--runner-project <RUNNER_PROJECT>` | — | `SMIX_RUNNER_PROJECT` | Explicit path to `SmixRunner.xcodeproj`. Wins over `$SMIX_RUNNER_PROJECT` env and the install-shipped default under `~/.local/share/smix/runner-sources/ios/`. See resolve_runner_project cascade in runner.rs |
 | `--runner-port <RUNNER_PORT>` | — | `SMIX_RUNNER_PORT` | Bind the runner to an explicit port. Priority (high → low): this flag → `SMIX_RUNNER_PORT` → the device's registered `runnerPort` (`smix sim register --runner-port`) → 22087 on iOS, 28080 on Android. Two sims registered with distinct ports can run their own runner concurrently without collision |

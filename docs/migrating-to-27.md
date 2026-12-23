@@ -598,6 +598,21 @@ message with 26's text compares its first line instead. The exit code is
 the same. On Android, the result's `runnerLeft` (new in 27) is
 `{ "device", "unread" }` when the ledger did not read after the failure.
 
+### `--platform` beside a device has to be the device's own
+
+`runner up`, `runner down`, `runner cycle` and `runner uninstall` went by
+`--platform` whatever `--device` was. Now one that is not the device's is
+refused with exit 2 before anything is done, for a registered device and for
+one whose identifier says what it is (`emulator-5554`, a simulator's UDID):
+
+```
+error: --platform android was given, and my-sim is an iOS Simulator. Leave --platform out: the device says which runner it has.
+```
+
+Take `--platform` out of the command. `runner cycle --platform android`
+without a device is exit 2 as well, where it was 1: an Android runner is
+reached through its device, so name it with `--device`.
+
 ### `runner up` refuses a port another device is recorded on
 
 In 26 `smix runner up` on iOS started on a port as long as nothing answered

@@ -53,6 +53,8 @@ refusal_rules! {
     SimulatorNeverSleeps => "simulator-never-sleeps",
     /// Handed to simctl as it is, and simctl knows simulators alone.
     SimctlOnly => "simctl-only",
+    /// This kind of device gets the same from another command.
+    AnotherCommandDoesIt => "another-command-does-it",
     /// Devices of this system have no hardware for it.
     UnsupportedOnPlatform => "unsupported-on-platform",
 }

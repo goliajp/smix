@@ -11,7 +11,8 @@ pub(crate) enum RunnerAction {
         device: String,
         /// Which runner to bring up: `ios` (XCUITest via xcodebuild) or
         /// `android` (the instrumentation APK). A registered device's own
-        /// kind decides when this is left out; an unregistered one is iOS.
+        /// kind decides when this is left out; an unregistered one is iOS. One
+        /// that is not the device's is a usage error.
         #[arg(long, value_enum)]
         platform: Option<RunPlatform>,
         /// The app under test: `runner up` finishes with it in front. On
@@ -113,7 +114,8 @@ pub(crate) enum RunnerAction {
         /// Which runner to stop. Read from `--device` when that is given;
         /// iOS when neither is. `android` needs `--device` too: adb
         /// commands must name their device, or they act on whichever one
-        /// happens to be attached.
+        /// happens to be attached. One that is not the device's is a usage
+        /// error.
         #[arg(long, value_enum)]
         platform: Option<RunPlatform>,
         /// The device whose runner to stop: an adb serial, a simulator, or
@@ -174,8 +176,8 @@ pub(crate) enum RunnerAction {
     /// Android only: the iOS runner is not installed as a standalone
     /// package, it is launched by xcodebuild and leaves nothing behind.
     Uninstall {
-        /// Which platform; read from `--device` when left out. Only
-        /// `android` is meaningful here.
+        /// Which platform, for a device nothing says it of; one that is not
+        /// the device's is a usage error.
         #[arg(long, value_enum)]
         platform: Option<RunPlatform>,
         /// Device serial. Required — an unpinned uninstall would reach
@@ -194,8 +196,8 @@ pub(crate) enum RunnerAction {
     /// device at all until 6.6, which is how it came to read one
     /// platform's records about the other's runner.
     Cycle {
-        /// Which platform; read from `--device` when left out. iOS only —
-        /// Android is refused by name.
+        /// Which platform, for a device nothing says it of; one that is not
+        /// the device's is a usage error, and so is `android` with no device.
         #[arg(long, value_enum)]
         platform: Option<RunPlatform>,
         /// The device whose runner to cycle; its recorded port is used.
@@ -245,13 +247,17 @@ pub(crate) enum RunnerAction {
         #[arg(skip)]
         runner_port_from_env: bool,
     },
-    /// Extract the CLI's embedded Swift runner sources into the tree for
-    /// them, `~/.local/share/smix/runner-sources/ios/<version>-<digest>/`
+    /// Extract the runner sources this smix carries into the tree for them,
+    /// `~/.local/share/smix/runner-sources/<platform>/<version>-<digest>/`
     /// — one per set of sources. `smix runner up` does it; this is for
-    /// troubleshooting or an air-gapped machine. `--path` extracts there
-    /// instead, backing up any tree already there.
+    /// troubleshooting or an air-gapped machine. `--path` extracts the iOS
+    /// ones there instead, backing up any tree already there.
     Install {
-        /// Destination directory. Defaults to this binary's tree under
+        /// Whose sources: `ios` (the Swift runner) or `android` (the Kotlin
+        /// one).
+        #[arg(long, value_enum, default_value = "ios")]
+        platform: RunPlatform,
+        /// Destination directory, for the iOS sources. Defaults to this binary's tree under
         /// `$XDG_DATA_HOME/smix/runner-sources/ios/` (falling back to
         /// `~/.local/share/smix/runner-sources/ios/`).
         #[arg(long)]

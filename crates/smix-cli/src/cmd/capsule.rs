@@ -5,10 +5,9 @@ use crate::CliError;
 use crate::act;
 use crate::capsule;
 use crate::cmd::host_read_back as read_back;
+use crate::cmd::runner::by_kind;
 use crate::cmd::smix_workspace_root;
-use crate::device_kind_of;
 use crate::outcome::changes;
-use crate::resolve_device;
 use smix_error::Cause;
 use std::process::ExitCode;
 
@@ -33,9 +32,7 @@ pub(crate) async fn capsule(action: CapsuleAction) -> Result<ExitCode, CliError>
             no_launch,
             ..
         } => {
-            let udid = resolve_device(&device)?;
-            capsule::capsule_supports(device_kind_of(&device), &device)
-                .map_err(whose::not_a_simulator)?;
+            let udid = by_kind::resolved("capsule_up", &device)?;
             capsule::up(capsule::UpOptions {
                 root: &root,
                 udid: &udid,
@@ -65,9 +62,7 @@ pub(crate) async fn capsule(action: CapsuleAction) -> Result<ExitCode, CliError>
             runner_port: given,
             runner_port_from_env,
         } => {
-            let udid = resolve_device(&device)?;
-            capsule::capsule_supports(device_kind_of(&device), &device)
-                .map_err(whose::not_a_simulator)?;
+            let udid = by_kind::resolved("capsule_down", &device)?;
             let old = capsule::old_record(&root, &udid).map_err(|e| whose::record(&e))?;
             // the record names the runner's port, and `down` deletes it
             let was = read_back::capsule_port(&root, &udid);

@@ -9,11 +9,6 @@ use crate::error::FailedStep;
 use smix_capsule::bring_up::BringUpError;
 use smix_error::Cause;
 
-/// The caller asked for a capsule on a kind of device that takes none.
-pub(crate) fn not_a_simulator(said: String) -> CliError {
-    CliError::said(Cause::Flow, said)
-}
-
 /// A capsule record of this machine could not be opened, read or written.
 pub(crate) fn record(e: &CapsuleStateError) -> CliError {
     let said = e.to_string();

@@ -1,6 +1,6 @@
 use super::{commands, leaves, matrix, shipped};
 use smix_sdk::device_control::{
-    ACTION_PLATFORMS, Availability, COMMAND_PLATFORMS, VERB_PLATFORMS, VerbCell,
+    ACTION_PLATFORMS, Availability, COMMAND_PLATFORMS, RUNNER_PLATFORMS, VERB_PLATFORMS, VerbCell,
 };
 use std::path::{Path, PathBuf};
 
@@ -92,7 +92,7 @@ fn every_leaf_command_has_one_section_with_its_arguments() {
             arguments += 1;
         }
     }
-    assert_eq!(arguments, 483);
+    assert_eq!(arguments, 484);
 }
 
 #[test]
@@ -138,7 +138,10 @@ fn word(cell: &Availability) -> String {
 fn the_matrix_has_the_tables_cells_and_no_others() {
     let page = matrix::page();
     let rows = matrix_rows(&page);
-    let by_kind = ACTION_PLATFORMS.iter().chain(COMMAND_PLATFORMS);
+    let by_kind = ACTION_PLATFORMS
+        .iter()
+        .chain(COMMAND_PLATFORMS)
+        .chain(RUNNER_PLATFORMS);
     let mut expected: Vec<Vec<String>> = by_kind
         .map(|(name, cells)| {
             let mut row = vec![format!("`{name}`")];

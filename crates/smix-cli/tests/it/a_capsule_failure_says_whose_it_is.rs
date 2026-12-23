@@ -89,17 +89,17 @@ fn down_with_no_capture_server() -> Output {
 
 const ROWS: [Row; 7] = [
     Row {
-        origin: "capsule.rs:capsule_supports (up)",
+        origin: "cmd/capsule.rs:capsule (up on a phone)",
         fails: "the caller asks for a capsule on a device that is no simulator",
         cause: "flow",
-        says: "capsule up is for iOS Simulators, and phone is a physical iPhone or iPad",
+        says: "phone cannot do this: a capsule begins by booting the device",
         drive: up_on_a_phone,
     },
     Row {
-        origin: "capsule.rs:capsule_supports (down)",
+        origin: "cmd/capsule.rs:capsule (down on a phone)",
         fails: "the caller takes a capsule down on a device that is no simulator",
         cause: "flow",
-        says: "capsule up is for iOS Simulators, and phone is a physical iPhone or iPad",
+        says: "phone cannot do this: a capsule is brought up on a simulator alone",
         drive: down_on_a_phone,
     },
     Row {
