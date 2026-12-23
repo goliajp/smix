@@ -53,23 +53,23 @@ PUBLIC = ["puts", "getpid", "getppid", "getuid", "geteuid", "getgid", "getegid",
           "random", "clock", "fork", "pause", "sync", "getpagesize", "getdtablesize", "getlogin",
           "tzset", "endpwent", "setpwent", "endgrent", "setgrent"]
 SOURCE = ("#include <stdio.h>\n#include <stdlib.h>\n#include <unistd.h>\n#include <time.h>\n"
-          "#include <pwd.h>\n#include <grp.h>\n#include <dlfcn.h>\n%s\n"
-          "void *volatile kept[64];\nint main(void) { int i = 0;\n"
+          "#include <pwd.h>\n#include <grp.h>\n#include <dlfcn.h>\nvoid *volatile kept[64];\n%s\n"
+          "int main(void) { int i = 0;\n"
           + "".join(f"kept[i++] = (void *){n};\n" for n in PUBLIC) + "%s return 0; }\n")
 PRIVATE = "xpc_connection_enable_sim2host_4sim"
 
 
-def judged(folder, name, before, inside, archived=False):
+def judged(folder, name, before, inside, archived=False, target=(), named=PRIVATE):
     source, binary = os.path.join(folder, name + ".c"), os.path.join(folder, name)
     with open(source, "w") as f:
         f.write(SOURCE % (before, inside))
-    subprocess.run(["xcrun", "clang", "-o", binary, source], check=True)
+    subprocess.run(["xcrun", "clang", *target, "-o", binary, source], check=True)
     if archived:
         subprocess.run(["xcrun", "clang", "-c", "-o", binary + ".o", source], check=True)
         binary += ".a"
         subprocess.run(["xcrun", "ar", "rcs", binary, binary[:-2] + ".o"], check=True)
     run = subprocess.run([sys.executable, CHECK, binary], capture_output=True, text=True)
-    return run.returncode, run.stdout.count(f"links {PRIVATE},")
+    return run.returncode, run.stdout.count(f"links {named},")
 
 
 if sys.platform == "darwin":
@@ -86,6 +86,19 @@ if sys.platform == "darwin":
         case("a binary that looks it up is not",
              judged(folder, "looked-up", "", f'kept[i++] = dlsym(RTLD_DEFAULT, "{PRIVATE}");'),
              (0, 0))
+        # the compiler's own call, in a source that has none
+        zeroes = ("__attribute__((noinline)) void use(char *p) { kept[63] = p; __asm__(\"\" : : \"r\"(p) : \"memory\"); }", "char page[1024] = {0}; use(page);")
+        intel, arm = (("-O2", "-arch", a, "-mmacosx-version-min=11.0") for a in ("x86_64", "arm64"))
+        case("an x86_64 binary that zeroes memory is not",
+             judged(folder, "zeroes", *zeroes, target=intel), (0, 0))
+        case("and it does link __bzero", "__bzero" in check.undefined(
+            check.nm("-u", os.path.join(folder, "zeroes"))), True)
+        case("a private one beside it is still refused by its name",
+             judged(folder, "beside", f"{zeroes[0]} void {PRIVATE}(void *);",
+                    f"{zeroes[1]} kept[i++] = (void *){PRIVATE};", target=intel), (1, 1))
+        case("an arm64 binary that links __bzero is refused, as no compiler puts it there",
+             judged(folder, "by-hand", "void __bzero(void *, unsigned long);",
+                    "kept[i++] = (void *)__bzero;", target=arm, named="__bzero"), (1, 1))
         empty = subprocess.run([sys.executable, CHECK], capture_output=True, text=True)
         case("no binary is no answer", empty.returncode, 2)
 else:

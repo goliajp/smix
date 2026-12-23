@@ -22,6 +22,8 @@ import sys
 # what the compiler itself calls; no header declares them
 FROM_THE_COMPILER = ("__stack_chk_fail", "__stack_chk_guard", "__chkstk_darwin",
                      "__memcpy_chk", "__memmove_chk", "__memset_chk")
+# for x86_64 it writes a fill with zeros as a call of this one; for arm64 as `bzero`, which is public
+FROM_THE_COMPILER_X86_64 = ("__bzero",)
 # Node's own, for the binding it loads: its headers are not in the SDK
 FROM_NODE = ("napi_", "node_api_")
 # a static library says nothing of what it needs; these are what the CLI links
@@ -65,8 +67,9 @@ def undefined(listing):
     return names
 
 
-def private(names, declared):
-    return sorted(n for n in names if n not in declared and n not in FROM_THE_COMPILER
+def private(names, declared, arch=""):
+    compilers = FROM_THE_COMPILER + (FROM_THE_COMPILER_X86_64 if arch == "x86_64" else ())
+    return sorted(n for n in names if n not in declared and n not in compilers
                   and not n.startswith(FROM_NODE))
 
 
@@ -116,7 +119,7 @@ def main(binaries):
                   f"{len(known)} words of the headers: too few to judge by")
             failed = True
             continue
-        found = private(names, known)
+        found = private(names, known, out("lipo", "-archs", binary).strip())
         for name in found:
             print(f"no-private-symbol-is-linked: {binary} links {name}, which no header of the "
                   "SDK declares; look it up with dlsym and refuse by name when it is not there")
