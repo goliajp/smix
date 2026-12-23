@@ -99,9 +99,17 @@ fn is_the_recorded(pid: u32, recorded: &ProcIdentity, live: smix_lease::HolderPr
     recorded.pid == pid && live.pid_exists && live.identity_matches
 }
 
-/// Why the emulator on `serial` may not be ended now: the check every
-/// action that ends somebody's run goes through.
-fn holder_allows(
+/// Whether nobody else's live session holds the emulator on `serial`: the
+/// check every action that ends somebody's run goes through.
+///
+/// # Errors
+///
+/// Who holds it, or that this could not be read, in a sentence.
+pub fn holder_allows(serial: &str, leases: &LeaseDir, action: &str) -> Result<(), String> {
+    allowed_by(serial, holder::foreign_holder(leases, serial), action)
+}
+
+fn allowed_by(
     serial: &str,
     read: Result<Option<ProcIdentity>, holder::HolderUnreadable>,
     action: &str,
@@ -160,7 +168,7 @@ pub fn to_end(
         );
     };
     // ending the process ends whatever runs on the device
-    holder_allows(serial, holder::foreign_holder(leases, serial), action)?;
+    holder_allows(serial, leases, action)?;
     let live = holder::probe_checked(recorded)
         .map_err(|e| format!("The process table could not be read ({e}), so nothing was ended."))?;
     if !is_the_recorded(pid, recorded, live) {
@@ -224,17 +232,17 @@ mod tests {
     #[test]
     fn a_holder_that_is_alive_or_was_not_read_stops_the_ending() {
         assert_eq!(
-            holder_allows("emulator-6556", Ok(None), "sim shutdown"),
+            allowed_by("emulator-6556", Ok(None), "sim shutdown"),
             Ok(())
         );
-        let held = holder_allows("emulator-6556", Ok(Some(somebody(4242))), "sim shutdown")
+        let held = allowed_by("emulator-6556", Ok(Some(somebody(4242))), "sim shutdown")
             .expect_err("held");
         assert!(
             held.contains("emulator-6556 is held by pid 4242 (`smix run flow.yaml`)")
                 && held.contains("nothing was ended"),
             "{held}"
         );
-        let unread = holder_allows(
+        let unread = allowed_by(
             "emulator-6556",
             Err(holder::HolderUnreadable {
                 device: "emulator-6556".into(),

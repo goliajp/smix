@@ -68,7 +68,15 @@ pub(crate) fn shutdown_emulator(serial: &str, refusal: impl Fn() -> Option<Strin
             Err(why) => return Outcome::Failed(CloseFailure::EmulatorNotStopped(why)),
         }
         let asked = || listed(serial).map_err(|e| e.to_string());
-        match settle(serial, RETURN_WAIT, asked, |_| {}) {
+        let waits = |process: &smix_adb::EmulatorProcess| {
+            eprintln!(
+                "waiting up to {}s for the emulator on {serial} to quit or to return to adb: its \
+                 process runs (pid {})",
+                RETURN_WAIT.as_secs(),
+                process.pid
+            );
+        };
+        match settle(serial, RETURN_WAIT, asked, waits) {
             Ok(Settled::Gone) if quit => {
                 return Outcome::Closed(format!("emulator {serial} stopped"));
             }

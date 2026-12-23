@@ -171,7 +171,11 @@ pub(crate) async fn boot_sim(
     // an emulator starts by AVD name (written at registration);
     // the serial is what answers once it is up
     let running = kind == smix_simctl::registry::DeviceKind::Emulator
-        && (adb_knows(&udid)? || emulator_away::returned_to_port(&device, &udid).await?);
+        && (adb_knows(&udid)?
+            || emulator_away::returned_to_port(&device, &udid, async || {
+                budget::check_boot(&device, std::time::Duration::ZERO).await
+            })
+            .await?);
     if let Some(refused) = boot_cold::boot_refusal(&device, kind, running, cold, window) {
         return Err(refused);
     }

@@ -132,16 +132,23 @@ pub(crate) async fn returned_for_boot(
 }
 
 /// For `sim boot`: whether an emulator that runs on `serial`'s port without
-/// adb is back once it was waited for. `false` when none is there, or it
-/// quit. One that stays is a failure that names it, never a reason to start
-/// another on its port.
-pub(crate) async fn returned_to_port(device: &str, serial: &str) -> Result<bool, CliError> {
+/// adb is back once it was waited for; `room` is asked before `false` is
+/// said of one that quit in the wait, whose memory another boot can have
+/// taken. `false` too when none was there. One that stays is a failure that
+/// names it, never a reason to start another on its port.
+pub(crate) async fn returned_to_port(
+    device: &str,
+    serial: &str,
+    room: impl AsyncFnOnce() -> Result<(), CliError>,
+) -> Result<bool, CliError> {
     use smix_capsule::emulator_process::{Settled, left_running, settle};
     let ready = || {
         let listed = smix_adb::ready_serials().map_err(|e| e.to_string())?;
         Ok(listed.iter().any(|s| s == serial))
     };
+    let mut waited = false;
     let waits = |process: &smix_adb::EmulatorProcess| {
+        waited = true;
         eprintln!(
             "{}",
             waiting_for(
@@ -154,7 +161,13 @@ pub(crate) async fn returned_to_port(device: &str, serial: &str) -> Result<bool,
         );
     };
     match settle(serial, RETURN_WAIT, ready, waits) {
-        Ok(Settled::Gone) => Ok(false),
+        Ok(Settled::Gone) => {
+            if waited {
+                crate::host::forget();
+                room().await?;
+            }
+            Ok(false)
+        }
         Ok(Settled::Listed) => Ok(true),
         Ok(Settled::Runs(process)) => {
             let why = format!(
@@ -192,6 +205,12 @@ pub(crate) async fn shutdown(device: &str) -> Result<Option<Ended>, CliError> {
         return Ok(None);
     };
     let first = crate::emulator_alias_address(device, &sim)?;
+    if let EmulatorAddress::NotRunning { avd, .. } = &first {
+        // "not running" is only as good as the table it was read from
+        smix_adb::process_of_avd(avd).map_err(|why| {
+            CliError::host(format!("whether {device} is off was not read: {why}"))
+        })?;
+    }
     if !away(&first) {
         return Ok(None);
     }

@@ -165,7 +165,14 @@ pub(crate) async fn ask_what_is_here(ids: &[String]) -> (LiveDevices, Unread) {
     } else {
         (None, None)
     };
-    let consoles = consoles_off_adb(ids, adb.as_deref());
+    // with one that cannot be told, adb's list says nothing has gone
+    let (adb, android, consoles) =
+        match consoles_off_adb(ids, adb.as_deref(), smix_adb::process_on, |port| {
+            smix_adb::server::console_avd_name(port).ok()
+        }) {
+            Ok(consoles) => (adb, android, consoles),
+            Err(why) => (None, Some(why), Vec::new()),
+        };
     let live = LiveDevices {
         adb,
         simulators,
@@ -205,21 +212,35 @@ fn listed_by_adb() -> (Option<Vec<smix_adb::ListedDevice>>, Option<String>) {
 /// The AVDs of the ledgers' emulators adb did not list and that are here
 /// all the same: their process runs, or their console answers. Asked only
 /// when adb could be asked: with no list there is nothing to fill in.
-fn consoles_off_adb(ids: &[String], adb: Option<&[AdbDevice]>) -> Vec<(String, String)> {
-    let Some(adb) = adb else {
-        return Vec::new();
-    };
-    ids.iter()
-        .filter(|id| !adb.iter().any(|d| &d.serial == *id))
-        .filter_map(|id| {
-            let port = id.strip_prefix("emulator-")?.parse().ok()?;
-            let avd = match smix_adb::process_on(id) {
-                Ok(Some(process)) => process.avd,
-                Ok(None) | Err(_) => smix_adb::server::console_avd_name(port).ok()?,
-            };
-            Some((id.clone(), avd))
-        })
-        .collect()
+///
+/// # Errors
+///
+/// Whether one of them has gone cannot be told: the process table was not
+/// read, and its console does not answer.
+fn consoles_off_adb(
+    ids: &[String],
+    adb: Option<&[AdbDevice]>,
+    process_on: impl Fn(&str) -> Result<Option<smix_adb::EmulatorProcess>, String>,
+    console_avd: impl Fn(u16) -> Option<String>,
+) -> Result<Vec<(String, String)>, String> {
+    let mut here = Vec::new();
+    for id in ids {
+        let port = id.strip_prefix("emulator-").and_then(|p| p.parse().ok());
+        let (Some(adb), Some(port)) = (adb, port) else {
+            continue;
+        };
+        if adb.iter().any(|d| &d.serial == id) {
+            continue;
+        }
+        let avd = match (process_on(id), console_avd(port)) {
+            (Ok(Some(process)), _) => process.avd,
+            (Ok(None) | Err(_), Some(avd)) => avd,
+            (Ok(None), None) => continue,
+            (Err(why), None) => return Err(format!("whether {id} still runs: {why}")),
+        };
+        here.push((id.clone(), avd));
+    }
+    Ok(here)
 }
 
 /// The last lines of a console log, or a line saying why there are none.
@@ -293,6 +314,45 @@ pub fn print_history(leases: &LeaseDir, json: bool) -> Result<(), crate::CliErro
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// An emulator adb does not list has gone only when its process was
+    /// looked for and its console was asked.
+    #[test]
+    fn an_emulator_nothing_could_be_read_of_is_not_gone() {
+        const ID: &str = "emulator-6700";
+        let process = smix_adb::EmulatorProcess {
+            pid: 7,
+            avd: "phone".into(),
+            port: Some("6700".into()),
+        };
+        let unread = || Err("the process table was not read".to_string());
+        let here = |avd: &str| Ok(vec![(ID.to_string(), avd.to_string())]);
+        let rows = [
+            (Ok(Some(process)), None, here("phone")),
+            (Ok(None), Some("tablet"), here("tablet")),
+            (Ok(None), None, Ok(Vec::new())),
+            (unread(), Some("tablet"), here("tablet")),
+            (
+                unread(),
+                None,
+                Err(format!(
+                    "whether {ID} still runs: the process table was not read"
+                )),
+            ),
+        ];
+        let mut walked = 0;
+        for (process, console, want) in rows {
+            let said = consoles_off_adb(
+                &[ID.to_string()],
+                Some(&[]),
+                |_| process.clone(),
+                |_| console.map(str::to_string),
+            );
+            assert_eq!(said, want, "{process:?}, {console:?}");
+            walked += 1;
+        }
+        assert_eq!(walked, 5);
+    }
 
     #[test]
     fn the_device_verbs_compare_the_ledgers_first_and_the_others_do_not() {

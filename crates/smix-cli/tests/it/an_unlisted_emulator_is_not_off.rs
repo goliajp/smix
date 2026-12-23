@@ -64,13 +64,13 @@ fn refused_and_kept(away: &mut Away, out: &std::process::Output) {
 
 #[test]
 fn a_shutdown_by_serial_ends_the_recorded_process_adb_does_not_list() {
-    let mut away = Away::new("serial-ended", 5922, nothing_listed);
+    let mut away = Away::new("serial-ended", 6122, nothing_listed);
     ended_by_its_process(&mut away);
 }
 
 #[test]
 fn a_shutdown_by_serial_of_an_unrecorded_process_fails_and_keeps_the_record() {
-    let mut away = Away::new("serial-kept", 5924, nothing_listed);
+    let mut away = Away::new("serial-kept", 6124, nothing_listed);
     away.booted_by_smix(None);
     let out = shutdown(&away);
     refused_and_kept(&mut away, &out);
@@ -79,7 +79,7 @@ fn a_shutdown_by_serial_of_an_unrecorded_process_fails_and_keeps_the_record() {
 
 #[test]
 fn a_process_that_started_at_another_time_than_the_one_recorded_is_left() {
-    let mut away = Away::new("serial-reused", 5926, nothing_listed);
+    let mut away = Away::new("serial-reused", 6126, nothing_listed);
     let mut recorded = away.process();
     recorded.started_at = "Thu Jan  1 00:00:00 2026".into();
     away.booted_by_smix(Some(recorded));
@@ -89,7 +89,7 @@ fn a_process_that_started_at_another_time_than_the_one_recorded_is_left() {
 
 #[test]
 fn an_emulator_that_leaves_adb_and_stays_is_ended_by_its_process() {
-    let mut away = Away::new("stays-ended", 5928, leaves_adb_and_stays);
+    let mut away = Away::new("stays-ended", 6128, leaves_adb_and_stays);
     ended_by_its_process(&mut away);
     let kill = format!("-s {} emu kill", away.serial);
     assert!(away.host.asked().contains(&kill), "{:?}", away.host.asked());
@@ -97,7 +97,7 @@ fn an_emulator_that_leaves_adb_and_stays_is_ended_by_its_process() {
 
 #[test]
 fn an_emulator_that_leaves_adb_and_is_not_on_record_is_not_called_off() {
-    let mut away = Away::new("stays-kept", 5930, leaves_adb_and_stays);
+    let mut away = Away::new("stays-kept", 6130, leaves_adb_and_stays);
     away.booted_by_smix(None);
     let out = shutdown(&away);
     refused_and_kept(&mut away, &out);
@@ -105,7 +105,7 @@ fn an_emulator_that_leaves_adb_and_is_not_on_record_is_not_called_off() {
 
 #[test]
 fn a_boot_by_serial_does_not_start_a_second_emulator_on_the_port() {
-    let mut away = Away::new("serial-second", 5932, nothing_listed);
+    let mut away = Away::new("serial-second", 6132, nothing_listed);
     launcher(&away.host);
     let out = away.run(&["sim", "boot", "--device", &away.serial, "--json"]);
     assert!(
@@ -136,7 +136,7 @@ fn a_supervisor_that_has_ended(away: &Away) {
 
 #[test]
 fn a_reconcile_ends_the_recorded_process_and_clears_the_ledger() {
-    let mut away = Away::new("reconciled", 5934, nothing_listed);
+    let mut away = Away::new("reconciled", 6134, nothing_listed);
     away.booted_by_smix(Some(away.process()));
     a_supervisor_that_has_ended(&away);
     let out = away.run(&["lease", "reconcile", "--device", &away.serial]);
@@ -147,7 +147,7 @@ fn a_reconcile_ends_the_recorded_process_and_clears_the_ledger() {
 
 #[test]
 fn a_reconcile_keeps_the_ledger_of_an_emulator_it_cannot_end() {
-    let mut away = Away::new("reconcile-kept", 5936, nothing_listed);
+    let mut away = Away::new("reconcile-kept", 6136, nothing_listed);
     away.booted_by_smix(None);
     a_supervisor_that_has_ended(&away);
     let out = away.run(&["lease", "reconcile", "--device", &away.serial]);
@@ -157,10 +157,41 @@ fn a_reconcile_keeps_the_ledger_of_an_emulator_it_cannot_end() {
     assert!(text(&out).contains(&pid), "{}", text(&out));
 }
 
+/// A cleanup ends the recorded process too, whether it was asked for an
+/// owner's devices or for what nobody holds any more.
+#[test]
+fn a_cleanup_ends_the_recorded_process_adb_does_not_list() {
+    let mut walked = 0;
+    for (port, args) in [
+        (6142, &["cleanup", "--owner", "made-up-task"][..]),
+        (6144, &["cleanup", "--orphans"]),
+    ] {
+        let mut away = Away::new("cleaned", port, nothing_listed);
+        away.booted_by_smix(Some(away.process()));
+        let leases = smix_lease::store::LeaseDir::at(away.host.machine.join("leases"));
+        let gone = super::host_state_is_read_back::a_process_that_has_ended();
+        smix_lease::store::set_holder(&leases, &away.serial, gone).expect("an ended holder");
+        let long_ago = "2026-01-01T00:00:00+00:00";
+        smix_lease::owners::note(&leases, &away.serial, "booted", "made-up-task", long_ago)
+            .expect("the owner is writable");
+        let mut lease = smix_lease::store::read(&leases, &away.serial)
+            .expect("read")
+            .expect("a ledger");
+        lease.heartbeat_at = long_ago.into();
+        smix_lease::store::write(&leases, &lease).expect("the ledger is writable");
+        let out = away.run(args);
+        assert_eq!(out.status.code(), Some(0), "{args:?}: {}", text(&out));
+        assert!(!away.emulator_runs(), "{args:?}: {}", text(&out));
+        assert!(!away.says_smix_booted_it(), "{args:?}: {}", text(&out));
+        walked += 1;
+    }
+    assert_eq!(walked, 2);
+}
+
 /// Nothing here waits: each only says whether the device is on.
 #[test]
 fn no_command_takes_an_emulator_that_runs_for_one_that_has_gone() {
-    let mut away = Away::new("still-on", 5938, nothing_listed);
+    let mut away = Away::new("still-on", 6138, nothing_listed);
     away.booted_by_smix(None);
     let pruned = away.run(&["lease", "prune"]);
     assert!(away.says_smix_booted_it(), "{}", text(&pruned));
@@ -194,7 +225,7 @@ fn no_command_takes_an_emulator_that_runs_for_one_that_has_gone() {
 /// the state asked for, and is said with no process ended.
 #[test]
 fn an_emulator_whose_process_goes_in_the_wait_was_shut_down() {
-    let mut away = Away::new("goes", 5940, leaves_adb_and_stays);
+    let mut away = Away::new("goes", 6140, leaves_adb_and_stays);
     away.booted_by_smix(None);
     let killed = away.host.at("killed");
     let pid = away.process();

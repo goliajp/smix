@@ -79,7 +79,9 @@ pub(crate) async fn reclaim(dry_run: bool, boots: Option<&str>) -> Result<Failur
             Err(why) => {
                 failed.add(match &why {
                     // the process table of this machine did not answer for the holder
-                    crate::running_devices::IfRunning::Would(_) => Some(Cause::Host),
+                    // or for the emulator
+                    crate::running_devices::IfRunning::Would(_)
+                    | crate::running_devices::IfRunning::Process(_) => Some(Cause::Host),
                     crate::running_devices::IfRunning::NotRead(list) => list.party(),
                 });
                 eprintln!("could not reclaim {id}: {why}");

@@ -2624,8 +2624,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
   emulator on the port, `sim delete` does not delete the AVD of one that
   runs, `lease prune` keeps its ledger, `status` shows it as running, no
   departure is recorded, and `cleanup --orphans` keeps its settings row as
-  `not-answering`. A boot that fails after 180 seconds ends the emulator it
-  started also when that never reached adb.
+  `not-answering` and reclaims one nobody holds. A boot that fails after 180
+  seconds ends the emulator it started also when that never reached adb. A
+  process table that could not be read is said, and nothing is taken for off
+  because of it.
   Rust API: `smix_capsule::emulator_process`, `smix_adb::process_on` and
   `process_of_avd`, `smix_adb::shutdown::listed`, `smix_lease::holder::end`.
 - **`smix runner down --runner-port` ends no runner of a phone that was

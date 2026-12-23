@@ -101,12 +101,18 @@ async fn stop_listed(serial: &str) -> Result<Option<EmulatorProcess>, CliError> 
 }
 
 /// Turn the emulator on `serial` off, whether or not adb lists it, and see
-/// its process gone. The caller has asked whether it may.
+/// its process gone. The caller has asked whether it may; who holds it is
+/// asked again here, after what can be a wait.
 pub(crate) async fn stop_emulator(serial: &str) -> Result<(), CliError> {
     let left = match settled(serial)? {
         Settled::Gone => None,
         Settled::Runs(process) => Some(process),
-        Settled::Listed => stop_listed(serial).await?,
+        Settled::Listed => {
+            let leases = smix_capsule::runner::machine_leases().map_err(CliError::host)?;
+            emulator_process::holder_allows(serial, &leases, "the shutdown")
+                .map_err(CliError::host)?;
+            stop_listed(serial).await?
+        }
     };
     left.map_or(Ok(()), |process| end_process(serial, &process).map(drop))
 }

@@ -9,7 +9,7 @@ use smix_lease::procinfo::{self, ProcRow};
 pub struct EmulatorProcess {
     /// The qemu process.
     pub pid: u32,
-    /// The AVD it was started for (`-avd`).
+    /// The AVD it was started for (`-avd NAME`, or `@NAME`).
     pub avd: String,
     /// The console port it was given (`-port`), when it was given one.
     pub port: Option<String>,
@@ -34,9 +34,13 @@ pub fn emulator_process(pid: u32, args: &[String]) -> Option<EmulatorProcess> {
         return None;
     }
     let after = |flag: &str| args.windows(2).find(|w| w[0] == flag).map(|w| w[1].clone());
+    let at = || {
+        let named = args[1..].iter().find_map(|word| word.strip_prefix('@'));
+        named.map(str::to_owned)
+    };
     Some(EmulatorProcess {
         pid,
-        avd: after("-avd")?,
+        avd: after("-avd").or_else(at)?,
         port: after("-port"),
     })
 }
@@ -83,7 +87,7 @@ pub fn emulator_processes() -> Vec<EmulatorProcess> {
 /// The process table was not read, or which of several emulators without
 /// `-port` holds the port cannot be told.
 pub fn process_on(serial: &str) -> Result<Option<EmulatorProcess>, String> {
-    let running = read_from_table(&procinfo::list(), std::process::id(), procinfo::args)?;
+    let running = read_from_table(&procinfo::list(), std::process::id(), args_of_running)?;
     of_serial(running, serial, answers)
 }
 
@@ -93,7 +97,7 @@ pub fn process_on(serial: &str) -> Result<Option<EmulatorProcess>, String> {
 ///
 /// The process table was not read.
 pub fn process_of_avd(name: &str) -> Result<Option<EmulatorProcess>, String> {
-    let running = read_from_table(&procinfo::list(), std::process::id(), procinfo::args)?;
+    let running = read_from_table(&procinfo::list(), std::process::id(), args_of_running)?;
     Ok(running.into_iter().find(|emulator| emulator.avd == name))
 }
 
@@ -133,6 +137,21 @@ fn of_serial(
     }
 }
 
+/// The arguments of `pid`; `None` when it is gone, or has exited and is
+/// only waiting to be collected.
+fn args_of_running(pid: u32) -> Result<Option<Vec<String>>, procinfo::ProcUnreadable> {
+    match procinfo::facts(pid)? {
+        Some(found) if !found.state.starts_with('Z') => procinfo::args(pid),
+        Some(_) | None => Ok(None),
+    }
+}
+
+/// The system kept back the arguments of a process: what is given instead is
+/// its name alone, in the brackets `ps` shows it in.
+fn withheld(args: &[String]) -> bool {
+    matches!(args, [name] if name.starts_with(['(', '[']))
+}
+
 /// [`emulators_of`], where a table that did not answer is not an empty one:
 /// this process, `me`, is always in it.
 fn read_from_table(
@@ -145,10 +164,15 @@ fn read_from_table(
     }
     let unread = std::cell::RefCell::new(None);
     let running = emulators_of(rows, |pid| {
-        args_of(pid).unwrap_or_else(|e| {
-            *unread.borrow_mut() = Some(format!("the arguments of pid {pid} were not read: {e}"));
-            None
-        })
+        let why = match args_of(pid) {
+            Ok(Some(args)) if withheld(&args) => "the system does not give them".to_string(),
+            Ok(args) => return args,
+            Err(e) => e.to_string(),
+        };
+        *unread.borrow_mut() = Some(format!(
+            "pid {pid} may be an emulator, and its arguments were not read: {why}"
+        ));
+        None
     });
     unread.into_inner().map_or(Ok(running), Err)
 }
@@ -202,6 +226,23 @@ mod tests {
             why.as_ref()
                 .is_err_and(|e| e.contains("pid 40") && e.contains("EIO")),
             "{why:?}"
+        );
+        // another user's process: its name is all there is of it
+        let named = |_| Ok(Some(vec!["(qemu-system-aarch64)".to_string()]));
+        let hidden = [both[0].clone(), row(41, "(qemu-system-aarch64)")];
+        let why = read_from_table(&hidden, 1, named);
+        assert!(why.as_ref().is_err_and(|e| e.contains("pid 41")), "{why:?}");
+    }
+
+    #[test]
+    fn an_emulator_started_with_an_at_sign_is_one() {
+        let started = row(
+            9,
+            "/sdk/emulator/qemu/qemu-system-aarch64 @phone -port 5584",
+        );
+        assert_eq!(
+            emulator_process(&started),
+            Some(running(9, "phone", Some("5584")))
         );
     }
 

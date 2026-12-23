@@ -80,6 +80,9 @@ impl NotRead<'_> {
 pub(crate) enum IfRunning<'a, E> {
     Would(E),
     NotRead(NotRead<'a>),
+    /// adb does not list the emulator, and whether its process runs was not
+    /// read; the sentence.
+    Process(String),
 }
 
 impl<E: std::fmt::Display> std::fmt::Display for IfRunning<'_, E> {
@@ -87,6 +90,7 @@ impl<E: std::fmt::Display> std::fmt::Display for IfRunning<'_, E> {
         match self {
             IfRunning::Would(e) => write!(f, "{e}"),
             IfRunning::NotRead(e) => write!(f, "{e}"),
+            IfRunning::Process(e) => f.write_str(e),
         }
     }
 }
@@ -206,7 +210,17 @@ impl Running {
         id: &str,
         would: Result<Option<T>, E>,
     ) -> Result<Option<T>, IfRunning<'_, E>> {
-        let runs = |id| self.runs(id).map_err(IfRunning::NotRead);
+        let runs = |id: &str| {
+            let listed = self.runs(id).map_err(IfRunning::NotRead)?;
+            if listed || self.kind(id) != Some(DeviceKind::Emulator) {
+                return Ok(listed);
+            }
+            // adb can stop listing one that runs
+            let process = smix_adb::process_on(id);
+            process.map(|found| found.is_some()).map_err(|why| {
+                IfRunning::Process(format!("whether {id} is running was not read: {why}"))
+            })
+        };
         match would {
             Ok(None) => Ok(None),
             Ok(Some(held)) => Ok(runs(id)?.then_some(held)),

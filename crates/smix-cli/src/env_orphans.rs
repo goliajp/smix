@@ -215,16 +215,26 @@ fn put_back(
     match running.has(id) {
         Ok(Runs::Yes) => {}
         Ok(Runs::No) => {
-            if let Ok(Some(process)) = smix_adb::process_on(id) {
-                return Some((
-                    Kept::NotAnswering,
-                    format!(
-                        "{id} runs as process {} and adb does not list it as ready, and a \
-                         setting is put back through adb",
-                        process.pid
-                    ),
-                    None,
-                ));
+            match smix_adb::process_on(id) {
+                Ok(None) => {}
+                Ok(Some(process)) => {
+                    return Some((
+                        Kept::NotAnswering,
+                        format!(
+                            "{id} runs as process {} and adb does not list it as ready, and a \
+                             setting is put back through adb",
+                            process.pid
+                        ),
+                        None,
+                    ));
+                }
+                Err(why) => {
+                    return Some((
+                        Kept::RunningUnread,
+                        format!("whether {id} is running was not read: {why}"),
+                        Some(Cause::Host),
+                    ));
+                }
             }
             return Some((
                 Kept::NotRunning,
