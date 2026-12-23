@@ -35,7 +35,7 @@ const ASKS_BEFORE_EACH_REQUEST: [&str; 7] = [
 
 /// Ends after a few steps, or reaches no phone. Every process it starts
 /// against a phone is asked about first, see `smix_lease::reach`.
-const OVER_AFTER_ONE_QUESTION: [&str; 87] = [
+const OVER_AFTER_ONE_QUESTION: [&str; 88] = [
     "annotate",
     "authoring capture-tree",
     "authoring diff-tree",
@@ -58,6 +58,7 @@ const OVER_AFTER_ONE_QUESTION: [&str; 87] = [
     "hover",
     "lease acquire",
     "lease claim",
+    "lease clear",
     "lease history",
     "lease migrate",
     "lease prune",

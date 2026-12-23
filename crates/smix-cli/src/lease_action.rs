@@ -61,6 +61,20 @@ pub enum LeaseAction {
         #[arg(long)]
         holder: Option<String>,
     },
+    /// Take away what this machine has recorded for a device, when nothing it
+    /// names still runs, and print the row taken away.
+    ///
+    /// For a row no other command settles: of a phone that is gone, or of a
+    /// device nobody registered. Refused while the holder or anything the
+    /// row names is alive, naming it, and nothing gets past that. A record
+    /// that does not parse is kept under another name. Nothing is sent to
+    /// the device.
+    Clear {
+        /// The device whose row goes, by UDID, serial or registry alias; it
+        /// need not be registered.
+        #[arg(long)]
+        device: String,
+    },
     /// Take a scope: a group of devices one holder at a time, in the order
     /// they asked.
     ///

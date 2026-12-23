@@ -42,8 +42,11 @@ fn an_emulator_whose_ledger_does_not_read() -> Said {
     std::fs::write(&ledger, "{ not a ledger").expect("write");
     let says = format!(
         "the device ledger could not be read: lease ledger {} is malformed: key must be a \
-         string at line 1 column 3\nIt records what is still open on this device, so smix \
-         will not guess at it. Inspect the file, then delete it to start clean.",
+         string at line 1 column 3\nEvery smix on this machine reads this record, and it says \
+         what is still open on this device, so smix will not guess at it and will not remove \
+         it. Whether to set it aside is for the person at this machine to decide: if you are \
+         acting for them, ask them first. `smix lease clear --device {EMULATOR}` sets it \
+         aside and keeps the file under another name.",
         ledger.display()
     );
     Said {

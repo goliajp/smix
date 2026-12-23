@@ -56,6 +56,7 @@ pub(crate) fn of(cmd: &Cmd) -> Touches<'_> {
             crate::lease_action::LeaseAction::Status { .. }
             | crate::lease_action::LeaseAction::Claim { .. }
             | crate::lease_action::LeaseAction::Release { .. }
+            | crate::lease_action::LeaseAction::Clear { .. }
             | crate::lease_action::LeaseAction::Acquire(_)
             | crate::lease_action::LeaseAction::Renew { .. }
             | crate::lease_action::LeaseAction::Scope { .. }
@@ -390,6 +391,7 @@ mod tests {
         "sim resolve",
         "lease status",
         "lease claim",
+        "lease clear",
         "lease release",
         "status",
         "lease prune",
@@ -439,7 +441,7 @@ mod tests {
             RECORDS_ONLY.len(),
             "commands that only read records"
         );
-        assert_eq!(leaves.len(), 80, "leaf commands that take a device");
+        assert_eq!(leaves.len(), 81, "leaf commands that take a device");
     }
 
     #[test]

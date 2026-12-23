@@ -219,7 +219,10 @@ impl CheckoutLedgers {
     /// the same reason [`read`] gives: reported as "no ledger" it would
     /// read as agreement.
     pub fn read(&self, device_id: &str) -> Result<Option<Lease>, LeaseError> {
-        read(&LeaseDir(self.0.clone()), device_id)
+        read(&LeaseDir(self.0.clone()), device_id).map_err(|e| match e {
+            LeaseError::Malformed { path, detail } => LeaseError::MalformedRecord { path, detail },
+            e => e,
+        })
     }
 
     /// Where this book keeps one device's ledger, whether or not it is

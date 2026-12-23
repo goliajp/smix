@@ -20,7 +20,7 @@ pub(crate) enum Runs {
 
 /// The kind the registry has `id` under; for a device nobody registered,
 /// the kind of the tool that names devices that way, when one does.
-fn kind_known(registry: &SimRegistry, id: &str) -> Option<DeviceKind> {
+pub(crate) fn kind_known(registry: &SimRegistry, id: &str) -> Option<DeviceKind> {
     if let Some(recorded) = registry.lookup(id) {
         return Some(recorded.kind);
     }

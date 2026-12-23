@@ -45,6 +45,20 @@ pub(crate) enum Kept {
 }
 
 impl Kept {
+    /// Whether no cleanup will ever settle the row.
+    fn only_a_person_ends_it(self) -> bool {
+        match self {
+            Kept::Physical | Kept::KindUnknown => true,
+            Kept::HolderRunning
+            | Kept::NotRunning
+            | Kept::RunningUnread
+            | Kept::HolderUnread
+            | Kept::PutBackFailed
+            | Kept::ScopeProtected
+            | Kept::DryRun => false,
+        }
+    }
+
     /// Whether keeping the row for this reason fails the command, and for
     /// whom: nothing inside when no party is named. `judged` is the party
     /// of the error a failed read or put-back carries.
@@ -147,10 +161,16 @@ pub(crate) async fn restore_left_changed(dry_run: bool) -> Result<Restored, Stri
             failed.add(party);
             eprintln!("could not put back {id}'s settings: {why}");
         } else {
-            let said = format!(
+            let mut said = format!(
                 "left {id}'s settings as they are: {why}. {}",
                 before(&changes)
             );
+            if reason.only_a_person_ends_it() {
+                said.push_str(&format!(
+                    "; a person clears its row with `smix lease clear {}`",
+                    smix_lease::holder::device_flag(&id)
+                ));
+            }
             // with --json stdout is the object, which lists the row
             if crate::outcome::json() {
                 eprintln!("{said}");

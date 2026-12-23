@@ -291,10 +291,10 @@ mod tests {
             detail: "expected value".into(),
         };
         let why = error.to_string();
-        assert!(why.ends_with("start clean."), "{why}");
+        assert!(why.ends_with("under another name."), "{why}");
         let said = not_recorded("emulator-6562", &why);
         assert!(
-            said.ends_with("start clean. smix will not end that process by its pid"),
+            said.ends_with("under another name. smix will not end that process by its pid"),
             "{said}"
         );
         assert!(!said.contains(".."), "{said}");

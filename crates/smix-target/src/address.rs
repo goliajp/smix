@@ -64,8 +64,9 @@ pub enum TargetError {
     /// so which port its runner is on is unknown.
     #[error(
         "which port the runner on {device} is on could not be read from its ledger \
-         ({ledger}): {source}. Check it with `smix status --device {device}` or `cat {ledger}`, or pass \
-         --runner-port"
+         ({ledger}): {}. Check it with `smix status --device {device}` or `cat {ledger}`, or pass \
+         --runner-port",
+        source.to_string().trim_end_matches('.')
     )]
     PortUnreadable {
         /// The device as named.

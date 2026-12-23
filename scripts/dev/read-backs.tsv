@@ -98,6 +98,8 @@ crates/smix-cli/src/lease_cmd/read_back.rs	differs	D	smix	ReadValue::of(cleanup.
 crates/smix-cli/src/lease_cmd/read_back.rs	unread	R	-	-	Verified::unread(format!("the ledgers could not be read afterwards: {e}")),	-	the ledgers could not be read afterwards: {e}
 crates/smix-cli/src/lease_cmd/read_back.rs	differs	D	smix	ReadValue::of(serde_json::json!(still))	Verified::differs(	one-look	{} of the {} ledger(s) deleted are still listed
 crates/smix-cli/src/lease_cmd/read_back.rs	differs	D	smix	ReadValue::of(ended.into())	Verified::differs(	one-look	{ended} runner row(s) whose process has ended are still in a ledger they were deleted from
+crates/smix-cli/src/lease_cmd/read_back/cleared.rs	unread	R	-	-	Verified::unread(format!("the ledger could not be read afterwards: {e}")),	-	the ledger could not be read afterwards: {e}
+crates/smix-cli/src/lease_cmd/read_back/cleared.rs	differs	D	smix	ReadValue::of(true.into())	Verified::differs(	one-look	the ledger is there again after it was cleared
 crates/smix-cli/src/lease_cmd/read_back/migration.rs	unread	R	-	-	Verified::unread(format!("{id}'s ledger could not be read afterwards: {e}")),	-	{id}'s ledger could not be read afterwards: {e}
 crates/smix-cli/src/lease_cmd/read_back/migration.rs	unread	R	-	-	Verified::unread(format!("the registry could not be read afterwards: {e}")),	-	the registry could not be read afterwards: {e}
 crates/smix-cli/src/lease_cmd/read_back/migration.rs	differs	D	smix	ReadValue::of(n.into())	n => Verified::differs(	one-look	{n} of the {} thing(s) moved are not in this machine's books

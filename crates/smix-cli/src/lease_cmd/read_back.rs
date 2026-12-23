@@ -8,6 +8,8 @@ use smix_error::Cause;
 use smix_lease::Resource;
 use smix_runner_wire::{ReadOutcome, ReadValue};
 
+mod cleared;
+pub(super) use cleared::{cleared, set_aside};
 mod kept;
 use kept::Kept;
 mod migration;

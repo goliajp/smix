@@ -1346,6 +1346,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Changed
 
+- **A device ledger that does not parse is no longer said to be yours to
+  delete.** The error told its reader to inspect the file and delete it. It
+  says now that every smix on the machine reads it, that the person at the
+  machine decides, and that `smix lease clear` sets it aside.
 - **`smix_use` lets the device it was driving go before it takes another.** 26
   left the first device's runner up and its lease in this session's name. Now
   the runner is stopped when this session drove it, the structured result says
@@ -2160,6 +2164,11 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Added
 
+- **`smix lease clear --device <ID>` takes away a device's row that nothing
+  else settles**: of a phone that is gone, or of a device nobody registered.
+  It prints the row, sends the device nothing, and refuses while the holder
+  or a process the row names is alive. A ledger that does not parse is kept
+  under another name.
 - **`smix_session_state` says the bound device's `kind` and `platform`**
   beside its `udid` and `port`: `simulator` and `ios`, or `emulator` and
   `android`.

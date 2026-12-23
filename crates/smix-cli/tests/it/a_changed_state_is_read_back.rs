@@ -51,9 +51,9 @@ const HANDS_THROUGH: &str = "sim exec";
 
 #[test]
 fn the_table_names_every_command_that_changes_state_once() {
-    assert_eq!(ALL.len(), 73, "commands that change state");
+    assert_eq!(ALL.len(), 74, "commands that change state");
     let count = |want: fn(&Readback) -> bool| ALL.iter().filter(|r| want(&r.readback)).count();
-    assert_eq!(count(|r| matches!(r, Readback::Read)), 45, "read back");
+    assert_eq!(count(|r| matches!(r, Readback::Read)), 46, "read back");
     assert_eq!(
         count(|r| matches!(r, Readback::ReadAt(_))),
         6,
@@ -145,7 +145,7 @@ fn said_missing(rows: &[&Row]) -> String {
 fn every_command_that_changes_state_prints_through_the_one_result_type() {
     let missing = not_printing();
     assert!(missing.is_empty(), "{}", said_missing(&missing));
-    assert_eq!(ALL.len() - missing.len(), 73);
+    assert_eq!(ALL.len() - missing.len(), 74);
 }
 
 #[test]
@@ -209,7 +209,7 @@ fn the_commands_that_set_something_on_a_device_print_through_the_one_result_type
 /// The commands that change what this machine holds and are neither a
 /// `sim` command nor a touch: runners, capsules, recordings, leases, the
 /// teardowns, and the ones that only write a file.
-const HOST: [&str; 26] = [
+const HOST: [&str; 27] = [
     "annotate",
     "authoring capture-taps",
     "authoring capture-tree",
@@ -222,6 +222,7 @@ const HOST: [&str; 26] = [
     "down",
     "lease acquire",
     "lease claim",
+    "lease clear",
     "lease migrate",
     "lease prune",
     "lease reconcile",
@@ -244,7 +245,7 @@ fn the_host_family_prints_through_the_one_result_type() {
         .iter()
         .filter(|verb| ALL.iter().any(|row| row.verb == **verb))
         .count();
-    assert_eq!(listed, 26, "host commands in the table");
+    assert_eq!(listed, 27, "host commands in the table");
     // with the act family and `sim …`, every row of the table
     let neither = ALL
         .iter()

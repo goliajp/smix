@@ -18,7 +18,7 @@ mod me;
 mod unread;
 pub use caller::{Caller, answers_a_session, caller};
 pub use me::identify_self;
-pub use unread::UnreadDevice;
+pub use unread::{UnreadDevice, device_flag};
 
 /// What the process table said about a pid, apart from the judgement
 /// ("`ps` answered, so it is alive" was wrong: a `<defunct>` one answers).
@@ -278,7 +278,7 @@ impl HolderUnreadable {
              the holder is not the same as nobody holding the device, so nothing \
              was ended{take_over}. Check by hand: `{}`.",
             self.device,
-            self.why,
+            self.why.trim_end_matches('.'),
             check.join("`, `")
         )
     }

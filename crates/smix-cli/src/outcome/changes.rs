@@ -208,6 +208,7 @@ changes! {
     HOVER = Unread("hover", "no platform reports what is hovered");
     LEASE_ACQUIRE = Read("lease acquire");
     LEASE_CLAIM = Read("lease claim");
+    LEASE_CLEAR = Read("lease clear");
     LEASE_MIGRATE = Read("lease migrate");
     LEASE_PRUNE = Read("lease prune");
     LEASE_RECONCILE = Read("lease reconcile");

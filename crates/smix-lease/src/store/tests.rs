@@ -1,4 +1,4 @@
-use super::{LeaseDir, ProcIdentity, proc_row};
+use super::{CheckoutLedgers, LeaseDir, ProcIdentity, proc_row, read, set_aside};
 
 #[test]
 fn a_process_that_could_not_be_identified_has_no_row() {
@@ -62,5 +62,53 @@ fn an_entry_whose_name_cannot_be_read_is_an_error() {
     assert!(
         ids.is_err(),
         "expected Err for a name that is not UTF-8, got {ids:?}"
+    );
+}
+
+#[test]
+fn a_malformed_ledger_is_never_said_to_be_deleted() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let dir = LeaseDir::at(tmp.path());
+    let id = "R5CT0000FAKE";
+    std::fs::write(tmp.path().join(format!("{id}.json")), b"{ torn").expect("write");
+    let error = read(&dir, id).expect_err("it does not parse");
+    let said = error.to_string();
+    assert!(said.contains("Every smix on this machine"), "{said}");
+    assert!(!said.contains("delete"), "the sentence says delete: {said}");
+    let ask = said.find("ask them first").expect("whose decision it is");
+    let command = said
+        .find("`smix lease clear --device R5CT0000FAKE`")
+        .expect("the command");
+    assert!(ask < command, "{said}");
+
+    let refused = crate::holder::foreign_holder(&dir, id)
+        .expect_err("its holder is unknown")
+        .refusal("`runner down`");
+    assert!(
+        refused.contains("under another name. Not being"),
+        "{refused}"
+    );
+    assert!(!refused.contains(".."), "{refused}");
+
+    // neither of these is what `smix lease clear` takes away
+    std::fs::create_dir_all(tmp.path().join("owners")).expect("a directory");
+    let checkout = CheckoutLedgers::at(tmp.path()).read(id);
+    let said = checkout.expect_err("it does not parse").to_string();
+    assert!(!said.contains("lease clear"), "{said}");
+}
+
+#[test]
+fn a_ledger_set_aside_keeps_its_bytes_and_is_no_longer_listed() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let dir = LeaseDir::at(tmp.path());
+    let id = "R5CT0000FAKE";
+    std::fs::write(tmp.path().join(format!("{id}.json")), b"{ torn").expect("write");
+    let kept = set_aside(&dir, id).expect("renamed");
+    assert_eq!(std::fs::read(&kept).expect("kept"), b"{ torn");
+    assert!(dir.device_ids().expect("listed").is_empty());
+    assert!(matches!(read(&dir, id), Ok(None)));
+    assert!(
+        set_aside(&dir, id).is_err(),
+        "there is nothing to set aside"
     );
 }

@@ -452,7 +452,7 @@ mod tests {
         assert_eq!(none + part + silent, changes::ALL.len());
         // a command added or taken away changes this count; the integration
         // test every_changing_command_reads_back_or_says_why_not holds its read back
-        assert_eq!((none, part, silent), (17, 4, 52));
+        assert_eq!((none, part, silent), (17, 4, 53));
     }
 
     #[test]

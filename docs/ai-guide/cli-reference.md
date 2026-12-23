@@ -7,7 +7,7 @@
 > in [05 — CLI](05-cli.md); which device each works on is in the
 > [capability matrix](capability-matrix.md).
 
-There are 100 commands. A command that takes `--json` prints one object
+There are 101 commands. A command that takes `--json` prints one object
 with it; the others say why they do not on a line that starts `No --json:`.
 
 ## On every command
@@ -890,6 +890,21 @@ smix lease claim [OPTIONS] --device <DEVICE> --reason <REASON>
 |---|---|---|---|
 | `--device <DEVICE>` (required) | — | — | The device to take on, by UDID, serial or registry alias |
 | `--reason <REASON>` (required) | — | — | Why this device is taken on; written to the ledger and the log |
+| `--json` | — | — | Print one JSON object, `ok` among its fields, instead of text |
+
+### `smix lease clear`
+
+Take away what this machine has recorded for a device, when nothing it names still runs, and print the row taken away.
+
+For a row no other command settles: of a phone that is gone, or of a device nobody registered. Refused while the holder or anything the row names is alive, naming it, and nothing gets past that. A record that does not parse is kept under another name. Nothing is sent to the device.
+
+```text
+smix lease clear [OPTIONS] --device <DEVICE>
+```
+
+| Argument | Default | Environment | What it does |
+|---|---|---|---|
+| `--device <DEVICE>` (required) | — | — | The device whose row goes, by UDID, serial or registry alias; it need not be registered |
 | `--json` | — | — | Print one JSON object, `ok` among its fields, instead of text |
 
 ### `smix lease history`

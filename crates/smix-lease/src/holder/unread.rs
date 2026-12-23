@@ -51,14 +51,17 @@ impl UnreadDevice {
             Self::Id(id)
             | Self::BehindPort {
                 ledger: Some(id), ..
-            } if id.starts_with('-') => format!("smix status --device={}", typed(id)),
-            Self::Id(id)
-            | Self::BehindPort {
-                ledger: Some(id), ..
-            } => format!("smix status --device {}", typed(id)),
+            } => format!("smix status {}", device_flag(id)),
             Self::BehindPort { ledger: None, .. } => "smix status".to_string(),
         }
     }
+}
+
+/// `--device` with `id`, also for one that looks like an option.
+#[must_use]
+pub fn device_flag(id: &str) -> String {
+    let equals = if id.starts_with('-') { '=' } else { ' ' };
+    format!("--device{equals}{}", typed(id))
 }
 
 /// `word` as a shell takes it whole.

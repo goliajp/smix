@@ -31,10 +31,29 @@ pub enum LeaseError {
     /// The ledger is not readable as a lease.
     #[error(
         "lease ledger {path} is malformed: {detail}\n\
-         It records what is still open on this device, so smix will not \
-         guess at it. Inspect the file, then delete it to start clean."
+         Every smix on this machine reads this record, and it says what is \
+         still open on this device, so smix will not guess at it and will not \
+         remove it. Whether to set it aside is for the person at this machine \
+         to decide: if you are acting for them, ask them first. \
+         `smix lease clear {}` sets it aside and keeps the file under another \
+         name.",
+        device_of(path)
     )]
     Malformed {
+        /// Path involved.
+        path: String,
+        /// Parser detail.
+        detail: String,
+    },
+    /// A record kept beside the ledgers, or a checkout's old ledger, does not
+    /// parse: `smix lease clear` reaches neither.
+    #[error(
+        "the record {path} is malformed: {detail}\n\
+         smix will not guess at it and will not remove it. Whether to move it \
+         out of the way is for the person at this machine to decide: if you \
+         are acting for them, ask them first."
+    )]
+    MalformedRecord {
         /// Path involved.
         path: String,
         /// Parser detail.
@@ -58,6 +77,17 @@ pub enum LeaseError {
         /// Why the process table could not answer.
         why: String,
     },
+}
+
+/// The `--device` a ledger's path is about.
+fn device_of(path: &str) -> String {
+    match Path::new(path)
+        .file_stem()
+        .and_then(std::ffi::OsStr::to_str)
+    {
+        Some(id) => crate::holder::device_flag(id),
+        None => "--device <device>".into(),
+    }
 }
 
 fn io_err(path: &Path) -> impl FnOnce(std::io::Error) -> LeaseError + '_ {
@@ -325,6 +355,21 @@ pub fn remove(dir: &LeaseDir, device_id: &str) -> Result<(), LeaseError> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(e) => Err(io_err(&path)(e)),
     }
+}
+
+/// Take a ledger that does not parse out of the way, keeping the file: the
+/// next command finds nothing recorded, and a person can still read what was
+/// there. The path it has now.
+pub fn set_aside(dir: &LeaseDir, device_id: &str) -> Result<PathBuf, LeaseError> {
+    let path = lease_path(dir, device_id)?;
+    let at = chrono::Utc::now().format("%Y%m%dT%H%M%SZ");
+    let kept = dir.path().join(format!("{device_id}.json.malformed-{at}"));
+    if kept.exists() {
+        return Err(io_err(&kept)(std::io::ErrorKind::AlreadyExists.into()));
+    }
+    std::fs::rename(&path, &kept).map_err(io_err(&path))?;
+    crate::owners::forget(dir, device_id)?;
+    Ok(kept)
 }
 
 pub use crate::holder::{PsFacts, identify_self, is_running, redacted};

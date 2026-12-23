@@ -648,6 +648,7 @@ nothing, so there is nothing to read back`.
 | `lease renew` | the scope's file names this holder, its `lastSeen` is no earlier than the time this renewal wrote, and `until` is the one given when one was | as `lease acquire` |
 | `lease release` | `--scope`: the holder is neither the scope's holder nor in its queue. `--device`: the ledger holds no claim | `--scope`: `after.holder`, `after.queued`. `--device`: `after.claimed` |
 | `lease claim` | the ledger holds a claim with the reason given. For a device smix booted no claim is written (it is answered for already): `verified: false` saying so | `after.claimed`, `after.reason` |
+| `lease clear` | the device has no ledger any more; one set aside is also there under its new name. With nothing recorded it says so and is verified | `after.id`, `after.recorded`; `device` is `null` where nothing says what kind of device the ID is; beside the result's own fields, `removed`: the ledger as it was in the file, else `null`, and `setAside`: the new path of one that did not parse, else `null` |
 | `lease reconcile` | the ledger, judged again, is free or adoptable: nothing is owed, nobody holds the device, and what is left is for the next command to take (a runner left serving, and what serves it). False when closes are still owed and when a live process holds the device. A verified result lists in `kept` each row the ledger still has, in its order, as `{ device, kind, pid, port, startedAtMs, why }`: `kind` as the ledger spells it; `pid` the process the row names while it is still that process, else `null`; `port` the port of this machine the row holds, else `null`; `startedAtMs` what that runner's `/health` says of its start (`null` for a runner whose process ended, whose port another device's ledger also records, or that does not say, and for every other kind); `why` one of `a runner left serving, for the next command to adopt`, `serves the runner that was left`, `a record of the device's state, not something to close`. A free ledger with no rows has `kept: []`; a result that is not verified has no `kept` | `after.ledger`: `free`, `adoptable`, `held` or `abandoned`; `after.owed`: how many closes are still owed; `kept` |
 | `lease prune` | none of the ledgers deleted is listed again, and no ended runner row is left in a ledger rows were deleted from | `after.removed`, `after.stillThere` |
 | `lease migrate` | every ledger moved and every device recorded can be read again from this machine's books. A registry that cannot be read is false with `the registry could not be read afterwards: …` | `after.ledgers`, `after.devices`: the ones found; beside the result's own fields, also with `--dry-run`, `optInsNotCarried` and `refusalsNotCarried` (see *Physical devices*) |
@@ -2177,7 +2178,11 @@ it names — `runner up`, `runner down`, `runner cycle`, `smix down` and
 `capsule down` stop without ending anything, and say which device, why, and
 how to look for yourself. `--take-over` does not get past this: it replaces
 a holder smix has read and can name, and an unreadable one is neither
-somebody nor nobody. Check by hand, then fix or remove the ledger:
+somebody nor nobody. Check by hand. When a ledger does not parse and nothing
+runs on the device any more, the person at the machine can set it aside with
+`smix lease clear --device <ID>`, which keeps the file under another name; an
+agent acting for them asks first, since every smix on the machine reads that
+file:
 
 ```
 $ smix runner down --device emulator-5554 --platform android --take-over
@@ -2729,6 +2734,7 @@ smix lease status --device <DEVICE> --json  # {device, path, lease, heldBy}: the
 smix status --device <DEVICE> --json   # who answers for it, in `owner`: "smix", "claim", "scope" or null
 smix lease claim --device <DEVICE> --reason "<why>"   # answer for one this machine did not boot; the reason is kept in the ledger and the fence log
 smix lease release --device <DEVICE>    # give that up again
+smix lease clear --device <ID>          # take away the row of a device no other command settles, registered or not (see below)
 smix lease acquire --scope <S> --holder <H> --wait   # take a shared group of devices in turn (see below)
 smix lease reconcile --device <DEVICE>  # close what an abandoned session left open
 smix lease prune               # drop ledgers that no longer describe anything, and runner rows whose process has ended
@@ -2744,6 +2750,17 @@ after the command that started it has exited, which is the normal state
 once `smix runner up` returns.
 When the device's scope does not authorize the caller, `reconcile` reports
 the scope refusal and exits 7.
+
+`lease clear` is for a person, and for the row `reconcile`, `prune` and
+`cleanup` leave: of a phone that is gone or was unregistered, or of a ledger
+that does not parse. It sends nothing to the device and prints the row it takes
+away (`removed` with `--json`). It exits 7 and changes nothing while the holder
+or any process the row names is alive, naming each, or while a scope keeps the
+caller off the device; it exits 1 while a simulator or emulator the row says
+smix booted is on. No option gets past that. A ledger that does not parse is
+renamed to `<ID>.json.malformed-<time>` in the same directory (`setAside` with
+`--json`), whoever held it: what runs there cannot be read from it, so look with
+`smix status` first.
 
 Two things it will not do, both deliberate:
 

@@ -89,9 +89,10 @@ fn lease_cause(e: &LeaseError) -> Cause {
     match e {
         // a file of this machine's that cannot be read or written, or its
         // process table that did not answer
-        LeaseError::Io { .. } | LeaseError::Malformed { .. } | LeaseError::Unverifiable { .. } => {
-            Cause::Host
-        }
+        LeaseError::Io { .. }
+        | LeaseError::Malformed { .. }
+        | LeaseError::MalformedRecord { .. }
+        | LeaseError::Unverifiable { .. } => Cause::Host,
         // the device the caller named has an id no file can be named by
         LeaseError::BadDeviceId { .. } => Cause::Flow,
     }

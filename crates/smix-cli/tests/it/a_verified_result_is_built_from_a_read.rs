@@ -23,7 +23,7 @@ const BUILT_IN: &str = "outcome/verified.rs";
 /// the process is gone. The one in `lease_cmd/read_back.rs` for a ledger
 /// that is free or adoptable is handed the judgement of the facts read
 /// from the ledger after the reconcile.
-const CALLS: usize = 67;
+const CALLS: usize = 68;
 
 /// The three lock checks and one orientation check, the scope lease and
 /// runner checks, the runner test, and both arms of the split-result test

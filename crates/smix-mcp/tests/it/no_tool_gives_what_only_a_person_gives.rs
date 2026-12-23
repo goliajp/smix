@@ -29,6 +29,8 @@ fn the_server_s_source_gives_no_opt_in_and_takes_no_device_over() {
         "SimRegistry::register",
         ".register(",
         "takeOver",
+        "set_aside",
+        "store::remove",
     ] {
         assert_eq!(code.matches(gives).count(), 0, "{gives}");
     }
@@ -53,9 +55,21 @@ fn no_tool_and_no_argument_is_for_a_person_s_consent() {
     let mut arguments = 0;
     for tool in &listed {
         let name = tool["name"].as_str().expect("a name");
-        for word in ["allow", "revoke", "register", "opt_in", "take_over"] {
+        for word in [
+            "allow",
+            "revoke",
+            "register",
+            "opt_in",
+            "take_over",
+            "set_aside",
+        ] {
             assert!(!name.contains(word), "{name}");
         }
+        // an app's data is what this one clears, not a device's record
+        assert!(
+            !name.contains("clear") || name == "smix_clear_app_data",
+            "{name}"
+        );
         let Some(given) = tool["inputSchema"]["properties"].as_object() else {
             continue;
         };
@@ -127,6 +141,11 @@ fn a_tool_refused_for_a_ledger_that_does_not_read_is_told_no_way_around_it() {
     let said = reply["error"]["message"].as_str().unwrap_or_default();
     assert!(said.contains("cannot tell who holds"), "{reply}");
     assert!(!said.contains("take-over"), "{said}");
+    // no tool clears a record: what is left to this caller is asking
+    assert!(!said.contains("delete"), "{said}");
+    let ask = said.find("ask them first").expect("whose decision it is");
+    let command = said.find("smix lease clear").expect("the command");
+    assert!(ask < command, "{said}");
 }
 
 /// Registering a phone is its owner's answer to being driven. The refusal

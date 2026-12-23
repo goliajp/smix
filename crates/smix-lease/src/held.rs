@@ -158,14 +158,14 @@ fn read(path: &Path) -> Result<Option<HeldSettings>, LeaseError> {
     };
     serde_json::from_slice(&bytes)
         .map(Some)
-        .map_err(|e| LeaseError::Malformed {
+        .map_err(|e| LeaseError::MalformedRecord {
             path: path.display().to_string(),
             detail: e.to_string(),
         })
 }
 
 fn write(path: &Path, record: &HeldSettings) -> Result<(), LeaseError> {
-    let json = serde_json::to_vec_pretty(record).map_err(|e| LeaseError::Malformed {
+    let json = serde_json::to_vec_pretty(record).map_err(|e| LeaseError::MalformedRecord {
         path: path.display().to_string(),
         detail: e.to_string(),
     })?;

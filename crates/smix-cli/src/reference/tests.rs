@@ -62,7 +62,7 @@ fn every_leaf_command_has_one_section_with_its_arguments() {
     let leaves = leaves(&cli);
     assert_eq!(
         leaves.len() - crate::outcome::NO_JSON.len(),
-        96,
+        97,
         "commands that take --json"
     );
     let page = commands::page(&cli);
@@ -92,7 +92,7 @@ fn every_leaf_command_has_one_section_with_its_arguments() {
             arguments += 1;
         }
     }
-    assert_eq!(arguments, 481);
+    assert_eq!(arguments, 483);
 }
 
 #[test]
