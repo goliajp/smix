@@ -14,7 +14,7 @@ impl SmixMcpService {
     /// A tool is about to run against the bound device: note it, and keep
     /// the ledger's heartbeat within a minute of it.
     pub(crate) fn note_command(&self, app: &App, udid: &str) {
-        self.activity.touch();
+        self.activity.drove();
         if !app.holds_device_lease() || !self.activity.beat_due() {
             return;
         }
@@ -90,10 +90,15 @@ pub(crate) async fn watch(service: SmixMcpService, limit: Duration) {
         let Some(bound) = service.session.current() else {
             continue;
         };
-        let held = app
+        // driving an iOS device that SMIX_UDID named takes no lease, so what
+        // says that its runner is this session's to stop is a tool's use of it
+        let ours = match release_route(bound.kind) {
+            Route::Apple => service.activity.driven(),
+            Route::Android => false,
+        } || app
             .as_ref()
             .is_some_and(|app| smix_mcp::device_hold::holds(app, &bound.udid));
-        if !held {
+        if !ours {
             let why = smix_mcp::idle::unbound_note(&bound.udid, idle);
             eprintln!("{why}");
             service.session.let_go(why);

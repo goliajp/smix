@@ -88,14 +88,18 @@ app; an emulator it does not boot (see [On Android](#on-android)). `bundleId`
 is required. Until a `smix_use` has succeeded, every other tool answers that no
 device is bound and names `smix_use`.
 
-While a session drives a device it holds the device's lease, and a `smix run`
-against that device is refused (exit 7) naming the server. A session that has
+`smix_use` takes the device's lease, and on Android so does the first tool for
+a device `SMIX_UDID` named. While the session holds it, a `smix run` against
+that device is refused (exit 7) naming the server. On iOS a session that
+`SMIX_UDID` bound holds no lease, unless `smix_clear_app_data` took it. A session that has
 had no command for 30 minutes gives the device back by itself — runner down,
 lease released, as `smix_release` does — and its next tool call says so and
 names `smix_use`. If the runner does not stop, the device stays bound and the
-server tries again after as long. A device whose lease the session does not
-hold, one that `SMIX_UDID` named and no tool drove for example, is only
-unbound: the device and its runner stay as they are. `SMIX_MCP_IDLE_RELEASE` sets the limit:
+server tries again after as long. An Android device whose lease the
+session does not hold is only unbound: the device and its runner stay as they
+are. So is an iOS device whose lease it does not hold and that no tool has
+driven since it was bound; one that `SMIX_UDID` named and a tool drove is given
+back. `SMIX_MCP_IDLE_RELEASE` sets the limit:
 `45m`, `2h`, `90s`, or `off` to keep the device for as long as the server runs.
 
 ## On another machine

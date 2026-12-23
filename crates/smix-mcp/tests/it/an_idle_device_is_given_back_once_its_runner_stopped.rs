@@ -8,7 +8,10 @@ use super::a_release_ends_the_bound_device_s_runner::StandIn;
 use super::an_android_device_of_another_session_is_not_taken::{
     OURS, adb, brought_up, machine, serve_idling,
 };
+use super::bound_runner::a_closed_port;
+use super::server::Server;
 use serde_json::json;
+use smix_lease::store::LeaseDir;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -144,5 +147,66 @@ fn a_bring_up_is_not_ended_by_an_idle_release_and_the_session_still_answers() {
     assert!(
         !during.contains("force-stop"),
         "ended while it came up: {asked}"
+    );
+}
+
+const SIM: &str = "00000000-0000-4000-8000-0000000006C1";
+
+/// A server that `SMIX_UDID` bound to a simulator, whose runner somebody
+/// brought up before. No tool takes the lease of such a device.
+fn on_a_simulator(machine: &Path, limit: &str) -> (Server, StandIn, LeaseDir) {
+    let row = json!({"deviceName": "idle", "kind": "simulator", "udid": SIM,
+        "runtime": "", "deviceType": ""});
+    smix_simctl::registry::SimRegistry::register(
+        &machine.join("devices"),
+        "idle",
+        serde_json::from_value(row).expect("a registry row"),
+    )
+    .expect("register in the test's machine directory");
+    let port = a_closed_port();
+    let runner = StandIn::called("xcodebuild", machine);
+    let leases = LeaseDir::at(machine.join("leases"));
+    let row = smix_lease::Resource::Runner {
+        port,
+        proc: runner.proc.clone(),
+        bundle: None,
+        log: None,
+    };
+    smix_lease::store::add_resource(&leases, SIM, row).expect("record the runner");
+    let server = serve_idling(machine, Some(SIM), port, limit);
+    (server, runner, leases)
+}
+
+#[test]
+fn an_idle_simulator_the_tools_drove_is_given_back() {
+    let machine = tempfile::tempdir().expect("test machine directory");
+    let (mut server, runner, leases) = on_a_simulator(machine.path(), "2s");
+    tool(&mut server, 2, "smix_tree", json!({}));
+    let said = once(machine.path(), "stderr", "with no command");
+    assert!(
+        said.contains(&format!("{SIM} was given back after")),
+        "{said}"
+    );
+    assert!(!runner.runs(), "its runner still runs");
+    let left = smix_lease::store::read(&leases, SIM).expect("reads");
+    assert_eq!(left, None);
+}
+
+#[test]
+fn an_idle_simulator_no_tool_drove_is_only_unbound() {
+    let machine = tempfile::tempdir().expect("test machine directory");
+    let (mut server, runner, leases) = on_a_simulator(machine.path(), "1s");
+    let before = smix_lease::store::read(&leases, SIM).expect("reads");
+    once(machine.path(), "stderr", "with no command");
+    let (reply, _) = tool(&mut server, 2, "smix_tree", json!({}));
+    let why = reply["error"]["message"].as_str().unwrap_or_default();
+    assert!(
+        why.starts_with(&format!("{SIM} was unbound after")),
+        "{reply}"
+    );
+    assert!(runner.runs());
+    assert_eq!(
+        smix_lease::store::read(&leases, SIM).expect("reads"),
+        before
     );
 }

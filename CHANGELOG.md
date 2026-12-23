@@ -1321,9 +1321,11 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `smix_session_state` said nothing was bound and a second `smix_release` had
   nothing to release. The device now stays bound and the error says what may
   still be there; an idle release that failed is tried again after as long.
-- **An idle device the session does not hold is only unbound.** The MCP
-  server stopped the runner of a device `SMIX_UDID` named even when no tool
-  had driven it and somebody else had started that runner.
+- **An idle device that is not the session's to give back is only unbound.**
+  The MCP server stopped the runner of a device `SMIX_UDID` named even when no
+  tool had driven it and somebody else had started that runner. An Android
+  device is given back when the session holds its lease; an iOS one also when a
+  tool has driven it since it was bound.
 - **`smix_use` says what to run for a device it does not drive.** An
   unregistered phone, an iPhone, and an alias whose emulator is not up each
   have their own sentence.

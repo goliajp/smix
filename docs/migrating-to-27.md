@@ -1990,6 +1990,11 @@ devices it could read, and a second text says which list is missing.
 A `smix_release` whose runner did not stop left nothing bound in 26. The device
 now stays bound: call `smix_release` again.
 
+A session with no command for `SMIX_MCP_IDLE_RELEASE` stopped the runner of its
+device whatever had been done with it. A device `SMIX_UDID` named that no tool
+has driven since is now only unbound, and its runner goes on: stop it with
+`smix runner down`.
+
 Eight MCP selector tools now honour a caller's `timeoutMs`.
 `smix_find` refuses it by name and tells callers to use
 `smix_assert_visible` to wait. See [the lookup table](ai-guide/11-mcp.md#target-lookup-with-timeoutms)
