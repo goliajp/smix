@@ -172,20 +172,32 @@ fn change_record(
 
 /// This process is about to end the runner `was` on `udid` and start it
 /// again: a capsule whose record names `was` names what this process starts
-/// there from now on, see [`started`]; any other no longer does.
+/// there until it is [`restarted`], see [`started`].
 ///
 /// # Errors
 ///
 /// The record is there and was not read or written.
 pub(crate) fn restarting(leases: &LeaseDir, udid: &str, was: &ProcIdentity) -> Result<(), String> {
     let me = smix_lease::store::identify_self();
-    let is = |named: Option<ProcIdentity>, of| named.is_some_and(|named| same_process(&named, of));
     change_record(leases, udid, |record| {
-        if is(named(record, RUNNER)?, was) {
+        let its = named(record, RUNNER)?.is_some_and(|runner| same_process(&runner, was));
+        if its {
             record.insert(RESTARTED_BY.into(), serde_json::to_value(&me)?);
-            return Ok(true);
         }
-        let mine = is(named(record, RESTARTED_BY)?, &me);
+        Ok(its)
+    })
+}
+
+/// This process is done restarting the runner on `udid`: one it starts there
+/// later is not the capsule's.
+///
+/// # Errors
+///
+/// As [`restarting`].
+pub(crate) fn restarted(leases: &LeaseDir, udid: &str) -> Result<(), String> {
+    let me = smix_lease::store::identify_self();
+    change_record(leases, udid, |record| {
+        let mine = named(record, RESTARTED_BY)?.is_some_and(|by| same_process(&by, &me));
         if mine {
             record.remove(RESTARTED_BY);
         }
@@ -288,9 +300,9 @@ mod tests {
         started(&leases, "U", &other).expect("its second attempt");
         assert_eq!(named()["runner"]["pid"], 9);
         assert_eq!(named()["udid"], "U");
-        // the capsule's has gone and this process restarts another's
-        restarting(&leases, "U", &now).expect("not the capsule's");
-        started(&leases, "U", &now).expect("nor what comes of it");
+        // the restart is over, and this process brings up one of its own
+        restarted(&leases, "U").expect("done");
+        started(&leases, "U", &now).expect("not the capsule's");
         assert_eq!(named()["runner"]["pid"], 9);
         write(serde_json::json!({ "runner": was, "restarted_by": other }));
         started(&leases, "U", &now).expect("another process restarts it");

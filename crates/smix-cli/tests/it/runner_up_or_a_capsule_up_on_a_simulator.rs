@@ -148,6 +148,18 @@ fn capsule_up_boots_the_simulator_starts_its_runner_and_records_the_capsule() {
         APP,
         "--no-capture",
     ];
+    // one whose process is not found is not guessed at
+    let b = bring_up("capsule-up-no-process", &line);
+    booted_and_started(&b);
+    let said = text(&b.out);
+    assert!(
+        said.contains(&format!("the process of {SIMULATOR} was not found")),
+        "{said}"
+    );
+    let file = super::a_runner_or_a_capsule_changed_is_read_back::capsule_file(&b.host);
+    let capsule = std::fs::read_to_string(&file).expect("a capsule recorded for the simulator");
+    assert!(capsule.contains("\"booted\": null"), "{capsule}");
+
     // the process a simulator that is on runs under, as the table shows it
     let mut simulator = std::process::Command::new("/bin/sh")
         .arg0("launchd_sim")

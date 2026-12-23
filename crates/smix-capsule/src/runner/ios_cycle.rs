@@ -194,29 +194,37 @@ pub(crate) fn cycle_recorded(
                      so `smix capsule down` will refuse it: {why}"
                 );
             }
-            down_launcher(leases, &udid, &runner.proc).map_err(CycleError::Down)?;
-            up_admitted(
-                attempter,
-                leases,
-                root,
-                &udid,
-                cycle_port,
-                bundle.as_deref(),
-                runner_project,
-                UpOptions {
-                    supervise: sidecar,
-                    ..Default::default()
-                },
-                build.target(),
-            )
-            .map(Cycled::Restarted)
-            .map_err(|up| CycleError::Left {
-                error: Box::new(CycleError::Up(up)),
-                left: crate::left::Left::PreviousRunnerStopped {
-                    udid: udid.clone(),
-                    port: cycle_port,
-                },
-            })
+            let up = down_launcher(leases, &udid, &runner.proc).map(|_| {
+                up_admitted(
+                    attempter,
+                    leases,
+                    root,
+                    &udid,
+                    cycle_port,
+                    bundle.as_deref(),
+                    runner_project,
+                    UpOptions {
+                        supervise: sidecar,
+                        ..Default::default()
+                    },
+                    build.target(),
+                )
+            });
+            if let Err(why) = crate::capsule_runner::restarted(leases, &udid) {
+                eprintln!(
+                    "warning: the capsule recorded on {udid} still names this process as the one \
+                     that restarts its runner: {why}"
+                );
+            }
+            up.map_err(CycleError::Down)?
+                .map(Cycled::Restarted)
+                .map_err(|up| CycleError::Left {
+                    error: Box::new(CycleError::Up(up)),
+                    left: crate::left::Left::PreviousRunnerStopped {
+                        udid: udid.clone(),
+                        port: cycle_port,
+                    },
+                })
         }
     }
 }

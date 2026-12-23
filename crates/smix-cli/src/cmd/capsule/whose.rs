@@ -83,7 +83,9 @@ fn step_cause(step: &Step) -> Cause {
     match step {
         // every failure of the iOS runner's teardown is a process, a
         // ledger or a port of this machine: nothing in it asks the device
-        Step::Runner(_) | Step::Ledger(_) | Step::ShutdownRefused(_) => Cause::Host,
+        Step::Runner(_) | Step::Ledger(_) | Step::BootUnread(_) | Step::ShutdownRefused(_) => {
+            Cause::Host
+        }
         Step::Capture(e) => capture_cause(e),
         Step::Shutdown(e) => crate::error::simctl_cause(e),
     }
@@ -173,6 +175,7 @@ mod tests {
                 Cause::Host,
             ),
             (one(Step::Ledger("not JSON".into())), Cause::Host),
+            (one(Step::BootUnread("no table".into())), Cause::Host),
             (
                 one(Step::Capture(CaptureError::Scheme("ftp://a".into()))),
                 Cause::Flow,
@@ -217,7 +220,7 @@ mod tests {
             assert_eq!(judged.to_string(), said);
             read += 1;
         }
-        assert_eq!(read, 13);
+        assert_eq!(read, 14);
         let both = steps(vec![Step::Runner("left".into()), status()]);
         assert_eq!(
             both.to_string(),

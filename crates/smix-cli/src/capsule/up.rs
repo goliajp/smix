@@ -26,9 +26,19 @@ pub(crate) async fn up(opts: UpOptions<'_>) -> Result<(), CapsuleUpError> {
         });
     }
     let leases = smix_capsule::runner::machine_leases().map_err(CapsuleUpError::RunnerUnread)?;
-    let goes_on = no_other_runner(&leases, &records, opts.udid)?;
+    no_other_runner(&leases, &records, opts.udid)?;
     let mut booted_here = false;
-    let mut booted = None;
+    // a boot an earlier `up` made is the capsule's for as long as it is on
+    let mut booted = records.read(opts.udid).map_or_else(
+        |why| {
+            eprintln!(
+                "warning: an earlier capsule's record is written over, and `smix capsule down` \
+                 will leave the simulator on if that one turned it on: {why}"
+            );
+            None
+        },
+        |before| before.and_then(|c| c.booted),
+    );
     let simctl = smix_simctl::SimctlClient::new();
     let devices = simctl
         .list_devices()
@@ -97,14 +107,14 @@ pub(crate) async fn up(opts: UpOptions<'_>) -> Result<(), CapsuleUpError> {
     let brought = match (runner, another_s) {
         (_, Some(other)) => Err(Stopped::Overtaken(other)),
         (Err(error), None) => Err(Stopped::BringUp(error)),
-        // one that answered already was left as it was, and is not this
-        // capsule's unless the capsule goes on
-        (Ok(None), None) if goes_on.is_none() => no_other_runner(&leases, &records, opts.udid)
-            .map(|_| None)
+        (Ok(Some(started)), None) => Ok(Some(started)),
+        // one that answered already was left as it was: this capsule's, or
+        // somebody else's
+        (Ok(None), None) => no_other_runner(&leases, &records, opts.udid)
+            .map(|goes_on| goes_on.and_then(|c| c.runner))
             .map_err(Stopped::Overtaken),
-        (Ok(started), None) => Ok(started),
     };
-    let started = brought.map_err(|stopped| {
+    let runner = brought.map_err(|stopped| {
         // a capture that started and gave no token is still running
         let unstopped = capture_started && rollback_token.is_none();
         let rollback = rollback_token.and_then(|token| {
@@ -141,21 +151,7 @@ pub(crate) async fn up(opts: UpOptions<'_>) -> Result<(), CapsuleUpError> {
     })?;
 
     // 6. Record the capsule. The process this command started is its runner,
-    // whichever the ledger names by now; one it found is the ledger's.
-    let runner = started.or_else(|| {
-        let live = capsule_runner::live_runner(&leases, opts.udid).unwrap_or_else(|why| {
-            eprintln!("warning: the capsule's record names no runner: {why}");
-            None
-        });
-        live.map(|live| live.proc)
-    });
-    let booted = if booted_here {
-        booted
-    } else {
-        // a boot an earlier `up` made is the capsule's for as long as it is on
-        let before = records.read(opts.udid).map_err(CapsuleUpError::Record)?;
-        before.and_then(|c| c.booted)
-    };
+    // whichever the ledger names by now.
     let state = CapsuleState {
         mode,
         udid: opts.udid.to_string(),
