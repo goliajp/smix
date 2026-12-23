@@ -143,10 +143,11 @@ pub(crate) async fn budget(args: BudgetArgs) -> Result<(), CliError> {
             r.id,
             r.class.name(),
             r.class.weight(),
-            r.owner.as_deref().map_or_else(
-                || " — no owner: booted without --owner or SMIX_OWNER".to_string(),
-                |o| format!(" — {o}")
-            )
+            match r.owner.as_deref() {
+                _ if !r.serial_known => format!(" — {}", smix_capsule::budget::NO_SERIAL),
+                Some(o) => format!(" — {o}"),
+                None => " — no owner: booted without --owner or SMIX_OWNER".to_string(),
+            }
         );
     }
     if let Some(only) = &only {
@@ -198,6 +199,7 @@ fn room_for(
         }
         up.push(Running {
             id: format!("the {} to be booted", c.name()),
+            serial_known: true,
             avd: None,
             class: *c,
             owner: None,
@@ -219,6 +221,7 @@ mod tests {
     fn on(class: Class) -> Running {
         Running {
             id: "other".into(),
+            serial_known: true,
             avd: None,
             class,
             owner: Some("someone".into()),

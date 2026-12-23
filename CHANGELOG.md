@@ -6,6 +6,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Breaking
 
+- **`smix_capsule::budget::Running` has a field more, `serial_known`.** It is
+  false for an emulator whose command line names no port; its `id` is then
+  `avd:<name>`. Code that builds a `Running` sets it.
 - **`smix run` drives no iPhone that is not registered.** 26 drove one when a
   runner answered on its port. The run ends with exit 1 and `NOT_REGISTERED`
   before its first request. Register the phone once with `smix sim register
@@ -2587,6 +2590,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Fixed
 
+- **An Android emulator started by hand without `-port` counts in the device
+  budget.** It held its memory and was left out, so a boot could be let in
+  beside it that had no room. `smix sim budget` lists it as `avd:<name>` and
+  says that nothing tells who owns it.
 - **A command that is running reaches no phone whose registration was
   removed.** `smix run`, `runner forward`, `runner supervise` and `sim log
   --follow` asked the registry once, when they began. They now ask while they

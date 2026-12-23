@@ -86,6 +86,7 @@ pub(super) fn booted(host: &smix_target::Host) -> Result<Vec<Running>, &DeviceCo
         .map(|d| Running {
             class: Class::of_device_type(&d.device_type_identifier),
             id: d.udid.clone(),
+            serial_known: true,
             avd: None,
             owner: None,
             since: None,
@@ -103,10 +104,12 @@ pub(super) fn emulators(home: Option<&std::path::Path>) -> (Vec<Running>, Vec<No
                 serial: emulator.serial(),
                 avd: emulator.avd,
             });
-        } else if let Some(id) = emulator.serial() {
+        } else {
+            let serial = emulator.serial();
             out.push(Running {
                 class: avd_class(&emulator.avd),
-                id,
+                serial_known: serial.is_some(),
+                id: serial.unwrap_or_else(|| format!("avd:{}", emulator.avd)),
                 avd: Some(emulator.avd),
                 owner: None,
                 since: None,
@@ -119,7 +122,7 @@ pub(super) fn emulators(home: Option<&std::path::Path>) -> (Vec<Running>, Vec<No
 /// `out` with each device's owner and since when, as the ledgers say.
 pub(super) fn with_ledgers(mut out: Vec<Running>) -> Vec<Running> {
     if let Ok(leases) = crate::runner::machine_leases() {
-        for r in &mut out {
+        for r in out.iter_mut().filter(|r| r.serial_known) {
             r.owner = match smix_lease::owners::read(&leases, &r.id) {
                 Ok(o) => o.names().first().map(|n| (*n).to_string()),
                 Err(e) => Some(format!("unreadable ({e})")),

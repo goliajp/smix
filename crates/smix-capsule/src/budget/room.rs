@@ -120,6 +120,7 @@ mod tests {
     fn up(id: &str, class: Class) -> Running {
         Running {
             id: id.into(),
+            serial_known: true,
             avd: None,
             class,
             owner: None,

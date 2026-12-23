@@ -119,11 +119,17 @@ impl Class {
     }
 }
 
+/// Why nothing says who owns an emulator whose serial is not known.
+pub const NO_SERIAL: &str = "started by hand without -port: no serial, so no ledger row";
+
 /// A device that is running.
 #[derive(Debug, Clone)]
 pub struct Running {
-    /// UDID or emulator serial.
+    /// UDID or emulator serial; `avd:<name>` where no serial is known.
     pub id: String,
+    /// False for an emulator whose command line names no port: `id` is then
+    /// words for a person, nothing the ledgers or adb know.
+    pub serial_known: bool,
     /// Android virtual device name, when available.
     pub avd: Option<String>,
     /// Device memory class.
@@ -164,6 +170,9 @@ pub enum Verdict {
 }
 
 fn describe(r: &Running) -> String {
+    if !r.serial_known {
+        return format!("{} {} ({NO_SERIAL})", r.class.name(), r.id);
+    }
     format!(
         "{} {} (owner {}, since {})",
         r.class.name(),
@@ -261,6 +270,7 @@ mod tests {
     fn run(id: &str, class: Class, owner: &str) -> Running {
         Running {
             id: id.into(),
+            serial_known: true,
             avd: None,
             class,
             owner: Some(owner.into()),
