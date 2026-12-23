@@ -249,7 +249,7 @@ impl SelectorParams {
         if let Some(ocr) = &self.ocr_text {
             return Ok(Selector::OcrText {
                 ocr_text: ocr.clone(),
-                // Empty means the recogniser decides for itself.
+                // empty is read as English on iOS
                 locales: self.locales.clone().unwrap_or_default(),
                 modifiers: Modifiers::default(),
             });

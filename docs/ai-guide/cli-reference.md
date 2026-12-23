@@ -1339,7 +1339,7 @@ smix find [OPTIONS] [SELECTOR]
 | Argument | Default | Environment | What it does |
 |---|---|---|---|
 | `<SELECTOR>` | — | — | Which element to look for, in `<kind>:<value>` shorthand |
-| `--ocr-locale <OCR_LOCALE>` | — | — | Which language to read an `ocrText:` selector in — `zh-Hans`, `ja`, `en`. Repeatable, best first. Left out, the recogniser works out the language itself; naming the wrong one does not fail, it misreads |
+| `--ocr-locale <OCR_LOCALE>` | — | — | Which language to read an `ocrText:` selector in — `zh-Hans`, `ja`, `en`. Repeatable, best first. Left out, iOS reads the text as English; read in the wrong language it is misread, not refused. Android reads Latin script whatever is named, and refuses a language written in another script |
 | `--runner-port <PORT>` | — | `SMIX_RUNNER_PORT` | Runner port; unset: SMIX_RUNNER_PORT, the runner smix brought up on --device, its registered runnerPort, 22087 (iOS) / 28080 (Android) |
 | `--device <DEVICE>` | — | — | Device UDID, or an alias / deviceName in the workspace's `.smix` registry. It finds the runner port that device is registered on, and — where a verb behaves differently by platform (fill, find, tap and the rest of the act surface) — reads the driver from the device's registered kind, so an Android device is driven through its own runner, not simctl |
 | `--platform <PLATFORM>` | — | — | Which platform the device is, for a device this machine has not registered. A registered device's own kind is read otherwise<br>One of `ios`, `android` |
@@ -1357,7 +1357,7 @@ smix wait-for [OPTIONS] <SELECTOR>
 |---|---|---|---|
 | `<SELECTOR>` (required) | — | — | Which element to wait for, in `<kind>:<value>` shorthand |
 | `--timeout-ms <TIMEOUT_MS>` | `5000` | — | How long to wait, in milliseconds |
-| `--ocr-locale <OCR_LOCALE>` | — | — | Which language to read an `ocrText:` selector in — `zh-Hans`, `ja`, `en`. Repeatable, best first. Left out, the recogniser works out the language itself; naming the wrong one does not fail, it misreads |
+| `--ocr-locale <OCR_LOCALE>` | — | — | Which language to read an `ocrText:` selector in — `zh-Hans`, `ja`, `en`. Repeatable, best first. Left out, iOS reads the text as English; read in the wrong language it is misread, not refused. Android reads Latin script whatever is named, and refuses a language written in another script |
 | `--runner-port <PORT>` | — | `SMIX_RUNNER_PORT` | Runner port; unset: SMIX_RUNNER_PORT, the runner smix brought up on --device, its registered runnerPort, 22087 (iOS) / 28080 (Android) |
 | `--device <DEVICE>` | — | — | Device UDID, or an alias / deviceName in the workspace's `.smix` registry. It finds the runner port that device is registered on, and — where a verb behaves differently by platform (fill, find, tap and the rest of the act surface) — reads the driver from the device's registered kind, so an Android device is driven through its own runner, not simctl |
 | `--platform <PLATFORM>` | — | — | Which platform the device is, for a device this machine has not registered. A registered device's own kind is read otherwise<br>One of `ios`, `android` |
@@ -1375,7 +1375,7 @@ smix tap [OPTIONS] <SELECTOR>
 | Argument | Default | Environment | What it does |
 |---|---|---|---|
 | `<SELECTOR>` (required) | — | — | Selector in `<kind>:<value>` shorthand |
-| `--ocr-locale <OCR_LOCALE>` | — | — | Which language to read an `ocrText:` selector in — `zh-Hans`, `ja`, `en`. Repeatable, best first. Left out, the recogniser works out the language itself; naming the wrong one does not fail, it misreads |
+| `--ocr-locale <OCR_LOCALE>` | — | — | Which language to read an `ocrText:` selector in — `zh-Hans`, `ja`, `en`. Repeatable, best first. Left out, iOS reads the text as English; read in the wrong language it is misread, not refused. Android reads Latin script whatever is named, and refuses a language written in another script |
 | `--runner-port <PORT>` | — | `SMIX_RUNNER_PORT` | Runner port; unset: SMIX_RUNNER_PORT, the runner smix brought up on --device, its registered runnerPort, 22087 (iOS) / 28080 (Android) |
 | `--device <DEVICE>` | — | — | Device UDID, or an alias / deviceName in the workspace's `.smix` registry. It finds the runner port that device is registered on, and — where a verb behaves differently by platform (fill, find, tap and the rest of the act surface) — reads the driver from the device's registered kind, so an Android device is driven through its own runner, not simctl |
 | `--platform <PLATFORM>` | — | — | Which platform the device is, for a device this machine has not registered. A registered device's own kind is read otherwise<br>One of `ios`, `android` |

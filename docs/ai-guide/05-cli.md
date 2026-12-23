@@ -3203,7 +3203,10 @@ read: `button`, `Button`, `text_field`, `heading`, `tab`.
 
 `--ocr-locale zh-Hans` (repeatable, best first) says which languages to read an
 `ocrText:` selector in. The value cannot ride in the token because `text:` may
-legally contain any character. Left out, the recogniser decides for itself.
+legally contain any character. Left out, iOS reads the text as English, so
+name the language of any other text: in the wrong one it is misread, not
+refused, and the command says it found no such text. Android reads Latin script
+whatever is named, and refuses a language written in another script.
 
 `ocrText:` reads the screen with Apple Vision instead of the accessibility
 tree — for a canvas, an image of text, anything the tree cannot see. It

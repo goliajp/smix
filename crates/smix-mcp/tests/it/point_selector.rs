@@ -195,14 +195,15 @@ fn locales_reach_the_selector() {
     assert_eq!(smix_mcp::ocr_locales_of(&sel), ["zh-Hans".to_string()]);
 }
 
-/// Left out means the recogniser decides, which is what every caller got
-/// before there was a way to say.
+/// Left out stays empty here; the driver then asks for English.
 #[test]
-fn no_locales_means_the_recogniser_decides() {
+fn no_locales_are_named_when_none_are_given() {
     let sel = params(r#"{"ocrText":"Allow"}"#)
         .to_selector()
         .expect("valid");
-    assert!(smix_mcp::ocr_locales_of(&sel).is_empty());
+    let named = smix_mcp::ocr_locales_of(&sel);
+    assert!(named.is_empty());
+    assert_eq!(smix_driver::ocr_locales(named), ["en"]);
 }
 
 /// `locales` narrows `ocrText` and means nothing without it — the same

@@ -2543,6 +2543,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Fixed
 
+- **The help of `--ocr-locale` says what is read without it.** It said the
+  recogniser works out the language itself. iOS reads the text as English, and
+  Android reads Latin script whatever is named.
 - **An OCR tap that finds nothing on Android no longer blames Apple Vision.**
   The hint, from the SDK, a flow and the MCP server, names ML Kit there and
   says that it reads Latin script only.
