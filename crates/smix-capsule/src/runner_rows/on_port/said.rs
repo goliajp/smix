@@ -75,26 +75,6 @@ impl Beside {
         }
     }
 
-    /// Why an Android runner is not brought up on `port`, which adb would
-    /// take from what is recorded there.
-    pub(crate) fn forward_refusal(&self, port: u16, serial: &str) -> String {
-        let clause = match self {
-            Beside::Row(row) => format!(
-                "port {port} is recorded for {}'s {} (pid {}), and adb would take it from there",
-                row.device, row.what, row.pid
-            ),
-            Beside::Unread(ledger) => format!(
-                "{} ({}), so whether it holds port {port} is not known",
-                ledger.subject(),
-                ledger.why
-            ),
-        };
-        format!(
-            "{clause}: nothing was forwarded to {serial}. Bring its runner up on a free port with \
-             `--runner-port <port>`"
-        )
-    }
-
     /// The refusal of a cycle of `udid`'s runner on `port`.
     pub(crate) fn cycle_refusal(&self, leases: &LeaseDir, port: u16, udid: &str) -> String {
         let clause = match self {
@@ -134,6 +114,17 @@ impl Beside {
 }
 
 impl OtherRow {
+    /// Why an Android runner is not brought up on `port`, which adb would
+    /// take from what is recorded there.
+    pub(crate) fn forward_refusal(&self, port: u16, serial: &str) -> String {
+        format!(
+            "port {port} is recorded for {}'s {} (pid {}), and adb would take it from there: \
+             nothing was forwarded to {serial}. Bring its runner up on a free port with \
+             `--runner-port <port>`",
+            self.device, self.what, self.pid
+        )
+    }
+
     /// The refusal of a bring-up of `udid` on `port`.
     #[must_use]
     pub fn up_refusal(&self, leases: &LeaseDir, port: u16, udid: &str) -> String {

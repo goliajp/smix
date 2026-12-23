@@ -2640,7 +2640,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
 - **`smix runner up` on Android takes no port from another device.** adb gives
   a host port to one device at a time, and a runner brought up on the port of
   another emulator's running runner put that one out of reach without a word.
-  It is refused, exit 1, naming the device that has the port. Rust API:
+  It is refused, exit 1, naming the device that has the port. A device ledger
+  that does not read is named, and the runner comes up. Rust API:
   `AndroidUpError` gains `PortShared`.
 - **An Android emulator is called off only when its process is gone.** adb
   can stop listing one that still runs, and 26 took that for off. `smix sim

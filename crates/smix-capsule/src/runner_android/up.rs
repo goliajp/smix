@@ -133,6 +133,7 @@ fn bring_up(root: &Path, serial: &str, port: u16, opts: &UpOptions) -> Result<()
     // It answers just as well for one another install put on the device,
     // and that is how `up` reported success while driving a 9.0.0 runner
     // from a 10.0.0 checkout. `runnerVersion` was in the body all along.
+    let mut stopped = false;
     if health_ok(port) {
         if !rebuilt && !version_drifted {
             // /health says the HTTP server answers. It cannot say the
@@ -184,9 +185,15 @@ fn bring_up(root: &Path, serial: &str, port: u16, opts: &UpOptions) -> Result<()
             port,
             error,
         })?;
+        stopped = true;
     }
 
-    install_and_forward(serial, &apk, port)?;
+    install_and_forward(serial, &apk, port).map_err(|error| match error {
+        AndroidUpError::PortShared(said) if stopped => AndroidUpError::PortShared(format!(
+            "{said}. The runner that was on {serial} is stopped"
+        )),
+        error => error,
+    })?;
 
     unfinished::runner_or_nothing(root, serial, port, opts)
 }
@@ -280,13 +287,17 @@ fn port_is_free_of_others(
     serial: &str,
     port: u16,
 ) -> Result<(), AndroidUpError> {
-    crate::runner_rows::any_live_on_port_except(leases, port, serial)
-        .first()
-        .map_or(Ok(()), |beside| {
-            Err(AndroidUpError::PortShared(
-                beside.forward_refusal(port, serial),
-            ))
-        })
+    let on = crate::runner_rows::any_live_on_port_except(leases, port, serial);
+    if let Some(other) = on.row() {
+        return Err(AndroidUpError::PortShared(
+            other.forward_refusal(port, serial),
+        ));
+    }
+    // one damaged file of an unrelated device does not stop every bring-up
+    for unread in &on.unread {
+        eprintln!("{}", unread.passed_by_up(port));
+    }
+    Ok(())
 }
 
 pub(super) fn install_and_forward(

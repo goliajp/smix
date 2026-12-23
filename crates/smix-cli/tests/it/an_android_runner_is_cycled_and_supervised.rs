@@ -124,6 +124,7 @@ fn a_runner_that_changed_while_the_cycle_stopped_it_is_not_started_again() {
         "{said}"
     );
     assert!(said.contains("started nothing"), "{said}");
+    assert!(said.contains("emulator-6600 was stopped"), "{said}");
     let acts = acts(&host);
     assert_eq!(acts.len(), 1, "{acts:?}");
     assert!(acts[0].contains("force-stop"), "{acts:?}");
@@ -196,6 +197,100 @@ fn a_port_another_android_device_s_runner_is_on_is_not_cycled() {
         text(&out)
     );
     assert_eq!(acts(&host), [""; 0]);
+}
+
+/// `emulator-6602`'s runner on `port` is recorded when adb is asked for
+/// `act`, and not before.
+fn another_s_runner_during(host: &Host, port: u16, act: &str) -> StandIn {
+    let other = another_s_runner(host, port);
+    let row = host.machine.join("leases/emulator-6602.json");
+    let later = host.machine.join("later.json");
+    std::fs::rename(&row, &later).expect("keep its ledger back");
+    host.adb(&format!(
+        "devices*) echo 'List of devices attached'; echo '{EMULATOR}\tdevice'; exit 0;;\n\
+         *{act}*) mv '{}' '{}'; echo Success; exit 0;;",
+        later.display(),
+        row.display()
+    ));
+    other
+}
+
+/// The install takes long enough for another device's runner to come up on
+/// the port that was free before it.
+#[test]
+fn a_port_another_device_took_during_the_install_is_not_forwarded() {
+    let host = Host::new("android-up-port-taken");
+    std::fs::create_dir_all(host.dir.path().join(".smix")).expect("a workspace");
+    let apk = host
+        .dir
+        .path()
+        .join("android-runner/app/build/outputs/apk/androidTest/debug");
+    std::fs::create_dir_all(&apk).expect("the APK's directory");
+    std::fs::write(apk.join("app-debug-androidTest.apk"), "not an apk").expect("an APK to name");
+    let leases = LeaseDir::at(host.machine.join("leases"));
+    add_resource(&leases, EMULATOR, Resource::Booted { by_us: true }).expect("record a boot");
+    let _other = another_s_runner_during(&host, 22_989, "\\ install\\ ");
+    let line = ["runner", "up", "--device", EMULATOR, "--app", "a.b"];
+    let out = host.run(&[&line[..], &["--runner-port", "22989"]].concat());
+    let said = text(&out);
+    assert_eq!(out.status.code(), Some(1), "{said}");
+    assert!(
+        said.contains("port 22989 is recorded for emulator-6602's runner"),
+        "{said}"
+    );
+    let acts = acts(&host);
+    assert!(acts.iter().any(|l| l.contains(" install")), "{acts:?}");
+    assert!(!acts.iter().any(|l| l.contains("forward tcp")), "{acts:?}");
+}
+
+/// One damaged ledger of a device that has nothing to do with this one is
+/// said, and the runner comes up.
+#[test]
+fn a_ledger_that_does_not_read_does_not_stop_a_runner_of_another_device() {
+    let host = Host::with_adb(
+        "android-up-unread",
+        &format!("devices*) echo 'List of devices attached'; echo '{EMULATOR}\tdevice'; exit 0;;"),
+    );
+    std::fs::create_dir_all(host.dir.path().join(".smix")).expect("a workspace");
+    let apk = host
+        .dir
+        .path()
+        .join("android-runner/app/build/outputs/apk/androidTest/debug");
+    std::fs::create_dir_all(&apk).expect("the APK's directory");
+    std::fs::write(apk.join("app-debug-androidTest.apk"), "not an apk").expect("an APK to name");
+    let leases = LeaseDir::at(host.machine.join("leases"));
+    add_resource(&leases, EMULATOR, Resource::Booted { by_us: true }).expect("record a boot");
+    std::fs::write(host.machine.join("leases/emulator-6602.json"), "{").expect("damage one");
+    let line = ["runner", "up", "--device", EMULATOR, "--app", "a.b"];
+    let mut command = host.command(&[&line[..], &["--runner-port", "22988"]].concat());
+    command.env("SMIX_RUNNER_UP_TIMEOUT_SECS", "1");
+    let said = text(&command.output().expect("smix runs"));
+    assert!(
+        said.contains("the ledger of emulator-6602 could not be read"),
+        "{said}"
+    );
+    let acts = acts(&host);
+    assert!(acts.iter().any(|l| l.contains("forward tcp")), "{said}");
+}
+
+/// The port is another's by the time the runner has been stopped: the
+/// refusal says that it was.
+#[test]
+fn a_cycle_refused_after_the_stop_says_the_runner_was_stopped() {
+    let host = Host::new("android-cycle-port-taken");
+    std::fs::create_dir_all(host.dir.path().join(".smix")).expect("a workspace");
+    recorded(&host, EMULATOR, 22_987);
+    let _other = another_s_runner_during(&host, 22_987, "force-stop");
+    let out = host.run(&["runner", "cycle", "--device", EMULATOR]);
+    let said = text(&out);
+    assert_eq!(out.status.code(), Some(1), "{said}");
+    let stopped = said
+        .find("the runner on emulator-6600 was stopped")
+        .unwrap_or_else(|| panic!("{said}"));
+    let why = said.find("emulator-6602's runner").expect("whose port");
+    assert!(stopped < why, "{said}");
+    let acts = acts(&host);
+    assert_eq!(acts.len(), 1, "{acts:?}");
 }
 
 fn a_supervised_phone(tag: &str) -> Host {
