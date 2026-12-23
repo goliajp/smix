@@ -74,6 +74,7 @@ LOCAL = {
     "publish dag is complete": "publish-dag-is-complete",
     "actions are pinned": "actions-are-pinned",
     "jobs have a ceiling": "jobs-have-a-ceiling",
+    "no run asks for a hosted mac by itself": "hosted-macs-are-few",
     "the publish-dag gate can still go red": "publish-dag-is-complete.test",
     "no self-test is left unrun": "a-selftest-nobody-runs",
     "the pinning gate can still go red": "actions-are-pinned.test",
@@ -106,6 +107,8 @@ LOCAL = {
     "the publish graph builds": "the-publish-graph-builds",
     "the publish-graph gate can still go red": "the-publish-graph-builds.test",
     "the ci-green gate can still go red": "ci-is-green-on-this-commit.test",
+    "the macOS proof can still be refused": "mac-side.test",
+    "the nightly run says what was red": "nightly.test",
     "fuzz targets compile": "fuzz-targets-compile",
     "preflight parity scan": "preflight-parity-scan",
     "mcp cli parity scan": "mcp-cli-parity-scan",
@@ -259,6 +262,8 @@ NOT_LOCAL = {
     "what each repository answered (after a red only)": "runs only after a step of the android job is red on a hosted runner, to print what that runner's network was answered; it checks nothing",
     "SmixRunner UITest build": "xcodebuild build-for-testing is minutes, not seconds, and preflight runs dozens of times a day",
     "install (workspace)": "bun install is CI setup, not a check",
+    "gradle's downloads of an earlier run": "a hosted runner starts with none; a machine of ours keeps its own",
+    "keep gradle's downloads": "same",
     "build napi addon": "prerequisite of the vitest step below, not a check itself",
     "upload the napi loader": "hands the release the loader this commit generates; locally there is no release to hand it to",
     "install cargo-fuzz": "CI setup for the fuzz job below, not a check",
@@ -269,15 +274,20 @@ NOT_LOCAL = {
     ),
     "typecheck": "the TS SDK's own toolchain; run from npm/smix-rn when working there",
     "vitest": "same",
+    "the cli package's own tests": "the npm launcher's own toolchain; run from npm/smix-cli when working there",
+    "the prebuilds are uploaded for exactly the published targets": (
+        "node reading ci.yml against two package manifests; run the one file when editing the prebuild jobs"
+    ),
     "clean-room install + drive": (
         "packs and installs into an empty project on a PATH without cargo — "
         "the point is a machine unlike this one"
     ),
-    "build binaries": "cross-target release build matrix; a native runner each",
+    "what became of each macOS job": "writes down the results of a CI run's own jobs; locally there is no run",
+    "build binaries": "release builds for every published target, on native runners",
     "build .node": "same, for the napi addon",
-    "package structure": "part of the prebuild matrix",
-    "no private symbol is linked in the binaries": "reads the matrix's Mac builds; ship.sh asks its own",
-    "no private symbol is linked in the binding": "same, for the napi addon; only the matrix builds it",
+    "package structure": "part of the prebuild jobs",
+    "no private symbol is linked in the binaries": "reads the prebuild jobs' Mac builds; ship.sh asks its own",
+    "no private symbol is linked in the binding": "same, for the napi addon; only those jobs build it",
     "build smix (for the MCP parity scan)": (
         "a fresh checkout has no binary; locally the gate should judge whatever "
         "you last built, and it refuses rather than guessing when there is none"

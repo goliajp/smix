@@ -34,12 +34,38 @@ UDID = "00000000-5EE5-4D11-0000-000000000599"
 sys.path.insert(0, LIB)
 from read_back_measure_ios_stand_ins import SMIX, XCRUN, MCP, ADB, STATE0, tree_of  # noqa: E402
 
-# a key round is judged on reads begun after the key answered: its poll must outlast the first read, the wait
-# for it, the stand-in key and the two clock reads around it, at most 140 ms from the poll's start over 70 key
-# rounds here; three times that
-SHORT = """M2_ROUNDS=2 M3_ROUNDS=2 M3_RECORDED_ROUNDS=1 M3_POLL_MS=200 M3_CONTROL_POLL_MS=1500
-M4_ROUNDS=1 M4_DELAYS="0 400" M4_POLL_MS=200 M3_7_ROUNDS=2 M3_7_READ_MS=300
-M9_ROUNDS=2 M9_PUSHES=2 M9_PUSH_POLL_MS=800 M9_SETTINGS=2 M9_KEY_ROUNDS=1 M9_KEY_POLL_MS=420"""
+# every window ends once the reads its round needs are in (WINDOW below), however long one read or the act takes on a
+# busy machine; the time is only the bound of a run that never gets them, and drive() is red when a window ran into it
+SHORT = """M2_ROUNDS=2 M3_ROUNDS=2 M3_RECORDED_ROUNDS=1 M3_POLL_MS=60000 M3_CONTROL_POLL_MS=60000
+M4_ROUNDS=1 M4_DELAYS="0 400" M4_POLL_MS=60000 M3_7_ROUNDS=2 M3_7_READ_MS=60000
+M9_ROUNDS=2 M9_PUSHES=2 M9_PUSH_POLL_MS=60000 M9_SETTINGS=2 M9_KEY_ROUNDS=1 M9_KEY_POLL_MS=60000
+MIOS_POLL="$HOME_OF_STAND_INS/bin/read-back-measure-poll.py" MIOS_LIB="$HOME_OF_STAND_INS/bin"
+eval "asked_$(declare -f msmix)"; msmix() { asked_msmix "$@"; echo "$ENDED_MS" >"$OUT/answered"; }"""
+
+# the real reader of the same name, its window over after three reads: the most a case asks for is a failed read between
+# two that say a value. With a mark, the reads that began once the act asked after the first read had answered
+WINDOW = """import importlib.util, os, sys, time
+HERE, NAME = os.path.split(sys.argv[0])
+spec = importlib.util.spec_from_file_location("real", os.path.join(os.environ["STAND_INS_DIR"], NAME))
+spec.loader.exec_module(real := importlib.util.module_from_spec(spec))
+POLL, NEED, begun = NAME.endswith("poll.py"), 3, []
+class Window(float):
+    def enough(self):
+        since = int(open(os.path.join(os.environ["OUT"], "answered")).read() or 0) if self.act else begun[0]
+        return since >= begun[0] and sum(b >= since for b in begun) >= NEED
+    __lt__ = lambda self, t: self.enough() or float(self) < t
+    __ge__ = lambda self, t: not self < t
+counted = lambda read: lambda *a: (begun.append(int(time.time() * 1000)), read(*a))[1]
+def windowed(reads):
+    def run(what, how, bound, last):
+        w, Window.act, begun[:] = Window(bound), POLL and last, []
+        said = reads(counted(what) if POLL else what, how, w, last)
+        w.enough() or open(os.path.join(HERE, "ran-out"), "a").write(f"{sys.argv[1:]} {len(begun)} reads\\n")
+        return said
+    return run
+if POLL: real.poll = windowed(real.poll)
+else: real.running, real.reads = counted(real.running), windowed(real.reads)
+sys.exit(real.main(sys.argv[1:]))"""
 
 
 def load(d: str) -> dict:
@@ -111,10 +137,10 @@ def put(d: str, name: str, body: str) -> None:
 
 def drive(function: str, scenario: str, more: str = "") -> tuple[str, dict]:
     d = tempfile.mkdtemp(dir=SCRATCH.name)
-    os.makedirs(os.path.join(d, "bin"))
-    os.makedirs(os.path.join(d, "out"))
-    os.makedirs(os.path.join(d, ".smix", "runner"))
-    for name, body in (("smix", SMIX), ("xcrun", XCRUN), ("smix-mcp", MCP), ("adb", ADB)):
+    for p in ("bin", "out", ".smix/runner"):
+        os.makedirs(os.path.join(d, p))
+    for name, body in (("smix", SMIX), ("xcrun", XCRUN), ("smix-mcp", MCP), ("adb", ADB),
+                       ("read-back-measure-poll.py", WINDOW), ("read-back-measure-mcp.py", WINDOW)):
         put(d, name, body)
     with open(os.path.join(d, "state.json"), "w") as f:
         json.dump(dict(STATE0, scenario=scenario), f)
@@ -125,21 +151,17 @@ def drive(function: str, scenario: str, more: str = "") -> tuple[str, dict]:
     env = dict(os.environ, PATH=f"{d}/bin:{os.environ['PATH']}", HOME_OF_STAND_INS=d,
                SMIX=f"{d}/bin/smix", OUT=f"{d}/out", SMIX_E2E_IOS=UDID, SMIX_MCP=f"{d}/bin/smix-mcp",
                RUNNER_PORT=str(port), STAND_INS_DIR=LIB, PYTHONDONTWRITEBYTECODE="1")
-    first = function.split()[0]
-    lib = os.path.join(LIB, "read-back-measure-ios-fill.sh" if first == "measure_fill_ios" else
-                       "read-back-measure-ios-misc.sh" if first == "measure_misc_ios" else
-                       "read-back-measure-ios.sh")
+    part = {"measure_fill_ios": "-fill", "measure_misc_ios": "-misc"}.get(function.split()[0], "")
+    lib = os.path.join(LIB, f"read-back-measure-ios{part}.sh")
     script = f'set -uo pipefail\nsource "$1"\n{SHORT}\n{more}\nfree_port() {{ echo {port}; }}\n{function}\necho REACHED THE END\n'
     out = subprocess.run(["bash", "-c", script, "drive", lib], capture_output=True, text=True, env=env,
                          cwd=d, timeout=600)
     server.shutdown()
     assert out.returncode == 0 and "REACHED THE END" in out.stdout, (function, scenario, out.returncode,
                                                                     out.stdout[-2000:], out.stderr[-2000:])
-    calls = {}
-    for name in ("smix", "xcrun", "adb"):
-        p = os.path.join(d, f"{name}-calls")
-        calls[name] = open(p).read().splitlines() if os.path.exists(p) else []
-    return out.stdout, calls
+    assert not os.path.exists(f"{d}/bin/ran-out"), (function, scenario, open(f"{d}/bin/ran-out").read())
+    logs = {name: os.path.join(d, f"{name}-calls") for name in ("smix", "xcrun", "adb")}
+    return out.stdout, {n: open(p).read().splitlines() if os.path.exists(p) else [] for n, p in logs.items()}
 
 
 def lines(stdout: str, start: str) -> list[str]:
@@ -166,10 +188,9 @@ def check(function: str, ok_lines: dict, unjudged: str) -> None:
         got = lines(out, start)
         assert len(got) == n, (function, start, n, got, out[-3000:])
     assert not lines(out, "MEASURE-UNJUDGED"), (function, lines(out, "MEASURE-UNJUDGED"))
-    scenario = unjudged.split(" ", 1)[0]
+    scenario, want = unjudged.split(" ", 1)
     out, calls = drive(function, scenario)
     device_named_once(calls)
-    want = unjudged.split(" ", 1)[1]
     assert [line for line in lines(out, "MEASURE-UNJUDGED") if line.startswith(want)], (function, want, out[-3000:])
 
 
@@ -270,19 +291,28 @@ def the_first_read_is_the_first_that_says_a_value() -> None:
 
 def a_read_with_no_value_is_no_starting_value() -> None:
     # the first read says no value and the rest one value: that value is where the reads start, and nothing changed
-    count = os.path.join(SCRATCH.name, "poll-cmd-count")
-    cmd = f'n=$(cat {count} 2>/dev/null || echo 0); echo $((n + 1)) > {count}; [ "$n" != 0 ] || exit 1; echo x'
-    out = subprocess.run([sys.executable, os.path.join(LIB, "read-back-measure-poll.py"), "cmd", "^x$", "20", "100",
-                          "--", "sh", "-c", cmd], capture_output=True, text=True, check=True).stdout
+    cmd = "sh -c '[ -e ran ] || { touch ran; exit 1; }; echo x'"
+    out, _ = drive(f'python3 "$MIOS_POLL" cmd "^x$" 20 60000 -- {cmd}', "device")
     said = re.findall(r"^read t=\d+ took=\d+ said=(.*)$", out, re.M)
     assert said[0] == "exit-1" and len(said) > 2 and set(said[1:]) == {"yes"}, out
     assert re.search(r"^reads=\d+ first=yes changed=0 first_change_ms=- back=0$", out, re.M), out
 
 
+def a_window_ends_at_its_time() -> None:
+    # the readers themselves, no read counted. The mcp reader may be held up between its look at the clock and a read
+    real = 'MIOS_LIB="$STAND_INS_DIR" MIOS_POLL="$STAND_INS_DIR/read-back-measure-poll.py" M3_7_READ_MS=300\n'
+    out, _ = drive('python3 "$MIOS_POLL" cmd "^x$" 20 100 -- echo x', "device", real)
+    begun = [int(t) for t in re.findall(r"^read t=(\d+) ", out, re.M)]
+    assert begun and max(begun) <= 100, out
+    out, _ = drive("measure_fill_ios", "device", real + "m4_fills() { :; }; m4_text_size() { :; }")
+    begun = [int(t) for t in re.findall(r"[=,](\d+):(?:running|stopped)", out)]
+    assert len(begun) >= 3 and max(begun) < 5000, out
+
+
 def a_failed_launchd_read_is_no_change() -> None:
     # the launchd reads after smix_launch_app: a failed read first, or one between two that list the app
-    for scenario, seq in (("launchctl-blip-0", r" seq=0:exit-149,\d+:running,"),
-                          ("launchctl-blip-1", r" seq=0:running,\d+:exit-149,\d+:running")):
+    for scenario, seq in (("launchctl-blip-0", r" seq=\d+:exit-149,\d+:running,"),
+                          ("launchctl-blip-1", r" seq=\d+:running,\d+:exit-149,\d+:running")):
         out, _ = drive("measure_fill_ios", scenario, "m4_fills() { :; }; m4_text_size() { :; }")
         runs = lines(out, "MEASURE M3-7 round=")[:2]
         assert len(runs) == 2 and all(re.search(seq, l) for l in runs), runs
@@ -435,8 +465,7 @@ def main() -> int:
     steps = [c.split()[0] if c.startswith("fill ") else "launch" for c in calls["smix"]
              if c.startswith("fill ") or (c.startswith("sim launch ") and "-rewriting" in c)]
     assert steps == ["launch", "fill"] * 7, steps
-    # the focus is never read: the keys' control does not see its own tap,
-    # and no key is judged
+    # the focus is never read: the keys' control does not see its own tap, and no key is judged
     out, _ = drive("measure_misc_ios", "blind")
     assert lines(out, "MEASURE-UNJUDGED M9-keys the control tapped the second field"), out[-3000:]
     assert not lines(out, "MEASURE M9-keys key="), out[-3000:]
@@ -451,6 +480,7 @@ def main() -> int:
     a_count_not_read_under_the_keyboard()
     a_round_is_judged_on_reads_around_its_command()
     a_read_with_no_value_is_no_starting_value()
+    a_window_ends_at_its_time()
     a_failed_launchd_read_is_no_change()
     a_fill_whose_first_read_is_unanswered()
     keys_answered_only_before_the_key()

@@ -9,7 +9,8 @@ public enum ScrollIntoView {
   /// swipes took on an iOS simulator. The host's `SCROLL_INTO_VIEW_MS`.
   public static let limitMs: Int = 8682
 
-  /// The longest wait for the glide after the last swipe to end.
+  /// How long one try waits for a glide that goes on after the last swipe; a
+  /// target still gliding then is looked for again.
   public static let settleMs: Int = 2000
 
   /// Swipe until `reached` or until the rounds or the time are used up;
@@ -56,6 +57,8 @@ public final class TapByIdRecord {
   /// the swiping of the runs before this one
   private var scrolledMs = 0
   private var settle: Span?
+  /// the waits for a glide before this one
+  private var settledMs = 0
   private(set) var rounds = 0
   private var timeRanOut = false
   private var swipes = 0
@@ -75,9 +78,13 @@ public final class TapByIdRecord {
   }
 
   public func lookEnded() { looked.ended = now() }
-  public func settleBegan() { settle = Span(began: now()) }
+  public func settleBegan() {
+    let at = now()
+    settledMs += settle?.ms(at) ?? 0
+    settle = Span(began: at)
+  }
   public func settleEnded() { settle?.ended = now() }
-  /// Whether the settle has had `ScrollIntoView.settleMs`.
+  /// Whether this settle has had `ScrollIntoView.settleMs`.
   public var settleSpent: Bool { (settle?.ms(now()) ?? 0) >= ScrollIntoView.settleMs }
 
   func scrollBegan() {
@@ -90,6 +97,9 @@ public final class TapByIdRecord {
     swipes += 1
     if opensRound { rounds += 1 }
   }
+  /// Whether this call has sent a swipe, at this look or an earlier one: the
+  /// screen may still glide from it.
+  public var swiped: Bool { swipes > 0 }
   var scrollMs: Int { scrolledMs + (scroll?.ms(now()) ?? 0) }
 
   /// `seen` is what the last look saw when nothing was touched.
@@ -101,6 +111,6 @@ public final class TapByIdRecord {
     return TapByIdRoute.Answer(
       ok: ok, lookedMs: looked.ms(at),
       scroll: scroll.map { .init(rounds: rounds, swipes: swipes, ms: scrolledMs + $0.ms(at)) },
-      settleMs: settle?.ms(at), seen: seen, timeRanOut: timeRanOut)
+      settleMs: settle.map { settledMs + $0.ms(at) }, seen: seen, timeRanOut: timeRanOut)
   }
 }

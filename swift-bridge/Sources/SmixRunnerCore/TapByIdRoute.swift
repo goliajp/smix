@@ -19,7 +19,8 @@ import Foundation
 //             brought onto the screen "scroll": {"rounds", "swipes", "ms"}
 //             and "settleMs"; on ok:false "seen" is "nothing" when the last
 //             look was read and found nothing, "not-hittable" when it found
-//             the element and no touch reached it, and absent when the
+//             the element and no touch reached it or it still moved from
+//             the swipes, and absent when the
 //             runner did not say what the last look saw (an exception, a
 //             request without lookBoundMs whose look found nothing, or a
 //             failure after the element was reached); "timeRanOut": true

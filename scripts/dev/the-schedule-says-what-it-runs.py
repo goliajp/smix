@@ -1,111 +1,114 @@
 #!/usr/bin/env python3
-"""The comment on ci.yml's schedule says what the scheduled run runs.
+"""CI runs for a push to develop and when somebody starts it, and at no other time.
 
-For a long time it said the nightly run went through the full stress
-corpus, and no step in the workflow ever ran it. Two things are held
-against the jobs:
+A scheduled run goes red with nobody there: six of the last thirteen did,
+none for a change made that day. A run per branch pushed spent most of its
+reds on work in progress. What is held:
 
-* the jobs the comment names on a line `Not run on the schedule: a, b.`
-  are exactly the jobs whose job-level `if:` leaves out the schedule
-  event — both ways, so neither side can drift alone;
-* every `scripts/...` path and `--tier <x>` the comment names, and every
-  phrase in CLAIMS, appears in some step's `run:`.
+* ci.yml is started by a push to develop and by hand, and by nothing else.
+  A tag is something else: it names a commit already judged;
+* no job of it asks which of the two it was, nor for a branch. A release
+  whose commit is not a push to develop is judged by a run started by hand,
+  and a job left out of that run would be missed there;
+* no other workflow has a schedule.
 
-    python3 scripts/dev/the-schedule-says-what-it-runs.py [ci.yml]
+    python3 scripts/dev/the-schedule-says-what-it-runs.py [repo-root]
 """
 
 import os
 import re
 import sys
 
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-# phrases that promise a command without naming it
-CLAIMS = {"runs the full corpus": "--tier all"}
-SKIPPED = re.compile(r"not run on the schedule:\s*(.+?)\.?\s*$", re.I)
-LEAVES_OUT = re.compile(r"github\.event_name\s*!=\s*['\"]schedule['\"]")
+from _ci_jobs import jobs_in
+
+ROOT = (
+    sys.argv[1]
+    if len(sys.argv) > 1
+    else os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+)
+WORKFLOWS = os.path.join(ROOT, ".github", "workflows")
+BRANCH = "develop"
+ASKS = re.compile(r"github\.(event_name|event\b|ref|ref_name|ref_type|head_ref|base_ref)")
 
 
-def parse(text):
-    lines = text.splitlines()
-    comment, jobs, runs = [], {}, []
-    in_schedule = in_jobs = False
-    job = None
-    for i, line in enumerate(lines):
-        if re.match(r"^  schedule:\s*$", line):
-            in_schedule = True
-            continue
-        if in_schedule:
-            s = line.strip()
-            if s.startswith("#"):
-                comment.append(s.lstrip("#").strip())
-                continue
-            in_schedule = False
-        if re.match(r"^jobs:\s*$", line):
-            in_jobs = True
-            continue
-        if not in_jobs:
-            continue
-        m = re.match(r"^  ([A-Za-z0-9_-]+):\s*$", line)
-        if m:
-            job = m.group(1)
-            jobs[job] = ""
-            continue
-        m = re.match(r"^    if:\s*(.+)$", line)
-        if m and job:
-            jobs[job] = m.group(1)
-        m = re.match(r"^(\s*)(?:- )?run:\s*(.*)$", line)
-        if m:
-            indent = len(m.group(1))
-            body = [m.group(2)]
-            if m.group(2).strip() in ("|", ">", "|-", ">-"):
-                for nxt in lines[i + 1:]:
-                    if nxt.strip() and len(nxt) - len(nxt.lstrip()) <= indent:
-                        break
-                    body.append(nxt)
-            runs.append("\n".join(body))
-    return comment, jobs, runs
+def events_in(text: str) -> dict[str, list[str]] | None:
+    """Each event of `on:` with the lines under it; None when it is not a block."""
+    found: dict[str, list[str]] = {}
+    lines = [ln for ln in text.splitlines() if ln.strip() and not ln.lstrip().startswith("#")]
+    at = next((i for i, ln in enumerate(lines) if ln.rstrip() == "on:"), None)
+    if at is None:
+        return None
+    for line in lines[at + 1:]:
+        if not line.startswith("  "):
+            break
+        if m := re.match(r"^  ([a-z_]+):\s*(?:#.*)?$", line):
+            under = found.setdefault(m.group(1), [])
+        elif line.startswith("    ") and found:
+            under.append(line)
+        else:
+            return None
+    return found or None
 
 
-def judge(text):
-    comment, jobs, runs = parse(text)
-    if not jobs:
-        return ["no job read from the workflow — this is reading air, not a pass"]
-    if not comment:
-        return ["the schedule carries no comment — say what the scheduled run runs"]
+def judge_push(under: list[str]) -> list[str]:
+    if not under:
+        return ["a push to every branch and tag starts it"]
     problems = []
-    said = set()
-    for line in comment:
-        m = SKIPPED.search(line)
-        if m:
-            said |= {n.strip() for n in re.split(r",|\band\b", m.group(1)) if n.strip()}
-    skipping = {j for j, cond in jobs.items() if LEAVES_OUT.search(cond)}
-    for j in sorted(said - set(jobs)):
-        problems.append(f"the comment says `{j}` is not run on the schedule, and there is no such job")
-    for j in sorted((said & set(jobs)) - skipping):
-        problems.append(f"the comment says `{j}` is not run on the schedule, and its `if:` "
-                        f"does not leave the schedule out")
-    for j in sorted(skipping - said):
-        problems.append(f"`{j}` leaves the schedule out in its `if:`, and the comment does "
-                        f"not say so")
-    whole = " ".join(comment)
-    run_text = "\n".join(runs)
-    wanted = re.findall(r"scripts/[\w./-]+[\w]", whole) + re.findall(r"--tier \S+?(?=[\s.,;)]|$)", whole)
-    wanted += [cmd for phrase, cmd in CLAIMS.items() if phrase in whole]
-    for w in wanted:
-        if w not in run_text:
-            problems.append(f"the comment promises `{w}` and no step's `run:` has it")
+    for line in under:
+        m = re.match(r"^    ([a-z-]+):\s*(?:\[(.*)\])?\s*$", line)
+        if not m or m.group(2) is None:
+            return [f"cannot read `{line.strip()}` of `push`; name the branch as [{BRANCH}]"]
+        said = [b.strip().strip("\"'") for b in m.group(2).split(",")]
+        if m.group(1) != "branches":
+            problems.append(f"`push` also has `{m.group(1)}`")
+        elif said != [BRANCH]:
+            problems.append(f"a push to `{', '.join(said)}` starts it, and only one to `{BRANCH}` may")
     return problems
 
 
-def main():
-    path = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, ".github", "workflows", "ci.yml")
-    problems = judge(open(path, encoding="utf-8").read())
+def judge(text: str) -> list[str]:
+    events = events_in(text)
+    if events is None:
+        return ["cannot read what starts ci.yml — `on:` is not a block of events"]
+    problems = [f"`{e}` starts it, and only a push to {BRANCH} or a person may"
+                for e in events if e not in ("push", "workflow_dispatch")]
+    if "push" in events:
+        problems += judge_push(events["push"])
+    else:
+        problems.append("no push starts it, so nothing judges develop")
+    if "workflow_dispatch" not in events:
+        problems.append("it cannot be started by hand, so a release branch gets no run")
+    jobs = jobs_in(text)
+    if not jobs:
+        problems.append("no job read from the workflow — this is reading air, not a pass")
+    for job, body in jobs.items():
+        for line in body:
+            m = re.match(r"^    if:\s*(.+)$", line)
+            if m and ASKS.search(m.group(1)):
+                problems.append(f"`{job}` runs only if {m.group(1)}, so one of the two runs has no such job")
+    return problems
+
+
+def main() -> int:
+    problems = []
+    names = sorted(os.listdir(WORKFLOWS)) if os.path.isdir(WORKFLOWS) else []
+    if "ci.yml" not in names:
+        problems.append("there is no .github/workflows/ci.yml to read")
+    for name in names:
+        if not name.endswith((".yml", ".yaml")):
+            continue
+        with open(os.path.join(WORKFLOWS, name), encoding="utf-8") as fh:
+            text = fh.read()
+        if name == "ci.yml":
+            problems += judge(text)
+        elif re.search(r"^\s+schedule:", text, re.M):
+            problems.append(f"{name} runs on a `schedule`")
     if problems:
         print("the-schedule-says-what-it-runs: FAIL")
         for p in problems:
             print(f"  - {p}")
         return 1
-    print("the-schedule-says-what-it-runs: clean — the schedule comment and the jobs agree")
+    print(f"the-schedule-says-what-it-runs: clean — CI runs for a push to {BRANCH} and when started by hand")
     return 0
 
 

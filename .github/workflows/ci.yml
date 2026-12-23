@@ -1,28 +1,41 @@
-# smix CI — the ship.sh gates, run on every push instead of only when a
-# human remembers. ship.sh remains the release path; this exists so the
-# suites cannot sit unexecuted between releases (834 Rust tests had no
-# automated trigger at all before this file).
+# smix CI — the source judgement of develop, and of a commit about to be
+# released. It exists so the suites cannot sit unexecuted between releases
+# (834 Rust tests had no automated trigger at all before this file).
 name: ci
 
+# Runs for a push to develop, and when somebody starts it. Nothing else: a
+# run that no push caused goes red with nobody there to read it, and a
+# branch is judged before it is pushed.
+#
+# A tag starts nothing. It names a commit that was released, so it was
+# judged before it was published, and the release reads every run of its
+# commit: a second one could only take that judgement back.
+#
+# A commit to be released that is not a push to develop gets its run by hand,
+# on the branch whose head it is:
+#   gh workflow run ci.yml --ref <branch>
+# scripts/dev/ci-is-green-on-this-commit.py refuses to release without it.
 on:
   push:
-    branches: ["**"]
-    tags-ignore: ["**"]
-  schedule:
-    # Runs the push jobs again on the default branch's head, so a day
-    # without a push still meets today's runner images and registries.
-    # Not run on the schedule: cli-prebuild, napi-prebuild.
-    # The full stress corpus does not run here either: twenty of its flows
-    # drive Settings, whose row ids differ by iOS version and device model,
-    # so on a runner they would go red for reasons unrelated to smix. The
-    # portable-corpus job runs the flows that do not.
-    - cron: "0 8 * * *"
+    branches: [develop]
+  workflow_dispatch:
+    inputs:
+      hosted_macs:
+        description: Also run the three macOS jobs on hosted Macs
+        type: boolean
+        default: false
 
-# the nightly schedule gets its own group so it never cancels a push run
+# a run started by hand never cancels a push run, nor the other way round
 concurrency:
   group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
+# No run asks for a hosted Mac unless whoever starts it says so. GitHub has
+# too few of them: of the 72 macOS jobs that never got a machine in sixty
+# runs, 59 say "not acquired by Runner of type hosted even after multiple
+# attempts", with four at once as with seven. For a release their commands
+# run on a Mac of our own (scripts/release/mac-side.py), and the ship asks
+# for that proof. macos-side names what did not run here.
 jobs:
   rust-and-swift:
     # macOS because the workspace is inseparable from the Swift runner:
@@ -36,6 +49,7 @@ jobs:
     # six hours and blocks everything behind it.
     timeout-minutes: 25
     runs-on: macos-15
+    if: inputs.hosted_macs
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       # The macOS runner's default rustc lags the workspace MSRV (1.97);
@@ -104,6 +118,29 @@ jobs:
           xcodebuild build-for-testing -scheme SmixRunner \
             -destination 'generic/platform=iOS Simulator'
 
+  rust-linux:
+    # The workspace's own checks where a machine is always to be had. The
+    # tests that exist only on macOS run in rust-and-swift.
+    # Ceiling, not a target: 9m42s on 51108680629, with a cold cache.
+    # Without one a hung job holds a runner for GitHub's default
+    # six hours and blocks everything behind it.
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable branch, 2026-08-21
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+      - name: rustfmt
+        run: cargo fmt --all --check
+      - name: clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: rustdoc
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: cargo doc --no-deps --workspace
+      - name: cargo test
+        run: cargo test --workspace --no-fail-fast
+
   ts-sdk:
     # Ceiling, not a target: measured max 5m or less.
     # Without one a hung job holds a runner for GitHub's default
@@ -126,10 +163,17 @@ jobs:
         run: bunx napi build --platform --release
       - name: test native binding operations
         run: node --test crates/smix-node/__test__/{resolve,act,load,port,sense,session,failure}.test.mjs
+      # Each prebuild names its target and its artifact by hand, and a wrong
+      # artifact name is first missed by the release, after crates.io is out.
+      - name: the prebuilds are uploaded for exactly the published targets
+        run: node --test crates/smix-node/__test__/ci-config.test.mjs
+      - name: the cli package's own tests
+        working-directory: npm/smix-cli
+        run: bun run test
       # The loader the release publishes. It is generated from this
       # commit's `#[napi]` annotations, so taking it from here rather than
       # rebuilding it at ship time means the loader and the three .node
-      # addons come from one CI run of one commit.
+      # addons come from one commit.
       - name: upload the napi loader
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -161,6 +205,19 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+      # What Gradle downloaded for the last push to develop. The repositories
+      # answer a hosted runner's address with 429 at times, and a plugin that
+      # was refused reads as "was not found". An older cache is taken when the
+      # build files changed: it holds all but what is new.
+      - name: gradle's downloads of an earlier run
+        id: gradle
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('android-runner/gradle/wrapper/gradle-wrapper.properties', 'android-runner/**/*.gradle.kts', 'android-runner/gradle.properties') }}
+          restore-keys: gradle-${{ runner.os }}-
       # Bare task names, so a module added later arrives inside the gate
       # instead of waiting for someone to remember this line.
       # android-gate-scan reports it if that stops being true.
@@ -186,17 +243,35 @@ jobs:
       - name: the publish-graph gate can still go red
         run: python3 scripts/dev/the-publish-graph-builds.test.py
 
+      # Only develop writes it: a cache another branch wrote is not seen here,
+      # and takes the room of one that is.
+      - name: keep gradle's downloads
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.ref == 'refs/heads/develop' && steps.gradle.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('android-runner/gradle/wrapper/gradle-wrapper.properties', 'android-runner/**/*.gradle.kts', 'android-runner/gradle.properties') }}
+
       # The gate itself belongs to the ship — CI cannot ask whether CI
       # passed while it is still running. Its self-test is pure logic
       # against a stubbed API, so it runs here like any other.
       - name: the ci-green gate can still go red
         run: python3 scripts/dev/ci-is-green-on-this-commit.test.py
 
+      - name: the macOS proof can still be refused
+        run: python3 scripts/release/mac-side.test.py
+
+      # Not run here: it is what a Mac of our own does once a night.
+      - name: the nightly run says what was red
+        run: python3 scripts/release/nightly.test.py
+
   source-gates:
     # Ceiling, not a target: 266 s on 47308095275, 283–289 s on the
     # three pushes before it (47261767406, 46889713528, 47211725768).
     # The release selftests, the discard ledger, the size gate, the
-    # wiremock gate, the scheduled-run gate and the two perf selftests
+    # wiremock gate, the gate on when this runs and the two perf selftests
     # added there take about 6 s together, the size gate's 4 s the
     # longest. The stdout tests build two test binaries of smix-cli, not
     # yet measured here, so the ceiling went from 10 to 15 minutes.
@@ -215,6 +290,15 @@ jobs:
           # pre-release banner came out.
           fetch-tags: true
           fetch-depth: 0
+      # The Kotlin reader runs under Gradle; android-no-device writes this.
+      - name: gradle's downloads of an earlier run
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('android-runner/gradle/wrapper/gradle-wrapper.properties', 'android-runner/**/*.gradle.kts', 'android-runner/gradle.properties') }}
+          restore-keys: gradle-${{ runner.os }}-
       - name: hygiene scan
         run: |
           python3 scripts/dev/hygiene-scan.py
@@ -254,6 +338,10 @@ jobs:
       # hours and the only signal is that nothing finished.
       - name: jobs have a ceiling
         run: python3 scripts/dev/jobs-have-a-ceiling.py
+      - name: no run asks for a hosted mac by itself
+        run: |
+          python3 scripts/dev/hosted-macs-are-few.py
+          python3 scripts/dev/hosted-macs-are-few.test.py
       # The gate that keeps the publish list honest, kept honest: five
       # mutations of the list, each of which must produce a sentence.
       # It builds its own trees from this checkout and needs nothing
@@ -281,7 +369,7 @@ jobs:
       # The ordering gate itself only runs inside a ship, which happens a
       # few times a month. Its self-test builds its own profiles and
       # needs neither a device nor a real one, so the proof that it can
-      # still go red runs on every push instead of every release.
+      # still go red runs on every push to develop, not every release.
       - name: the ordering gate can still go red
         run: python3 scripts/dev/cheap-gates-come-first.test.py
       # cargo package verifies by building the library and never builds
@@ -377,8 +465,7 @@ jobs:
         run: python3 scripts/dev/runner-commands-match-the-cli.py
       - name: the runner-commands gate can still go red
         run: python3 scripts/dev/runner-commands-match-the-cli.test.py
-      # Only Linux has /dev/full, a stdout every write to fails, and the
-      # rust-and-swift job that runs the workspace tests is macOS. Not
+      # Only Linux has /dev/full, a stdout every write to fails. Not
       # measured on a hosted runner yet; it builds the two test binaries
       # of smix-cli beside the build above.
       - name: a stdout that cannot be written ends smix with exit 1
@@ -867,6 +954,7 @@ jobs:
     # six hours and blocks everything behind it.
     timeout-minutes: 30
     runs-on: macos-15
+    if: inputs.hosted_macs
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable branch, 2026-08-21
@@ -880,10 +968,14 @@ jobs:
         run: cargo build --release -p smix-cli
       - name: boot a simulator
         run: |
-          UDID="$(xcrun simctl create smix-ci 'iPhone 16' 2>/dev/null \
-                  || xcrun simctl list devices available -j \
-                     | python3 -c 'import json,sys;d=json.load(sys.stdin)["devices"];print(next(x["udid"] for v in d.values() for x in v if x["isAvailable"]))')"
+          # one made for this, never one that is there: on our own Mac that
+          # would be somebody's
+          UDID="${SMIX_CORPUS_SIM:-$(xcrun simctl create smix-ci 'iPhone 16')}"
+          [ -n "$UDID" ]
           echo "SMIX_CORPUS_SIM=$UDID" >> "$GITHUB_ENV"
+          # a new simulator speaks the language of its Mac, and the flows
+          # read English; written before the first boot, it starts with it
+          target/release/smix sim locale --device "$UDID" en_US
           xcrun simctl boot "$UDID" || true
           # Booted here, outside smix, so smix will not drive it until
           # somebody answers for it. The job does, with its reason on
@@ -973,60 +1065,31 @@ jobs:
         with:
           command: check
 
-  cli-dist:
-    # Packs the npm distribution and installs it into an empty project on a
-    # PATH without cargo, then drives both executables. Distribution breaks
-    # quietly — a missing `files` entry or a launcher that mangles stdio
-    # installs cleanly and only fails for the person who trusted it.
-    # Ceiling, not a target: measured max 5m or less.
+  mac-prebuilds:
+    # Every macOS binary the npm packages carry, the CLI and the napi addon
+    # for both architectures, and the clean-room install of the CLI package.
+    # One job, because five asked for five hosted Macs per push; built one
+    # after the other they also share what they compile.
+    if: inputs.hosted_macs
+    # Ceiling, not a target: the five jobs this replaced took 14m34s and
+    # 21m35s added together (50669899114, 51023487378), each with its own
+    # setup and nothing shared.
     # Without one a hung job holds a runner for GitHub's default
     # six hours and blocks everything behind it.
-    timeout-minutes: 15
+    timeout-minutes: 40
     runs-on: macos-15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # The macOS runner's default rustc lags the workspace MSRV (1.97).
       - uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable branch, 2026-08-21
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
       - name: install (workspace)
         run: bun install --frozen-lockfile
-      - name: clean-room install + drive
-        run: bash scripts/dev/v2.13-c1-cli-dist-e2e.sh
-
-  cli-prebuild:
-    # Builds the `smix` and `smix-mcp` binaries for every target the npm
-    # distribution resolves to, on a native runner each. `cargo install`
-    # asks for a Rust toolchain and a 27-crate compile from someone whose
-    # app is Swift or Kotlin; this is what lets them npm install instead.
-    # Wires the machinery only — it never publishes.
-    # Not on the schedule: it would rebuild the commit the last push
-    # built, which tells nothing new, and it has to queue for a hosted
-    # macOS runner. On 2026-12-03 the scheduled x86_64-apple-darwin leg
-    # was cancelled after 15 minutes in that queue without running a step;
-    # the ceiling below only governs a job once it has started.
-    if: github.event_name != 'schedule'
-    # Ceiling, not a target: x86_64-apple-darwin took 1m52s–3m19s and
-    # aarch64-apple-darwin at most 7m05s (11 runs, 2026-11-30 to 12-04).
-    # Without one a hung job holds a runner for GitHub's default
-    # six hours and blocks everything behind it.
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        settings:
-          - target: aarch64-apple-darwin
-            host: macos-15
-          - target: x86_64-apple-darwin
-            host: macos-15
-          - target: x86_64-unknown-linux-gnu
-            host: ubuntu-latest
-    runs-on: ${{ matrix.settings.host }}
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable branch, 2026-08-21
-        with:
-          targets: ${{ matrix.settings.target }}
-      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+      # rustc writes the path of every dependency's source into a binary, and
+      # with it the name of whoever built it.
       - name: build binaries
         run: cargo build --release -p smix-cli -p smix-mcp --target ${{ matrix.settings.target }}
       - name: no private symbol is linked in the binaries
@@ -1088,6 +1151,107 @@ jobs:
       - name: upload artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: smix-node-${{ matrix.settings.target }}
-          path: crates/smix-node/*.node
+          name: smix-cli-aarch64-apple-darwin
+          path: |
+            target/aarch64-apple-darwin/release/smix
+            target/aarch64-apple-darwin/release/smix-mcp
           if-no-files-found: error
+      - name: upload artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: smix-cli-x86_64-apple-darwin
+          path: |
+            target/x86_64-apple-darwin/release/smix
+            target/x86_64-apple-darwin/release/smix-mcp
+          if-no-files-found: error
+      # By file name: both addons are in one directory here, and the release
+      # expects one in each artifact.
+      - name: upload artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: smix-node-aarch64-apple-darwin
+          path: |
+            crates/smix-node/smix-node.darwin-arm64.node
+          if-no-files-found: error
+      - name: upload artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: smix-node-x86_64-apple-darwin
+          path: |
+            crates/smix-node/smix-node.darwin-x64.node
+          if-no-files-found: error
+
+  cli-prebuild:
+    # Builds the Linux `smix` and `smix-mcp` binaries of the npm
+    # distribution; mac-prebuilds builds the macOS ones. `cargo install`
+    # asks for a Rust toolchain and a 27-crate compile from someone whose
+    # app is Swift or Kotlin; this is what lets them npm install instead.
+    # Wires the machinery only — it never publishes.
+    # Ceiling, not a target. Without one a hung job holds a runner for
+    # GitHub's default six hours and blocks everything behind it.
+    timeout-minutes: 25
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable branch, 2026-08-21
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+      - name: build binaries
+        run: cargo build --release -p smix-cli -p smix-mcp --target x86_64-unknown-linux-gnu
+      - name: upload artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: smix-cli-x86_64-unknown-linux-gnu
+          path: |
+            target/x86_64-unknown-linux-gnu/release/smix
+            target/x86_64-unknown-linux-gnu/release/smix-mcp
+          if-no-files-found: error
+
+  napi-prebuild:
+    # Builds the Linux .node on a native runner (mac-prebuilds builds the
+    # macOS ones), and validates the npm distribution structure. Wires the
+    # distribution machinery only — it never publishes (that is deferred and
+    # user-gated); it uploads artifacts a later release step would collect.
+    # Ceiling, not a target: it took 0m44s–6m19s (14 runs, 2026-11-30 to
+    # 12-04).
+    # Without one a hung job holds a runner for GitHub's default
+    # six hours and blocks everything behind it.
+    timeout-minutes: 25
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable branch, 2026-08-21
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - name: install (workspace)
+        run: bun install --frozen-lockfile
+      - name: build .node
+        working-directory: crates/smix-node
+        run: bunx napi build --platform --release --target x86_64-unknown-linux-gnu
+      - name: package structure
+        working-directory: crates/smix-node
+        run: bunx napi create-npm-dirs
+      - name: upload artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: smix-node-x86_64-unknown-linux-gnu
+          path: |
+            crates/smix-node/*.node
+          if-no-files-found: error
+
+  macos-side:
+    # A skipped job leaves the run green. This writes each macOS job's
+    # result down, with a warning for one not asked for or cancelled.
+    # It judges nothing: a release asks for the proof of mac-side.py,
+    # through scripts/dev/ci-is-green-on-this-commit.py.
+    needs: [rust-and-swift, portable-corpus, mac-prebuilds]
+    if: ${{ !cancelled() }}
+    # Ceiling, not a target: it prints three lines.
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    steps:
+      - name: what became of each macOS job
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$NEEDS" | tee -a "$GITHUB_STEP_SUMMARY"
+          jq -r 'to_entries[] | select(.value.result == "skipped" or .value.result == "cancelled") | "::warning title=macOS job \(.value.result)::\(.key) was \(.value.result) in this run, so the run says nothing about it; for a release it is proved by scripts/release/mac-side.py on a Mac of our own"' <<<"$NEEDS"

@@ -220,15 +220,16 @@ fi # SHIP_CHANNELS = all
 # CI runs every source judgement -- fmt, clippy, rustdoc, the workspace
 # tests, the runner tarballs, the kotlin build and the source gates -- on
 # this exact commit before anything here starts, and
-# `ci-is-green-on-this-commit` refuses unless every job of that run passed
-# and the worktree is clean. So the tree being published is byte for byte
+# `ci-is-green-on-this-commit` refuses unless every job that needs no Mac
+# passed there, the macOS jobs' commands passed on a Mac of our own for the
+# same commit, and the worktree is clean. So the tree being published is byte for byte
 # the tree CI judged, and running those judgements again here proved the
 # same thing a second time: it was 94% of a three-hour run and changed no
 # verdict. What stays is what CI cannot see: the devices, this machine's
 # devicectl, Xcode and interpreter, the npm token, cargo-semver-checks
 # against what crates.io holds, and the publish legs themselves. The
-# napi loader, like the addons and the CLI binaries, is taken from CI's
-# run. `cargo publish` still compiles every crate from its package
+# napi loader and the Linux addon and CLI binaries are taken from CI's run,
+# the macOS ones from the macOS proof. `cargo publish` still compiles every crate from its package
 # before it uploads.
 
 
@@ -249,11 +250,18 @@ python3 "$ROOT/scripts/dev/ci-is-green-on-this-commit.test.py" > /tmp/smix-ship-
 log "ci is green on this commit"
 CI_GREEN_OUT="$(python3 "$ROOT/scripts/dev/ci-is-green-on-this-commit.py" 2>&1)" || {
   printf '%s\n' "$CI_GREEN_OUT"
-  fail "ci-is-green-on-this-commit FAILED — the release downloads the .node addons and CLI binaries from that run's artifacts, so there is nothing to publish until it is green"
+  fail "ci-is-green-on-this-commit FAILED — the release takes the Linux binaries from that run and the macOS ones from the proof of this commit (scripts/release/mac-side.py), so there is nothing to publish until both are there"
 }
 printf '%s\n' "$CI_GREEN_OUT" | sed 's/^/  /'
 RUN_ID="$(printf '%s\n' "$CI_GREEN_OUT" | tail -1)"
 HEAD_SHA="$(cd "$ROOT" && git rev-parse HEAD)"
+
+# Fetched before anything is published: a missing or changed binary found
+# at the npm leg would leave crates.io already out.
+log "the prebuilt binaries of this commit"
+PREBUILDS="$ROOT/target/ship-prebuilds"
+bash "$ROOT/scripts/release/collect-prebuilds.sh" "$RUN_ID" "$PREBUILDS" \
+  || fail "the prebuilt binaries of $HEAD_SHA are not all there"
 
 # Ship only, never CI: CI has no device hub to read.
 log "the device hub reader can still go red"

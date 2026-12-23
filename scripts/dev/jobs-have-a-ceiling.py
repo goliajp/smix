@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Every CI job says how long it may take.
+"""Every CI job is there once and says how long it may take.
 
 Without `timeout-minutes` a job runs until GitHub's default six hours.
 A job that hangs — a device that never boots, a flow that waits on a
@@ -10,6 +10,10 @@ signal is that nothing has finished.
 The ceiling is not a target. Each is set well above the measured
 maximum, because a limit at the observed time turns a slow runner into
 a red and teaches people to raise it rather than read it.
+
+A key written twice is not an error to a YAML reader: it takes the second
+and says nothing, so a merge that keeps both sides of a job loses one of
+them without a red.
 
 This reads the workflow structurally rather than with a YAML parser,
 which is not in the CI image: a job is a two-space key under `jobs:`,
@@ -69,6 +73,36 @@ def jobs_in(text: str) -> list[tuple[str, list[str]]]:
     return found
 
 
+KEY = re.compile(r"^( *)((?:- )*)([\w.-]+):(?:\s+(.*))?$")
+
+
+def twice(text: str) -> list[tuple[int, str]]:
+    """Each key that its mapping already has, with its line number."""
+    found: list[tuple[int, str]] = []
+    open_: list[tuple[int, set[str]]] = []  # the mappings around a line: indent, keys
+    block: int | None = None  # the indent of the key whose `|` text is being passed over
+    for n, line in enumerate(text.splitlines(), 1):
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        indent = len(line) - len(line.lstrip())
+        if block is not None and indent > block:
+            continue
+        block = None
+        if not (m := KEY.match(line)):
+            continue
+        at = indent + len(m.group(2))
+        while open_ and (open_[-1][0] > at or (m.group(2) and open_[-1][0] > indent)):
+            open_.pop()
+        if not open_ or open_[-1][0] < at:
+            open_.append((at, set()))
+        if m.group(3) in open_[-1][1]:
+            found.append((n, m.group(3)))
+        open_[-1][1].add(m.group(3))
+        if re.match(r"[|>][+-]?\d*\s*(#.*)?$", m.group(4) or ""):
+            block = at
+    return found
+
+
 def main() -> int:
     wf_dir = os.path.join(ROOT, WORKFLOWS)
     if not os.path.isdir(wf_dir):
@@ -84,6 +118,8 @@ def main() -> int:
             continue
         rel = os.path.join(WORKFLOWS, name)
         text = open(os.path.join(wf_dir, name), encoding="utf-8").read()
+        problems += [f"{rel}:{n}: `{key}` is there twice, and a YAML reader takes the second without a word"
+                     for n, key in twice(text)]
         for job, body in jobs_in(text):
             seen += 1
             found = [TIMEOUT.match(l) for l in body]
@@ -140,7 +176,7 @@ def main() -> int:
             print(f"  - {p}")
         return 1
 
-    print(f"jobs-have-a-ceiling: clean — {seen} job(s), each with a ceiling under {MAX_MINUTES}m")
+    print(f"jobs-have-a-ceiling: clean — {seen} job(s), each there once, with a ceiling under {MAX_MINUTES}m")
     return 0
 
 

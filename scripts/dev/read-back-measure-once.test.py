@@ -23,7 +23,7 @@ SCRATCH = tempfile.TemporaryDirectory(prefix="smix-read-back-measure-once-test-"
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LIB = os.path.join(HERE, "lib", "read-back-measure-once.sh")
-# smix's own answers from a run on the simulator, kept as it printed them; fixtures/read-back-measure-once/README
+# smix's own answers from a run on the simulator, as it printed them (the README there)
 FIXTURES = os.path.join(HERE, "fixtures", "read-back-measure-once")
 # not shaped like a serial adb or simctl hands out: only the stand-ins see them
 SERIAL = "stand-in-serial-0612"
@@ -97,9 +97,16 @@ if a[:2] == ["sim", "terminate"]:
     ok("sim-terminate")
 if a[:2] == ["sim", "push"]:
     if env("PUSH_REVIVES"): put("running")
-    if env("PUSH_WAKES"): put("wake", "Awake")
+    # this one wakes the device once a look after the lock has asked for the second of its two reads, within 20 s
+    if env("PUSH_WAKES"):
+        end = time.time() + 20
+        while "dumpsys window" not in get("adb.log")[int(get("adb-at-lock", "0")):]:
+            if time.time() > end: sys.exit(1)
+            time.sleep(0.02)
+        put("wake", "Awake")
     ok()
 if a[:2] == ["sim", "lock"]:
+    put("adb-at-lock", str(len(get("adb.log"))))
     n = int(get("locks", "0")) + 1
     put("locks", str(n))
     if not env("LOCK_DOES_NOTHING") and int(os.environ.get("LOCK_UNDONE_TO", "0")) < n < int(os.environ.get("LOCK_UNDONE_AT", "1000")):
@@ -145,10 +152,12 @@ case "$*" in
 esac
 '''
 
-SMALL = dict(M10_ROUNDS="2", M10_IOS_ROUNDS="1", M10_WINDOW_MS="600", M11_ROUNDS="2", M11_WINDOW_MS="700",
-             M12_ROUNDS="2", M12_IDLE_ROUNDS="1", M12_WINDOW_MS="900", M13_ROUNDS="2", M13_WINDOW_MS="800",
-             M13_WAKE_ROUNDS="1", M13_WAKE_WINDOW_MS="900", M13_WAKE_EVERY_MS="300", M14_ROUNDS="2",
-             M14_WINDOW_MS="800", CONTROL_WINDOW_MS="2500")
+# The acts are asked 200 and 300 ms into a window and the looks end with it. A window of 700 ms was over before a busy
+# machine had answered the act (2026-12-24, load 58): the last look came 1 ms before the answer.
+SMALL = dict(M10_ROUNDS="2", M10_IOS_ROUNDS="1", M10_WINDOW_MS="2500", M11_ROUNDS="2", M11_WINDOW_MS="2500",
+             M12_ROUNDS="2", M12_IDLE_ROUNDS="1", M12_WINDOW_MS="2500", M13_ROUNDS="2", M13_WINDOW_MS="2500",
+             M13_WAKE_ROUNDS="1", M13_WAKE_WINDOW_MS="2500", M13_WAKE_EVERY_MS="300", M14_ROUNDS="2",
+             M14_WINDOW_MS="2500", CONTROL_WINDOW_MS="5000")
 
 
 def drive(body: str, rc: int = 0, timeout: float = 240, **switches: str) -> tuple[subprocess.CompletedProcess, dict]:
@@ -250,18 +259,15 @@ def an_answer_is_read_whole() -> None:
 
 
 def android_a() -> None:
-    # the command answers 600 ms after it was asked and the sticky process
-    # is back 150 ms after the answer: counted from the answer that is
-    # under 600, counted from the ask it would be at least 750. No lower
-    # bound: the stand-in's own exit and msmix's bookkeeping after it come
-    # before the stamp of the answer, so a look can read it back under 150
-    run, logs = drive("measure_once_android_a" + TALLY, REASK="1", PUSH_REVIVES="1", STICKY_BACK_MS="150",
-                      TERMINATE_TAKES_MS="600")
+    # the command answers 4 s after it was asked and the sticky process is back 150 ms after the answer: counted from
+    # the answer that is under 4 s, counted from the ask over it. The answer's check takes 1 s, before the looks
+    late = 'eval "kept_$(declare -f answered)"\nanswered() { case "$1" in M12-r[0-9]*) sleep 1 ;; esac; kept_answered "$@"; }\n'
+    run, logs = drive(late + "measure_once_android_a" + TALLY, REASK="1", PUSH_REVIVES="1", STICKY_BACK_MS="150",
+                      TERMINATE_TAKES_MS="4000", M11_WINDOW_MS="5000", M12_WINDOW_MS="5000")
     out = run.stdout
     assert "MEASURE-UNJUDGED" not in out, out
     tallied(out, 6, 6, 0, 0)
-    # the popup the entry asks for again is back at the first look; the
-    # controls and both rounds of each measurement are there
+    # the popup the entry asks for again is back at the first look; the controls and both rounds of each are there
     assert [r[1] for r in rounds(out, "M10-android")] == ["yes", "yes", "yes"], out
     assert summary(out, "M10-android")["rounds"] == "2", out
     assert [r[0] for r in rounds(out, "M11-android")] == ["control", "1", "2"], out
@@ -269,20 +275,19 @@ def android_a() -> None:
     assert re.search(r"^MEASURE M11-android round=1 act_at_ms=200 act_ran_ms=\d+ act=\"and_push\" act_exit=0", out, re.M), out
     assert [r[1] for r in rounds(out, "M12-idle")] == ["no", "yes"], out
     s = summary(out, "M12")
-    assert s["rounds"] == "2" and s["back"] == "2" and int(s["longest_back_ms"]) < 600, s
+    assert s["rounds"] == "2" and s["back"] == "2" and int(s["longest_back_ms"]) < 4000, s
     answered = re.findall(r"^MEASURE M12-sticky round=\d+ counted-from=answer answered_ms=(\d+) t0_from_ask=(\d+)$", out, re.M)
-    assert len(answered) == 2 and all(int(ms) >= 600 for ms, _ in answered), out
-    # the lower side: the count starts right after the answer, not after the
-    # look's setup; an origin taken late opens a gap between the two numbers
-    assert all(0 <= int(t0) - int(ms) < 100 for ms, t0 in answered), answered
-    # the control's act runs at its offset, and the reading carries when it ran
+    assert len(answered) == 2 and all(int(ms) >= 4000 for ms, _ in answered), out
+    # the count starts right after the answer: an origin taken after its check opens a gap of that second between the two
+    assert all(0 <= int(t0) - int(ms) < 1000 for ms, t0 in answered), answered
+    # the control's act runs from its offset on, inside its window, and the reading carries when it ran
     ran = re.findall(r"^MEASURE M1[12]-\S+ round=control act_at_ms=300 act_ran_ms=(\d+) ", out, re.M)
-    assert len(ran) == 2 and all(300 <= int(t) < 2000 for t in ran), out
+    assert len(ran) == 2 and all(300 <= int(t) < 5000 for t in ran), out
     every_adb_call_names_the_serial(logs)
 
 
 def android_b() -> None:
-    run, logs = drive("measure_once_android_b" + TALLY, PUSH_WAKES="1")
+    run, logs = drive("measure_once_android_b" + TALLY, PUSH_WAKES="1", M13_WINDOW_MS="5000")
     out = run.stdout
     assert "MEASURE-UNJUDGED" not in out, out
     assert re.search(r"^MEASURE M13-android round=1 before back wakefulness=Awake keyguard=false$", out, re.M), out
@@ -323,7 +328,7 @@ def ios() -> None:
     runner_calls_name_the_simulator_and_a_port(logs)
     assert summary(out, "M11-ios")["back"] == "2", out
     # the control reaches its looks on smix's real answer, and its reading names the window it looked in
-    assert re.search(r"^MEASURE M11-ios round=control back=yes back_ms=\d+ looks=\d+ window_ms=700$", out, re.M), out
+    assert re.search(r"^MEASURE M11-ios round=control back=yes back_ms=\d+ looks=\d+ window_ms=2500$", out, re.M), out
     assert summary(out, "M13-ios")["back"] == "0", out
     assert summary(out, "M14-ios")["rounds"] == "2", out
     tallied(out, 6, 6, 0, 0)
@@ -332,8 +337,7 @@ def ios() -> None:
 
 
 def an_unlock_that_fails_is_unjudged() -> None:
-    # before each lock the device is opened and read open; a round whose unlock left it locked is said
-    # unjudged with what was read, one line for that round, and the rounds before it still count
+    # a round whose unlock before the lock left the device locked is said unjudged, and the rounds before it still count
     for body, mid, said in (("once_android_up\nm13_android", "M13-android", "back wakefulness=Awake keyguard=true"),
                             ('WORK="$OUT" DEV="$UDID" PORT=1\nm13_ios', "M13-ios", "as-asked com.apple.springboard.lockstate 1")):
         run, _ = drive(body + TALLY, UNLOCK_FAILS="1")
@@ -347,8 +351,7 @@ def an_unlock_that_fails_is_unjudged() -> None:
 
 
 def a_lock_undone_before_the_first_look() -> None:
-    # `verified: true` and a first look that reads it open: undone at 0 ms, and counted, once another round has
-    # read it locked; before that the round does not tell an undone lock from a look that cannot read one
+    # a first look that reads it open after `verified: true` is undone at 0 ms, once another round has read a lock
     for body, mid, said in (("once_android_up\nm13_android", "M13-android", "wakefulness=Awake keyguard=false"),
                             ('WORK="$OUT" DEV="$UDID" PORT=1\nm13_ios', "M13-ios", "com.apple.springboard.lockstate 0")):
         run, _ = drive(body + TALLY, LOCK_UNDONE_AT="2")
@@ -454,8 +457,7 @@ def controls_that_read_the_same_outcome() -> None:
             every_adb_call_names_the_serial(logs)
 
 
-# M11-ios's control with a stand-in act (the launch, 0.4 s, marking its begin and end) and probe, in a window that outlasts
-# it; SLOW's first look returns 0.5 s after it began, past the act's 300 ms
+# M11-ios's control with a stand-in act (a launch of 0.4 s) and probe; SLOW's first look returns past the act's 300 ms
 ACT = 'WORK="$OUT" DEV="$UDID" PORT=1\nios_launch() { : >"$OUT/act-began"; sleep 0.4; : >"$OUT/act-done"; }\n'
 BACK_IF = 'if {}; then echo "back pid=1"; else echo "as-asked no-process"; fi'
 SLOW = '[ -e "$OUT/slowed" ] || { : >"$OUT/slowed"; sleep 0.5; }; ' + BACK_IF.format('[ -e "$OUT/act-done" ]')
@@ -463,7 +465,7 @@ JUDGED, UNJUDGED = r"^MEASURE M11-ios round=control back=yes ", "MEASURE-UNJUDGE
 
 
 def a_control_is_read_after_its_act() -> None:
-    act_drive = lambda probe, before="", **kw: drive(ACT + before + f"ios_pid_probe() {{ {probe}; }}\nm11_ios", M11_WINDOW_MS="1500", **kw)[0].stdout  # noqa: E731
+    act_drive = lambda probe, before="", **kw: drive(ACT + before + f"ios_pid_probe() {{ {probe}; }}\nm11_ios", M11_WINDOW_MS="3000", **kw)[0].stdout  # noqa: E731
     # the looks read alone: a `back` begun once the act returned counts after a look that read it as asked by the act's start
     out = drive('printf "act-ran-ms 100\\nact-ended-ms 300\\n" >"$OUT/s"; for a in back as-asked; do printf "0 5 %s\\n400 410 back\\n" $a >"$OUT/l"; judge_look "$OUT/l" "$OUT/s"; done')[0].stdout
     assert out.splitlines() == ["410", "REACHED THE END"], out
@@ -475,8 +477,8 @@ def a_control_is_read_after_its_act() -> None:
     # the first look returns after the act's 300 ms: the act waits for it, and the control is still judged
     out = act_drive(SLOW)
     assert int(re.search(r"^MEASURE M11-ios round=control t=(\d+) as-asked", out, re.M)[1]) > 300 and re.search(JUDGED, out, re.M) and "UNJUDGED" not in out, out
-    # no look reads the state: the act is not run, and the control ends unjudged within its window and 5 s
-    out = act_drive('echo "unread nothing"', timeout=1.5 + 5)
+    # no look reads the state: the act is not run, and the control ends unjudged within its window and 20 s
+    out = act_drive('echo "unread nothing"', timeout=3 + 20)
     assert re.search(r"^MEASURE M11-ios round=control act_at_ms=300 act_ran_ms=- ", out, re.M) and UNJUDGED in out, out
     # marks a run before left in $OUT neither start the act before the slow first look nor stop it
     out = act_drive(SLOW, ': >"$OUT/M11-ios-rcontrol-act.asked"; : >"$OUT/M11-ios-rcontrol-act.over"\n')

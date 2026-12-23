@@ -16,12 +16,13 @@ use super::a_json_answer_is_one_object::object;
 use super::a_scope_is_taken_in_turn::text;
 use super::exit_6_is_read_from_the_error_s_type::{HEALTH, asked_for, run_on};
 use super::nobody_listens::{NobodyListens, nobody_listens};
-use super::plain_runner::stand_in::{Connection, serving_on};
+use super::plain_runner::stand_in::{Connection, beside, serving_on};
 use serde_json::Value;
 use std::io::{Read, Write};
 use std::net::Shutdown;
 use std::os::fd::AsRawFd;
 use std::process::Output;
+use std::time::Duration;
 
 /// Answers `/health` on `stream` and closes its side only after the
 /// client closed its own, so the close is never a reset.
@@ -64,7 +65,7 @@ fn answers_health_once_and_stops_listening() -> NobodyListens {
             return;
         };
         assert_eq!(asked_for(&stream), "/health");
-        drop(incoming);
+        incoming.stop_listening();
         answer_health(stream);
     });
     port
@@ -152,6 +153,29 @@ fn a_runner_that_answered_health_and_then_refuses_the_connection_is_exit_6_and_t
     assert!(error.contains("runner died mid-session"), "{said}");
 }
 
+/// A process another test starts holds a copy of every descriptor from its
+/// fork to its exec, close-on-exec or not. The copy here is let go late on
+/// purpose.
+#[test]
+fn a_listener_a_starting_process_still_holds_has_not_stopped() {
+    let port = nobody_listens();
+    let listener = port.listener();
+    let copy = listener.try_clone().expect("a copy");
+    let (stopped, has_stopped) = std::sync::mpsc::channel();
+    serving_on(listener, move |incoming| {
+        incoming.stop_listening();
+        let _ = stopped.send(());
+    });
+    beside(move |ending| {
+        ending.comes_within(Duration::from_millis(300));
+        drop(copy);
+    });
+    has_stopped.recv().expect("the stand-in stops");
+    let refused = std::net::TcpStream::connect(("127.0.0.1", port.port()))
+        .expect_err("the listener was said to have stopped");
+    assert_eq!(refused.kind(), std::io::ErrorKind::ConnectionRefused);
+}
+
 /// Writes `body` as a JSON answer on `stream`, closing after it.
 fn answer(mut stream: Connection, body: &str) {
     let head = format!(
@@ -178,7 +202,7 @@ fn opens_a_session_and_stops_listening() -> NobodyListens {
                 "/health" => answer_health(stream),
                 "/session/open" => answer(stream, r#"{"sessionId":"S1","activatedOnce":true}"#),
                 "/foreground" => {
-                    drop(incoming);
+                    incoming.stop_listening();
                     answer(stream, r#"{"ok":true}"#);
                     return;
                 }

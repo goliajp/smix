@@ -213,7 +213,8 @@ private func smixBroughtIntoView(
 ) -> TargetLook.Reach<XCUIElement> {
   let ranOut = { pastBound?.ranOut == true }
   return TapByIdAsks.reach(
-    found, canSwipe: smixCanSwipe, ranOut: ranOut, hittable: { $0.isHittable },
+    found, canSwipe: smixCanSwipe, ranOut: ranOut, swiped: { record.swiped },
+    hittable: { $0.isHittable },
     scroll: {
       var current = found
       var target = CGRect.zero
@@ -244,8 +245,8 @@ private func smixBroughtIntoView(
     },
     settle: { current in
       record.settleBegan()
-      smixSettle(current, record, ranOut)
-      record.settleEnded()
+      defer { record.settleEnded() }
+      return smixSettle(current, record, ranOut)
     })
 }
 
@@ -257,24 +258,25 @@ private func smixDirection(to target: CGRect, from view: CGRect) -> SmixSwipeDir
   return nil
 }
 
-/// Wait out the glide after the last swipe.
+/// Wait out the glide after the last swipe; whether it ended.
 ///
 /// XCUIElement.swipeLeft / .swipeUp etc carry inertial momentum;
 /// the scroll continues briefly after the gesture call returns.
 /// A fixed `Thread.sleep(1.2)` would cover deceleration before
 /// snapshotting, but this uses a responsive snapshot-frame
-/// stability poll instead: snapshot midX every 100ms, declare
-/// settled after 2 consecutive snapshots with |Δ midX| < 0.5
-/// (sub-pixel). The upper bound (`ScrollIntoView.settleMs`) is slightly above the 1.2s
+/// stability poll instead: snapshot the element's middle every 100ms,
+/// declare settled after 2 consecutive snapshots that moved it by less
+/// than a pixel on either axis. `ScrollIntoView.settleMs`, after which a
+/// read that moved ends the wait, is slightly above the 1.2s
 /// observed worst case, to absorb slow scrolls.
 /// Fast scrolls settle in ~300-500ms; we no longer pay the
 /// fixed 1.2s tax on the off-screen path.
 /// iOS scrollView deceleration is monotonic ease-out (no bounce
 /// outside over-scroll edge cases), so 2 stable polls suffice.
-private func smixSettle(_ element: XCUIElement, _ record: TapByIdRecord, _ ranOut: () -> Bool) {
+private func smixSettle(_ element: XCUIElement, _ record: TapByIdRecord, _ ranOut: () -> Bool) -> Bool {
   TapByIdAsks.settle(
     record: record, ranOut: ranOut, pause: { Thread.sleep(forTimeInterval: 0.1) },
-    midX: { (try? element.snapshot()).map { Double($0.frame.midX) } })
+    middle: { (try? element.snapshot()).map { (Double($0.frame.midX), Double($0.frame.midY)) } })
 }
 
 private func smixTouchById(_ at: CGPoint, layout: SmixLayout) async -> Bool {

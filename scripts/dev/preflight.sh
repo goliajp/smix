@@ -236,7 +236,7 @@ SOURCE_GATES=(
   project-pointer-holds-no-facts
   publish-dag-is-complete publish-dag-is-complete.test
   actions-are-pinned actions-are-pinned.test
-  jobs-have-a-ceiling jobs-have-a-ceiling.test
+  jobs-have-a-ceiling jobs-have-a-ceiling.test hosted-macs-are-few hosted-macs-are-few.test
   a-selftest-nobody-runs a-selftest-nobody-runs.test
   verify-published-reads-registries.test
   cheap-gates-come-first.test
@@ -385,10 +385,10 @@ python3 scripts/dev/gen-llms.py --check
 # host-side, no device, unlike the uniffi bindings gate which is ship-only.
 bash scripts/dev/napi-dts-fresh.sh --test-operations
 
-# The stress/smoke tier selector decides which corpus flows a tier runs;
-# its subset invariant (smoke ⊆ all) is what keeps stress-gate from
-# hand-maintaining a second list.
+# The stress/smoke tier selector decides which corpus flows a tier runs; its
+# invariant (smoke ⊆ all) keeps stress-gate from maintaining a second list.
 python3 scripts/release/stress-select.py --test
+python3 scripts/release/mac-side.test.py; python3 scripts/release/nightly.test.py # the macOS proof, refused; the night's answer
 bash scripts/release/stress-gate.sh --selftest
 
 # The corpus gate's verdict — the part with a decision in it. FLAKE is

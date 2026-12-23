@@ -40,13 +40,20 @@ trap cleanup EXIT
 
 # --- build + stage -------------------------------------------------------
 
-log "build host binaries"
-( cd "$ROOT" && cargo build --release -p smix-cli -p smix-mcp ) \
-  || fail "cargo build failed"
+# SMIX_DIST_BIN_DIR names a directory, from the repo root, whose binaries
+# are packed as they are; the CI job packs the ones the release publishes.
+BIN_DIR="$ROOT/${SMIX_DIST_BIN_DIR:-target/release}"
+if [ -n "${SMIX_DIST_BIN_DIR:-}" ]; then
+  log "pack the binaries in $SMIX_DIST_BIN_DIR"
+else
+  log "build host binaries"
+  ( cd "$ROOT" && cargo build --release -p smix-cli -p smix-mcp ) \
+    || fail "cargo build failed"
+fi
 
 for exe in smix smix-mcp; do
-  [ -x "$ROOT/target/release/$exe" ] || fail "missing build output: $exe"
-  cp "$ROOT/target/release/$exe" "$PKG/npm/$SUFFIX/$exe"
+  [ -x "$BIN_DIR/$exe" ] || fail "missing build output: $BIN_DIR/$exe"
+  cp "$BIN_DIR/$exe" "$PKG/npm/$SUFFIX/$exe"
 done
 
 log "compile launcher sources"

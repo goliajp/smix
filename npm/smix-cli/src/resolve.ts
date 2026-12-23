@@ -22,8 +22,9 @@ export interface Target {
 /**
  * The build matrix, in one place.
  *
- * `.github/workflows/ci.yml`'s `cli-prebuild` job builds exactly these
- * triples, and a test asserts this table against that list. Two copies of a
+ * The `cli-prebuild` and `mac-prebuilds` jobs of `.github/workflows/ci.yml`
+ * upload binaries for exactly these triples, and a test asserts this table
+ * against those uploads. Two copies of a
  * platform list drift, and the drift shows up as a package that resolves to
  * a subpackage nobody published.
  */

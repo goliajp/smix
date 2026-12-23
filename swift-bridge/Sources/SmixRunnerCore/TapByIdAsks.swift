@@ -60,19 +60,37 @@ public enum TapByIdAsks {
 
   /// `found` where a touch reaches it. `scroll` swipes it into view and
   /// says whether that reached it and the element as last asked for;
-  /// `settle` waits out the glide after the swipes.
+  /// `settle` waits out the glide after the swipes and says whether it ended.
+  ///
+  /// `swiped` says whether this call has sent a swipe, at this look or an
+  /// earlier one. The glide it leaves can bring the element under a touch at
+  /// a later look, and a touch on a gliding scroll view only stops it: the
+  /// app counts no press. So nothing is touched before the glide ended, and
+  /// then only where a touch still reaches it, since the glide can carry the
+  /// element past.
   public static func reach<Element>(
-    _ found: Element, canSwipe: Bool, ranOut: () -> Bool, hittable: (Element) -> Bool,
-    scroll: () -> (reached: Bool, current: Element), settle: (Element) -> Void
+    _ found: Element, canSwipe: Bool, ranOut: () -> Bool, swiped: () -> Bool,
+    hittable: (Element) -> Bool,
+    scroll: () -> (reached: Bool, current: Element), settle: (Element) -> Bool
   ) -> TargetLook.Reach<Element> {
     // a television brings an element into view by focusing it, which the
     // activation does; there is nothing to swipe
-    guard canSwipe && !hittable(found) else { return .reached(found) }
+    guard canSwipe else { return .reached(found) }
+    var current = found
+    if hittable(found) {
+      guard swiped() else { return .reached(found) }
+    } else {
+      if ranOut() { return .ranOut }
+      let scrolled = scroll()
+      if ranOut() { return .ranOut }
+      guard scrolled.reached else { return .notYet }
+      current = scrolled.current
+    }
     if ranOut() { return .ranOut }
-    let (reached, current) = scroll()
+    let still = settle(current)
     if ranOut() { return .ranOut }
-    guard reached else { return .notYet }
-    settle(current)
+    guard swiped() else { return .reached(current) }
+    guard still && hittable(current) else { return .notYet }
     return ranOut() ? .ranOut : .reached(current)
   }
 
@@ -93,26 +111,39 @@ public enum TapByIdAsks {
     return way(view)
   }
 
-  /// Wait for the glide after the last swipe to end: the element's middle
-  /// read every `pause` until two reads in a row move it less than half a
-  /// point, for `ScrollIntoView.settleMs` at most. `midX` is nil when the
-  /// element could not be read, which ends the wait.
+  /// Less than one pixel of any screen, in points.
+  static let stillWithin = 0.1
+
+  /// Wait for the glide after the last swipe to end, and say whether it did:
+  /// the element's middle is read every `pause` until two reads in a row find
+  /// it where the read before did, on both axes. A read that finds it moved
+  /// once `ScrollIntoView.settleMs` is spent ends the wait; reads that are
+  /// only slow do not, since they say nothing of a motion. `middle` is nil
+  /// when the element could not be read, which ends the wait and is no
+  /// reading of a still element.
+  ///
+  /// A call that swiped nothing left no glide: it waits for
+  /// `ScrollIntoView.settleMs` at most, for the position to the side alone.
   public static func settle(
-    record: TapByIdRecord, ranOut: () -> Bool, pause: () -> Void, midX: () -> Double?
-  ) {
-    var previous: Double?
+    record: TapByIdRecord, ranOut: () -> Bool, pause: () -> Void,
+    middle: () -> (x: Double, y: Double)?
+  ) -> Bool {
+    let swiped = record.swiped
+    var previous: (x: Double, y: Double)?
     var stable = 0
-    while !record.settleSpent && !ranOut() {
+    while !ranOut() && (swiped || !record.settleSpent) {
       pause()
       if ranOut() { break }
-      guard let x = midX() else { break }
-      if let p = previous, abs(x - p) < 0.5 {
-        stable += 1
-        if stable >= 2 { break }
-      } else {
-        stable = 0
+      guard let at = middle() else { break }
+      if let p = previous {
+        let (dx, dy) = (abs(at.x - p.x), abs(at.y - p.y))
+        let still = swiped ? dx < stillWithin && dy < stillWithin : dx < 0.5
+        stable = still ? stable + 1 : 0
+        if stable >= 2 { return true }
+        if !still && record.settleSpent { break }
       }
-      previous = x
+      previous = at
     }
+    return false
   }
 }

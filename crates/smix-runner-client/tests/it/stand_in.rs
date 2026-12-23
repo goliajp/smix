@@ -13,11 +13,11 @@
 #![allow(dead_code)]
 
 use std::cell::RefCell;
-use std::io::{Read, Write};
+use std::io::{ErrorKind, Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
 use std::sync::{Arc, Condvar, Mutex, Weak};
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 #[derive(Default)]
 struct State {
@@ -138,6 +138,23 @@ impl Iterator for Incoming {
 }
 
 impl Incoming {
+    /// Closes the listener and returns once a connection to its port is
+    /// refused. A process another test starts holds a copy of the listener
+    /// from its fork to its exec, and until then the system still takes
+    /// connections, to reset them after. The test has to hold the port.
+    pub fn stop_listening(self) {
+        let at = self.listener.local_addr().expect("addr");
+        drop(self);
+        let until = Instant::now() + Duration::from_secs(30);
+        loop {
+            match TcpStream::connect(at) {
+                Err(e) if e.kind() == ErrorKind::ConnectionRefused => return,
+                _ => assert!(Instant::now() < until, "{at} still takes connections"),
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
     /// Handles each connection on a thread of its own.
     pub fn each_at_once(self, handle: impl Fn(Connection) + Sync) {
         std::thread::scope(|threads| {
