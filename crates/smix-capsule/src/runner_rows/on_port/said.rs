@@ -115,7 +115,8 @@ impl Beside {
 
 impl OtherRow {
     /// The refusal of a bring-up of `udid` on `port`.
-    pub(crate) fn up_refusal(&self, leases: &LeaseDir, port: u16, udid: &str) -> String {
+    #[must_use]
+    pub fn up_refusal(&self, leases: &LeaseDir, port: u16, udid: &str) -> String {
         let state = match &self.unasked {
             None => "which is still running,".into(),
             Some(why) => format!("whose process could not be asked ({why}),"),

@@ -2,6 +2,7 @@
 //! says to everybody else that it does.
 
 use smix_capsule::runner_android::runner_view_is_current;
+use smix_lease::holder::{Caller, foreign_holder, redacted};
 use smix_sdk::App;
 use smix_sdk::leased::AdmissionError;
 use smix_sdk::port_owner::{Authority, Verdict, ask_android, decide};
@@ -26,14 +27,25 @@ pub fn hold(app: &mut App, id: &str) -> Result<(), AdmissionError> {
 }
 
 /// Whether [`take`] would be refused for whose device `id` is, asked before
-/// anything is let go of for it. An iOS device is not asked about.
+/// anything is let go of for it.
 ///
 /// # Errors
 ///
 /// Why this session may not drive it.
 pub fn could_take(kind: DeviceKind, id: &str) -> Result<(), String> {
     match kind {
-        DeviceKind::Simulator | DeviceKind::PhysicalIos => return Ok(()),
+        DeviceKind::Simulator | DeviceKind::PhysicalIos => {
+            let leases = smix_capsule::runner::machine_leases()?;
+            let holder = foreign_holder(&leases, id).map_err(|e| e.refusal("smix_use"))?;
+            return holder.map_or(Ok(()), |holder| {
+                Err(format!(
+                    "{id} is held by pid {} ({}). {}",
+                    holder.pid,
+                    redacted(&holder.cmd),
+                    Caller::Session.left_to_do(&holder, "")
+                ))
+            });
+        }
         DeviceKind::Emulator => smix_capsule::device_fence::check(id).map_err(String::from)?,
         // registering it was its owner's answer, which `may_reach` asks for
         DeviceKind::PhysicalAndroid => {}
@@ -51,15 +63,58 @@ pub fn could_take(kind: DeviceKind, id: &str) -> Result<(), String> {
 ///
 /// Why this session may not drive it.
 pub fn take(app: &mut App, kind: DeviceKind, id: &str) -> Result<(), String> {
-    could_take(kind, id)?;
     match kind {
         DeviceKind::Simulator | DeviceKind::PhysicalIos => return Ok(()),
-        DeviceKind::Emulator | DeviceKind::PhysicalAndroid => {}
+        DeviceKind::Emulator | DeviceKind::PhysicalAndroid => could_take(kind, id)?,
     }
     if holds(app, id) {
         return Ok(());
     }
     hold(app, id).map_err(|e| e.to_string())
+}
+
+/// Whether `port` can be given to `id`, asked before anything is let go of.
+///
+/// # Errors
+///
+/// Which other device it reaches.
+pub fn port_is_free(kind: DeviceKind, port: u16, id: &str) -> Result<(), String> {
+    let taken = match kind {
+        DeviceKind::Emulator | DeviceKind::PhysicalAndroid => {
+            another_s_port(port, id, &ask_android(port))
+        }
+        DeviceKind::Simulator | DeviceKind::PhysicalIos => {
+            let leases = smix_capsule::runner::machine_leases()?;
+            smix_capsule::runner_rows::live_on_port_except(&leases, port, id)
+                .row()
+                .map(|other| other.up_refusal(&leases, port, id))
+        }
+    };
+    taken.map_or(Ok(()), Err)
+}
+
+/// Whether what the ledger says of `id` can be known, when `app` took its
+/// lease: a ledger that does not read is no answer to whose it is now.
+///
+/// # Errors
+///
+/// Why it does not read.
+pub fn ledger_reads(app: Option<&App>, id: &str) -> Result<(), String> {
+    if !app.is_some_and(App::holds_device_lease) {
+        return Ok(());
+    }
+    let leases = smix_capsule::runner::machine_leases()?;
+    smix_lease::store::read(&leases, id)
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+/// Whether a live process other than this one holds `id`. A holder that could
+/// not be read is not said to be one: what stops a runner asks again.
+#[must_use]
+pub fn is_another_s(id: &str) -> bool {
+    smix_lease::store::LeaseDir::machine()
+        .is_some_and(|leases| matches!(foreign_holder(&leases, id), Ok(Some(_))))
 }
 
 /// Whether `app` holds `id`'s lease and the ledger says so still.
@@ -72,7 +127,7 @@ pub fn holds(app: &App, id: &str) -> bool {
 }
 
 /// Why the runner of `id`, a device this session does not hold, is left when
-/// the session moves on: another live session has it, or nothing here drove it.
+/// the session moves on: another live session has it, or this one has no lease on it.
 #[must_use]
 pub fn not_this_session_s(id: &str) -> String {
     let holder = smix_lease::store::LeaseDir::machine()
@@ -87,9 +142,7 @@ pub fn not_this_session_s(id: &str) -> String {
             "another session holds {id} now (pid {}), so its runner was left as it is",
             holder.pid
         ),
-        None => format!(
-            "{id} was bound and this session never drove it, so its runner was left as it is"
-        ),
+        None => format!("this session does not hold {id} now, so its runner was left as it is"),
     }
 }
 

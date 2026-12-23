@@ -38,12 +38,16 @@ fn asked_about(phone: &str, root: &Path) {
 
 fn the_iphone_bring_up() {
     let root = std::env::current_dir().expect("cwd");
-    asked_about(IPHONE, &root);
     let port = a_port_answering_once(root.join("forwarder.pids"));
+    iphone_brought_up_on(port, &root);
+}
+
+fn iphone_brought_up_on(port: u16, root: &Path) {
+    asked_about(IPHONE, root);
     let result = up_on_with(
         &mut BringUpForwardingThrough(&root.join("forwarder")),
         &machine_leases().expect("a machine directory"),
-        &root,
+        root,
         IPHONE,
         port,
         Some("dev.fixture"),
@@ -91,6 +95,75 @@ fn a_build_under_way_is_ended_and_not_tried_again() {
             "{tool} still runs: {said}"
         );
     }
+    let runners = rows(root, IPHONE, |r| matches!(r, Resource::Runner { .. }));
+    assert_eq!(runners, 0, "{said}");
+}
+
+/// A runner that is ready, of another version than this smix: the phone is
+/// taken away by the answer that says the session is usable.
+fn a_ready_runner_then_no_phone(root: &Path) -> u16 {
+    use std::io::{Read, Write};
+    let port = a_port_answering_now(false);
+    let (forwarded, started) = (root.join("forwarder.pids"), root.join("xcodebuild.pids"));
+    let registered = root.join("registered");
+    std::thread::spawn(move || {
+        while !forwarded.exists() {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let listener = std::net::TcpListener::bind(("127.0.0.1", port)).expect("the port");
+        for client in listener.incoming() {
+            let mut client = client.expect("a connection");
+            // a forward to a phone with no runner says nothing
+            if !started.exists() {
+                continue;
+            }
+            let mut request = [0; 2048];
+            let read = client.read(&mut request).unwrap_or_default();
+            if request[..read].starts_with(b"GET /tree") {
+                let _ = std::fs::remove_file(&registered);
+            }
+            let body = r#"{"ok":true,"runnerVersion":"0.0.1"}"#;
+            let _ = write!(
+                client,
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+        }
+    });
+    port
+}
+
+// red when a refused question is read as a runner too old to answer it, or
+// when the runner is interrupted
+#[test]
+fn a_ready_runner_whose_phone_is_taken_away_is_not_up_and_not_interrupted() {
+    let test = "a_ready_runner_whose_phone_is_taken_away_is_not_up_and_not_interrupted";
+    if std::env::var(CASE).is_ok() {
+        let root = std::env::current_dir().expect("cwd");
+        let port = a_ready_runner_then_no_phone(&root);
+        return iphone_brought_up_on(port, &root);
+    }
+    let dir = tempfile::tempdir().expect("tempdir");
+    let root = dir.path();
+    std::fs::create_dir(root.join("Runner.xcodeproj")).expect("a project to name");
+    std::fs::write(root.join("registered"), "").expect("written");
+    executable(&root.join("forwarder"), WAITS);
+    executable(
+        &root.join("xcodebuild"),
+        "trap 'touch \"$0.interrupted\"; exit 0' INT TERM\n\
+         echo $$ >> \"$0.pids\"\nwhile :; do sleep 0.05; done",
+    );
+    let _started = Started {
+        pid_files: vec![root.join("forwarder.pids"), root.join("xcodebuild.pids")],
+        children: Vec::new(),
+    };
+    let said = bring_up_in(root, test, "iphone", &[]);
+    assert!(said.contains(TAKEN), "{said}");
+    assert!(!said.contains("legacy"), "{said}");
+    let pids = pids_in(&root.join("xcodebuild.pids"));
+    assert_eq!(pids.len(), 1, "{said}");
+    assert!(gone_within(pids[0], Duration::from_secs(10)), "{said}");
+    assert!(!root.join("xcodebuild.interrupted").exists(), "{said}");
     let runners = rows(root, IPHONE, |r| matches!(r, Resource::Runner { .. }));
     assert_eq!(runners, 0, "{said}");
 }

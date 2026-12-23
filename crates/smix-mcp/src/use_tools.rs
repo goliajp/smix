@@ -92,9 +92,18 @@ impl SmixMcpService {
         // brought up, and nothing is once that fails
         let mut moved = None;
         if let Some(old) = self.session.current().filter(|_| !same) {
-            device_hold::could_take(target.kind, &udid).map_err(|why| {
-                McpError::invalid_params(format!("{why}; {} stays bound", old.udid), None)
-            })?;
+            // the first one's port is free once its runner is stopped
+            let freed = old.port == port
+                && smix_mcp::may_reach(old.kind, &old.udid).is_ok()
+                && self.ours(slot.as_ref(), &old);
+            device_hold::could_take(target.kind, &udid)
+                .and_then(|()| match freed {
+                    true => Ok(()),
+                    false => device_hold::port_is_free(target.kind, port, &udid),
+                })
+                .map_err(|why| {
+                    McpError::invalid_params(format!("{why}; {} stays bound", old.udid), None)
+                })?;
             let let_go = self
                 .let_go_of(&mut slot, &old, LetGoFor::Move)
                 .await
@@ -103,12 +112,17 @@ impl SmixMcpService {
                     let said = smix_mcp::session::not_moved(&why, &old.udid, &udid);
                     McpError::internal_error(said, None)
                 })?;
+            // before the next runner comes up, which may be on the same port
+            let released = match &let_go {
+                LetGo::Stopped(stopped) => Some(ReadBack::of_release(old.port, stopped)),
+                LetGo::Left(_) => None,
+            };
             *slot = None;
             self.session.release();
-            moved = Some((old, let_go));
+            moved = Some((old, let_go, released));
         }
         let unbound = |mut e: McpError| {
-            if let Some((old, _)) = &moved {
+            if let Some((old, ..)) = &moved {
                 let old = &old.udid;
                 e.message = format!(
                     "{}\nthis session is bound to nothing now: {old} was let go before {udid} \
@@ -182,12 +196,12 @@ impl SmixMcpService {
         let driving = format!("driving {udid} on port {port}");
         let (said, released) = match &moved {
             None => (driving, None),
-            Some((old, LetGo::Left(why))) => {
+            Some((old, LetGo::Left(why), _)) => {
                 (format!("unbound {}: {why}; {driving}", old.udid), None)
             }
-            Some((old, LetGo::Stopped(stopped))) => (
+            Some((old, LetGo::Stopped(_), released)) => (
                 format!("released {} on port {}; {driving}", old.udid, old.port),
-                Some(ReadBack::of_release(old.port, stopped)),
+                released.as_ref(),
             ),
         };
         let answered = tap_report::acted(
@@ -195,7 +209,7 @@ impl SmixMcpService {
             said,
             &ReadBack::of_runner(port, true, &smix_capsule::read_health(port)),
         );
-        tap_report::with_released(answered, released.as_ref())
+        tap_report::with_released(answered, released)
     }
 
     #[tool(

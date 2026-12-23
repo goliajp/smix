@@ -171,8 +171,8 @@ lease given back when this session drove it, and only the binding is dropped
 when it did not, when another session holds the device by then, or when a scope
 keeps this session off it. The answer says which, and `released` in the
 structured result says whether the first runner was read to be gone. When the
-next device is held by somebody else, or the first one cannot be let go,
-nothing changes and the error says so. When the next one does not come up, the
+next device is held by somebody else, its port reaches another device, or the
+first one cannot be let go, the first stays bound and the error says so. When the next one does not come up, the
 session is bound to nothing.
 
 ## Naming an element
