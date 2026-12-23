@@ -40,7 +40,7 @@ pub(super) async fn run_flow_inner(args: FlowArgs, outcome: &mut FlowOutcome) ->
     let holds_animations = match prepare_device(&args, &holder, seen, &bundle_id).await {
         Ok(v) => v,
         Err((s, holds_animations)) => {
-            outcome.unregistered = close_down(holder, holds_animations, &gate).await;
+            outcome.unregistered = close_down(holder, holds_animations, &gate, &mut vec![]).await;
             let (s, at) = or_refused(&args, &gate, s, StoppedAt::PreparingTheDevice);
             return stopped_before_a_step(&args, &s, at, outcome);
         }
@@ -110,7 +110,7 @@ pub(super) async fn run_flow_inner(args: FlowArgs, outcome: &mut FlowOutcome) ->
     if any_source {
         adapter = adapter.with_metro_tail(tail.clone());
     }
-    let mut sources = start_sources(&args, &bundle_id, &tail).await;
+    let mut sources = start_sources(&args, &bundle_id, &tail, &gate).await;
     let metro_url = args.metro_log_url.as_deref();
     let from_stdin = metro_url.is_some_and(|url| url == "-" || url.starts_with("stdin://"));
     if from_stdin {
@@ -132,13 +132,17 @@ pub(super) async fn run_flow_inner(args: FlowArgs, outcome: &mut FlowOutcome) ->
     };
     let last_step = adapter.stopped_in_step();
     let step_timings: Vec<crate::StepTiming> = adapter.step_timings().to_vec();
-    let settings_changed = adapter.settings_changed();
+    let mut left = Vec::new();
+    let settings = adapter.settings_changed();
+    if !settings.is_empty() {
+        left.push(format!("the settings it changed ({})", settings.join(", ")));
+    }
     let steps_ended = std::time::Instant::now();
     drop(adapter);
     stop_sources(sources).await;
-    outcome.unregistered = close_down(holder, holds_animations, &gate).await;
+    outcome.unregistered = close_down(holder, holds_animations, &gate, &mut left).await;
     if let Some(why) = &outcome.unregistered {
-        let said = format!("{why}\n{}", left_on(&args, &settings_changed));
+        let said = format!("{why}\n{}", left_on(&args, &left));
         result = Err(ended_by(why.cause(), said));
     }
     let timing = crate::RunTiming {
@@ -241,29 +245,30 @@ fn or_refused(
 
 /// What a run that stops reaching its phone leaves on it. No animations: a
 /// phone's are not turned off.
-fn left_on(args: &FlowArgs, settings: &[String]) -> String {
-    let mut more = Vec::new();
-    if !settings.is_empty() {
-        more.push(format!("the settings it changed ({})", settings.join(", ")));
-    }
+fn left_on(args: &FlowArgs, more: &[String]) -> String {
     let device = args.udid.as_deref().unwrap_or_default();
-    smix_target::registration::left_on(device, args.runner_port, &more)
+    smix_target::registration::left_on(device, args.runner_port, more)
 }
 
 /// Put back what the run changed and close its session, unless its phone may
-/// not be reached any more: then nothing is sent, and why is answered.
+/// not be reached any more: then nothing is sent, why is answered, and a
+/// recording it had under way is added to what is `left` there.
 async fn close_down(
     holder: AppHolder,
     holds_animations: bool,
     gate: &PhoneGate,
+    left: &mut Vec<String>,
 ) -> Option<smix_target::Unregistered> {
-    if let Err(why) = gate.ask() {
-        return Some(why);
-    }
+    // never of a phone
     if holds_animations {
         crate::animations::put_back(holder.app()).await;
     }
     if let Err(why) = gate.ask() {
+        // asks before it sends anything, and only a recording can be refused
+        let stopped = holder.app().device().stop_recording().await;
+        if matches!(stopped, Err(smix_simctl::DeviceControlError::Refused(_))) {
+            left.push("the recording it had not finished".to_string());
+        }
         return Some(why);
     }
 

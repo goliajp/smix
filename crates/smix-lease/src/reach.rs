@@ -17,6 +17,9 @@ pub type Check = Arc<dyn Fn() -> Result<(), Arc<dyn Error + Send + Sync>> + Send
 
 static ASKED: Mutex<BTreeMap<String, Check>> = Mutex::new(BTreeMap::new());
 
+/// The device behind each port of this machine that a runner answers on.
+static BEHIND: Mutex<BTreeMap<u16, String>> = Mutex::new(BTreeMap::new());
+
 /// Why nothing was sent to a device; its words are the check's own.
 #[derive(Debug, Clone)]
 pub struct Refused(Arc<dyn Error + Send + Sync>);
@@ -73,6 +76,26 @@ pub fn allowed(device: &str) -> Result<(), Refused> {
     check.map_or(Ok(()), |ask| ask()).map_err(Refused)
 }
 
+/// From now on a request to `port` is one to `device`, see [`may_ask`].
+pub fn behind(port: u16, device: &str) {
+    let mut behind = BEHIND.lock().expect("nothing panics holding it");
+    behind.insert(port, device.to_string());
+}
+
+/// [`may_send`] for the device [`behind`] `port`, asked before a connection
+/// to its runner is opened; a port nobody named may be asked.
+///
+/// # Errors
+///
+/// As [`may_send`].
+pub fn may_ask(port: u16) -> io::Result<()> {
+    let device = {
+        let behind = BEHIND.lock().expect("nothing panics holding it");
+        behind.get(&port).cloned()
+    };
+    device.map_or(Ok(()), |device| may_send(&device))
+}
+
 /// [`may_send`] for the device `command` names among its arguments.
 ///
 /// # Errors
@@ -107,6 +130,9 @@ mod tests {
         let mut to_another = Command::new("a-tool");
         to_another.args(["-s", "REACH-2", "shell", "true"]);
         assert!(may_run(&to_it).is_ok());
+        behind(1, "REACH-1");
+        behind(2, "REACH-2");
+        assert!(may_ask(1).is_ok());
 
         allowed.store(false, Ordering::SeqCst);
         let e = may_run(&to_it).expect_err("the check refuses");
@@ -115,6 +141,8 @@ mod tests {
             "taken back"
         );
         assert!(may_run(&to_another).is_ok());
+        assert!(may_ask(1).is_err());
+        assert!(may_ask(2).is_ok() && may_ask(3).is_ok());
         assert!(Refused::of(&io::Error::other("something else")).is_none());
     }
 }

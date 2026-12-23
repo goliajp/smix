@@ -80,6 +80,7 @@ fn watch(
         phone: smix_target::Phone::known(&runner.state.udid).map(smix_target::Phone::guarded),
         log,
     };
+    smix_lease::reach::behind(watched.port, &runner.state.udid);
     watched.may_reach()?;
     loop {
         std::thread::sleep(std::time::Duration::from_millis(500));

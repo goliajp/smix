@@ -185,3 +185,20 @@ fn an_instrumentation_under_way_is_left_and_named() {
         "{said}"
     );
 }
+
+// adb gives the port, and the runner would be started after it
+#[test]
+fn a_runner_is_not_started_once_its_port_was_forwarded_and_the_phone_lost() {
+    if std::env::var(CASE).is_ok() {
+        return the_android_bring_up();
+    }
+    let (calls, said) = android_taken_at(
+        "a_runner_is_not_started_once_its_port_was_forwarded_and_the_phone_lost",
+        "*' forward tcp:'*",
+    );
+    assert!(said.contains(TAKEN), "{said}");
+    assert!(
+        calls.last().is_some_and(|c| c.contains(" forward tcp:")),
+        "{calls:#?}\n{said}"
+    );
+}

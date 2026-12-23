@@ -350,6 +350,12 @@ impl DeviceControl for DevicectlClient {
 
     async fn stop_recording(&self) -> Result<(), DeviceControlError> {
         let mut rec = recording_to_end(self.recording.lock().await.take())?;
+        if let Err(why) = smix_lease::reach::may_send(&self.udid) {
+            // ended here at once; an interrupt would have it finish on the phone
+            let _ = rec.child.kill().await; // gone already is what is wanted
+            let _ = tokio::fs::remove_file(&rec.complaints).await; // scratch
+            return Err(why.into());
+        }
         // SIGINT, not kill: the encoder writes the movie's trailer when it
         // is interrupted, and a killed recording is a file no player
         // opens. Dropping the child would be the same loss.

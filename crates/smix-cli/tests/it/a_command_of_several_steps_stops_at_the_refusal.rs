@@ -197,3 +197,66 @@ fn a_registry_that_tears_during_a_flow_ends_it_too() {
     assert_eq!(looks.count(), 1, "{targets:?}");
     assert!(!targets.iter().any(|t| t.contains("/session/close")));
 }
+
+/// The flow records and then looks for an element, and the first look finds
+/// the phone unregistered.
+fn recording_when_lost(host: &Host, phone: &str) -> String {
+    let machine = host.machine.to_path_buf();
+    let (port, _) = runner_that(move |path, _, _| match path {
+        "/tree" => {
+            unregister(&machine);
+            Answer::new("404 Not Found", "")
+        }
+        "/session/open" => Answer::new("200 OK", r#"{"sessionId":"S1","activatedOnce":true}"#),
+        _ => Answer::new("200 OK", r#"{"ok":true}"#),
+    });
+    let movie = host.at("made-up.mp4");
+    let steps = format!("- startRecording: {movie}\n- assertVisible: A");
+    let out = flow(host, phone, &steps, port);
+    let said = text(&out);
+    assert!(said.contains(OWNER), "{said}");
+    assert!(said.contains("the recording it had not finished"), "{said}");
+    said
+}
+
+#[test]
+fn an_android_recording_under_way_is_left_and_named() {
+    let host = host("lost-recording", ANDROID, "physical-android", "");
+    let file = "/data/local/tmp/smix-record-AbCd01";
+    adb(
+        &host,
+        &format!("*mktemp*) echo {file}; exit 0;;\n*screenrecord*) read -r word; exit 0;;"),
+    );
+    let said = recording_when_lost(&host, ANDROID);
+    assert!(
+        said.contains(&format!("the unfinished recording {file}")),
+        "{said}"
+    );
+    let asked = host.asked();
+    let after = asked.iter().skip_while(|l| !l.contains("screenrecord"));
+    assert_eq!(after.count(), 1, "{asked:?}");
+}
+
+#[test]
+fn an_iphone_recording_under_way_is_ended_here_and_named() {
+    let host = host("lost-movie", IPHONE, "physical-ios", "");
+    let (listed, pid) = (host.at("listed.json"), host.at("recorder"));
+    let offers = serde_json::json!({"result": {"devices": [{
+        "properties": {"hardware": {"udid": IPHONE}},
+        "capabilities": [{"featureIdentifier": "com.apple.coredevice.feature.screenrecording"}],
+    }]}});
+    std::fs::write(&listed, offers.to_string()).expect("a listing");
+    host.xcrun(&format!(
+        "simctl\\ list\\ devices*) echo '{{\"devices\":{{}}}}'; exit 0;;\n\
+         devicectl\\ list\\ devices*) while [ \"$1\" != --json-output ]; do shift; done; cp '{listed}' \"$2\"; exit 0;;\n\
+         *screen-record*) echo $$ > '{pid}'; echo 'Recording started.'; exec sleep 60;;"
+    ));
+    recording_when_lost(&host, IPHONE);
+    let pid: u32 = std::fs::read_to_string(&pid)
+        .expect("the recorder ran")
+        .trim()
+        .parse()
+        .expect("its pid");
+    let runs = smix_lease::holder::identify_checked(pid).expect("the table answers");
+    assert!(runs.is_none(), "devicectl still records: {runs:?}");
+}

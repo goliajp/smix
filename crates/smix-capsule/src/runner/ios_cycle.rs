@@ -155,6 +155,7 @@ pub(crate) fn cycle_recorded(
         });
     }
     let _phone = smix_target::Phone::known(&udid).map(smix_target::Phone::guarded);
+    smix_lease::reach::behind(cycle_port, &udid);
     may_cycle(&udid, cycle_port)?;
     println!("cycling runner: udid={udid} port={cycle_port} bundle={bundle:?}");
 
@@ -164,7 +165,7 @@ pub(crate) fn cycle_recorded(
     // Anything else (host dead, wedged, or an older runner that never
     // learned /soft-cycle) falls back to the byte-identical hard cycle,
     // preserving the N=1 / no-supervisor contract.
-    match smix_runner_client::soft_cycle_plan(try_soft_cycle(&udid, cycle_port)) {
+    match smix_runner_client::soft_cycle_plan(try_soft_cycle(cycle_port)) {
         smix_runner_client::CyclePlan::Soft { wall_ms } => {
             println!(
                 "runner soft-cycled: recovered in {wall_ms}ms on port {cycle_port} \

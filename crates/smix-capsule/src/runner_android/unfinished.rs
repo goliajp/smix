@@ -176,6 +176,7 @@ fn spawn_instrumentation(
     // `am instrument -w` blocks for the life of the server, so it is
     // spawned rather than awaited. Its stdout is the JUnit stream; the
     // useful signal is /health, not this log.
+    smix_lease::reach::may_send(serial).map_err(StartError::Spawn)?;
     let mut child =
         smix_adb::packages::instrumentation(serial, TEST_PACKAGE, TEST_RUNNER, SERVER_ENTRY)
             .stdout(Stdio::from(

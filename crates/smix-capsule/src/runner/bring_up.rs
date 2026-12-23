@@ -216,6 +216,10 @@ fn spawn_xcodebuild(
         use std::os::unix::process::CommandExt;
         cmd.process_group(0);
     }
+    smix_lease::reach::allowed(udid).map_err(|refused| AttemptError::Refused {
+        refused,
+        ended: None,
+    })?;
     let mut child = cmd.spawn().map_err(AttemptError::Spawn)?;
     let pid = child.id();
 

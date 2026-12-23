@@ -117,6 +117,7 @@ pub fn up_on_with(
         }
     }
     port_is_free_of_others(ledger, port, udid)?;
+    smix_lease::reach::behind(port, udid);
     may_start(udid)?;
     // health-decider: whether this port is already serving, and what to
     // do about it when it is answering without serving.

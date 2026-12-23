@@ -76,6 +76,7 @@ pub(crate) fn get_body(port: u16, path: &str) -> Result<String, NoBody> {
     use std::io::{Read, Write};
     use std::net::TcpStream;
     use std::time::Duration;
+    smix_lease::reach::may_ask(port).map_err(|_| NoBody::NoAnswer)?;
     let mut s = TcpStream::connect_timeout(&([127, 0, 0, 1], port).into(), Duration::from_secs(2))
         .map_err(|_| NoBody::NoAnswer)?;
     // Longer than the runner's own SOCKET_READ_TIMEOUT, which is five

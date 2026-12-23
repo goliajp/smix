@@ -159,7 +159,7 @@ pub const SOFT_CYCLE_GRACE: std::time::Duration = std::time::Duration::from_secs
 /// answer up front the host is dead or wedged and the caller must hard
 /// cycle. An older runner that never learned the route answers 404 →
 /// [`SoftCycleProbe::Unsupported`], also a hard fallback.
-pub(crate) fn try_soft_cycle(udid: &str, port: u16) -> smix_runner_client::SoftCycleProbe {
+pub(crate) fn try_soft_cycle(port: u16) -> smix_runner_client::SoftCycleProbe {
     use smix_runner_client::SoftCycleProbe;
     // health-not-a-decider: whether there is a live host to ask for a
     // bounce at all. Whether the bounce worked is judged afterwards, by
@@ -172,7 +172,7 @@ pub(crate) fn try_soft_cycle(udid: &str, port: u16) -> smix_runner_client::SoftC
         Ok((200, _body)) => {
             // The bounce briefly drops the listening socket; confirm the
             // reborn server answers before declaring recovery.
-            if wait_health_back(udid, port, std::time::Duration::from_secs(15)) {
+            if wait_health_back(port, std::time::Duration::from_secs(15)) {
                 SoftCycleProbe::Recovered {
                     wall_ms: u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX),
                 }
@@ -189,7 +189,7 @@ pub(crate) fn try_soft_cycle(udid: &str, port: u16) -> smix_runner_client::SoftC
             // The response was cut mid-flight. If the server nonetheless
             // came back, the bounce did happen — treat it as recovered;
             // otherwise it genuinely failed.
-            if wait_health_back(udid, port, std::time::Duration::from_secs(15)) {
+            if wait_health_back(port, std::time::Duration::from_secs(15)) {
                 SoftCycleProbe::Recovered {
                     wall_ms: u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX),
                 }
@@ -211,6 +211,7 @@ fn post_soft_cycle(port: u16) -> Result<(u16, Vec<u8>), ()> {
     use std::time::Duration;
     let wait = smix_runner_client::route_limits::route_wait("/soft-cycle", false)
         .expect("/soft-cycle is a fixed-wait route");
+    smix_lease::reach::may_ask(port).map_err(|_| ())?;
     let mut s = TcpStream::connect_timeout(&([127, 0, 0, 1], port).into(), Duration::from_secs(2))
         .map_err(|_| ())?;
     s.set_read_timeout(Some(wait)).map_err(|_| ())?;

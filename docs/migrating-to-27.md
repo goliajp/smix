@@ -648,8 +648,11 @@ older smix on a node does not ask.
 `runner forward`, `runner supervise` and `sim log --follow` ask while they run,
 the MCP server asks before each request, and every command asks before each
 `adb`, `devicectl` or `xcodebuild` it starts against a phone. If you `smix sim unregister` a
-phone meanwhile, they end with a non-zero exit and send it nothing more, also
-nothing to clean up: its runner stays, with whatever the run had changed. Run
+phone meanwhile, nothing more is sent to it, also nothing to clean up: its
+runner stays, with whatever the run had changed. The first four end with a
+non-zero exit. So does any other command stopped before it had done what it was
+asked; one that had, and could only not read it back, says `not verified` and
+exits 0. Run
 `smix runner down --device <device>` before you remove a registration.
 
 ### `smix run` refuses an iPhone that is not registered

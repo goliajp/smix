@@ -297,6 +297,8 @@ pub fn spawn_recording(
         None,
         DevicectlVerb::ScreenRecord { destination },
     ))?
+    // one nobody stopped does not go on recording a phone after smix ended
+    .kill_on_drop(true)
     .stdin(std::process::Stdio::null())
     .stdout(std::process::Stdio::piped())
     .stderr(stderr)

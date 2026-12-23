@@ -5767,12 +5767,14 @@ configure anything:
   1. Nothing more is sent to the phone, not even to clean up, so the message
   says what is still there: the runner, the settings a run had changed
   (`setEnvironment`), each by name, and a recording that was not finished
-  (`/data/local/tmp/smix-record-…` on an Android phone). The phone's owner can end that on the phone, or register it
-  again, after which `smix runner down --device <ALIAS>` ends the runner. A
-  registry that cannot be read ends them the same way. Every other command
-  asks before each `adb`, `devicectl` or `xcodebuild` it starts against the
-  phone: `runner up` and `runner cycle` stop between two steps, and end an
-  `xcodebuild` that is under way.
+  (`/data/local/tmp/smix-record-…` on an Android phone). The phone's owner can
+  end that on the phone, or register it again, after which `smix runner down
+  --device <ALIAS>` ends the runner. A registry that cannot be read ends them
+  the same way. Every other command asks before each `adb`, `devicectl` or
+  `xcodebuild` it starts against the phone: `runner up` and `runner cycle` stop
+  between two steps, and end an `xcodebuild` that is under way. A command that
+  had made its change by then and could only not read it back says `not
+  verified`, exit 0.
 - **A port forward opens first.** The runner listens on the *device's*
   loopback, so smix runs a forwarder that makes `127.0.0.1:<port>` reach
   it. It is a separate process (`smix runner forward`, visible in `ps`)

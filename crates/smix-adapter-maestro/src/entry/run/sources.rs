@@ -6,6 +6,7 @@ pub(super) async fn start_sources(
     args: &FlowArgs,
     bundle_id: &str,
     tail: &smix_metro_log::MetroLogTail,
+    gate: &PhoneGate,
 ) -> Vec<smix_metro_log::SubscriberHandle> {
     let mut sources: Vec<smix_metro_log::SubscriberHandle> = args
         .log_files
@@ -20,6 +21,8 @@ pub(super) async fn start_sources(
         return sources;
     };
     match crate::app_log::for_app(args.platform, device, bundle_id).await {
+        // the run ends at its first step, which says so
+        _ if gate.ask().is_err() => {}
         Ok(Some((program, cmd_args))) => sources.push(smix_metro_log::ProcessSubscriber::start(
             program,
             cmd_args,

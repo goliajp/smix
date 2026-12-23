@@ -2585,9 +2585,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
   the same way.
   Rust API: `smix_target::Phone`; `smix_lease::reach` holds what says whether
   a device may be reached, for everything in the process that starts a tool
-  against it; `HttpRunnerClient::with_reach_check` asks before each request
+  against it or asks its runner; `HttpRunnerClient::with_reach_check` asks before each request
   and before it sends one again; `smix_usbmux::forward` and `forward_with`
-  take the same check, and `ReadWrite` gained `shutdown_both`;
+  take what says whether the device may be reached, and `ReadWrite` gained `shutdown_both`;
   `SuperviseError` gained `Unregistered`; `AdbError`, `DeviceControlError`,
   `AttemptError`, `CycleError` and `AndroidUpError` gained `Refused`.
 - **The help of `--ocr-locale` says what is read without it.** It said the

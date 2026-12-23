@@ -299,6 +299,7 @@ fn read_get(
 }
 
 fn connect(port: u16) -> std::io::Result<std::net::TcpStream> {
+    smix_lease::reach::may_ask(port)?;
     std::net::TcpStream::connect_timeout(
         &([127, 0, 0, 1], port).into(),
         std::time::Duration::from_secs(1),

@@ -362,3 +362,5 @@ crates/smix-lease/src/holder.rs	redacted_args	index	out.push(format!("{} …", &
 crates/smix-cli/src/settings_cmd/defaults.rs	taken	expect	.expect("the line goes to stderr, as eprintln! would");	the caller passes stderr, and a write to stderr that fails panics in eprintln! too, which this line took the place of
 crates/smix-lease/src/reach.rs	ask_before	expect	let mut asked = ASKED.lock().expect("nothing panics holding it");	the lock is held for one insert into a map, which runs no caller's code
 crates/smix-lease/src/reach.rs	allowed	expect	let asked = ASKED.lock().expect("nothing panics holding it");	the lock is held for one lookup and a clone of an Arc; the check itself runs after it is let go
+crates/smix-lease/src/reach.rs	behind	expect	let mut behind = BEHIND.lock().expect("nothing panics holding it");	the lock is held for one insert into a map, which runs no caller's code
+crates/smix-lease/src/reach.rs	may_ask	expect	let behind = BEHIND.lock().expect("nothing panics holding it");	the lock is held for one lookup and a clone of a String; the question is asked after it is let go

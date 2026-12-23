@@ -44,6 +44,7 @@ pub fn up_with_options(
     port: u16,
     opts: &UpOptions,
 ) -> Result<(), AndroidUpError> {
+    smix_lease::reach::behind(port, serial);
     bring_up(root, serial, port, opts).map_err(|why| why.or_refused(serial))
 }
 

@@ -380,3 +380,5 @@ crates/smix-adapter-maestro/src/phone_gate.rs	let _ = tokio::time::timeout(ASKED
 crates/smix-capsule/src/android_bring_back/device.rs	smix_lease::reach::allowed(self.serial).ok()?;	optional	None is a screen that was not asked about; the bring-up asks again right after and says the refusal
 crates/smix-capsule/src/runner/bring_up.rs	let _ = child.kill();	best-effort	it fails only for an xcodebuild that ended by itself, which is what the kill is for
 crates/smix-capsule/src/runner/bring_up.rs	let _ = child.wait();	best-effort	only reaps the xcodebuild ended on the line before; how it ended is not said
+crates/smix-sdk/src/devicectl_device/control.rs	let _ = rec.child.kill().await; // gone already is what is wanted	best-effort	it fails only for a devicectl that ended by itself, which is what the kill is for
+crates/smix-sdk/src/devicectl_device/control.rs	let _ = tokio::fs::remove_file(&rec.complaints).await; // scratch	best-effort	a scratch file left behind costs nothing, and the refusal is what is answered
