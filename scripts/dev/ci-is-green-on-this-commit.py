@@ -18,13 +18,14 @@ anything:
 3. the macOS side is proved by the manifest scripts/release/mac-side.py
    wrote for HEAD: every step ci.yml gives a Mac at 0, every file as built.
    GitHub has too few Macs to wait for one, so those jobs run there only
-   when started by hand. One that got no machine says nothing; one that
-   failed is a red, whatever the manifest says;
+   when whoever starts the run asks for them. One not asked for is
+   skipped, one that got no machine is cancelled, and neither says
+   anything; one that failed is a red, whatever the manifest says;
 4. the worktree is clean.
 
-Every run for HEAD is read, so a red one is not hidden by a green one. A
-run whose only fault is a skipped job is set aside, because the same commit
-can have a full run beside it: the nightly run builds no binaries.
+A push to develop starts a run by itself. A commit on any other branch, as
+a release branch, has none until somebody starts one there, and this says
+how. Every run for HEAD is read, so a red one is not hidden by a green one.
 
 Without (4) the answer is about HEAD while the ship publishes the
 worktree, so a dirty tree would be signed off by a run that never saw it.
@@ -45,11 +46,19 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
 import mac_side_manifest  # noqa: E402
 
 REPO = "goliajp/smix"
+# what a macOS job came to in the runs that were read, the first that holds of
+# any of them; every other word is a red above
+SAID_OF_A_MAC = {"success": "green too", "cancelled": "asked for and cancelled", "skipped": "not asked for"}
 
 
 def sh(*args, cwd=None):
     p = subprocess.run(args, capture_output=True, text=True, cwd=cwd)
     return p.returncode, p.stdout.strip(), p.stderr.strip()
+
+
+def came_to(on_macs):
+    words = {n: next((w for c, w in SAID_OF_A_MAC.items() if c in seen), "still going") for n, seen in on_macs.items()}
+    return [(w, [n for n in words if words[n] == w]) for w in dict.fromkeys(words.values())]
 
 
 def main() -> int:
@@ -91,9 +100,10 @@ def main() -> int:
     if not runs:
         print("ci-is-green-on-this-commit: FAIL")
         print(f"  - no ci.yml run for HEAD ({head}).")
-        print("    Push HEAD and let CI run. The ship downloads the Linux .node")
-        print("    addon and CLI binaries from that run's artifacts, so")
-        print("    there is nothing to publish until it exists.")
+        print("    A push to develop starts one. On any other branch push HEAD, then:")
+        print("      gh workflow run ci.yml --ref <the branch HEAD is on>")
+        print("    The ship downloads the Linux .node addon and CLI binaries from")
+        print("    that run's artifacts, so there is nothing to publish until then.")
         return 1
 
     with open(os.path.join(root, ".github", "workflows", "ci.yml"), encoding="utf-8") as fh:
@@ -112,9 +122,8 @@ def main() -> int:
     # A cancelled run is set aside once its jobs are read: it says nothing
     # about the code unless a job of it failed first. GitHub can start two
     # push runs for one commit and the concurrency group cancels one.
-    partial = []
     green = []
-    mac_ran = []
+    on_macs: dict[str, set[str]] = {}
     for run in runs:
         rid = run["databaseId"]
         code, out, err = sh(
@@ -152,15 +161,13 @@ def main() -> int:
             return name == job or name.startswith(f"{job} (")
 
         on_mac = [(n, c) for n, c in jobs if any(is_job(n, m) for m in macs)]
-        mac_ran += [n for n, c in on_mac if c == "success"]
+        for n, c in on_mac:
+            on_macs.setdefault(n, set()).add(c)
         if run.get("conclusion") == "cancelled" and all(
                 c in ("success", "skipped", "cancelled", "") for _, c in jobs):
             continue
         bad = [(n, c) for n, c in jobs if c != "success"
                and not ((n, c) in on_mac and c in ("skipped", "cancelled"))]
-        if bad and run.get("status") == "completed" and all(c == "skipped" for _, c in bad):
-            partial.append((rid, [n for n, _ in bad]))
-            continue
         if bad:
             if run.get("status") != "completed":
                 print("ci-is-green-on-this-commit: FAIL")
@@ -196,17 +203,9 @@ def main() -> int:
         print(f"ci-is-green-on-this-commit: clean — run {rid} on {head[:12]}, "
               f"all {n} jobs that need no Mac green, worktree clean")
         print("the macOS side: proved on a Mac of our own; on GitHub "
-              + (f"{', '.join(mac_ran)} ran too" if mac_ran else "no macOS job ran for this commit"))
+              + "; ".join(f"{', '.join(names)} {word}" for word, names in came_to(on_macs)))
         print(rid)
         return 0
-
-    if partial:
-        print("ci-is-green-on-this-commit: FAIL")
-        for rid, names in partial:
-            print(f"  - run {rid} is for HEAD and skipped {', '.join(names)}.")
-        print("    A skipped job judged nothing, though the run says success.")
-        print("    Push HEAD: a push runs every job that needs no Mac.")
-        return 1
 
     print("ci-is-green-on-this-commit: FAIL")
     print(f"  - {len(runs)} ci.yml run(s) exist for HEAD, all of them cancelled.")

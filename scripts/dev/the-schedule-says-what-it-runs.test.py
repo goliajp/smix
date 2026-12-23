@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Does the schedule gate go red when the comment and the jobs disagree?"""
+"""Does the gate on when CI runs go red, once for each thing it holds?
+
+Every case is the real workflow with one thing changed, and a change that
+finds nothing to change is a failure of the case, not a pass.
+"""
 
 import os
 import subprocess
@@ -11,73 +15,59 @@ SCRATCH = tempfile.TemporaryDirectory(prefix="smix-the-schedule-says-what-it-run
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 GATE = os.path.join(HERE, "the-schedule-says-what-it-runs.py")
+ROOT = os.path.dirname(os.path.dirname(HERE))
+with open(os.path.join(ROOT, ".github", "workflows", "ci.yml"), encoding="utf-8") as fh:
+    REAL = fh.read()
+PUSH = "  push:\n    branches: [develop]\n"
 
 
-def workflow(comment, prebuild_if=None):
-    head = "on:\n  push:\n    branches: [\"**\"]\n  schedule:\n"
-    head += "".join(f"    # {line}\n" for line in comment)
-    head += '    - cron: "0 8 * * *"\n\njobs:\n'
-    gates = "  gates:\n    runs-on: ubuntu-latest\n    steps:\n"
-    gates += "      - name: stress self-test\n        run: bash scripts/release/stress-gate.sh --selftest\n"
-    pre = "  cli-prebuild:\n"
-    if prebuild_if:
-        pre += f"    if: {prebuild_if}\n"
-    pre += "    runs-on: ubuntu-latest\n    steps:\n      - run: cargo build --release\n"
-    path = os.path.join(tempfile.mkdtemp(dir=SCRATCH.name), "ci.yml")
-    with open(path, "w") as f:
-        f.write(head + gates + pre)
-    return path
-
-
-SKIP = "github.event_name != 'schedule'"
-
-
-def case(name, path, want_rc, must_say=None):
-    p = subprocess.run([sys.executable, GATE, path], capture_output=True, text=True)
-    out = p.stdout + p.stderr
-    if "Traceback" in out:
-        print(f"  FAIL {name}: red by raising, not by judging\n{out}")
+def case(name, files, must_say, want=1):
+    if want and files.get("ci.yml") == REAL and len(files) == 1:
+        print(f"  FAIL {name}: the change did not land")
         return False
-    if p.returncode != want_rc:
-        print(f"  FAIL {name}: exit {p.returncode}, wanted {want_rc}\n{out}")
-        return False
-    if must_say and must_say not in out:
-        print(f"  FAIL {name}: does not say {must_say!r}\n{out}")
+    root = tempfile.mkdtemp(dir=SCRATCH.name)
+    workflows = os.path.join(root, ".github", "workflows")
+    os.makedirs(workflows)
+    for file, text in files.items():
+        with open(os.path.join(workflows, file), "w", encoding="utf-8") as out:
+            out.write(text)
+    p = subprocess.run([sys.executable, GATE, root], capture_output=True, text=True)
+    said = p.stdout + p.stderr
+    if p.returncode != want or "Traceback" in said or must_say not in said:
+        print(f"  FAIL {name}: exit {p.returncode}, wanted {want} and {must_say!r}\n{said}")
         return False
     print(f"  ok   {name}")
     return True
 
 
+def changed(old, new):
+    return {"ci.yml": REAL.replace(old, new, 1)}
+
+
 def main():
-    if not os.path.isfile(GATE):
-        print("RED: the-schedule-says-what-it-runs.py does not exist")
-        return 1
-    ok = True
-    ok &= case("the comment names a corpus run no step makes",
-               workflow(["Nightly runs scripts/release/stress-gate.sh --tier all.",
-                         "Not run on the schedule: cli-prebuild."], SKIP),
-               1, "--tier all")
-    ok &= case("the comment promises the full corpus in words",
-               workflow(["Nightly — the graded stress tier runs the full corpus.",
-                         "Not run on the schedule: cli-prebuild."], SKIP),
-               1, "--tier all")
-    ok &= case("a job skips the schedule and the comment does not say so",
-               workflow(["Re-runs the push jobs on develop's head."], SKIP),
-               1, "cli-prebuild")
-    ok &= case("the comment says a job is skipped and its if: does not skip it",
-               workflow(["Re-runs the push jobs.", "Not run on the schedule: cli-prebuild."]),
-               1, "cli-prebuild")
-    ok &= case("the comment names a job that does not exist",
-               workflow(["Re-runs the push jobs.", "Not run on the schedule: cli-prebuild, nope."],
-                        SKIP),
-               1, "nope")
-    ok &= case("a job that runs only when started by hand and the comment does not say so",
-               workflow(["Re-runs the push jobs."], "github.event_name == 'workflow_dispatch'"),
-               1, "cli-prebuild")
-    ok &= case("comment and jobs agree",
-               workflow(["Re-runs the push jobs; scripts/release/stress-gate.sh only self-tests.",
-                         "Not run on the schedule: cli-prebuild."], SKIP),
-               0)
+    ok = case("the workflow as it is", {"ci.yml": REAL}, "clean", want=0)
+    ok &= case("a push to any branch", changed(PUSH, PUSH.replace("[develop]", '["**"]')), "a push to `**`")
+    ok &= case("a push to one branch more", changed(PUSH, PUSH.replace("[develop]", "[develop, master]")),
+               "a push to `develop, master`")
+    ok &= case("branches written as a list below", changed(PUSH, "  push:\n    branches:\n      - develop\n"),
+               "cannot read")
+    ok &= case("a push with no branch named", changed(PUSH, "  push:\n"), "a push to every branch and tag")
+    ok &= case("a tag", changed(PUSH, PUSH + '    tags: ["v*"]\n'), "`push` also has `tags`")
+    ok &= case("a schedule", changed("  workflow_dispatch:\n", '  schedule:\n    - cron: "0 8 * * *"\n  workflow_dispatch:\n'),
+               "`schedule`")
+    ok &= case("a pull request", changed("  workflow_dispatch:\n", "  pull_request:\n  workflow_dispatch:\n"),
+               "`pull_request`")
+    ok &= case("no start by hand", changed("  workflow_dispatch:\n", "  workflow_call:\n"), "cannot be started by hand")
+    ok &= case("no push at all", changed(PUSH, ""), "no push starts it")
+    ok &= case("events on one line", changed("on:\n", "on: [push]\nnot-on:\n"), "cannot read")
+    ok &= case("a job that leaves a run started by hand",
+               changed("\n  deny:\n", "\n  deny:\n    if: github.event_name == 'push'\n"), "`deny` runs only if")
+    ok &= case("a job for one branch",
+               changed("\n  deny:\n", "\n  deny:\n    if: github.ref == 'refs/heads/develop'\n"), "`deny` runs only if")
+    ok &= case("a schedule in another workflow",
+               {"ci.yml": REAL, "extra.yml": 'on:\n  schedule:\n    - cron: "0 8 * * *"\njobs:\n'},
+               "extra.yml runs on a `schedule`")
+    ok &= case("no workflow", {}, "no .github/workflows/ci.yml")
     print("=== the-schedule-says-what-it-runs.test:", "PASS" if ok else "FAIL", "===")
     return 0 if ok else 1
 

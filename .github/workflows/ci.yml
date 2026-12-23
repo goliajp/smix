@@ -1,37 +1,41 @@
-# smix CI — the ship.sh gates, run on every push (the macOS jobs only
-# when started by hand) instead of only when a
-# human remembers. ship.sh remains the release path; this exists so the
-# suites cannot sit unexecuted between releases (834 Rust tests had no
-# automated trigger at all before this file).
+# smix CI — the source judgement of develop, and of a commit about to be
+# released. It exists so the suites cannot sit unexecuted between releases
+# (834 Rust tests had no automated trigger at all before this file).
 name: ci
 
+# Runs for a push to develop, and when somebody starts it. Nothing else: a
+# run that no push caused goes red with nobody there to read it, and a
+# branch is judged before it is pushed.
+#
+# A tag starts nothing. It names a commit that was released, so it was
+# judged before it was published, and the release reads every run of its
+# commit: a second one could only take that judgement back.
+#
+# A commit to be released that is not a push to develop gets its run by hand,
+# on the branch whose head it is:
+#   gh workflow run ci.yml --ref <branch>
+# scripts/dev/ci-is-green-on-this-commit.py refuses to release without it.
 on:
   push:
-    branches: ["**"]
-    tags-ignore: ["**"]
+    branches: [develop]
   workflow_dispatch:
-  schedule:
-    # Runs the push jobs again on the default branch's head, so a day
-    # without a push still meets today's runner images and registries.
-    # Not run on the schedule: cli-prebuild, napi-prebuild, rust-and-swift, portable-corpus, mac-prebuilds.
-    # The full stress corpus does not run here either: twenty of its flows
-    # drive Settings, whose row ids differ by iOS version and device model,
-    # so on a runner they would go red for reasons unrelated to smix. The
-    # portable-corpus job runs the flows that do not.
-    - cron: "0 8 * * *"
+    inputs:
+      hosted_macs:
+        description: Also run the three macOS jobs on hosted Macs
+        type: boolean
+        default: false
 
-# the nightly schedule gets its own group so it never cancels a push run
+# a run started by hand never cancels a push run, nor the other way round
 concurrency:
   group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
-# No push and no nightly run asks for a hosted Mac. GitHub has too few of
-# them: of the 72 macOS jobs that never got a machine in sixty runs, 59 say
-# "not acquired by Runner of type hosted even after multiple attempts", with
-# four at once as with seven. The three jobs that need a Mac run when
-# somebody starts this workflow by hand; for a release their commands run on
-# a Mac of our own (scripts/release/mac-side.py), and the ship asks for that
-# proof. macos-side names what did not run here.
+# No run asks for a hosted Mac unless whoever starts it says so. GitHub has
+# too few of them: of the 72 macOS jobs that never got a machine in sixty
+# runs, 59 say "not acquired by Runner of type hosted even after multiple
+# attempts", with four at once as with seven. For a release their commands
+# run on a Mac of our own (scripts/release/mac-side.py), and the ship asks
+# for that proof. macos-side names what did not run here.
 jobs:
   rust-and-swift:
     # macOS because the workspace is inseparable from the Swift runner:
@@ -42,7 +46,7 @@ jobs:
     # six hours and blocks everything behind it.
     timeout-minutes: 25
     runs-on: macos-15
-    if: github.event_name == 'workflow_dispatch'
+    if: inputs.hosted_macs
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       # The macOS runner's default rustc lags the workspace MSRV (1.97);
@@ -233,7 +237,7 @@ jobs:
     # Ceiling, not a target: 266 s on 47308095275, 283–289 s on the
     # three pushes before it (47261767406, 46889713528, 47211725768).
     # The release selftests, the discard ledger, the size gate, the
-    # wiremock gate, the scheduled-run gate and the two perf selftests
+    # wiremock gate, the gate on when this runs and the two perf selftests
     # added there take about 6 s together, the size gate's 4 s the
     # longest. The stdout tests build two test binaries of smix-cli, not
     # yet measured here, so the ceiling went from 10 to 15 minutes.
@@ -281,7 +285,7 @@ jobs:
       # hours and the only signal is that nothing finished.
       - name: jobs have a ceiling
         run: python3 scripts/dev/jobs-have-a-ceiling.py
-      - name: no push asks for a hosted mac
+      - name: no run asks for a hosted mac by itself
         run: |
           python3 scripts/dev/hosted-macs-are-few.py
           python3 scripts/dev/hosted-macs-are-few.test.py
@@ -312,7 +316,7 @@ jobs:
       # The ordering gate itself only runs inside a ship, which happens a
       # few times a month. Its self-test builds its own profiles and
       # needs neither a device nor a real one, so the proof that it can
-      # still go red runs on every push instead of every release.
+      # still go red runs on every push to develop, not every release.
       - name: the ordering gate can still go red
         run: python3 scripts/dev/cheap-gates-come-first.test.py
       # cargo package verifies by building the library and never builds
@@ -411,8 +415,8 @@ jobs:
       # of smix-cli beside the build above.
       - name: a stdout that cannot be written ends smix with exit 1
         run: cargo test -p smix-cli --bins --test it a_stdout_that_cannot_be_written
-      # The release path's own self-tests, run on every push rather than
-      # only when somebody runs preflight or ships.
+      # The release path's own self-tests, run on every push to develop
+      # rather than only when somebody runs preflight or ships.
       - name: the three-readers gate can still go red
         run: python3 scripts/dev/three-readers-agree.test.py
       - name: the plugin is laid out the way its host loads it
@@ -824,7 +828,7 @@ jobs:
     # six hours and blocks everything behind it.
     timeout-minutes: 30
     runs-on: macos-15
-    if: github.event_name == 'workflow_dispatch'
+    if: inputs.hosted_macs
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable branch, 2026-08-21
@@ -940,7 +944,7 @@ jobs:
     # for both architectures, and the clean-room install of the CLI package.
     # One job, because five asked for five hosted Macs per push; built one
     # after the other they also share what they compile.
-    if: github.event_name == 'workflow_dispatch'
+    if: inputs.hosted_macs
     # Ceiling, not a target: the five jobs this replaced took 14m34s and
     # 21m35s added together (50669899114, 51023487378), each with its own
     # setup and nothing shared.
@@ -1022,9 +1026,6 @@ jobs:
     # asks for a Rust toolchain and a 27-crate compile from someone whose
     # app is Swift or Kotlin; this is what lets them npm install instead.
     # Wires the machinery only — it never publishes.
-    # Not on the schedule: it would rebuild the commit the last push
-    # built, which tells nothing new.
-    if: github.event_name != 'schedule'
     # Ceiling, not a target. Without one a hung job holds a runner for
     # GitHub's default six hours and blocks everything behind it.
     timeout-minutes: 25
@@ -1049,8 +1050,6 @@ jobs:
     # macOS ones), and validates the npm distribution structure. Wires the
     # distribution machinery only — it never publishes (that is deferred and
     # user-gated); it uploads artifacts a later release step would collect.
-    # Not on the schedule, for the reason cli-prebuild gives.
-    if: github.event_name != 'schedule'
     # Ceiling, not a target: it took 0m44s–6m19s (14 runs, 2026-11-30 to
     # 12-04).
     # Without one a hung job holds a runner for GitHub's default
@@ -1080,7 +1079,7 @@ jobs:
 
   macos-side:
     # A skipped job leaves the run green. This writes each macOS job's
-    # result down, with a warning for one skipped or cancelled.
+    # result down, with a warning for one not asked for or cancelled.
     # It judges nothing: a release asks for the proof of mac-side.py,
     # through scripts/dev/ci-is-green-on-this-commit.py.
     needs: [rust-and-swift, portable-corpus, mac-prebuilds]
