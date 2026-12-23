@@ -13,8 +13,11 @@ use smix_error::Cause;
 pub(crate) fn record(e: &CapsuleStateError) -> CliError {
     let said = e.to_string();
     match e {
-        // the store under the workspace, or a file an earlier smix left there
-        CapsuleStateError::Open { .. }
+        // this machine's directory, the store under the workspace, or a file
+        // an earlier smix left there
+        CapsuleStateError::NoMachineDir
+        | CapsuleStateError::File { .. }
+        | CapsuleStateError::Open { .. }
         | CapsuleStateError::Record { .. }
         | CapsuleStateError::ReadLegacy { .. }
         | CapsuleStateError::DecodeLegacy { .. } => CliError::host(said),
@@ -26,7 +29,10 @@ pub(crate) fn not_up(e: CapsuleUpError) -> CliError {
     let said = e.to_string();
     match e {
         // a window is on this machine's screen and a hard capsule was asked for
-        CapsuleUpError::Guard(_) | CapsuleUpError::SimulatorsUnread(_) => CliError::host(said),
+        // and a record an older smix left is in a checkout on this machine
+        CapsuleUpError::Guard(_)
+        | CapsuleUpError::SimulatorsUnread(_)
+        | CapsuleUpError::RecordedByAnOlderSmix { .. } => CliError::host(said),
         CapsuleUpError::Record(unwritten) => record(&unwritten),
         // what the command leaves is said after it; the failure decides
         CapsuleUpError::Left { error, .. } => whose_ios::reworded(&not_up(*error), said),
@@ -345,8 +351,9 @@ mod tests {
     fn a_record_that_does_not_open_is_the_host_s() {
         let root = tempfile::tempdir().expect("a directory");
         // a file where the store's directory would be
-        std::fs::write(root.path().join(".smix"), "a file").expect("write");
-        let unopened = crate::capsule::read_state(root.path(), "made-up").expect_err("no store");
+        std::fs::create_dir_all(root.path().join(".smix/kv")).expect("a store's place");
+        std::fs::create_dir(root.path().join(".smix/store.lock")).expect("no lock file");
+        let unopened = crate::capsule::store_record(root.path(), "made-up").expect_err("no store");
         assert!(
             matches!(unopened, CapsuleStateError::Open { .. }),
             "{unopened}"

@@ -264,26 +264,31 @@ fn a_held_simulator_runner_is_not_uninstalled() {
     assert!(!asked.iter().any(|l| l.contains("uninstall")), "{asked:?}");
 }
 
-/// A capsule recorded for the simulator, its runner on `port`, written
-/// the way `capsule up` writes it.
-pub(super) fn a_capsule(host: &Host, port: u16) {
-    std::fs::create_dir_all(host.dir.path().join(".smix")).expect("the temp dir is writable");
-    let store = smix_store::Store::open(&host.dir.path().join(".smix")).expect("open the store");
-    store
-        .capsules()
-        .put_json(
-            SIMULATOR,
-            &json!({
-                "mode": "hard", "udid": SIMULATOR, "started_at": "2026-12-09T10:00:00+00:00",
-                "runner_port": port, "capture_endpoint": "http://127.0.0.1:9",
-                "window_was_on_screen": false, "no_capture": true,
-            }),
-        )
-        .expect("write the capsule's record");
-    store.sync().expect("persist the capsule's record");
+/// A capsule's record, its runner on `port`, as `capsule up` writes it.
+pub(super) fn a_capsule_s_record(port: u16) -> serde_json::Value {
+    json!({
+        "mode": "hard", "udid": SIMULATOR, "started_at": "2026-12-09T10:00:00+00:00",
+        "runner_port": port, "capture_endpoint": "http://127.0.0.1:9",
+        "window_was_on_screen": false, "no_capture": true,
+    })
 }
 
-/// A capsule taken down is looked for again in the workspace's records,
+/// Where the simulator's capsule is recorded on `host`'s machine.
+pub(super) fn capsule_file(host: &Host) -> std::path::PathBuf {
+    host.machine
+        .join("capsules")
+        .join(format!("{SIMULATOR}.json"))
+}
+
+/// A capsule recorded for the simulator, its runner on `port`.
+pub(super) fn a_capsule(host: &Host, port: u16) {
+    std::fs::create_dir_all(host.dir.path().join(".smix")).expect("the temp dir is writable");
+    let file = capsule_file(host);
+    std::fs::create_dir_all(file.parent().expect("a parent")).expect("the records' directory");
+    std::fs::write(&file, a_capsule_s_record(port).to_string()).expect("write the record");
+}
+
+/// A capsule taken down is looked for again in this machine's records,
 /// and its runner's port is asked.
 #[test]
 fn a_capsule_taken_down_is_read_back_from_its_record_and_its_port() {

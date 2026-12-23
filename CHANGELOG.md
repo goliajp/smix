@@ -1356,6 +1356,11 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Changed
 
+- **The record of a capsule is kept by the machine**, in
+  `capsules/<UDID>.json` under the machine directory, not in the checkout's
+  store, so `smix capsule down` works from any directory. While a checkout
+  holds a capsule record an older smix wrote, `capsule up` there refuses, and
+  `capsule down` names the record and stops nothing.
 - **A runner's command refuses a device in the platform table's words.**
   `smix runner cycle` and `supervise` on Android, `runner uninstall` on iOS,
   `runner forward` anywhere but on a physical iPhone or iPad, and `capsule up` and `down`

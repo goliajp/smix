@@ -134,6 +134,10 @@ WRITERS = (
 # checked at the call sites instead. By path: a `registry.rs` anywhere else is judged like any other file.
 writer_exempt = lambda path: path == REGISTRY or path.startswith(REGISTRY_DIR + os.sep)
 
+# A checkout's store holds capsule records an older smix wrote. Those are read
+# and named; a write of one would put a device fact into a tree again.
+CHECKOUT_STORE_WRITES = re.compile(r"\.capsules\(\)\s*\.(put_json|put|delete)\(")
+
 problems: list[str] = []
 
 
@@ -294,6 +298,22 @@ for subject in SUBJECTS:
                     f"Device records live on the machine; the checkout is a "
                     f"read-only fallback reached through `discover`."
                 )
+
+for subject in SUBJECTS:
+    rel = os.path.relpath(subject, ROOT)
+    lines = code_lines(subject)
+    text, starts = "", []
+    for n, line in lines:
+        starts.append((len(text), n))
+        text += line
+    for m in CHECKOUT_STORE_WRITES.finditer(text):
+        n = max(at for pos, at in starts if pos <= m.start())
+        names = [f.group(1) for f in re.finditer(r"\bfn\s+(\w+)", text[: m.start()])]
+        problems.append(
+            f"{rel}:{n} `{names[-1] if names else '?'}` calls `.capsules().{m.group(1)}(`: a "
+            f"capsule is up on a device of this machine, and its record goes under the machine "
+            f"directory. The checkout's store is only read, for what an older smix left there."
+        )
 
 if problems:
     print("device-facts-are-machine-scoped: FAIL")

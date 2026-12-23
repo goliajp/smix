@@ -117,8 +117,8 @@ brought up by an smix from before the workspace's store. 26 read that file
 in `capsule down`, stopped the runner on the port it named and shut the
 device down on its word, and left the file, so every later `capsule down`
 reported a capsule still up. 27 stops nothing on that file's word. The
-result names the file in `oldRecord`, and `after.active` is read from the
-store's record alone. If a runner still answers on the port the file
+result names the file in `oldRecord`, and `after.active` is read from this
+machine's record alone. If a runner still answers on the port the file
 names, the command exits 1 and says how to stop it:
 
 ```
@@ -128,8 +128,27 @@ smix runner down --runner-port <N> --include-unrecorded
 Delete the file once nothing it names is running; 27 neither writes nor
 deletes it.
 An old file that does not read stops `capsule down` before anything is
-asked or stopped, the capsule in the store included: exit 1, `cause:
+asked or stopped, a recorded capsule included: exit 1, `cause:
 host`, the file named. Move or delete it, then run `capsule down` again.
+
+### Capsule records are kept by the machine, not by the checkout
+
+`capsule up` wrote its record into the store of the checkout it ran in, so
+`capsule down` from another directory found no capsule. 27 keeps it in
+`capsules/<UDID>.json` under the machine directory
+(`~/.local/share/smix/`, or `SMIX_MACHINE_DIR`), and `capsule down` finds it
+from any directory. Nothing is written to the checkout's store.
+
+Take down every capsule that is up with the smix that brought it up, before you
+upgrade. A record 26 left in a checkout is read and never written, deleted or
+acted on: `capsule up` in that checkout refuses while it is there, exit 1,
+`cause: "host"`, and starts nothing; `capsule down` names it and stops nothing,
+exit 0, with the store's path in `oldRecord`.
+
+Do not use capsules of 26 and of 27 on one simulator. 26 does not read the
+records of 27: its `capsule up` comes up on a simulator where a capsule of 27
+is up, and its `capsule down` then stops the runner and shuts the simulator
+down.
 
 ### `capsule down --runner-port` is checked against the capsule's record
 
@@ -143,7 +162,7 @@ to another port does not refuse the command, so a shell that exports it
 for every command keeps working: the capsule's recorded port is worked
 on, the result carries `environmentRunnerPort` with the port that was not
 used, and stderr has one `note:` line naming both.
-With no capsule recorded for the device, in the store or in an old file,
+With no capsule recorded for the device, by 27 or in an old file,
 a typed port has nothing to be checked against: nothing on it is asked
 or stopped, the command exits 0, and a `note:` line on stderr says the
 port was not used.

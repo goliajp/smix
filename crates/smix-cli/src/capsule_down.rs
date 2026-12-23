@@ -6,12 +6,10 @@
 //! anyway. A capsule record does not say who booted the device either;
 //! the boot row in the device's ledger does.
 
-use std::path::Path;
-
 use smix_capsule::holder_gate::DownError;
 use smix_capsule::shutdown_gate::{HolderVerdict, StoppedByMe, unrecorded_holder_gate};
 
-use crate::capsule::{CapsuleStateError, CaptureError, clear_state, post_json, read_state};
+use crate::capsule::{CapsuleStateError, CaptureError, Records, post_json};
 use crate::teardown_gate::{Teardown, teardown_verdict};
 
 /// One step of `capsule down` that did not finish.
@@ -139,12 +137,13 @@ pub(crate) fn plan_after_runner(
 /// Reverse `capsule up`: runner down, capture stop, shutdown when the
 /// boot row says this machine's smix turned the device on and nobody is
 /// on it now, and the record last.
-pub(crate) async fn down(root: &Path, udid: &str) -> Result<(), CapsuleDownError> {
+pub(crate) async fn down(udid: &str) -> Result<(), CapsuleDownError> {
     // Idempotent: nothing recorded => noop. A record that exists but
     // cannot be read is an error rather than a noop — tearing down as
     // if nothing were running would leave the runner and the capture
     // behind.
-    let Some(state) = read_state(root, udid)? else {
+    let records = Records::machine()?;
+    let Some(state) = records.read(udid)? else {
         eprintln!("capsule down: {udid} not active");
         return Ok(());
     };
@@ -197,7 +196,7 @@ pub(crate) async fn down(root: &Path, udid: &str) -> Result<(), CapsuleDownError
     // the record goes only when every step before it finished
     match unfinished(errors) {
         None => {
-            clear_state(root, udid)?;
+            records.clear(udid)?;
             Ok(())
         }
         Some(failed) => Err(failed),

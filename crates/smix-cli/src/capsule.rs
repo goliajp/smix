@@ -194,12 +194,12 @@ pub struct UpOptions<'a> {
 mod tests;
 
 #[cfg(test)]
-mod store_tests {
+mod record_tests {
     use super::*;
 
     fn temp_root(name: &str) -> tempfile::TempDir {
         tempfile::Builder::new()
-            .prefix(&format!("smix-capsule-store-{name}-"))
+            .prefix(&format!("smix-capsule-records-{name}-"))
             .tempdir()
             .expect("temp root")
     }
@@ -217,24 +217,46 @@ mod store_tests {
     }
 
     #[test]
-    fn state_round_trips_through_the_store() {
+    fn state_round_trips_through_the_machine_s_directory() {
         let root_guard = temp_root("roundtrip");
         let root = root_guard.path();
-        write_state(root, "UDID-1", &sample("UDID-1", 22087)).expect("write");
-        let back = read_state(root, "UDID-1").expect("read").expect("present");
+        Records::under(root)
+            .write("UDID-1", &sample("UDID-1", 22087))
+            .expect("write");
+        let back = Records::under(root)
+            .read("UDID-1")
+            .expect("read")
+            .expect("present");
         assert_eq!(back.udid, "UDID-1");
         assert_eq!(back.runner_port, 22087);
     }
 
     #[test]
-    fn the_legacy_state_file_is_not_written() {
-        let root_guard = temp_root("no-file");
+    fn a_record_is_one_file_of_the_device_s_and_nothing_else() {
+        let root_guard = temp_root("one-file");
         let root = root_guard.path();
-        write_state(root, "UDID-1", &sample("UDID-1", 22087)).expect("write");
-        assert!(
-            !state_path(root, "UDID-1").exists(),
-            "the legacy per-udid state.json is still being written"
-        );
+        Records::under(root)
+            .write("UDID-1", &sample("UDID-1", 22087))
+            .expect("write");
+        Records::under(root)
+            .write("UDID-1", &sample("UDID-1", 22088))
+            .expect("again");
+        let names: Vec<_> = std::fs::read_dir(root.join("capsules"))
+            .expect("the records' directory")
+            .map(|e| e.expect("an entry").file_name())
+            .collect();
+        assert_eq!(names, ["UDID-1.json"]);
+        let odd = Records::under(root).write("../UDID", &sample("x", 1));
+        assert!(odd.is_err(), "a name that leaves the directory");
+        assert_eq!(std::fs::read_dir(root).expect("the root").count(), 1);
+    }
+
+    #[test]
+    fn a_checkout_with_no_store_is_not_given_one() {
+        let root_guard = temp_root("no-store");
+        let root = root_guard.path();
+        assert_eq!(store_record(root, "UDID-1").expect("read"), None);
+        assert_eq!(std::fs::read_dir(root).expect("the root").count(), 0);
     }
 
     #[test]
@@ -243,17 +265,23 @@ mod store_tests {
         // move: two sims under one workspace are the normal case.
         let root_guard = temp_root("two-devices");
         let root = root_guard.path();
-        write_state(root, "A", &sample("A", 22087)).expect("write a");
-        write_state(root, "B", &sample("B", 22088)).expect("write b");
+        Records::under(root)
+            .write("A", &sample("A", 22087))
+            .expect("write a");
+        Records::under(root)
+            .write("B", &sample("B", 22088))
+            .expect("write b");
         assert_eq!(
-            read_state(root, "A")
+            Records::under(root)
+                .read("A")
                 .expect("read")
                 .expect("present")
                 .runner_port,
             22087
         );
         assert_eq!(
-            read_state(root, "B")
+            Records::under(root)
+                .read("B")
                 .expect("read")
                 .expect("present")
                 .runner_port,
@@ -265,11 +293,15 @@ mod store_tests {
     fn clearing_one_device_leaves_the_other() {
         let root_guard = temp_root("clear");
         let root = root_guard.path();
-        write_state(root, "A", &sample("A", 22087)).expect("write a");
-        write_state(root, "B", &sample("B", 22088)).expect("write b");
-        clear_state(root, "A").expect("clear");
-        assert!(read_state(root, "A").expect("read").is_none());
-        assert!(read_state(root, "B").expect("read").is_some());
+        Records::under(root)
+            .write("A", &sample("A", 22087))
+            .expect("write a");
+        Records::under(root)
+            .write("B", &sample("B", 22088))
+            .expect("write b");
+        Records::under(root).clear("A").expect("clear");
+        assert!(Records::under(root).read("A").expect("read").is_none());
+        assert!(Records::under(root).read("B").expect("read").is_some());
     }
 
     #[test]
@@ -286,7 +318,7 @@ mod store_tests {
         .expect("write legacy");
 
         assert!(
-            read_state(root, "LEGACY").expect("read").is_none(),
+            Records::under(root).read("LEGACY").expect("read").is_none(),
             "the old file was read as a capsule that is up"
         );
         assert_eq!(
@@ -310,20 +342,19 @@ mod store_tests {
     fn a_corrupt_record_is_named_not_treated_as_absent() {
         let root_guard = temp_root("corrupt");
         let root = root_guard.path();
-        {
-            let store = smix_store::Store::open(&root.join(".smix")).expect("open");
-            store.capsules().put("BAD", b"{not a capsule").expect("put");
-        }
-        let err = read_state(root, "BAD").expect_err("corrupt must not read as absent");
-        assert!(matches!(&err, CapsuleStateError::Record {
+        std::fs::create_dir_all(root.join("capsules")).expect("the records' directory");
+        let file = root.join("capsules/BAD.json");
+        std::fs::write(&file, "{not a capsule").expect("write");
+        let err = Records::under(root)
+            .read("BAD")
+            .expect_err("corrupt must not read as absent");
+        assert!(matches!(&err, CapsuleStateError::File {
             operation: "read", device, ..
         } if device == "BAD"));
-        let cause = std::error::Error::source(&err)
-            .and_then(|cause| cause.downcast_ref::<smix_store::StoreError>());
-        assert!(matches!(
-            cause,
-            Some(smix_store::StoreError::Corrupt { .. })
-        ));
-        assert!(err.to_string().starts_with("read capsule BAD: smix store:"));
+        let said = err.to_string();
+        assert!(
+            said.starts_with(&format!("read capsule BAD: {}: ", file.display())),
+            "{said}"
+        );
     }
 }

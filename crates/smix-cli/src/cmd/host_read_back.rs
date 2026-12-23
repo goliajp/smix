@@ -196,8 +196,9 @@ pub(crate) fn health_after_capsule_down(udid: &str, port: u16) -> HealthRead {
 }
 
 /// The runner port a capsule's record names for `udid`.
-pub(crate) fn capsule_port(root: &Path, udid: &str) -> Result<Option<u16>, String> {
-    crate::capsule::read_state(root, udid)
+pub(crate) fn capsule_port(udid: &str) -> Result<Option<u16>, String> {
+    crate::capsule::Records::machine()
+        .and_then(|records| records.read(udid))
         .map(|state| state.map(|s| s.runner_port))
         .map_err(|e| e.to_string())
 }

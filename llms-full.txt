@@ -7342,6 +7342,11 @@ Headless boot, capture and runner start together (`up`), and the
 reverse (`down`). The guard rejects a windowed session by default;
 `--soft` accepts the soft-capsule fallback.
 
+The record of a capsule is this machine's, `capsules/<UDID>.json` under the
+machine directory, so `capsule down` works from any directory. One an older
+smix left in the checkout's store is not acted on: `capsule up` refuses while
+it is there, and `capsule down` names it, with the store's path in `oldRecord`.
+
 `capsule down` goes on past a step that did not finish (the runner's
 teardown, reading the device's ledger, stopping the capture, the shutdown)
 and keeps the capsule's record when any did. With `--json` it exits 1 with
@@ -7388,7 +7393,8 @@ smix diagnostic store --root PATH   # another store
 ```
 
 Prints everything smix has persisted, as JSON: the device registry,
-runner handles, capsule records and the diagnostic buffers. State used
+runner handles and the diagnostic buffers, and in a checkout an older smix
+used, that smix's capsule records. State used
 to be JSON files you could `cat`; this is what replaces that. A value
 that is not valid JSON is shown as hex rather than stopping the dump,
 because this is what you run when something is already wrong.

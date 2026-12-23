@@ -52,12 +52,12 @@ fn down_with_an_old_record_that_does_not_read() -> Output {
     down(&host, "sim-a")
 }
 
-/// Put `record` where the store keeps the simulator's capsule.
+/// Put `record` where this machine keeps the simulator's capsule.
 pub(super) fn with_a_capsule_recorded(tag: &str, record: &[u8]) -> Host {
     let host = with_a_simulator(tag);
-    let store = smix_store::Store::open(&host.dir.path().join(".smix")).expect("the store opens");
-    store.capsules().put(SIMULATOR, record).expect("put");
-    store.sync().expect("on disk");
+    let records = host.machine.join("capsules");
+    std::fs::create_dir_all(&records).expect("the records' directory");
+    std::fs::write(records.join(format!("{SIMULATOR}.json")), record).expect("write");
     host
 }
 
@@ -117,8 +117,8 @@ const ROWS: [Row; 7] = [
         drive: down_with_an_old_record_that_does_not_read,
     },
     Row {
-        origin: "capsule/state.rs:read_state (Record)",
-        fails: "the capsule record in this machine's store does not read",
+        origin: "capsule/state.rs:Records::read (File)",
+        fails: "this machine's record of the capsule does not read",
         cause: "host",
         says: "read capsule 00000000-0000-4000-8000-0000000C12A0: ",
         drive: down_with_a_record_that_does_not_read,

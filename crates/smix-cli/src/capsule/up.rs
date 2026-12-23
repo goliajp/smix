@@ -2,15 +2,22 @@ use super::*;
 use smix_capsule::left::Left;
 
 /// End-to-end `capsule up`: guard + boot + capture start + stream URL +
-/// runner up (record mode) + state.json write. Each step fails fast to
-/// stderr and skips the rest; state.json is written only on full success
-/// (atomic write+rename) so a partial failure leaves no residue.
+/// runner up (record mode) + the machine's record of it. Each step fails
+/// fast to stderr and skips the rest; the record is written only on full
+/// success, so a partial failure leaves no residue.
 ///
 /// This is an async fn because embedding a `Builder::new_current_thread()
 /// .block_on(...)` inside the `#[tokio::main]` runtime is a nested-runtime
 /// error under tokio 1.x. The surface is async and `main` awaits it
 /// directly rather than spinning up a new runtime in the cement layer.
 pub(crate) async fn up(opts: UpOptions<'_>) -> Result<(), CapsuleUpError> {
+    let records = Records::machine().map_err(CapsuleUpError::Record)?;
+    if let Some(older) = store_record(opts.root, opts.udid).map_err(CapsuleUpError::Record)? {
+        return Err(CapsuleUpError::RecordedByAnOlderSmix {
+            udid: opts.udid.to_string(),
+            older,
+        });
+    }
     let simctl = smix_simctl::SimctlClient::new();
     let devices = simctl
         .list_devices()
@@ -101,7 +108,7 @@ pub(crate) async fn up(opts: UpOptions<'_>) -> Result<(), CapsuleUpError> {
         window_was_on_screen: on_screen,
         no_capture: opts.no_capture,
     };
-    write_state(opts.root, opts.udid, &state).map_err(|unwritten| {
+    records.write(opts.udid, &state).map_err(|unwritten| {
         CapsuleUpError::left(
             CapsuleUpError::Record(unwritten),
             Left::CapsuleUnrecorded {
@@ -162,6 +169,22 @@ pub(crate) enum CapsuleUpError {
     /// shows it was not asked.
     #[error("the simulators of this machine were not read, so nothing was started: {0}")]
     SimulatorsUnread(smix_simctl::DeviceControlError),
+    /// The checkout's store holds a capsule an older smix recorded. That
+    /// smix's `capsule down` goes by it, whatever is on the device by then.
+    #[error(
+        "an older smix recorded a capsule for {udid} in this checkout (runner port {}, in {}). \
+         While that record is there, that smix's `capsule down` run from this directory would \
+         take down whatever is on the device, a capsule of this smix included. Take it down \
+         with that smix (`smix capsule down --device {udid}` from this directory), or have a \
+         person remove the record; then bring the capsule up again.",
+        .older.runner_port, .older.path.display()
+    )]
+    RecordedByAnOlderSmix {
+        /// The simulator.
+        udid: String,
+        /// What it recorded, and where.
+        older: OldRecord,
+    },
     /// The runner was not brought up, and the capture it started was
     /// rolled back or could not be.
     #[error("{error}{}", rolled_back(.udid, .rollback.as_ref()))]

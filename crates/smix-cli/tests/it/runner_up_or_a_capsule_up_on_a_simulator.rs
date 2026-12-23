@@ -152,12 +152,15 @@ fn capsule_up_boots_the_simulator_starts_its_runner_and_records_the_capsule() {
     let result = object(&b.out, "smix capsule up --json");
     assert_eq!(result["ok"], true, "{result}");
     assert_eq!(result["verb"], "capsule up", "{result}");
+    let file = super::a_runner_or_a_capsule_changed_is_read_back::capsule_file(&b.host);
+    let capsule = std::fs::read_to_string(&file).expect("a capsule recorded for the simulator");
+    let capsule: serde_json::Value = serde_json::from_str(&capsule).expect("a JSON record");
+    // nothing about the capsule goes into the checkout's store
     let store = smix_store::Store::open(&b.host.dir.path().join(".smix")).expect("the store");
-    let capsule: serde_json::Value = store
-        .capsules()
-        .get_json(SIMULATOR)
-        .expect("the store reads")
-        .expect("a capsule recorded for the simulator");
+    assert_eq!(
+        store.capsules().get(SIMULATOR).expect("the store reads"),
+        None
+    );
     assert_eq!(capsule["runner_port"], b.port, "{capsule}");
     assert_eq!(capsule["no_capture"], true, "{capsule}");
 }
