@@ -178,7 +178,7 @@ pub(crate) async fn down(udid: &str) -> Result<(), CapsuleDownError> {
 
     if shutdown {
         let result = shutdown_after_capture(
-            || device_teardown(&state.udid),
+            || capsule_s_teardown(&state),
             || unrecorded_holder_gate(&state.udid, &stopped),
             || shut_down(&state.udid),
         )
@@ -254,12 +254,13 @@ fn capsule_s_teardown(state: &crate::capsule::CapsuleState) -> Teardown {
     let Some(booted) = &state.booted else {
         return Teardown::NotOurs;
     };
-    let since = smix_capsule::runner::machine_leases()
-        .and_then(|leases| smix_capsule::capsule_runner::ledger_since(&leases, &state.udid));
-    match since {
-        Ok(since) if since.as_ref() != Some(booted) => Teardown::NotOurs,
-        // one that was not read is said by the question that needs it
-        Ok(_) | Err(_) => device_teardown(&state.udid),
+    match smix_lease::holder::probe_checked(booted) {
+        Ok(live) if live.identity_matches => device_teardown(&state.udid),
+        Ok(_) => Teardown::NotOurs,
+        Err(e) => Teardown::Unreadable(format!(
+            "whether {} is still on since `capsule up` was not read: {e}",
+            state.udid
+        )),
     }
 }
 

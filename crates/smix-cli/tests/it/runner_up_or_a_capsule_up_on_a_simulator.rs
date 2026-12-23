@@ -23,6 +23,7 @@ use super::runner_cycle_restarts_a_runner_that_cannot_soft_cycle::{
 use smix_lease::Resource;
 use smix_lease::store::LeaseDir;
 use smix_simctl::registry::DeviceKind;
+use std::os::unix::process::CommandExt;
 use std::process::Output;
 
 const APP: &str = "dev.fixture";
@@ -147,7 +148,16 @@ fn capsule_up_boots_the_simulator_starts_its_runner_and_records_the_capsule() {
         APP,
         "--no-capture",
     ];
+    // the process a simulator that is on runs under, as the table shows it
+    let mut simulator = std::process::Command::new("/bin/sh")
+        .arg0("launchd_sim")
+        .args(["-c", "while :; do sleep 0.1; done"])
+        .arg(format!("/made-up/Devices/{SIMULATOR}/data/bootstrap.plist"))
+        .spawn()
+        .expect("a stand-in simulator");
     let b = bring_up("capsule-up-started", &line);
+    simulator.kill().expect("end it");
+    simulator.wait().expect("it ends");
     booted_and_started(&b);
     let result = object(&b.out, "smix capsule up --json");
     assert_eq!(result["ok"], true, "{result}");
@@ -165,8 +175,5 @@ fn capsule_up_boots_the_simulator_starts_its_runner_and_records_the_capsule() {
     assert_eq!(capsule["no_capture"], true, "{capsule}");
     // the process it started and the boot it made, which `down` goes by
     assert_eq!(capsule["runner"]["pid"], b.started[0], "{capsule}");
-    let leases = LeaseDir::at(b.host.machine.join("leases"));
-    let ledger = smix_lease::store::read(&leases, SIMULATOR).expect("the ledger reads");
-    let since = ledger.expect("a ledger for the simulator").acquired_at;
-    assert_eq!(capsule["booted"], since, "{capsule}");
+    assert_eq!(capsule["booted"]["pid"], simulator.id(), "{capsule}");
 }

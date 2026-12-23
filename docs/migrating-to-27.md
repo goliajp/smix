@@ -155,7 +155,7 @@ A capsule now ends what it started and nothing else:
 - `capsule down` refuses, exit 1, when the runner on the simulator is not the
   one its capsule was brought up with.
 - `capsule down` leaves a simulator on that was on before `capsule up`, or that
-  smix turned on again since. 26 shut it down when smix had booted it, `sim boot`
+  was turned on again since. 26 shut it down when smix had booted it, `sim boot`
   included.
 
 Do not use capsules of 26 and of 27 on one simulator. 26 does not read the

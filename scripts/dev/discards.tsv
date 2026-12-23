@@ -49,6 +49,7 @@ crates/smix-capsule/src/runner/health.rs	.and_then(|(_, length)| length.trim().p
 crates/smix-cli/src/cmd/host_read_back/runner/cycle.rs	.ok()	optional	a ledger that could not be read names no port; the port the command was given is asked, and the failed read is in the verdict
 crates/smix-cli/src/cmd/host_read_back/runner/cycle.rs	.ok()	optional	the port to look at after a cycle: without a readable row it is the one the command was given, and the failed read is in the verdict
 crates/smix-cli/src/footprint.rs	let args_of = |pid| procinfo::args(pid).ok().flatten();	optional	a process whose arguments were not read is not taken for the launchd_sim or the emulator, and a device with none has no memory in the list, shown as unknown
+crates/smix-cli/src/footprint.rs	let args_of = |pid| procinfo::args(pid).ok().flatten();	optional	a process whose arguments were not read is not taken for the simulator, and capsule up says that none was found
 crates/smix-adb/src/server.rs	.and_then(|l| usize::from_str_radix(l, 16).ok())	optional	the None becomes the io::Error naming the length on the next line, so no error is lost
 crates/smix-adb/src/server.rs	.and_then(|p| p.parse().ok())	optional	ANDROID_ADB_SERVER_PORT is usually unset; adb's default 5037 applies, as the adb client itself does
 crates/smix-adb/src/server.rs	.ok()	optional	ANDROID_ADB_SERVER_PORT is usually unset; adb's default 5037 applies, as the adb client itself does
@@ -384,6 +385,7 @@ crates/smix-capsule/src/runner/bring_up.rs	let _ = child.wait();	best-effort	onl
 crates/smix-cli/src/boot_record.rs	let there = smix_adb::process_on(udid).ok().flatten()?;	best-effort	the recorded emulator was read to have quit; when the one there does not read, no row names its AVD and the next boot asks again
 crates/smix-cli/src/boot_record.rs	let lease = smix_lease::store::read(leases, udid).ok().flatten()?;	optional	a ledger that does not read names no AVD to compare; the caller then keeps what is recorded and says that it was not judged
 crates/smix-cli/src/boot_record.rs	let left = smix_lease::store::read(leases, udid).ok().flatten();	best-effort	the same ledger was read and written a line before, and a failure there is said; this read only decides whether a warning is added
+crates/smix-cli/src/footprint.rs	smix_lease::holder::identify_checked(pid).ok().flatten()	optional	the None is said by capsule up, which then leaves the simulator on at the end
 crates/smix-cli/src/cmd/capsule.rs	let root = root.ok();	optional	capsule down finds its capsule from any directory; one with no workspace holds no older record
 crates/smix-sdk/src/devicectl_device/control.rs	let _ = rec.child.kill().await; // gone already is what is wanted	best-effort	it fails only for a devicectl that ended by itself, which is what the kill is for
 crates/smix-sdk/src/devicectl_device/control.rs	let _ = tokio::fs::remove_file(&rec.complaints).await; // scratch	best-effort	a scratch file left behind costs nothing, and the refusal is what is answered

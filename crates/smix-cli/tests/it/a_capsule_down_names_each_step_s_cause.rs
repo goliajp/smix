@@ -23,8 +23,6 @@ fn booted_by_smix_and_left(host: &Host) {
         .expect("the ledger reads")
         .expect("the ledger is there");
     lease.holder.started_at = "a process that is gone".into();
-    // the boot the capsule's record names as its own
-    lease.acquired_at = "2026-01-01T00:00:00Z".into();
     smix_lease::store::write(&leases, &lease).expect("write the ledger");
 }
 

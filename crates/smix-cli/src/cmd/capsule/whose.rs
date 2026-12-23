@@ -15,7 +15,7 @@ pub(crate) fn record(e: &CapsuleStateError) -> CliError {
     match e {
         // this machine's directory, the store under the workspace, or a file
         // an earlier smix left there
-        CapsuleStateError::NoMachineDir
+        CapsuleStateError::NoMachineDir(_)
         | CapsuleStateError::File { .. }
         | CapsuleStateError::Open { .. }
         | CapsuleStateError::Record { .. }
@@ -38,7 +38,9 @@ pub(crate) fn not_up(e: CapsuleUpError) -> CliError {
         | CapsuleUpError::RecordedByAnOlderSmix { .. } => CliError::host(said),
         CapsuleUpError::Record(unwritten) => record(&unwritten),
         // what the command leaves is said after it; the failure decides
-        CapsuleUpError::Left { error, .. } => whose_ios::reworded(&not_up(*error), said),
+        CapsuleUpError::Left { error, .. } | CapsuleUpError::Overtaken { error, .. } => {
+            whose_ios::reworded(&not_up(*error), said)
+        }
         // the bring-up's own failure decides; a rollback that failed is
         // said after it
         CapsuleUpError::Runner { error, capture, .. } => {

@@ -9,13 +9,18 @@ use super::a_runner_or_a_capsule_changed_is_read_back::{
 };
 use super::a_scope_is_taken_in_turn::text;
 use super::a_simulator_change_is_read_back::{SIMULATOR, simulator};
+use super::every_command_answers_in_json::executable;
+use super::plain_runner::stand_in::serving;
 use super::runner_cycle_restarts_a_runner_that_cannot_soft_cycle::{
     a_runner_once_xcodebuild_starts, an_xcodebuild_that_waits, stop_the_xcodebuilds,
 };
 use super::runner_down_two_live_rows::StandIn;
-use smix_lease::store::{LeaseDir, add_resource, set_holder};
+use smix_lease::store::{LeaseDir, add_resource, identify_self, set_holder};
 use smix_lease::{ProcIdentity, Resource};
+use std::io::{Read, Write};
 use std::process::Output;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// A stand-in `xcodebuild` recorded as the simulator's runner, on a port
 /// nobody listens on.
@@ -68,21 +73,20 @@ fn host(tag: &str) -> Host {
 }
 
 /// A capsule recorded with `runner` as its runner, by an up that turned the
-/// simulator on when the ledger of `booted` began, if it did.
-fn capsule(host: &Host, port: u16, runner: &ProcIdentity, booted: Option<String>) {
+/// simulator on as the process `booted`, if it did.
+fn capsule(host: &Host, port: u16, runner: &ProcIdentity, booted: Option<ProcIdentity>) {
     let mut record = a_capsule_s_record(port);
     record["runner"] = serde_json::to_value(runner).expect("JSON");
-    record["booted"] = booted.into();
+    record["booted"] = serde_json::to_value(booted).expect("JSON");
     let file = capsule_file(host);
     std::fs::create_dir_all(file.parent().expect("a parent")).expect("the records' directory");
     std::fs::write(&file, record.to_string()).expect("write the record");
 }
 
-/// Since when the simulator's ledger runs.
-fn since(host: &Host) -> String {
-    let leases = LeaseDir::at(host.machine.join("leases"));
-    let lease = smix_lease::store::read(&leases, SIMULATOR).expect("read");
-    lease.expect("a ledger").acquired_at
+/// The capsule's record as it is now.
+fn recorded(host: &Host) -> serde_json::Value {
+    let text = std::fs::read_to_string(capsule_file(host)).expect("its record");
+    serde_json::from_str(&text).expect("JSON")
 }
 
 fn run(host: &Host, line: &[&str], port: u16) -> Output {
@@ -141,7 +145,7 @@ fn a_capsule_that_is_over_does_not_end_the_runner_that_came_after_it() {
     let host = host("capsule-down-beside-a-runner");
     let runner = Runner::recorded(&host);
     let one = before(&runner.launcher.proc);
-    capsule(&host, runner.port, &one, Some(since(&host)));
+    capsule(&host, runner.port, &one, Some(identify_self()));
     names_the_runner(&run(&host, &DOWN, runner.port), &runner);
     assert!(runner.launcher.runs());
     assert_eq!(acts(&host), [""; 0]);
@@ -155,21 +159,14 @@ fn only_the_boot_a_capsule_made_is_ended_with_it() {
     let mut read = 0;
     for (tag, booted, off) in [
         ("on-before", None, false),
-        ("on-again", Some("2026-01-01T00:00:00Z"), false),
-        ("its-own", Some(""), true),
+        ("on-again", Some(before(&identify_self())), false),
+        ("its-own", Some(identify_self()), true),
     ] {
         let host = host(&format!("capsule-down-{tag}"));
         let runner = Runner::recorded(&host);
         let leases = LeaseDir::at(host.machine.join("leases"));
         add_resource(&leases, SIMULATOR, Resource::Booted { by_us: true })
             .expect("a boot of smix's");
-        let booted = booted.map(|at| {
-            if at.is_empty() {
-                since(&host)
-            } else {
-                at.into()
-            }
-        });
         capsule(&host, runner.port, &runner.launcher.proc, booted);
         let said = text(&run(&host, &DOWN, runner.port));
         assert!(runner.launcher.ends(), "its own runner is ended: {said}");
@@ -227,8 +224,7 @@ fn a_capsule_that_is_up_goes_on_being_the_same_one() {
     let runner = Runner::recorded_on(&host, port);
     let leases = LeaseDir::at(host.machine.join("leases"));
     add_resource(&leases, SIMULATOR, Resource::Booted { by_us: true }).expect("a boot of smix's");
-    let began = since(&host);
-    capsule(&host, port, &runner.launcher.proc, Some(began.clone()));
+    capsule(&host, port, &runner.launcher.proc, Some(identify_self()));
     let out = run(&host, &UP, port);
     assert_eq!(out.status.code(), Some(0), "{}", text(&out));
     assert!(runner.launcher.runs(), "{}", text(&out));
@@ -238,7 +234,147 @@ fn a_capsule_that_is_up_goes_on_being_the_same_one() {
         record["runner"]["pid"], runner.launcher.proc.pid,
         "{record}"
     );
-    assert_eq!(record["booted"], began, "{record}");
+    assert_eq!(record["booted"]["pid"], std::process::id(), "{record}");
+}
+
+/// Its runner ended and the simulator stayed on: the one an `up` starts now is
+/// of the same capsule, and so is the boot.
+#[test]
+fn a_capsule_up_again_after_its_runner_ended_keeps_the_boot_it_made() {
+    let host = host("capsule-up-runner-gone");
+    std::fs::write(host.at("on"), "").expect("the simulator is on");
+    let project = host.dir.path().join("SmixRunner.xcodeproj");
+    std::fs::create_dir_all(&project).expect("a project to name");
+    let (started, stop) = an_xcodebuild_that_waits(&host);
+    let (port, _) = a_runner_once_xcodebuild_starts(started);
+    let leases = LeaseDir::at(host.machine.join("leases"));
+    add_resource(&leases, SIMULATOR, Resource::Booted { by_us: true }).expect("a boot of smix's");
+    set_holder(&leases, SIMULATOR, before(&identify_self())).expect("its holder");
+    capsule(
+        &host,
+        port,
+        &before(&identify_self()),
+        Some(identify_self()),
+    );
+    let out = host
+        .command(&UP)
+        .env("SMIX_RUNNER_PORT", port.to_string())
+        .env("SMIX_RUNNER_PROJECT", &project)
+        .env("SMIX_RUNNER_UP_TIMEOUT_SECS", "30")
+        .output()
+        .expect("smix runs");
+    let pids = stop_the_xcodebuilds(&host, &stop);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+    let record = recorded(&host);
+    assert_eq!(record["runner"]["pid"], pids[0], "{record}");
+    assert_eq!(record["booted"]["pid"], std::process::id(), "{record}");
+}
+
+/// A cycle is cut off while its runner has not answered yet: the capsule
+/// names that runner already and is taken down with it.
+#[test]
+fn a_capsule_whose_cycle_was_cut_off_is_taken_down() {
+    let host = host("capsule-cycle-cut");
+    std::fs::write(host.at("on"), "").expect("the simulator is on");
+    let project = host.dir.path().join("SmixRunner.xcodeproj");
+    std::fs::create_dir_all(&project).expect("a project to name");
+    let (_, stop) = an_xcodebuild_that_waits(&host);
+    // nothing ever answers
+    let (port, _) = a_runner_once_xcodebuild_starts(host.dir.path().join("never"));
+    let runner = Runner::recorded_on(&host, port);
+    let leases = LeaseDir::at(host.machine.join("leases"));
+    add_resource(&leases, SIMULATOR, Resource::Booted { by_us: true }).expect("a boot of smix's");
+    let was = runner.launcher.proc.pid;
+    capsule(&host, port, &runner.launcher.proc, None);
+    let mut cycle = host
+        .command(&["runner", "cycle", "--runner-port", &port.to_string()])
+        .env("SMIX_RUNNER_PROJECT", &project)
+        .env("SMIX_RUNNER_UP_TIMEOUT_SECS", "30")
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .expect("smix starts");
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    loop {
+        let began = std::time::Instant::now();
+        if recorded(&host)["runner"]["pid"] != was || began >= deadline {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    cycle.kill().expect("cut it off");
+    cycle.wait().expect("it ends");
+    let named: ProcIdentity =
+        serde_json::from_value(recorded(&host)["runner"].clone()).expect("a runner");
+    let down = run(&host, &DOWN, port);
+    let gone = !smix_lease::holder::probe_checked(&named)
+        .expect("read")
+        .identity_matches;
+    let pids = stop_the_xcodebuilds(&host, &stop);
+    assert_ne!(named.pid, was, "{}", text(&down));
+    assert_eq!(pids, [named.pid]);
+    assert_eq!(down.status.code(), Some(0), "{}", text(&down));
+    assert!(gone, "the runner it started was left: {}", text(&down));
+}
+
+/// The runner that answers the port came up after both looks, during the
+/// capture's start: `up` started none, and takes none for its own.
+#[test]
+fn a_runner_that_answers_already_is_not_taken_into_the_capsule() {
+    let host = host("capsule-up-answered");
+    executable(&host.dir.path().join("bin/pgrep"), "#!/bin/sh\nexit 1\n");
+    std::fs::write(host.at("on"), "").expect("the simulator is on");
+    let up = host.dir.path().join("answers");
+    std::fs::write(&up, "").expect("the runner answers");
+    let (port, _) = a_runner_once_xcodebuild_starts(up);
+    let runner = Runner::recorded_on(&host, port);
+    let leases = LeaseDir::at(host.machine.join("leases"));
+    add_resource(&leases, SIMULATOR, Resource::Booted { by_us: true }).expect("a boot of smix's");
+    let ledger = smix_lease::store::read(&leases, SIMULATOR)
+        .expect("read")
+        .expect("a ledger");
+    let mut none = ledger.clone();
+    none.resources
+        .retain(|row| !matches!(row.known(), Some(Resource::Runner { .. })));
+    smix_lease::store::write(&leases, &none).expect("no runner yet");
+    let asked = Arc::new(AtomicUsize::new(0));
+    let count = Arc::clone(&asked);
+    let capture = serving(move |incoming| {
+        for mut sock in incoming {
+            let mut scratch = [0u8; 2048];
+            let n = sock.read(&mut scratch).unwrap_or(0);
+            count.fetch_add(1, Ordering::SeqCst);
+            let start = String::from_utf8_lossy(&scratch[..n]).contains("capture/start");
+            let (status, body) = if start {
+                smix_lease::store::write(&leases, &ledger).expect("the runner is recorded");
+                ("200 OK", r#"{"rollbackToken":"t"}"#)
+            } else {
+                ("500 Internal Server Error", "made up")
+            };
+            let _ = write!(sock, "HTTP/1.0 {status}\r\n\r\n{body}");
+        }
+    });
+    let with_capture = &UP[..UP.len() - 1];
+    let out = host
+        .command(with_capture)
+        .env("SMIX_RUNNER_PORT", port.to_string())
+        .env(
+            "SMIX_CAPTURE_ENDPOINT",
+            format!("http://127.0.0.1:{capture}"),
+        )
+        .output()
+        .expect("smix runs");
+    names_the_runner(&out, &runner);
+    let said = text(&out);
+    assert!(said.contains("capture rollback for"), "{said}");
+    assert!(!said.contains("nothing was started"), "{said}");
+    assert_eq!(
+        asked.load(Ordering::SeqCst),
+        2,
+        "a start and a rollback: {said}"
+    );
+    assert!(runner.launcher.runs(), "{said}");
+    assert!(!capsule_file(&host).exists(), "{said}");
 }
 
 /// The runner comes up while `capsule up` waits for the simulator: it is no

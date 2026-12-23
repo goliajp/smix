@@ -28,6 +28,7 @@ pub(crate) async fn up(opts: UpOptions<'_>) -> Result<(), CapsuleUpError> {
     let leases = smix_capsule::runner::machine_leases().map_err(CapsuleUpError::RunnerUnread)?;
     let goes_on = no_other_runner(&leases, &records, opts.udid)?;
     let mut booted_here = false;
+    let mut booted = None;
     let simctl = smix_simctl::SimctlClient::new();
     let devices = simctl
         .list_devices()
@@ -69,6 +70,9 @@ pub(crate) async fn up(opts: UpOptions<'_>) -> Result<(), CapsuleUpError> {
         request,
         |claim| {
             booted_here = claim == BootClaim::ClaimAsOurs;
+            if booted_here {
+                booted = the_boot_of(opts.udid);
+            }
             // a boot takes long enough for somebody else's to come up
             if let Err(error) = no_other_runner(&leases, &records, opts.udid) {
                 let said = error.to_string();
@@ -90,15 +94,17 @@ pub(crate) async fn up(opts: UpOptions<'_>) -> Result<(), CapsuleUpError> {
         },
     )
     .await;
-    // one that answered already was left as it was, and is not this capsule's
-    // unless the capsule goes on
-    let runner = runner.map(|started| {
-        if started.is_none() && goes_on.is_none() {
-            another_s = no_other_runner(&leases, &records, opts.udid).err();
-        }
-    });
-    let failed = another_s.map(Ok).or(runner.err().map(Err));
-    if let Some(failed) = failed {
+    let brought = match (runner, another_s) {
+        (_, Some(other)) => Err(Stopped::Overtaken(other)),
+        (Err(error), None) => Err(Stopped::BringUp(error)),
+        // one that answered already was left as it was, and is not this
+        // capsule's unless the capsule goes on
+        (Ok(None), None) if goes_on.is_none() => no_other_runner(&leases, &records, opts.udid)
+            .map(|_| None)
+            .map_err(Stopped::Overtaken),
+        (Ok(started), None) => Ok(started),
+    };
+    let started = brought.map_err(|stopped| {
         // a capture that started and gave no token is still running
         let unstopped = capture_started && rollback_token.is_none();
         let rollback = rollback_token.and_then(|token| {
@@ -107,50 +113,55 @@ pub(crate) async fn up(opts: UpOptions<'_>) -> Result<(), CapsuleUpError> {
             post_json(&url, &body.to_string()).err()
         });
         let udid = opts.udid.to_string();
-        let error = match failed {
-            Ok(refused) => {
-                if let Some(why) = rollback {
-                    eprintln!("capsule up: the capture that was started was not taken back: {why}");
-                }
+        let error = match stopped {
+            Stopped::Overtaken(refused) => {
+                let error = CapsuleUpError::Overtaken {
+                    error: Box::new(refused),
+                    udid: udid.clone(),
+                    rollback,
+                };
                 if booted_here {
-                    CapsuleUpError::left(refused, Left::SimulatorBooted { udid: udid.clone() })
+                    CapsuleUpError::left(error, Left::SimulatorBooted { udid: udid.clone() })
                 } else {
-                    refused
+                    error
                 }
             }
-            Err(error) => CapsuleUpError::Runner {
+            Stopped::BringUp(error) => CapsuleUpError::Runner {
                 error: Box::new(error),
                 capture,
                 udid: udid.clone(),
                 rollback,
             },
         };
-        return Err(if unstopped {
+        if unstopped {
             CapsuleUpError::left(error, Left::CaptureNotRolledBack { udid })
         } else {
             error
-        });
-    }
+        }
+    })?;
 
-    // 6. Record the capsule.
-    let named = capsule_runner::live_runner(&leases, opts.udid).unwrap_or_else(|why| {
-        eprintln!("warning: the capsule's record names no runner: {why}");
-        None
+    // 6. Record the capsule. The process this command started is its runner,
+    // whichever the ledger names by now; one it found is the ledger's.
+    let runner = started.or_else(|| {
+        let live = capsule_runner::live_runner(&leases, opts.udid).unwrap_or_else(|why| {
+            eprintln!("warning: the capsule's record names no runner: {why}");
+            None
+        });
+        live.map(|live| live.proc)
     });
     let booted = if booted_here {
-        capsule_runner::ledger_since(&leases, opts.udid).unwrap_or_else(|why| {
-            eprintln!("warning: `capsule down` will leave the simulator on: {why}");
-            None
-        })
+        booted
     } else {
-        goes_on.and_then(|c| c.booted)
+        // a boot an earlier `up` made is the capsule's for as long as it is on
+        let before = records.read(opts.udid).map_err(CapsuleUpError::Record)?;
+        before.and_then(|c| c.booted)
     };
     let state = CapsuleState {
         mode,
         udid: opts.udid.to_string(),
         started_at: chrono::Utc::now().to_rfc3339(),
         runner_port: opts.runner_port,
-        runner: named.map(|live| live.proc),
+        runner,
         booted,
         capture_endpoint: opts.capture_endpoint.to_string(),
         window_was_on_screen: on_screen,
@@ -167,6 +178,26 @@ pub(crate) async fn up(opts: UpOptions<'_>) -> Result<(), CapsuleUpError> {
         )
     })?;
     Ok(())
+}
+
+/// What stopped an `up` once the simulator was on.
+enum Stopped {
+    BringUp(smix_capsule::bring_up::BringUpError),
+    /// A runner of somebody else's is there by now.
+    Overtaken(CapsuleUpError),
+}
+
+/// The process of the simulator that was just booted, by which `down` knows
+/// this boot from a later one.
+fn the_boot_of(udid: &str) -> Option<smix_lease::ProcIdentity> {
+    let there = crate::footprint::simulator_process(udid);
+    if there.is_none() {
+        eprintln!(
+            "warning: the process of {udid} was not found, so `smix capsule down` will leave the \
+             simulator on"
+        );
+    }
+    there
 }
 
 /// The capsule recorded on `udid` whose runner runs there, which goes on
@@ -259,13 +290,13 @@ pub(crate) enum CapsuleUpError {
         older: OldRecord,
     },
     /// Which runner runs on the simulator was not read.
-    #[error("{0}; nothing was started")]
+    #[error("{0}; no capsule was brought up")]
     RunnerUnread(String),
     /// A runner runs on the simulator that no capsule of this smix has: its
     /// `capsule down` would take away what somebody else brought up.
     #[error(
         "a runner is running on {udid} that no capsule of this smix has: {runner}. A capsule \
-         would end it on its way down, so nothing was started. It is for whoever owns it to \
+         would end it on its way down, so none was brought up. It is for whoever owns it to \
          take it down: with the smix that brought it up, by `smix capsule down --device {udid}` \
          for a capsule and `smix runner down --device {udid}` for a runner. Then bring the \
          capsule up again."
@@ -284,6 +315,17 @@ pub(crate) enum CapsuleUpError {
         error: Box<smix_capsule::bring_up::BringUpError>,
         /// The capture start that stopped it, when it was that.
         capture: Option<CaptureStart>,
+        /// The simulator.
+        udid: String,
+        /// Why the capture could not be rolled back, when it could not.
+        rollback: Option<CaptureError>,
+    },
+    /// A runner of somebody else's came up while this one was coming up; the
+    /// capture it started was rolled back or could not be.
+    #[error("{error}{}", rolled_back(.udid, .rollback.as_ref()))]
+    Overtaken {
+        /// Which runner, or why it was not read.
+        error: Box<CapsuleUpError>,
         /// The simulator.
         udid: String,
         /// Why the capture could not be rolled back, when it could not.

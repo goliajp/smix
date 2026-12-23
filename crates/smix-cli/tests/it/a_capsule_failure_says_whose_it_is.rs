@@ -63,10 +63,12 @@ pub(super) fn with_a_capsule_recorded(tag: &str, record: &[u8]) -> Host {
 
 /// A capsule on a port nothing listens on, whose capture is at `endpoint`.
 pub(super) fn a_capsule_capturing_at(port: u16, endpoint: &str) -> String {
+    // a process that runs stands for the simulator this capsule turned on
+    let booted = serde_json::to_string(&smix_lease::store::identify_self()).expect("JSON");
     format!(
         "{{\"mode\":\"hard\",\"udid\":\"{SIMULATOR}\",\"started_at\":\"2026-12-11T00:00:00Z\",\
          \"runner_port\":{port},\"capture_endpoint\":\"{endpoint}\",\
-         \"window_was_on_screen\":false,\"no_capture\":false,\"booted\":\"2026-01-01T00:00:00Z\"}}"
+         \"window_was_on_screen\":false,\"no_capture\":false,\"booted\":{booted}}}"
     )
 }
 

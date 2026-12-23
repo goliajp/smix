@@ -1,13 +1,10 @@
 use super::*;
-use smix_lease::store::{LeaseDir, lease_path, machine_root};
+use smix_lease::store::LeaseDir;
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum CapsuleStateError {
-    #[error(
-        "this machine has no directory for capsule records: none of SMIX_MACHINE_DIR, \
-         XDG_DATA_HOME and HOME is set"
-    )]
-    NoMachineDir,
+    #[error("{0}")]
+    NoMachineDir(String),
     #[error("{operation} capsule {device}: {source}")]
     File {
         operation: &'static str,
@@ -47,7 +44,7 @@ impl CapsuleStateError {
     }
 }
 
-/// This machine's capsule records, one `<UDID>.json` per simulator that a
+/// This machine's capsule records, beside its device ledgers, one `<UDID>.json` per simulator that a
 /// capsule is up on. A type rather than a `&Path`, which a workspace root
 /// would fit.
 #[derive(Debug)]
@@ -56,19 +53,20 @@ pub(crate) struct Records(LeaseDir);
 impl Records {
     /// Under this machine's directory, whatever the working directory is.
     pub(crate) fn machine() -> Result<Self, CapsuleStateError> {
-        let root = machine_root().ok_or(CapsuleStateError::NoMachineDir)?;
-        Ok(Self(LeaseDir::at(root.join("capsules"))))
+        smix_capsule::runner::machine_leases()
+            .map(Self)
+            .map_err(CapsuleStateError::NoMachineDir)
     }
 
     /// The records under `machine`, which a test names.
     #[cfg(test)]
     pub(crate) fn under(machine: &Path) -> Self {
-        Self(LeaseDir::at(machine.join("capsules")))
+        Self(LeaseDir::at(machine.join("leases")))
     }
 
     /// The device's file, its name checked as a ledger's is.
     fn file(&self, udid: &str) -> Result<PathBuf, CapsuleStateError> {
-        lease_path(&self.0, udid).map_err(|e| failed("name", udid, e))
+        smix_capsule::capsule_runner::record_of(&self.0, udid).map_err(|e| failed("name", udid, e))
     }
 
     /// Read one device's capsule record.

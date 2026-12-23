@@ -11,7 +11,7 @@ All notable changes to the `smix` workspace are documented here. The format foll
   running on the simulator, one from `smix runner up` included; it took that
   runner over before. `smix capsule down` refuses when the runner there is not
   its capsule's, and leaves a simulator on that was on before `capsule up`, or
-  that smix has turned on again since; it shut down one that smix had booted.
+  that was turned on again since; it shut down one that smix had booted.
   Both refusals say whose runner it is.
 - **`--platform` beside a device of the other platform is a usage error**
   (exit 2) for `smix runner up`, `down`, `cycle` and `uninstall`. They went by
