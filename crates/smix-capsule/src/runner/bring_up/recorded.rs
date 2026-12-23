@@ -28,8 +28,8 @@ pub(super) fn record(
             // can be ended before it does
             if let Err(why) = crate::capsule_runner::started(ledger, udid, &proc) {
                 eprintln!(
-                    "warning: the capsule recorded on {udid} does not name its restarted runner, \
-                     so `smix capsule down` will refuse it: {why}"
+                    "warning: whether the capsule recorded on {udid} is to name this runner was \
+                     not read, or it was not written: {why}"
                 );
             }
             Ok(proc)

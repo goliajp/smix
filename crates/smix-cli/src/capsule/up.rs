@@ -32,8 +32,9 @@ pub(crate) async fn up(opts: UpOptions<'_>) -> Result<(), CapsuleUpError> {
     let mut booted = records.read(opts.udid).map_or_else(
         |why| {
             eprintln!(
-                "warning: an earlier capsule's record is written over, and `smix capsule down` \
-                 will leave the simulator on if that one turned it on: {why}"
+                "warning: an earlier capsule's record does not read, so what that one left on is \
+                 not known: a simulator it turned on, a capture. This capsule's record will take \
+                 its place: {why}"
             );
             None
         },
@@ -111,7 +112,14 @@ pub(crate) async fn up(opts: UpOptions<'_>) -> Result<(), CapsuleUpError> {
         // one that answered already was left as it was: this capsule's, or
         // somebody else's
         (Ok(None), None) => no_other_runner(&leases, &records, opts.udid)
-            .map(|goes_on| goes_on.and_then(|c| c.runner))
+            .map(|goes_on| {
+                let goes_on = goes_on?;
+                if !booted_here {
+                    // also of another `up` that finished since the first look
+                    booted = goes_on.booted;
+                }
+                goes_on.runner
+            })
             .map_err(Stopped::Overtaken),
     };
     let runner = brought.map_err(|stopped| {

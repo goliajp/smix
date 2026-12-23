@@ -190,8 +190,8 @@ pub(crate) fn cycle_recorded(
             // supervisor does this in the middle of somebody's run.
             if let Err(why) = crate::capsule_runner::restarting(leases, &udid, &runner.proc) {
                 eprintln!(
-                    "warning: the capsule recorded on {udid} will not name its restarted runner, \
-                     so `smix capsule down` will refuse it: {why}"
+                    "warning: the capsule recorded on {udid} was not told that its runner is \
+                     being restarted, so `smix capsule down` may refuse the new one: {why}"
                 );
             }
             let up = down_launcher(leases, &udid, &runner.proc).map(|_| {
@@ -212,8 +212,8 @@ pub(crate) fn cycle_recorded(
             });
             if let Err(why) = crate::capsule_runner::restarted(leases, &udid) {
                 eprintln!(
-                    "warning: the capsule recorded on {udid} still names this process as the one \
-                     that restarts its runner: {why}"
+                    "warning: the capsule recorded on {udid} was not told that the restart is \
+                     over: {why}"
                 );
             }
             up.map_err(CycleError::Down)?

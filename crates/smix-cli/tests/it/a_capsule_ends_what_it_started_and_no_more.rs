@@ -218,6 +218,8 @@ fn a_capsule_whose_runner_was_cycled_is_taken_down_with_it() {
     let record: serde_json::Value = serde_json::from_str(&record).expect("JSON");
     assert_eq!(pids.len(), 1, "{}", text(&cycled));
     assert_eq!(record["runner"]["pid"], pids[0], "{record}");
+    // what that process starts later is its own
+    assert!(record.get("restarted_by").is_none(), "{record}");
     assert_eq!(down.status.code(), Some(0), "{}", text(&down));
     assert!(!capsule_file(&host).exists(), "{}", text(&down));
 }
@@ -473,7 +475,7 @@ fn a_capsule_names_the_runner_it_started_over_a_record_that_does_not_read() {
         let version = env!("CARGO_PKG_VERSION");
         Answer::new(
             "200 OK",
-            &format!(r#"{{"ok":true,"runnerVersion":"{version}"}}"#),
+            format!(r#"{{"ok":true,"runnerVersion":"{version}"}}"#),
         )
     });
     let out = host
@@ -487,7 +489,7 @@ fn a_capsule_names_the_runner_it_started_over_a_record_that_does_not_read() {
     let said = text(&out);
     assert_eq!(out.status.code(), Some(0), "{said}");
     assert!(
-        said.contains("an earlier capsule's record is written over"),
+        said.contains("an earlier capsule's record does not read"),
         "{said}"
     );
     let record = recorded(&host);
