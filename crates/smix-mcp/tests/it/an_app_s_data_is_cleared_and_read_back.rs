@@ -48,8 +48,8 @@ fn with_data_starting(then: Option<&str>, start: Answer) -> (Server, Asked, Temp
          'simctl get_app_container {UDID} {BUNDLE} data')\n\
          if [ -e '{at}/asked' ]; then {second}; \
          else : > '{at}/asked'; printf '%s\\n' '{at}/one'; fi ;;\n\
-         'simctl spawn {UDID} defaults delete '*'/Library/Preferences/{BUNDLE}') ;;\n\
-         'simctl spawn {UDID} defaults read '*'/Library/Preferences/{BUNDLE}')\n\
+         'simctl spawn {UDID} defaults delete '*'{BUNDLE}') ;;\n\
+         'simctl spawn {UDID} defaults read '*'{BUNDLE}')\n\
          echo \"Error: Domain '$6' not found.\" >&2; exit 1 ;;\n\
          *) exec '{at}/xcrun.base' \"$@\" ;;\n\
          esac\n"
