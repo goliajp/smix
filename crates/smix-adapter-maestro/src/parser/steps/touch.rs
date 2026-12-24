@@ -111,15 +111,21 @@ pub(crate) const LONG_PRESS_DEFAULT_MS: u64 = 500;
 
 // DoubleTapOn has a single arm: a scalar string becomes a text
 // selector; a mapping accepts the full selector set
-// (id/text/label/...). Sub-parameters maestro has not documented are
+// (id/text/label/...) and `timeout`. Sub-parameters maestro has not documented are
 // not accepted.
 pub(crate) fn parse_double_tap_on(v: &Value) -> Result<Step, ParseError> {
-    let selector = match v {
-        Value::String(s) => Selector::Text {
-            text: text_to_pattern(s),
-            modifiers: Modifiers::default(),
-        },
-        Value::Mapping(_) => selector_under(v, "doubleTapOn")?,
+    let (selector, timeout_ms) = match v {
+        Value::String(s) => {
+            let selector = Selector::Text {
+                text: text_to_pattern(s),
+                modifiers: Modifiers::default(),
+            };
+            (selector, None)
+        }
+        Value::Mapping(_) => {
+            let (selector, map) = selector_beside_own(v, "doubleTapOn")?;
+            (selector, look_timeout(map, "doubleTapOn")?)
+        }
         other => {
             return Err(ParseError::InvalidValue {
                 field: "doubleTapOn".into(),
@@ -127,10 +133,13 @@ pub(crate) fn parse_double_tap_on(v: &Value) -> Result<Step, ParseError> {
             });
         }
     };
-    Ok(Step::DoubleTapOn(crate::DoubleTapOnArgs { selector }))
+    Ok(Step::DoubleTapOn(crate::DoubleTapOnArgs {
+        selector,
+        timeout_ms,
+    }))
 }
 
-/// `repeatTap: { <selector>, times, intervalMs?, holdMs? }`.
+/// `repeatTap: { <selector>, times, intervalMs?, holdMs?, timeout? }`.
 ///
 /// A mapping only: a bare selector would be a tap, and `times` is the
 /// whole point. Selector keys are read by the same
@@ -148,6 +157,7 @@ pub(crate) fn parse_repeat_tap(v: &Value) -> Result<Step, ParseError> {
         times,
         interval_ms: whole_count(map, "repeatTap", "intervalMs", 0)?,
         hold_ms: whole_count(map, "repeatTap", "holdMs", 0)?,
+        timeout_ms: look_timeout(map, "repeatTap")?,
     }))
 }
 
@@ -174,6 +184,7 @@ pub(crate) fn parse_long_press_on(v: &Value) -> Result<Step, ParseError> {
             },
             duration_ms: LONG_PRESS_DEFAULT_MS,
             capture_during: false,
+            timeout_ms: None,
         })),
         Value::Mapping(m) => {
             // A place with nothing nameable — an empty spot on a home
@@ -224,6 +235,7 @@ pub(crate) fn parse_long_press_on(v: &Value) -> Result<Step, ParseError> {
                 selector,
                 duration_ms,
                 capture_during,
+                timeout_ms: look_timeout(m, "longPressOn")?,
             }))
         }
         other => Err(ParseError::InvalidValue {

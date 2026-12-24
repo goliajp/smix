@@ -304,6 +304,14 @@ A `tapOn` looks for a tree or `ocrText:` target for up to 5 s. An
 anchored `tapOn` gives its anchor the same time to appear. An explicit
 point is used directly.
 
+`timeout: <ms>` changes that time on `tapOn`, `doubleTapOn`, `repeatTap`
+and `longPressOn`, in every form that names an element, with `dispatch:`
+and `optional:` too. On a `fallback:` chain it is the bound of the whole
+chain. `timeout: 0` looks once. It covers finding the element only: the
+wait for it to stop moving and the touch itself come after. A `point` has
+nothing to look for and refuses the key. After a tap, `within:` says how
+long its effect may take.
+
 ```yaml
 - tapOn: "Submit"                        # text literal
 - tapOn:
@@ -314,6 +322,10 @@ point is used directly.
 - tapOn:
     text: "Continue"
     optional: true                       # skip if not visible (no error)
+- tapOn:
+    id: "btn-back"
+    optional: true
+    timeout: 0                           # ms to look for it; 0 looks once, 5000 when not given
 - tapOn:
     id: "tab-info"
     selected: false                      # also enabled: / checked: — true or false
@@ -1455,7 +1467,7 @@ flow's app, with an app id — `stopApp: com.other.app` or
 | `clearState` | nothing, mapping | `appId` |
 | `clearUserDefaults` | mapping | `keys` `bundleId` |
 | `copyTextFrom` | scalar, selector | — |
-| `doubleTapOn` | scalar, selector | — |
+| `doubleTapOn` | scalar, selector | `timeout` |
 | `drag` | mapping | `from` `to` `hold` `duration` `release` |
 | `eraseText` | nothing, scalar | — |
 | `evalScript` | scalar | — |
@@ -1470,7 +1482,7 @@ flow's app, with an app id — `stopApp: com.other.app` or
 | `inputText` | scalar, selector | `secret` `method` `reads` `readsSecret` `forceKeyEvents` |
 | `killApp` | nothing, scalar, mapping | `appId` |
 | `launchApp` | nothing, mapping | `appId` `clearState` `clearKeychain` `stopApp` `arguments` `permissions` `waitForInteractiveMs` `front` |
-| `longPressOn` | scalar, selector | `point` `duration` `captureDuring` |
+| `longPressOn` | scalar, selector | `point` `duration` `captureDuring` `timeout` |
 | `mouseDrag` | mapping | `from` `to` `by` |
 | `mouseWheel` | mapping | `on` `direction` `notches` `ctrl` |
 | `neverVisible` | selector | `during` `optional` |
@@ -1480,7 +1492,7 @@ flow's app, with an app id — `stopApp: com.other.app` or
 | `pressKey` | scalar, mapping | `key` `until` `within` `retries` |
 | `rememberBounds` | selector | `as` |
 | `repeat` | mapping | `times` `while` `commands` `label` `optional` |
-| `repeatTap` | selector | `times` `intervalMs` `holdMs` |
+| `repeatTap` | selector | `times` `intervalMs` `holdMs` `timeout` |
 | `resetAppData` | scalar, mapping | `url` `waitFor` `timeoutMs` |
 | `retry` | mapping | `maxRetries` `commands` |
 | `rightClickOn` | scalar, selector | — |
@@ -1503,7 +1515,7 @@ flow's app, with an app id — `stopApp: com.other.app` or
 | `stopRecording` | nothing | — |
 | `swipe` | mapping | `direction` `over` `from` `to` `start` `end` |
 | `takeScreenshot` | nothing, scalar, mapping | `name` `path` `annotate` `cropOn` `window` |
-| `tapOn` | scalar, selector | `point` `optional` `dispatch` `repeat` `delay` `until` `within` `retries` |
+| `tapOn` | scalar, selector | `point` `optional` `dispatch` `timeout` `repeat` `delay` `until` `within` `retries` |
 | `travel` | mapping | `points` `speedMps` `speed_mps` |
 | `waitForAnimationToEnd` | nothing, scalar, mapping | `timeout` |
 | `webViewEval` | scalar, mapping | `js` `assert_eq` |

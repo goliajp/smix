@@ -191,6 +191,7 @@ mod tests {
     #[test]
     fn an_effect_names_one_condition_and_sane_numbers() {
         let tap = Step::TapOn(crate::TapOnArgs {
+            timeout_ms: None,
             selector: smix_sdk::focused(),
             optional: false,
             dispatch: None,

@@ -45,7 +45,8 @@ pub static VERB_KEYS: &[VerbKeys] = &[
         "tapOn",
         SCALAR,
         Keys::Selector(&[
-            "point", "optional", "dispatch", "repeat", "delay", "until", "within", "retries",
+            "point", "optional", "dispatch", "timeout", "repeat", "delay", "until", "within",
+            "retries",
         ]),
         &[(
             "waitUntilVisible",
@@ -53,13 +54,17 @@ pub static VERB_KEYS: &[VerbKeys] = &[
         )],
         "",
     ),
-    selector("doubleTapOn", SCALAR, &[]),
+    selector("doubleTapOn", SCALAR, &["timeout"]),
     selector(
         "longPressOn",
         SCALAR,
-        &["point", "duration", "captureDuring"],
+        &["point", "duration", "captureDuring", "timeout"],
     ),
-    selector("repeatTap", 0, &["times", "intervalMs", "holdMs"]),
+    selector(
+        "repeatTap",
+        0,
+        &["times", "intervalMs", "holdMs", "timeout"],
+    ),
     selector(
         "inputText",
         SCALAR,

@@ -254,9 +254,22 @@ layers as `fallback[0]`, `fallback[1]` and so on, replacing `L1`,
 Remove this environment variable. A run that sees it set says that it
 has no effect. OCR and tree layers share the fixed chain lookup bound
 and polling cadence. Use `timeoutMs` to change the bound for a chain
-tap in MCP, or `--timeout-ms` for a single-selector CLI tap. A YAML
-`tapOn` step does not yet expose a `timeout:` key. To wait longer for
-a target before tapping in a flow, use `extendedWaitUntil`.
+tap in MCP, `--timeout-ms` for a single-selector CLI tap, or `timeout:`
+in a flow.
+
+### An optional tap waits the whole bound
+
+26 reported an `optional: true` tap with `dispatch: xcui` as absent at
+once when the element was not there or was covered. 27 looks for it for
+5 s first, so a flow with many optional back or menu buttons gets slower.
+Give those steps `timeout: 0` to look once, or a short time in
+milliseconds:
+
+```yaml
+- tapOn: { id: "btn-back", dispatch: xcui, optional: true, timeout: 0 }
+```
+
+`doubleTapOn`, `repeatTap` and `longPressOn` take the key too.
 
 ### Scroll with a zero timeout
 

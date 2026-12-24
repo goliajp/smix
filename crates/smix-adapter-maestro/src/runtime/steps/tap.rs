@@ -8,7 +8,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         &mut self,
         selector: &Selector,
         optional: bool,
-        look_for: Duration,
+        asked: Option<Duration>,
     ) -> Result<RunStepReport, RunError> {
         // Fallback chain: try each sub-selector in order and tap the
         // first hit. Misses record a per-layer trace for an
@@ -19,8 +19,14 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         // looked at once a pass, and a trailing point is touched only when
         // the bound is spent with no other layer there.
         if let Selector::Fallback { fallback } = selector {
-            return self.run_tap_fallback(selector, fallback, optional).await;
+            return self
+                .run_tap_fallback(selector, fallback, optional, asked)
+                .await;
         }
+        let look_for = asked.unwrap_or_else(|| {
+            smix_driver::TargetLook::of(selector)
+                .map_or(Duration::ZERO, smix_driver::TargetLook::default_bound)
+        });
         // Point is the last-resort direct coord form: dispatch
         // straight to tap_at_coord (IOHID synthesize, same as
         // Step::TapAtPoint).
@@ -173,8 +179,9 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         selector: &Selector,
         fallback: &[Selector],
         optional: bool,
+        asked: Option<Duration>,
     ) -> Result<RunStepReport, RunError> {
-        let bound = self.chain_bound;
+        let bound = asked.unwrap_or(self.chain_bound);
         self.run_tap_chain(selector, fallback, optional, bound)
             .await
     }
@@ -277,7 +284,7 @@ impl<A: AppLike + ?Sized> chain::Pass for TapPass<'_, '_, A> {
         self.trace.clear();
         for (i, layer) in self.layers.iter().enumerate() {
             let said = smix_sdk::describe_selector(layer);
-            match Box::pin(self.runner.run_tap(layer, true, Duration::ZERO)).await {
+            match Box::pin(self.runner.run_tap(layer, true, Some(Duration::ZERO))).await {
                 Ok(RunStepReport::Ok) => {
                     return Ok(Some(chain::Hit {
                         layer: i,

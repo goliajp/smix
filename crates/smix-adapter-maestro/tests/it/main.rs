@@ -1,4 +1,5 @@
 mod a_flow_drag_asks_a_lost_tree_read_again;
+mod a_flow_says_how_long_a_gesture_looks;
 mod a_flow_types_at_a_place_judged_there;
 mod a_line_break_in_a_flow;
 mod a_listed_key_is_read;

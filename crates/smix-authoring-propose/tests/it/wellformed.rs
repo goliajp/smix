@@ -39,6 +39,7 @@ fn fixture_flow() -> Vec<Step> {
             selector: id("old-btn"),
             optional: false,
             dispatch: None,
+            timeout_ms: None,
         }),
         Step::InputTextInto(smix_adapter_maestro::InputTextIntoArgs {
             selector: id("email"),

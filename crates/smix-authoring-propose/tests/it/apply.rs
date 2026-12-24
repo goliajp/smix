@@ -19,6 +19,7 @@ fn tap(sel: Selector) -> Step {
         selector: sel,
         optional: false,
         dispatch: None,
+        timeout_ms: None,
     })
 }
 

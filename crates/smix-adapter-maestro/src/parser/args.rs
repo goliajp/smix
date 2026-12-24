@@ -96,6 +96,16 @@ pub(crate) fn visibility_share(v: &Value) -> Result<f64, ParseError> {
 
 /// Milliseconds, written as a number or — maestro's schema types these
 /// as strings — a string of digits.
+/// `timeout:` of a gesture on an element: how long it is looked for.
+pub(crate) fn look_timeout(
+    map: &serde_norway::Mapping,
+    verb: &str,
+) -> Result<Option<u64>, ParseError> {
+    map.get(Value::String("timeout".into()))
+        .map(|v| millis(v, &format!("{verb}.timeout")))
+        .transpose()
+}
+
 pub(crate) fn millis(v: &Value, field: &str) -> Result<u64, ParseError> {
     v.as_u64()
         .or_else(|| v.as_str().and_then(|s| s.trim().parse().ok()))

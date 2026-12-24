@@ -23,6 +23,10 @@ pub(crate) struct Touch {
 }
 
 impl SilentMockApp {
+    pub(super) fn looked(&self, how: &'static str, look_for: Duration) {
+        self.looks.lock().unwrap().push((how, look_for));
+    }
+
     pub(super) fn tapped(&self, by_id: bool, target: String, look_for: Duration) {
         self.taps.lock().unwrap().push(Tapped {
             by_id,

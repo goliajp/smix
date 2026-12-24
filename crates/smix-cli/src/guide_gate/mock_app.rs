@@ -33,6 +33,7 @@ impl AppLike for MockApp {
         &self,
         selector: &Selector,
         mode: smix_sdk::TapMode,
+        _look_for: Duration,
     ) -> Result<(), ExpectationFailure> {
         self.record(MockCall::TapWithMode(selector.clone(), mode));
         Ok(())
@@ -43,11 +44,16 @@ impl AppLike for MockApp {
         _times: u32,
         _interval_ms: Option<u32>,
         _hold_ms: Option<u32>,
+        _look_for: Duration,
     ) -> Result<(), ExpectationFailure> {
         Ok(())
     }
 
-    async fn double_tap(&self, selector: &Selector) -> Result<(), ExpectationFailure> {
+    async fn double_tap(
+        &self,
+        selector: &Selector,
+        _look_for: Duration,
+    ) -> Result<(), ExpectationFailure> {
         self.record(MockCall::DoubleTap(selector.clone()));
         Ok(())
     }
@@ -55,6 +61,7 @@ impl AppLike for MockApp {
         &self,
         selector: &Selector,
         _duration: Duration,
+        _look_for: Duration,
     ) -> Result<(), ExpectationFailure> {
         self.record(MockCall::LongPress(selector.clone()));
         Ok(())
@@ -63,6 +70,7 @@ impl AppLike for MockApp {
         &self,
         selector: &Selector,
         duration: Duration,
+        _look_for: Duration,
     ) -> Result<smix_sdk::PressCapture, ExpectationFailure> {
         self.record(MockCall::LongPress(selector.clone()));
         Ok(smix_sdk::PressCapture {

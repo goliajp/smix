@@ -6,6 +6,11 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Breaking
 
+- **The methods of `AppLike` for a double tap, a repeated tap, a long press and
+  a tap by mode take `look_for`**, how long the element is looked for, as `tap`
+  does; and `TapOnArgs`, `DoubleTapOnArgs`, `RepeatTapArgs` and
+  `LongPressOnArgs` have a field more, `timeout_ms`. Code that implements the
+  trait or builds these sets them; `None` is the usual 5 s.
 - **A capsule ends what it started and nothing else.** `smix capsule
   up` refuses, exit 1, while a runner that no capsule of this smix has is
   running on the simulator, one from `smix runner up` included; it took that
@@ -2217,6 +2222,11 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Added
 
+- **`tapOn`, `doubleTapOn`, `repeatTap` and `longPressOn` take `timeout: <ms>`
+  in a flow**: how long the element is looked for, 5 s when not given, and
+  `timeout: 0` looks once. On a `fallback:` chain it is the bound of the whole
+  chain. An `optional: true` tap on a button that is often not there no longer
+  has to cost 5 s.
 - **`smix runner cycle` works on Android**, on an emulator and on a registered
   phone. The instrumentation is stopped and started again on the same port, and
   the app it was brought up for comes to the front without being relaunched.

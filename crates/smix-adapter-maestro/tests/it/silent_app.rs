@@ -57,6 +57,8 @@ pub(crate) struct SilentMockApp {
     pub(crate) missed: Vec<String>,
     /// Every tap by selector and by id asked for, in order.
     pub(crate) taps: Mutex<Vec<Tapped>>,
+    /// How long each gesture but a plain tap was told to look, in order.
+    pub(crate) looks: Mutex<Vec<(&'static str, Duration)>>,
     /// Every touch a device would have received, from any entry, in order.
     pub(crate) touches: Mutex<Vec<Touch>>,
 }
@@ -137,7 +139,9 @@ impl AppLike for SilentMockApp {
         &self,
         selector: &Selector,
         _: smix_sdk::TapMode,
+        look_for: Duration,
     ) -> Result<(), ExpectationFailure> {
+        self.looked("tap_with_mode", look_for);
         self.touched("tap_with_mode", selector);
         Ok(())
     }
@@ -408,19 +412,32 @@ impl AppLike for SilentMockApp {
         _times: u32,
         _interval_ms: Option<u32>,
         _hold_ms: Option<u32>,
+        look_for: Duration,
     ) -> Result<(), ExpectationFailure> {
+        self.looked("tap_burst", look_for);
         self.touched("tap_burst", selector);
         Ok(())
     }
 
-    async fn double_tap(&self, selector: &Selector) -> Result<(), ExpectationFailure> {
+    async fn double_tap(
+        &self,
+        selector: &Selector,
+        look_for: Duration,
+    ) -> Result<(), ExpectationFailure> {
+        self.looked("double_tap", look_for);
         self.touched("double_tap", selector);
         Ok(())
     }
     async fn go_back(&self) -> Result<(), ExpectationFailure> {
         Ok(())
     }
-    async fn long_press(&self, selector: &Selector, _: Duration) -> Result<(), ExpectationFailure> {
+    async fn long_press(
+        &self,
+        selector: &Selector,
+        _: Duration,
+        look_for: Duration,
+    ) -> Result<(), ExpectationFailure> {
+        self.looked("long_press", look_for);
         self.touched("long_press", selector);
         Ok(())
     }
@@ -428,7 +445,9 @@ impl AppLike for SilentMockApp {
         &self,
         selector: &Selector,
         duration: Duration,
+        look_for: Duration,
     ) -> Result<smix_sdk::PressCapture, ExpectationFailure> {
+        self.looked("long_press_capturing", look_for);
         self.touched("long_press_capturing", selector);
         Ok(touches::press_capture(duration))
     }
