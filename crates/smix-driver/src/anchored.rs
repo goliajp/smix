@@ -9,7 +9,7 @@ use smix_error::{Cause, FailureCode};
 use smix_screen::A11yNode;
 use smix_selector::{Selector, describe_selector};
 use smix_selector_resolver::failure::{ExpectationFailure, FailureInit, WhyUntouched};
-use smix_selector_resolver::matched_off_screen;
+use smix_selector_resolver::{matched_off_screen, resolve_selector};
 
 /// The point `(dx, dy)` from the anchor's centre, or why there is none:
 /// a point off the screen is not touched at the edge instead.
@@ -54,12 +54,14 @@ pub fn point(
 pub(crate) fn missing(read: &A11yNode, target: &Selector, anchor: &Selector) -> ExpectationFailure {
     let why = crate::what_keeps_a_touch_off(read, anchor)
         .unwrap_or_else(|| WhyUntouched::NotThere.into());
-    // none of these when it is on the screen by an edge, its centre is not
-    let off_screen = matched_off_screen(read, anchor);
     let sizeless = |n: &&A11yNode| n.bounds.w <= 0.0 || n.bounds.h <= 0.0;
     let (how, hint) = if why.why != WhyUntouched::OffScreen {
         ("not found", None)
-    } else if !off_screen.is_empty() && off_screen.iter().all(sizeless) {
+    } else if resolve_selector(read, anchor).is_some() {
+        let further = "the place is measured from the anchor's centre, and that is off the \
+                       screen: scroll the anchor further in first";
+        ("with its centre off the screen", Some(further.into()))
+    } else if matched_off_screen(read, anchor).iter().all(sizeless) {
         let other = "the anchor is in the tree with no size, so nothing is placed from it: name \
                      an element that is drawn";
         ("without a size", Some(other.into()))
@@ -109,21 +111,31 @@ mod tests {
     fn an_anchor_gives_no_place_for_a_reason_that_is_said() {
         let anchor: Selector = serde_json::from_value(serde_json::json!({ "id": "a" })).unwrap();
         for (at, said, advice) in [
-            (None, "anchor not found (", ""),
+            (vec![], "anchor not found (", ""),
             (
-                Some([100, 900, 200, 40]),
+                vec![[100, 900, 200, 40]],
                 "anchor off the screen (",
                 "scroll",
             ),
             (
-                Some([100, 300, 200, 0]),
+                vec![[100, 300, 200, 0]],
                 "anchor without a size (",
                 "no size",
             ),
             (
-                Some([350, 300, 100, 40]),
+                vec![[100, 300, 200, 0], [100, 900, 200, 40]],
                 "anchor off the screen (",
                 "scroll",
+            ),
+            (
+                vec![[350, 300, 100, 40]],
+                "anchor with its centre off the screen (",
+                "further in",
+            ),
+            (
+                vec![[100, 300, 200, 0], [350, 300, 100, 40]],
+                "anchor with its centre off the screen (",
+                "further in",
             ),
         ] {
             let node = |id: &str, [x, y, w, h]: [i32; 4], children: Vec<serde_json::Value>| {
@@ -133,7 +145,7 @@ mod tests {
                     "bounds": {"x": x, "y": y, "w": w, "h": h}, "children": children,
                 })
             };
-            let held = at.map(|at| node("a", at, vec![])).into_iter().collect();
+            let held = at.into_iter().map(|at| node("a", at, vec![])).collect();
             let tree = serde_json::from_value(node("", [0, 0, 400, 800], held)).unwrap();
             let failure = missing(&tree, &anchor, &anchor);
             assert!(failure.message.starts_with(said), "{}", failure.message);
