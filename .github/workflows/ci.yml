@@ -894,6 +894,12 @@ jobs:
         run: python3 scripts/dev/read-back-measure-made.test.py
       - name: the cleared-preferences measurement tells a missing plist from one it did not read
         run: python3 scripts/dev/read-back-measure-clear-data.test.py
+      - name: the verb table's measurement finds a cell that is not as the table says
+        run: python3 scripts/dev/read-back-verb-cells.test.py
+      - name: the measurements of an emulator's guest tell a restart from a cold boot
+        run: python3 scripts/dev/read-back-guest-measures.test.py
+      - name: the measurements of what a screen shows judge only what they read
+        run: python3 scripts/dev/read-back-screen-measures.test.py
       - name: the turn measurement reads a turn back only when there is one
         run: python3 scripts/dev/read-back-measure-turn.test.py
       - name: a turn series stops cleanly when it must

@@ -444,6 +444,9 @@ python3 scripts/dev/read-back-measure-boot.test.py
 python3 scripts/dev/read-back-measure-made.test.py
 python3 scripts/dev/read-back-measure-turn.test.py
 python3 scripts/dev/read-back-measure-clear-data.test.py
+python3 scripts/dev/read-back-verb-cells.test.py
+python3 scripts/dev/read-back-guest-measures.test.py
+python3 scripts/dev/read-back-screen-measures.test.py
 python3 scripts/dev/read-back-measure-turn-stop.test.py
 # The device check's capitals field passes only on the settled answer, the checks that accept an unverified answer say which kind, and the smoke chain keeps each link's answer.
 python3 scripts/dev/read-back-rewrites.test.py
