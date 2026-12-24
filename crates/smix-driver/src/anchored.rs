@@ -54,12 +54,12 @@ pub fn point(
 pub(crate) fn missing(read: &A11yNode, target: &Selector, anchor: &Selector) -> ExpectationFailure {
     let why = crate::what_keeps_a_touch_off(read, anchor)
         .unwrap_or_else(|| WhyUntouched::NotThere.into());
+    // none of these when it is on the screen by an edge, its centre is not
+    let off_screen = matched_off_screen(read, anchor);
+    let sizeless = |n: &&A11yNode| n.bounds.w <= 0.0 || n.bounds.h <= 0.0;
     let (how, hint) = if why.why != WhyUntouched::OffScreen {
         ("not found", None)
-    } else if matched_off_screen(read, anchor)
-        .iter()
-        .all(|n| n.bounds.w <= 0.0 || n.bounds.h <= 0.0)
-    {
+    } else if !off_screen.is_empty() && off_screen.iter().all(sizeless) {
         let other = "the anchor is in the tree with no size, so nothing is placed from it: name \
                      an element that is drawn";
         ("without a size", Some(other.into()))
@@ -119,6 +119,11 @@ mod tests {
                 Some([100, 300, 200, 0]),
                 "anchor without a size (",
                 "no size",
+            ),
+            (
+                Some([350, 300, 100, 40]),
+                "anchor off the screen (",
+                "scroll",
             ),
         ] {
             let node = |id: &str, [x, y, w, h]: [i32; 4], children: Vec<serde_json::Value>| {
