@@ -466,6 +466,10 @@ ios_power() {
 # the emulator goes before the simulator boots: a 24 GB host has room for one
 table_read "$ROOT/crates/smix-cli/src/outcome/changes.rs"
 [ "$(grep -c . "$WORK/table.tsv")" -gt 0 ] || cannot_judge "the table of commands in crates/smix-cli/src/outcome/changes.rs read as empty"
+for k in $LEGS; do
+  python3 "$ROOT/scripts/dev/fixture-apk-stamp.py" --check --kind "$k" >&2 ||
+    cannot_judge "the $k fixture is not the one this tree builds — run: bash scripts/dev/build-$([ "$k" = ios ] && echo fixture-app || echo android-fixture).sh"
+done
 case " $LEGS " in *" android "*) android_leg ;; esac
 case " $LEGS " in *" ios "*) ios_leg ;; esac
 
