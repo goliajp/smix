@@ -7,6 +7,7 @@ import importlib.util
 import os
 import sys
 import tempfile
+import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 
@@ -45,8 +46,8 @@ end({"ok": True})
 '''
 
 
-def hide(fault="", mode="before", rounds=2):
-    return drive("read-back-measure-hide-textview.py", HIDE, ("smix", "curl", "xcrun"), (mode,), "rounds.jsonl", fault, **ENV, HIDE_TEXTVIEW_ROUNDS=str(rounds))
+def hide(fault="", mode="before", rounds=2, **env):
+    return drive("read-back-measure-hide-textview.py", HIDE, ("smix", "curl", "xcrun"), (mode,), "rounds.jsonl", fault, **ENV, HIDE_TEXTVIEW_ROUNDS=str(rounds), **env)
 
 
 # FAULT: the step's own name makes that touch come out the other way; refused-counts, refused-otherwise, silent
@@ -93,8 +94,8 @@ end({"ok": True})
 STEPS = ("covered-tap", "covered-double-tap", "covered-long-press", "shaded-tap", "uncover", "uncovered-tap", "overlay-tap", "player-tap")
 
 
-def covered(fault=""):
-    return drive("read-back-covered-sibling.py", COVERED, ("smix", "curl", "adb"), (), "steps.jsonl", fault, **ENV, COVERED_SEEN_S="1")
+def covered(fault="", **env):
+    return drive("read-back-covered-sibling.py", COVERED, ("smix", "curl", "adb"), (), "steps.jsonl", fault, **ENV, COVERED_SEEN_S="1", **env)
 
 
 # the runner answers one request at a time; a tree is slow under `slow-tree`, and a launch's read-back gives up at 3 s
@@ -110,10 +111,17 @@ if me == "curl":
         time.sleep(0.2)
         sys.exit(7)
     f = turn()
+    open(home + "/holding", "w").close()
     time.sleep(4 if fault == "slow-tree" else 0.2)
     http({"root": node("app")})
 if fault == "launch-fails":
     end({"ok": False}, 1)
+if fault == "slow-tree" and os.path.exists(home + "/quiet"):  # the launch comes while a tree is being made, however slow this machine
+    if os.path.exists(home + "/holding"):
+        os.remove(home + "/holding")
+    while not os.path.exists(home + "/holding"):
+        time.sleep(0.02)
+open(home + "/quiet", "w").close()
 began = time.time()
 f = turn()
 waited = time.time() - began
@@ -128,7 +136,8 @@ RUNNER_LOG = """    t =     0.00s Start Test at 2026-12-23 23:14:08.856
 """
 
 
-def launch(fault="", rounds=4):
+def launch(fault="", rounds=0):
+    rounds = rounds or (2 if fault == "slow-tree" else 4)
     with tempfile.TemporaryDirectory() as d:
         with open(f"{d}/runner.log", "w") as f:
             f.write(RUNNER_LOG)
@@ -162,8 +171,8 @@ end({"ok": True, "verified": fault != "unverified"})
 '''
 
 
-def fold(fault=""):
-    return drive("read-back-fold-and-turn.py", FOLD, ("smix", "xcrun"), (), "steps.jsonl", fault, **ENV)
+def fold(fault="", **env):
+    return drive("read-back-fold-and-turn.py", FOLD, ("smix", "xcrun"), (), "steps.jsonl", fault, **ENV, **env)
 
 
 CASES = {(hide, f): {} for f in ("", "drag-failed", "nothing-found", "goes-away", "minimized", "focus-unread", "another-focus", "no-focus-named", "differs", "tree-gone")}
@@ -260,7 +269,14 @@ class Measures(unittest.TestCase):
 
     def test_a_foldable_whose_screens_were_not_read_is_not_measured(self):
         self.ended(fold, "devicectl-silent", 4, "verdict=not-measured", "unread=6")
-        self.assertEqual(4, module("read-back-fold-and-turn.py").judge([])[0])
+        m = module("read-back-fold-and-turn.py")
+        self.assertEqual(4, m.judge([])[0])
+        self.assertEqual(4, m.judge([{**x, "exit": "timeout"} if x["step"] == "open" else x for x in RAN[fold, ""].rows])[0])
+
+    def test_no_step_is_begun_without_the_time_for_it(self):
+        for of, named in ((covered, "touch"), (hide, "hide-keyboard"), (fold, "sim posture")):
+            r = of("", MEASURE_END_AT=str(int(time.time()) + 10))
+            self.assertEqual((4, False), (r.rc, named in r.asked), r.out)
 
 
 if __name__ == "__main__":

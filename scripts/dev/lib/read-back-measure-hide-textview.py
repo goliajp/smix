@@ -25,6 +25,7 @@ import json
 import os
 import re
 import sys
+import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from read_back_device import act, asked, minimized_setting, node_of, on, seconds_left, shown_kinds, tree, until  # noqa: E402
@@ -115,11 +116,14 @@ def judge(rows: list, mode: str = "before") -> tuple:
 
 
 def run(mode: str) -> int:
+    longest = 0.0
     for n in range(1, MOST + 1):
-        if n > 1 and seconds_left() < 60:
+        if seconds_left() < max(longest * 1.2, 60):
             reading(f"hide-textview stopped=time rounds_done={n - 1}")
             break
+        began = time.time()
         row = one_round(n)
+        longest = max(longest, time.time() - began)
         keep(ROUNDS, row)
         reading("hide-textview " + " ".join(f"{k}={row[k]!r}" for k in ("n", "launch", "tap", "before", "focused", "exit", "took_ms", "after", "focus_after", "minimized_before", "minimized_after")))
         reading(f"hide-textview-said n={n} {row['said'][:900]!r}")

@@ -78,9 +78,10 @@ class OutOfTime(Exception):
 
 def bound(secs: float) -> float:
     """no command goes past the end, and none is begun after it"""
-    if seconds_left() <= 0:
+    left = seconds_left()
+    if left <= 0:
         raise OutOfTime
-    return min(secs, seconds_left())
+    return min(secs, left)
 
 
 def on_disk(container: str) -> str:

@@ -54,7 +54,7 @@ def in_front(app: str) -> bool:
 def run(level: str) -> int:
     app = os.environ["APP"]
     sdk = guest("sdk", 10, "shell", "getprop ro.build.version.sdk; getprop ro.build.version.release; getprop ro.build.fingerprint").out.split("\n")
-    keep(STATES, {"state": "level", "sdk": sdk[0].strip()})
+    keep(STATES, {"state": "level", "sdk": sdk[0].strip(), "app": app})
     reading(f"resumed sdk={sdk[0].strip()} {' '.join(x.strip() for x in sdk[1:])}")
     if sdk[0].strip() == level:
         launch = on("launch", 90, "sim", "launch", "--app", app).rc
@@ -70,7 +70,7 @@ def run(level: str) -> int:
 
 def judge(level: str, rows: list) -> tuple:
     by = {r["state"]: r for r in rows}
-    front, locked, app = by.get("front"), by.get("locked"), os.environ.get("APP", "")
+    front, locked, app = by.get("front"), by.get("locked"), by.get("level", {}).get("app", "")
 
     def end(rc, verdict, why=""):
         return rc, [f"MEASURE-END kind=measure-resumed api={level} verdict={verdict}{' ' + why if why else ''}"]

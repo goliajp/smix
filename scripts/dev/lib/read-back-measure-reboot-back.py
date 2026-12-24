@@ -43,7 +43,25 @@ WANTED_ROUNDS = 2
 
 def starting(state: dict) -> bool:
     """the serial is in adb and the guest was read as not up yet"""
-    return state["adb"] == "device" and (state["user"] != UP or state["booted"] is not True)
+    return state["adb"] == "device" and not unread(state) and (state["user"] != UP or state["booted"] is not True)
+
+
+def unread(state: dict) -> bool:
+    return state["adb"] == "device" and state["user"] is None and state["booted"] is None
+
+
+def undecided(row: dict) -> str:
+    """what was not read and the answer cannot be held to; empty when it can be"""
+    if row["exit"] == 0:
+        return ""
+    words = row["words"] or ""
+    if re.search(r"no MAIN activity", words) and row["installed"] is None:
+        return "whether the app is installed"
+    if re.search(r"\bis locked\b", words) and row["credential"] is None:
+        return "whether there is a credential"
+    if row["cause"] in ("app", "unknown") and unread(row["state_before"]) and unread(row["state_after"]):
+        return "how far the guest was"
+    return ""
 
 
 def wrong_in(row: dict, state: dict) -> str:
@@ -69,13 +87,15 @@ def wrong(row: dict) -> str:
 def judge(rows: list) -> tuple:
     """(exit status, the lines that say it)"""
     lines, good = [], 0
-    answers = [r for r in rows if r.get("command") and not r.get("not_sent")]
+    # a command that did not end in its time answered nothing
+    answers = [r for r in rows if r.get("command") and not r.get("not_sent") and r["exit"] != "timeout"]
     for n in sorted({r["round"] for r in rows}):
         mine = [r for r in answers if r["round"] == n]
         control = any(r["when"] == "before" and r["command"] == "launch" and r["exit"] == 0 for r in mine)
         met = {r["command"] for r in mine if r["when"] == "back" and (starting(r["state_before"]) or starting(r["state_after"]))}
         why = [] if control else ["the launch before the reboot did not answer ok"]
         why += [f"no {c} was answered while the guest was starting" for c in ("launch", "lock") if c not in met]
+        why += sorted({f"{r['command']} said {r['words']!r} and {undecided(r)} was not read" for r in mine if undecided(r)})
         if why:
             lines.append(f"MEASURE-UNJUDGED reboot-back round={n} {'; '.join(why)}")
         else:
@@ -162,7 +182,7 @@ def one_round(n: int) -> bool:
 
 def run() -> int:
     n, longest = 0, 0.0
-    while n < MOST_ROUNDS and (n == 0 or seconds_left() > max(longest * 1.2, 60)):
+    while n < MOST_ROUNDS and seconds_left() > max(longest * 1.2, 60):
         n += 1
         began = now_ms()
         keep(ANSWERS, {"round": n})

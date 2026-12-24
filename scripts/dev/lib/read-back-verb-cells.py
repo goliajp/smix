@@ -38,6 +38,8 @@ STILL_S = float(os.environ.get("VERB_CELLS_STILL_S", "1"))
 COUNTERS = ("fixture-doubletap", "fixture-longpress-count", "fixture-icon-count", "desk_hover_state", "desk_button", "desk_keys", "desk_window", "desk_drag", "press_counts",
             "tv-count", "watch-count")
 FIELDS = ("fixture-input", "fixture_text_input")
+# the route's word and the command's: the app has no window of its own to measure
+NO_WINDOW = ("not_a_desktop_window", "rather than sitting in a desktop window")
 ROW = re.compile(r"(?:fixture-row-|scroll_row_|watch-row-)\d+$")
 
 
@@ -80,30 +82,34 @@ def aimed(route: str, body: dict, ident: str, root: dict) -> dict:
     return body
 
 
-def fresh(tag: str) -> None:
+def fresh(tag: str) -> object:
     on(f"{tag}-end", 60, "sim", "terminate", "--app", os.environ["APP"])
-    on(f"{tag}-launch", 90, "sim", "launch", "--app", os.environ["APP"])
+    return on(f"{tag}-launch", 90, "sim", "launch", "--app", os.environ["APP"]).rc
 
 
-def prepared(tag: str, act_, screen: str) -> str:
-    """the screen the verb is sent to, and what is done there first"""
+def prepared(tag: str, act_, screen: str) -> tuple:
+    """(the screen the verb is sent to, what of its preparation failed or empty)"""
     if act_.screen and act_.screen != screen:
-        guest(f"{tag}-screen", 40, "shell", f"am start -W -S -n {os.environ['APP']}/{act_.screen}")
-        until(f"{tag}-screen-tree", 15, lambda r: len(state_of(r)) > 1)
+        a = guest(f"{tag}-screen", 40, "shell", f"am start -W -S -n {os.environ['APP']}/{act_.screen}")
+        if a.rc != 0 or not until(f"{tag}-screen-tree", 15, lambda r: len(state_of(r)) > 1)[0]:
+            return "", f"{act_.screen} did not come up"
     for i, words in enumerate(act_.first):
         if words == ("!fresh",):
-            fresh(f"{tag}-first-{i}")
-        elif words[0] == "sim":
-            on(f"{tag}-first-{i}", 60, *words)
+            rc = fresh(f"{tag}-first-{i}")
         else:
-            act(f"{tag}-first-{i}", 60, *words)
-    return act_.screen or screen
+            rc = (on if words[0] == "sim" else act)(f"{tag}-first-{i}", 60, *words).rc
+        if rc != 0:
+            return "", f"{' '.join(words)} ended {rc}"
+    return act_.screen or screen, ""
 
 
-def sent(tag: str, act_, via: str, what) -> dict:
+def sent(tag: str, act_, via: str, what, unprepared: str) -> dict:
     """one asking: the answer, and the screen's state on both sides of it"""
     root = tree(f"{tag}-before")
-    before, row = state_of(root), {"verb": act_.verb, "via": via, "at_ms": now_ms()}
+    before = state_of(root)
+    if not unprepared and via == "raw" and act_.at and not node_of(root, act_.at):
+        unprepared = f"{act_.at} is not on the screen"
+    row = {"verb": act_.verb, "via": via, "at_ms": now_ms(), "unprepared": unprepared}
     if via == "raw":
         route, body = what
         body = aimed(route, body, act_.at, root)
@@ -120,7 +126,8 @@ def sent(tag: str, act_, via: str, what) -> dict:
             a = act(tag, 90, *words)
             if act_.verb == "press_key_combo" and "fixture-input" in act_.shows:
                 act(f"{tag}-delete", 60, "press-key", "delete")
-        row.update(exit=a.rc, ok=a.rc == 0, words=(json.dumps(a.said, ensure_ascii=False) if a.said else a.out)[:4000] + a.err[-1500:])
+        # `find` ends 0 for an element that is not there too
+        row.update(exit=a.rc, ok=a.rc == 0 and (via != "cli" or what[0] != "find" or a.said.get("exists") is True), words=(json.dumps(a.said, ensure_ascii=False) if a.said else a.out)[:4000] + a.err[-1500:])
     if act_.shows:
         after = until(f"{tag}-after", SEEN_S, lambda r: saw(act_, before, state_of(r)) and state_of(r))
         after = after[0] or state_of(after[1])
@@ -150,27 +157,30 @@ def run(system: str) -> int:
     every_act(system)
     if was:
         reading(f"keyboard-setting before={was['minimized']} after={minimized_setting('minimized-1')} hardware_keyboard_before={was['connected']}")
-        on("connected-back", 60, "sim", "settings", f"hardware-keyboard={'on' if was['connected'] else 'off'}")
+        if was["connected"] is not None:
+            on("connected-back", 60, "sim", "settings", f"hardware-keyboard={'on' if was['connected'] else 'off'}")
     rc, lines = judge(system, rows_of(out_path(CELLS)))
     print("\n".join(lines), flush=True)
     return rc
 
 
-def connected(tag: str) -> bool:
-    return asked(tag, "/keyboard-state")[1].get("hardwareKeyboard") == "connected"
+def connected(tag: str):
+    """None: not read, and then nothing is put back"""
+    said = asked(tag, "/keyboard-state")[1].get("hardwareKeyboard")
+    return None if said is None else said == "connected"
 
 
 def every_act(system: str) -> None:
     screen = ""
     for n, act_ in enumerate(ACTS[system]()):
-        if seconds_left() < 30:
+        if seconds_left() < 45:
             reading(f"verb-cells stopped=time before={act_.verb}")
             break
         tag = f"{n:02d}-{act_.verb}"
-        screen = prepared(tag, act_, screen)
+        screen, unprepared = prepared(tag, act_, screen)
         asks = [("raw", r) for r in act_.raw] + ([("cli", act_.cli)] if act_.cli else []) + ([("flow", act_.flow)] if act_.flow else [])
         for i, (via, what) in enumerate(asks):
-            row = sent(f"{tag}-{via}-{i}", act_, via, what)
+            row = sent(f"{tag}-{via}-{i}", act_, via, what, unprepared)
             keep(CELLS, row)
             said = json.dumps(row["answer"]) if via == "raw" else row["words"]
             reading(f"verb-cells system={system} verb={act_.verb} via={via} ok={row['ok']} {'status=' + str(row['status']) if via == 'raw' else 'exit=' + str(row['exit'])} "
@@ -184,6 +194,9 @@ def cell_of(cell: str, why: str, rows: list) -> tuple:
     asks = [r for r in rows if r["via"] != "control"]
     if not asks:
         return "unmeasured", "nothing was sent"
+    unprepared = [r for r in asks if r.get("unprepared")]
+    if unprepared:
+        return "unread", f"not prepared: {unprepared[0]['unprepared']}"
     unread = [r for r in asks if not r["before"] or not r["after"] or r.get("status") == 0 or r.get("exit") == "timeout"]
     if unread:
         return "unread", f"via {unread[0]['via']}: the screen or the answer was not read"
@@ -199,16 +212,19 @@ def cell_of(cell: str, why: str, rows: list) -> tuple:
     refused = [r for r in asks if not r["ok"]]
     if refused:
         said = refused[0].get("words") or json.dumps(refused[0].get("answer"))
-        if refused[0]["needs"]:
+        if refused[0]["needs"] and any(x in said for x in NO_WINDOW):
             return "needs", f"{refused[0]['needs']}: {said[:300]!r}"
         return "wrong", f"the table says it works and {refused[0]['via']} answered {said[:300]!r}"
-    if any(r["via"] == "control" and r["found"] is not False for r in rows):
+    controls = [r for r in rows if r["via"] == "control"]
+    if any(r["status"] != 200 or r["found"] is None for r in controls):
+        return "unread", "whether a text on no screen is found was not read"
+    if any(r["found"] for r in controls):
         return "wrong", "a text on no screen was found as well"
     blind = [r for r in asks if r["shows"] and not r["saw"]]
     if blind:
         r = blind[0]
         return "wrong", f"{r['via']} answered ok and the app saw nothing: {r['shows']} went from {r['before']} to {r['after']}"
-    return ("holds", "") if asks[0]["shows"] or any(r["via"] == "control" for r in rows) else ("only_ok", "the fixture has nothing that shows it")
+    return ("holds", "") if asks[0]["shows"] or controls else ("only_ok", "the fixture has nothing that shows it")
 
 
 def judge(system: str, rows: list, page: str = PAGE) -> tuple:

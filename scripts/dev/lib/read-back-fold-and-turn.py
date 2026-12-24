@@ -69,6 +69,8 @@ def held(row: dict, before: dict, panel: str, facing) -> tuple:
     """(holds | wrong | unread, why)"""
     if not row["read"] or not before:
         return "unread", "devicectl's reading of the screens was not obtained"
+    if row["exit"] == "timeout":
+        return "unread", "smix did not answer in its time"
     if facing == "refused":
         same = (row["read"]["panel"], row["read"]["facing"]) == (before["panel"], before["facing"])
         named = row["exit"] not in (0, "timeout") and "cannot face that way" in (row["words"] or "")

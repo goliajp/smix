@@ -73,8 +73,10 @@ def drive(script: str, stand_in: str, names: tuple, words: tuple, kept: str, fau
         env = {**os.environ, "PATH": f"{d}:{os.environ['PATH']}", "WORLD": d, "FAULT": fault, "SMIX": f"{d}/smix", "OUT": f"{d}/out", "PORT": "1", **env}
         env = {k: v.replace("{world}", d) for k, v in env.items()}
         p = subprocess.run([sys.executable, "-B", os.path.join(here, script), "run", *words], env=env, capture_output=True, text=True, timeout=400, check=False)
-        with open(f"{d}/asked") as f:
-            asked = f.read()
+        asked = ""
+        if os.path.exists(f"{d}/asked"):
+            with open(f"{d}/asked") as f:
+                asked = f.read()
         rows = []
         if os.path.exists(f"{d}/out/{kept}"):
             with open(f"{d}/out/{kept}") as f:

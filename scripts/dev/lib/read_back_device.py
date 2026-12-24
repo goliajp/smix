@@ -12,18 +12,23 @@ import os
 import re
 import time
 
-from read_back_rounds import Answer, ask, load1, node_of, now_ms, seconds_left, smix, walk, words_of
+from read_back_rounds import Answer, ask, load1, node_of, now_ms, says_absent, seconds_left, smix, walk, words_of
 
 
 def device() -> str:
     return os.environ["DEVICE"]
 
 
+def bound(secs: float) -> float:
+    """no command goes on past the time the job gave"""
+    return max(1, min(secs, seconds_left()))
+
+
 def on(tag: str, secs: float, *words: str) -> Answer:
     """a smix command on the device; `--device` stands after the verb's own words"""
     words = list(words)
     at = next((i for i, w in enumerate(words) if w.startswith("--")), len(words))
-    return smix(tag, secs, *words[:at], "--device", device(), *words[at:])
+    return smix(tag, bound(secs), *words[:at], "--device", device(), *words[at:])
 
 
 def act(tag: str, secs: float, *words: str) -> Answer:
@@ -35,6 +40,7 @@ def act(tag: str, secs: float, *words: str) -> Answer:
 
 def asked(tag: str, route: str, body=None, secs: float = 40) -> tuple:
     """(HTTP status or 0, the object the runner answered or {}); its raw words stay in <tag>.out"""
+    secs = bound(secs)
     data = [] if body is None else ["-X", "POST", "-H", "Content-Type: application/json", "--data", json.dumps(body)]
     a = ask(tag, secs + 2, ["curl", "-sS", "-m", str(secs), "-w", "\n%{http_code}", *data, f"http://127.0.0.1:{os.environ['PORT']}{route}"])
     text, _, status = a.out.rpartition("\n")
@@ -79,10 +85,10 @@ def overlaps(a, b) -> bool:
 
 def minimized_setting(tag: str) -> str:
     """AutomaticMinimizationEnabled of the simulator: with it on, the software keyboard does not come up"""
-    a = ask(tag, 15, ["xcrun", "simctl", "spawn", device(), "defaults", "read", "com.apple.keyboard.preferences", "AutomaticMinimizationEnabled"])
+    a = ask(tag, bound(15), ["xcrun", "simctl", "spawn", device(), "defaults", "read", "com.apple.keyboard.preferences", "AutomaticMinimizationEnabled"])
     if a.rc == 0:
         return a.out.strip()
-    return "absent" if "does not exist" in a.err else "unread"
+    return "absent" if says_absent(a.err) else "unread"
 
 
 def why_of(a: Answer) -> dict:
@@ -100,7 +106,7 @@ def guest(tag: str, secs: float, *words: str) -> Answer:
         if named.rc != 0 or not said or said[0] != os.environ["AVD"]:
             at = now_ms()
             return Answer("not-sent", "", f"{serial} names {said[:1] or 'nothing'}, not {os.environ['AVD']}", at, at)
-    return ask(tag, secs, [adb, "-s", serial, *words])
+    return ask(tag, bound(secs), [adb, "-s", serial, *words])
 
 
 def guest_state(tag: str) -> dict:
@@ -118,5 +124,5 @@ def guest_state(tag: str) -> dict:
     return row
 
 
-__all__ = ["act", "ask", "asked", "device", "guest", "guest_state", "load1", "minimized_setting", "node_of", "now_ms", "on", "seconds_left",
+__all__ = ["act", "ask", "asked", "bound", "device", "guest", "guest_state", "load1", "minimized_setting", "node_of", "now_ms", "on", "seconds_left",
            "shown_kinds", "smix", "text_of", "tree", "until", "walk", "why_of", "words_of"]

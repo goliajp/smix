@@ -27,7 +27,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from read_back_device import guest, guest_state, seconds_left  # noqa: E402
+from read_back_device import bound, guest, guest_state, seconds_left  # noqa: E402
 from read_back_rounds import keep, load1, out_path, reading, rows_of, smix, unjudged  # noqa: E402
 
 BOOTS = "boots.jsonl"
@@ -62,24 +62,25 @@ def console_boots(before: set) -> dict:
 
 def one_boot(n: int, how: str) -> dict:
     tag, before, row = f"b{n:02d}-{how}", consoles(), {"n": n, "how": how, "load1": load1()}
-    a = smix(f"{tag}-boot", 300, "sim", "boot", "--device", os.environ["AVD"], *(["--cold"] if how == "cold" else []))
+    a = smix(f"{tag}-boot", bound(300), "sim", "boot", "--device", os.environ["AVD"], *(["--cold"] if how == "cold" else []))
     row.update(boot=a.rc, boot_ms=a.took_ms)
     serial = (a.said.get("device") or {}).get("id") or ""
     if a.rc == 0 and re.fullmatch(r"emulator-\d+", serial):
         os.environ["DEVICE"] = serial
         first = guest_state(f"{tag}-first")["boot_id"]
         row.update(first=first, record_after_boot=record(f"{tag}-record-0"))
-        began, looks, away, ids = time.time(), 0, None, [first] if first else []
+        began, looks, away, ids, read = time.time(), 0, None, [first] if first else [], False
         while time.time() - began < WATCH_S:
             s = guest_state(f"{tag}-look")
-            looks += 1
+            read = bool(s["boot_id"])
+            looks += read
             if s["adb"] != "device" and away is None:
                 away = round(time.time() - began, 1)
             if s["boot_id"] and s["boot_id"] not in ids:
                 ids.append(s["boot_id"])
                 row["back_s"] = round(time.time() - began, 1)
             time.sleep(1)
-        row.update(looks=looks, away_s=away, boot_ids=len(ids), record_at_end=record(f"{tag}-record-1"))
+        row.update(looks=looks, end_read=read, away_s=away, boot_ids=len(ids), record_at_end=record(f"{tag}-record-1"))
     row["off"] = smix(f"{tag}-shutdown", 120, "sim", "shutdown", "--device", os.environ["AVD"]).rc
     row.update(console_boots(before))
     return row
@@ -87,10 +88,12 @@ def one_boot(n: int, how: str) -> dict:
 
 def restarted(row: dict):
     """True or False; None when the boot was not read to its end"""
-    if row.get("boot") != 0 or not row.get("first") or not row.get("looks"):
+    if row.get("boot") != 0 or not row.get("first"):
         return None
     if row["boot_ids"] > 1 or row.get("away_s") is not None:
         return True
+    if not row["end_read"]:
+        return None
     # a guest restored from a snapshot has booted already and the console says nothing; a cold one says it once
     return (row.get("console_boots") or 0) > (0 if row.get("from_snapshot") else 1)
 
@@ -113,7 +116,7 @@ def judge(rows: list) -> tuple:
 
 def run() -> int:
     longest, n = 0.0, 0
-    while n < MOST_BOOTS and (n < 2 or seconds_left() > longest * 1.2):
+    while n < MOST_BOOTS and seconds_left() > max(longest * 1.2, WATCH_S + 60):
         began = time.time()
         row = one_boot(n + 1, ("snapshot", "cold")[n % 2])
         n += 1

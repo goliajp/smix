@@ -24,7 +24,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from read_back_device import act, asked, guest, node_of, tree, until, walk, words_of  # noqa: E402
+from read_back_device import act, asked, guest, node_of, seconds_left, tree, until, walk, words_of  # noqa: E402
 from read_back_rounds import keep, out_path, reading, rows_of  # noqa: E402
 
 STEPS = "steps.jsonl"
@@ -66,6 +66,9 @@ def touch(name: str, how: str, ident: str):
 def run() -> int:
     screen = ""
     for name, of, how, ident, want in PLAN:
+        if seconds_left() < 30:
+            reading(f"covered-sibling stopped=time before={name}")
+            break
         if of != screen:
             guest(f"{name}-screen", 40, "shell", f"am start -W -S -n {os.environ['APP']}/{of}")
             until(f"{name}-opened", 15, state_of)

@@ -52,7 +52,8 @@ def list_acts(screen: str = "") -> list:
     back = {"fromNx": 0.5, "fromNy": 0.45, "toNx": 0.5, "toNy": 0.75}
     return [
         Act("drag", [("/drag-at-norm-coord", {**IOS_LIST_UP, **FINGER})], ("drag", "point:50%,45%", "point:50%,75%"), shows="row", screen=screen),
-        Act("swipe_once", [("/swipe-once", {"direction": "up"}), ("/swipe-once", {"direction": "down"})], shows="row", screen=screen),
+        # the direction is what is to be seen, and the list stands at its top
+        Act("swipe_once", [("/swipe-once", {"direction": "down"}), ("/swipe-once", {"direction": "up"})], shows="row", screen=screen),
         Act("swipe_at_norm_coord", [("/swipe-at-norm-coord", IOS_LIST_UP), ("/swipe-at-norm-coord", back)],
             ("swipe", "--from", "50%,75%", "--to", "50%,45%"), shows="row", screen=screen)]
 

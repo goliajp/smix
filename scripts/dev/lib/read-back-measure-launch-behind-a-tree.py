@@ -76,10 +76,12 @@ def find(said, key: str):
 def one_launch(n: int, beside: bool, path: str) -> dict:
     tag = f"l{n:02d}-{'trees' if beside else 'quiet'}"
     askers = Askers(tag) if beside else None
-    if askers:
-        askers.stop.wait(1)
-    a = act(tag, 180, "run", path, "--no-launch")
-    trees = askers.close() if askers else []
+    try:
+        if askers:
+            askers.stop.wait(1)
+        a = act(tag, 180, "run", path, "--no-launch")
+    finally:
+        trees = askers.close() if askers else []
     during = [t for t in trees if t[0] < a.end_ms and t[1] > a.start_ms]
     # one refused at once kept nobody waiting
     refused = [t for t in during if t[2] != 200 and t[1] - t[0] < OVER_S * 1000]
