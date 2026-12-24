@@ -11,6 +11,7 @@ use smix_driver::absence::{Look, not_read_failure};
 use smix_sdk::{A11yNode, ExpectationFailure, FailureCode, FailureInit, Untouched, WhyUntouched};
 
 /// What a flow of one step came to, and that step in the JSON.
+#[derive(Debug)]
 struct Ran {
     steps: Vec<RunStepReport>,
     wire: Value,
