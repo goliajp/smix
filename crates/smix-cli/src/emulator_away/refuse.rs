@@ -56,7 +56,7 @@ pub(super) fn to_end(
         ));
     };
     // ending the process ends whatever runs on the device
-    holder_allows(serial, holder::foreign_holder(leases, serial)).map_err(&refuse)?;
+    holder_allows(serial, holder::foreign_holder(leases, serial)).map_err(refuse)?;
     let live = holder::probe_checked(recorded).map_err(|e| {
         refuse(format!(
             "The process table could not be read ({e}), so nothing was ended."
