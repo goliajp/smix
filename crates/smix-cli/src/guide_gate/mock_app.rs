@@ -13,19 +13,11 @@ impl AppLike for MockApp {
     async fn pixels_per_point(&self) -> Result<f64, ExpectationFailure> {
         Ok(2.625)
     }
-    async fn tap(
-        &self,
-        selector: &Selector,
-        _look_for: std::time::Duration,
-    ) -> Result<(), ExpectationFailure> {
+    async fn tap(&self, selector: &Selector, _: Duration) -> Result<(), ExpectationFailure> {
         self.record(MockCall::Tap(selector.clone()));
         Ok(())
     }
-    async fn tap_xcui(
-        &self,
-        id: &str,
-        _look_for: std::time::Duration,
-    ) -> Result<(), ExpectationFailure> {
+    async fn tap_xcui(&self, id: &str, _: Duration) -> Result<(), ExpectationFailure> {
         self.record(MockCall::TapXcui(id.to_string()));
         Ok(())
     }
@@ -49,11 +41,7 @@ impl AppLike for MockApp {
         Ok(())
     }
 
-    async fn double_tap(
-        &self,
-        selector: &Selector,
-        _look_for: Duration,
-    ) -> Result<(), ExpectationFailure> {
+    async fn double_tap(&self, selector: &Selector, _: Duration) -> Result<(), ExpectationFailure> {
         self.record(MockCall::DoubleTap(selector.clone()));
         Ok(())
     }

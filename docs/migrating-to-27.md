@@ -259,15 +259,17 @@ in a flow.
 
 ### An optional tap waits the whole bound
 
-26 reported an `optional: true` tap with `dispatch: xcui` as absent at
-once when the element was not there or was covered. 27 looks for it for
-5 s first, so a flow with many optional back or menu buttons gets slower.
+26 skipped an `optional: true` tap with `dispatch: xcui` at once when the
+element was not there or was covered. 27 looks for it for 5 s first, so a flow with many optional back or menu buttons gets slower.
 Give those steps `timeout: 0` to look once, or a short time in
 milliseconds:
 
 ```yaml
 - tapOn: { id: "btn-back", dispatch: xcui, optional: true, timeout: 0 }
 ```
+
+`optional:` skips an element that is not there. One that is there but that
+no touch reaches fails the step with `NOT_VISIBLE`, at any `timeout:`.
 
 `doubleTapOn`, `repeatTap` and `longPressOn` take the key too.
 

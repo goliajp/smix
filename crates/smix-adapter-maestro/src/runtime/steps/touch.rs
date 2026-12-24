@@ -8,6 +8,16 @@ fn looked_for(timeout_ms: Option<u64>) -> Duration {
     timeout_ms.map_or_else(smix_driver::TargetLook::usual, Duration::from_millis)
 }
 
+/// What is left of `look_for` for a look in the tree: nothing for a selector
+/// the tree cannot read, which was looked for all that time already.
+fn left_for(sel: &Selector, look_for: Duration) -> Duration {
+    if names_a_point_off_the_tree(sel) {
+        Duration::ZERO
+    } else {
+        look_for
+    }
+}
+
 impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
     /// Where on screen a selector the tree cannot read points to, waited
     /// for: a point as it is, `ocrText:` the middle of the words it
@@ -151,7 +161,9 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 if let Some((nx, ny)) = self.point_for_unreadable(&desugared, look_for).await? {
                     self.app.double_tap_at_coord(nx, ny).await?;
                 } else {
-                    self.app.double_tap(&desugared, look_for).await?;
+                    self.app
+                        .double_tap(&desugared, left_for(&desugared, look_for))
+                        .await?;
                 }
                 Ok(RunStepReport::Ok)
             }
@@ -188,7 +200,9 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                             .long_press_at_coord(nx, ny, duration.as_millis() as u64)
                             .await?;
                     } else {
-                        self.app.long_press(&desugared, duration, look_for).await?;
+                        self.app
+                            .long_press(&desugared, duration, left_for(&desugared, look_for))
+                            .await?;
                     }
                     return Ok(RunStepReport::Ok);
                 }

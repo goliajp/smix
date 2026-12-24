@@ -478,6 +478,14 @@ A `tapOn` looks for a tree or `ocrText:` target for up to 5 s. An
 anchored `tapOn` gives its anchor the same time to appear. An explicit
 point is used directly.
 
+`timeout: <ms>` changes that time on `tapOn`, `doubleTapOn`, `repeatTap`
+and `longPressOn`, in every form that names an element, with `dispatch:`
+and `optional:` too. On a `fallback:` chain it is the bound of the whole
+chain. `timeout: 0` looks once. It covers finding the element only: the
+wait for it to stop moving and the touch itself come after. A `point` has
+nothing to look for and refuses the key. After a tap, `within:` says how
+long its effect may take.
+
 ```yaml
 - tapOn: "Submit"                        # text literal
 - tapOn:
@@ -488,6 +496,10 @@ point is used directly.
 - tapOn:
     text: "Continue"
     optional: true                       # skip if not visible (no error)
+- tapOn:
+    id: "btn-back"
+    optional: true
+    timeout: 0                           # ms to look for it; 0 looks once, 5000 when not given
 - tapOn:
     id: "tab-info"
     selected: false                      # also enabled: / checked: — true or false
@@ -1629,7 +1641,7 @@ flow's app, with an app id — `stopApp: com.other.app` or
 | `clearState` | nothing, mapping | `appId` |
 | `clearUserDefaults` | mapping | `keys` `bundleId` |
 | `copyTextFrom` | scalar, selector | — |
-| `doubleTapOn` | scalar, selector | — |
+| `doubleTapOn` | scalar, selector | `timeout` |
 | `drag` | mapping | `from` `to` `hold` `duration` `release` |
 | `eraseText` | nothing, scalar | — |
 | `evalScript` | scalar | — |
@@ -1644,7 +1656,7 @@ flow's app, with an app id — `stopApp: com.other.app` or
 | `inputText` | scalar, selector | `secret` `method` `reads` `readsSecret` `forceKeyEvents` |
 | `killApp` | nothing, scalar, mapping | `appId` |
 | `launchApp` | nothing, mapping | `appId` `clearState` `clearKeychain` `stopApp` `arguments` `permissions` `waitForInteractiveMs` `front` |
-| `longPressOn` | scalar, selector | `point` `duration` `captureDuring` |
+| `longPressOn` | scalar, selector | `point` `duration` `captureDuring` `timeout` |
 | `mouseDrag` | mapping | `from` `to` `by` |
 | `mouseWheel` | mapping | `on` `direction` `notches` `ctrl` |
 | `neverVisible` | selector | `during` `optional` |
@@ -1654,7 +1666,7 @@ flow's app, with an app id — `stopApp: com.other.app` or
 | `pressKey` | scalar, mapping | `key` `until` `within` `retries` |
 | `rememberBounds` | selector | `as` |
 | `repeat` | mapping | `times` `while` `commands` `label` `optional` |
-| `repeatTap` | selector | `times` `intervalMs` `holdMs` |
+| `repeatTap` | selector | `times` `intervalMs` `holdMs` `timeout` |
 | `resetAppData` | scalar, mapping | `url` `waitFor` `timeoutMs` |
 | `retry` | mapping | `maxRetries` `commands` |
 | `rightClickOn` | scalar, selector | — |
@@ -1677,7 +1689,7 @@ flow's app, with an app id — `stopApp: com.other.app` or
 | `stopRecording` | nothing | — |
 | `swipe` | mapping | `direction` `over` `from` `to` `start` `end` |
 | `takeScreenshot` | nothing, scalar, mapping | `name` `path` `annotate` `cropOn` `window` |
-| `tapOn` | scalar, selector | `point` `optional` `dispatch` `repeat` `delay` `until` `within` `retries` |
+| `tapOn` | scalar, selector | `point` `optional` `dispatch` `timeout` `repeat` `delay` `until` `within` `retries` |
 | `travel` | mapping | `points` `speedMps` `speed_mps` |
 | `waitForAnimationToEnd` | nothing, scalar, mapping | `timeout` |
 | `webViewEval` | scalar, mapping | `js` `assert_eq` |
@@ -2619,7 +2631,7 @@ before it acts.
 
 Each pass tries the layers in order and stops at its first hit, even
 when the chain has only tree selectors. The whole `tapOn` chain has
-one 5 s lookup bound. A covered layer counts as absent. An OCR hit
+one 5 s lookup bound, or the step's `timeout:`. A covered layer counts as absent. An OCR hit
 uses the centre of the recognized text's box. A layer that uses the
 iOS `tap_xcui` route can also wait inside the runner, up to about 7 s
 in a pass. Put a point last. It is used only when the lookup ends with
@@ -14387,9 +14399,24 @@ layers as `fallback[0]`, `fallback[1]` and so on, replacing `L1`,
 Remove this environment variable. A run that sees it set says that it
 has no effect. OCR and tree layers share the fixed chain lookup bound
 and polling cadence. Use `timeoutMs` to change the bound for a chain
-tap in MCP, or `--timeout-ms` for a single-selector CLI tap. A YAML
-`tapOn` step does not yet expose a `timeout:` key. To wait longer for
-a target before tapping in a flow, use `extendedWaitUntil`.
+tap in MCP, `--timeout-ms` for a single-selector CLI tap, or `timeout:`
+in a flow.
+
+### An optional tap waits the whole bound
+
+26 skipped an `optional: true` tap with `dispatch: xcui` at once when the
+element was not there or was covered. 27 looks for it for 5 s first, so a flow with many optional back or menu buttons gets slower.
+Give those steps `timeout: 0` to look once, or a short time in
+milliseconds:
+
+```yaml
+- tapOn: { id: "btn-back", dispatch: xcui, optional: true, timeout: 0 }
+```
+
+`optional:` skips an element that is not there. One that is there but that
+no touch reaches fails the step with `NOT_VISIBLE`, at any `timeout:`.
+
+`doubleTapOn`, `repeatTap` and `longPressOn` take the key too.
 
 ### Scroll with a zero timeout
 

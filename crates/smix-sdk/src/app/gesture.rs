@@ -245,6 +245,13 @@ impl App {
         );
         let driver = self.driving()?;
 
+        // The frames begin once the element is there: they are few, and
+        // spent on the wait none would show the press. Not there, the press
+        // looks once more and says so.
+        let budget = smix_driver::poll::Budget::new(look_for);
+        let _ = driver.wait_for(selector, look_for, None).await;
+        let look_for = budget.left();
+
         // Capture past the press rather than racing its completion: a
         // frame taken after lift-up is labelled and costs one
         // screenshot, whereas cancelling a capture mid-flight leaves a

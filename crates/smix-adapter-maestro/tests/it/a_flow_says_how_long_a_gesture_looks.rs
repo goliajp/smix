@@ -41,7 +41,7 @@ async fn looked(step: &str) -> Duration {
     all[0]
 }
 
-/// Every way a flow touches an element once found, `@` where the key goes.
+/// The ways a flow touches an element the tree holds, `@` where the key goes.
 const GESTURES: [&str; 9] = [
     "tapOn: { id: go@ }",
     "tapOn: { id: go, optional: true@ }",
@@ -136,6 +136,65 @@ async fn an_optional_tap_by_id_with_no_wait_is_skipped_at_once() {
         began.elapsed() < Duration::from_millis(100),
         "{:?}",
         began.elapsed()
+    );
+}
+
+fn an_empty_screen() -> smix_sdk::A11yNode {
+    serde_json::from_value(serde_json::json!({
+        "rawType": "application", "enabled": true, "selected": false,
+        "hasFocus": false, "visible": true,
+        "bounds": {"x": 0, "y": 0, "w": 390, "h": 844}, "children": []
+    }))
+    .expect("the tree parses")
+}
+
+/// Words no recognition finds and an anchor that is not there: the bound is
+/// spent once, whatever looks for them.
+#[tokio::test(start_paused = true)]
+async fn what_the_tree_cannot_name_is_looked_for_once_for_the_bound() {
+    let mut checked = 0;
+    for verb in ["tapOn", "doubleTapOn", "longPressOn"] {
+        for what in [
+            "ocrText: Go",
+            "anchored: { anchor: { id: gone }, dx: 0.1, dy: 0.1 }",
+        ] {
+            for ms in [0, 700, 8_000] {
+                let app = SilentMockApp {
+                    screen: Some(an_empty_screen()),
+                    ..SilentMockApp::default()
+                };
+                let began = tokio::time::Instant::now();
+                let step = format!("{verb}: {{ {what}, timeout: {ms} }}");
+                let _ = run(&app, &step).await;
+                let took = began.elapsed();
+                let bound = Duration::from_millis(ms);
+                assert!(
+                    took >= bound && took < bound + Duration::from_millis(600),
+                    "{step}: {took:?}"
+                );
+                let looks = app.looks.lock().unwrap().clone();
+                assert!(looks.iter().all(|l| l.1.is_zero()), "{step}: {looks:?}");
+                checked += 1;
+            }
+        }
+    }
+    assert_eq!(checked, 18);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_tap_with_an_effect_to_wait_for_looks_as_long_as_it_says() {
+    let app = SilentMockApp {
+        on_screen: vec![smix_sdk::describe_selector(&smix_sdk::id("menu"))],
+        ..SilentMockApp::default()
+    };
+    let step = "tapOn: { id: go, timeout: 700, until: { visible: { id: menu } } }";
+    let _ = run(&app, step).await;
+    let taps = app.taps.lock().unwrap();
+    assert!(!taps.is_empty(), "nothing was tapped");
+    assert!(
+        taps.iter()
+            .all(|t| t.look_for == Duration::from_millis(700)),
+        "{taps:?}"
     );
 }
 
