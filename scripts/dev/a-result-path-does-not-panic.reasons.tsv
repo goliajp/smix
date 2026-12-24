@@ -284,8 +284,6 @@ crates/smix-lease/src/procinfo.rs	started_us	division	boot_time()? * 1_000_000 +
 crates/smix-lease/src/query.rs	drain	expect	let mut pipe = pipe.expect("piped");	both callers pass child.stdout / child.stderr of a command spawned with Stdio::piped() for each
 crates/smix-lease/src/scope.rs	Scope::settle	index	let until = self.queue[0].until.as_deref();	the condition checked !self.queue.is_empty()
 crates/smix-lease/src/scope.rs	Scope::acquire	index	let w = &mut self.queue[i];	i is a position in self.queue found above
-crates/smix-sdk/src/android_device/control.rs	AndroidDeviceControl::launch_with_args	index	Some((chunk[0].clone(), chunk[1].clone()))	the branch checked chunk.len() == 2
-crates/smix-sdk/src/android_device/control.rs	AndroidDeviceControl::launch_with_args	index	Some((chunk[0].clone(), chunk[1].clone())) #2	the branch checked chunk.len() == 2
 crates/smix-sdk/src/android_device/location.rs	AndroidDeviceControl::location_start_inner	index	let (from, to) = (pair[0], pair[1]);	windows(2) yields slices of exactly two
 crates/smix-sdk/src/android_device/location.rs	AndroidDeviceControl::location_start_inner	index	let (from, to) = (pair[0], pair[1]); #2	windows(2) yields slices of exactly two
 crates/smix-sdk/src/android_device/location.rs	AndroidDeviceControl::location_start_inner	division	let seconds = haversine_metres(from, to) / speed;	float division (f64 metres per second); a zero speed gives inf, not a panic

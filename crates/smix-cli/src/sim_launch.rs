@@ -121,8 +121,11 @@ async fn start(
             ),
         ));
     }
-    if matches!(kind, DeviceKind::Emulator | DeviceKind::PhysicalAndroid) {
-        smix_sdk::android_device::launch_extras(launch_args)?;
+    match kind {
+        DeviceKind::Emulator | DeviceKind::PhysicalAndroid => {
+            smix_sdk::android_device::launch_extras(launch_args)?;
+        }
+        DeviceKind::Simulator | DeviceKind::PhysicalIos => {}
     }
     let udid = resolve_device(device)?;
     let (pid, drew) = if kind == DeviceKind::Simulator {

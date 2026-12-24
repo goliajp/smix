@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # Sourced by the script that holds what a command says about its change
 # against the device: `sim launch` with the runner up, where the app's
-# window comes and where it never does.
+# window comes and where it never does, and what the app is given.
 #
 # The fixture's `fixture_hand_over_next_launch` leaves a mark, and the
 # app's next cold start opens the system settings at once and clears it.
@@ -69,4 +69,23 @@ and_launch_hands_over() {
   ask "$tag-BACK-TERMINATE" 90 sim terminate --device "$SERIAL" --app "$AND_APPID"
   ask "$tag-BACK" 120 sim launch --device "$SERIAL" --app "$AND_APPID"
   verified "$tag-BACK" "sim launch after the hand-over"
+}
+
+# and_launch_words: launch arguments with what a shell takes for its own,
+# read from the app's label: the device's `sh` is given the whole command as
+# one line, and only the app can say what came through it
+and_launch_words() {
+  local tag=AND-LAUNCH-WORDS
+  ask "$tag-TERMINATE" 90 sim terminate --device "$SERIAL" --app "$AND_APPID"
+  # shellcheck disable=SC2016  # the dollar is to reach the app as it is
+  ask "$tag" 120 sim launch --device "$SERIAL" --app "$AND_APPID" -- \
+    word.space "two words" word.single "it's" word.double 'say "hi"' word.dollar '$HOME'
+  verified "$tag" "sim launch with a space, both quotes and a dollar in its arguments"
+  # shellcheck disable=SC2016
+  witness "$tag-WITNESS" independent "the app's own label shows each argument as it was given" 15 \
+    app_says fixture_given_words 'dollar=$HOME | double=say "hi" | single=it'"'"'s | space=two words'
+  # the checks after this one start from the usual screen
+  ask "$tag-BACK-TERMINATE" 90 sim terminate --device "$SERIAL" --app "$AND_APPID"
+  ask "$tag-BACK" 120 sim launch --device "$SERIAL" --app "$AND_APPID"
+  verified "$tag-BACK" "sim launch without arguments again"
 }

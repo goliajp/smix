@@ -307,6 +307,31 @@ def handed_over() -> int:
     return 1 + len(wrong)
 
 
+def launched_with_words() -> int:
+    """The arguments a launch is given are the ones the app's label must show, each as it was given."""
+    tag = "AND-LAUNCH-WORDS"
+    call = ('ask() { LAST_ASKED="$1"; RC=0; echo 0.1 >"$WORK/$1.took"; : >"$WORK/$1.err"; cp "$WORK/good.kept" "$WORK/$1.json"; }; '
+            'witness() { local t="$1"; shift 4; SAW=""; if "$@"; then pass "$t" "$SAW"; else flunk "$t" "$SAW"; fi; }; and_launch_words')
+    source = function(os.path.join(HERE, "lib/read-back-android-launch.sh"), "and_launch_words")
+    given = subprocess.run(["bash", "-c", 'ask() { [ "$1" != AND-LAUNCH-WORDS ] || { while [ "$1" != -- ]; do shift; done; shift; printf "%s\\n" "$@"; }; }; '
+                            'verified() { :; }; witness() { :; }; SERIAL=s AND_APPID=a\n' + source + "\nand_launch_words"],
+                           capture_output=True, text=True, check=True).stdout.splitlines()
+    pairs = dict(zip(given[::2], given[1::2], strict=True))
+    assert pairs == {"word.space": "two words", "word.single": "it's", "word.double": 'say "hi"', "word.dollar": "$HOME"}, pairs
+
+    def label(**of: str) -> str:
+        shown = {**{k.removeprefix("word."): v for k, v in pairs.items()}, **of}
+        return " | ".join(f"{k}={shown[k]}" for k in sorted(shown))
+
+    wrong = [label(space="two"), label(single="its"), label(double="say hi"), label(dollar="/data"), label(dollar=""), "null", ""]
+    for text, verdict in [(label(), "PASS"), *((text, "FAIL") for text in wrong)]:
+        got = drive(call, {"good": (0, answer("matched"))}, {"identifier": "app:id/fixture_given_words", "label": text})
+        held(f"launch arguments shown as {text}", got, {tag: "PASS", f"{tag}-WITNESS": verdict, f"{tag}-BACK": "PASS"})
+    got = drive(call, {"good": (0, answer("matched"))})
+    held("launch arguments, no such label", got, {f"{tag}-WITNESS": "FAIL"})
+    return 2 + len(wrong)
+
+
 def launched_without_a_runner() -> int:
     """`sim launch` on a simulator before `runner up`, in both places it is asked."""
     good = answer("unread", f"app has a process ({LAUNCHD}); whether it is in front was not read: no runner is up for the device",
@@ -360,8 +385,8 @@ def key_pressed() -> int:
 
 def main() -> int:
     ran = [never_read(), reconciled(), cycled(), placeholders(), turned(), returned(), launched_in_a_window(),
-           handed_over(), launched_without_a_runner(), launched_with_a_runner(), key_pressed()]
-    assert ran == [5, 13, 14, 9, 6, 4, 22, 20, 28, 14, 8], ran
+           handed_over(), launched_with_words(), launched_without_a_runner(), launched_with_a_runner(), key_pressed()]
+    assert ran == [5, 13, 14, 9, 6, 4, 22, 20, 9, 28, 14, 8], ran
     print(f"read-back-outcomes.test: ok ({sum(ran)} answers)")
     return 0
 

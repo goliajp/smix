@@ -181,6 +181,7 @@ class MainActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(TextView(this@MainActivity).apply { text = "smix fixture" })
+            givenWords()?.let { addView(it) }
             addView(input)
             addView(wrapper)
             addView(submit)
@@ -207,6 +208,17 @@ class MainActivity : Activity() {
             )
         }
         setContentView(root)
+    }
+
+    // the string extras named `word.…` this start was given, as they came;
+    // a start without any has no such view, so its screen is the usual one
+    private fun givenWords(): TextView? {
+        val names = intent.extras?.keySet().orEmpty().filter { it.startsWith(WORD) }.sorted()
+        if (names.isEmpty()) return null
+        return TextView(this).apply {
+            id = R.id.fixture_given_words
+            text = names.joinToString(" | ") { "${it.removePrefix(WORD)}=${intent.getStringExtra(it)}" }
+        }
     }
 
     private fun lastRow(submitCount: TextView) = LinearLayout(this).apply {
@@ -256,6 +268,7 @@ class MainActivity : Activity() {
         const val ASK_AGAIN = 2
         const val ASKED_AGAIN = 3
         const val PREFS = "fixture"
+        const val WORD = "word."
         const val HAND_OVER = "hand_over_next_launch"
         var startedInThisProcess = false
     }

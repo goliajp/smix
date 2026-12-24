@@ -20,7 +20,7 @@
 #
 #   --only launch,runner-cycle  ask only these families' checks after the
 #                 boot and the install (and the runner, which both need);
-#                 launch: the twenty launches and the one handed over;
+#                 launch: the twenty launches, the one handed over, the arguments;
 #                 runner-cycle: `runner cycle` in place and with a new
 #                 process (iOS; Android has no runner cycle)
 #   --android-only, --ios-only  drive one of the two devices; the other is
@@ -247,7 +247,7 @@ android_leg() {
   verified AND-RUNNER-UP "runner up"
   runner_fields AND-RUNNER-UP "$AND_PORT" true
   witness AND-RUNNER-UP-WITNESS independent "the port answers /health to curl" 15 health_answers "$AND_PORT"
-  ! wants launch || { and_launch_window; and_launch_hands_over; }
+  ! wants launch || { and_launch_window; and_launch_hands_over; and_launch_words; }
   # what is left on the emulator is put back by the teardown
   wants rest || return 0
 
