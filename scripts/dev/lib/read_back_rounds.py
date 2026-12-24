@@ -10,6 +10,7 @@ Needs SMIX (the binary) and OUT (the directory the readings go to).
 import json
 import os
 import re
+import shutil
 import signal
 import subprocess
 import time
@@ -151,3 +152,36 @@ def seconds_left(reserve: float = 0) -> float:
     """until MEASURE_END_AT (epoch seconds) less the reserve; endless when the job names none"""
     end = os.environ.get("MEASURE_END_AT")
     return float(end) - time.time() - reserve if end else float("inf")
+
+
+# passes everything on as it came; of `defaults delete` it keeps the answer too
+XCRUN = r'''#!/usr/bin/python3
+import json, os, subprocess, sys
+real, kept, argv = {real!r}, {kept!r}, sys.argv[1:]
+if "defaults" not in argv or "delete" not in argv:
+    os.execv(real, [real, *argv])
+p = subprocess.run([real, *argv], capture_output=True)
+with open(kept, "a") as f:
+    f.write(json.dumps({{"argv": argv, "rc": p.returncode, "out": p.stdout.decode(errors="replace"), "err": p.stderr.decode(errors="replace")}}) + "\n")
+sys.stdout.buffer.write(p.stdout)
+sys.stderr.buffer.write(p.stderr)
+sys.exit(p.returncode)
+'''
+
+
+def with_deletes_kept(run) -> tuple:
+    """(what `run` gives, [the answer to each `defaults delete` in it]): for that long an `xcrun` that keeps them stands before
+    the real one; deletes.jsonl has them word for word"""
+    aside, kept, old = out_path("xcrun-kept"), out_path("deletes.jsonl"), os.environ["PATH"]
+    if not os.path.exists(aside):
+        os.mkdir(aside)
+        with open(f"{aside}/xcrun", "w") as f:
+            f.write(XCRUN.format(real=shutil.which("xcrun"), kept=kept))
+        os.chmod(f"{aside}/xcrun", 0o755)
+    known = len(rows_of(kept))
+    os.environ["PATH"] = f"{aside}:{old}"
+    try:
+        got = run()
+    finally:
+        os.environ["PATH"] = old
+    return got, [{"rc": s["rc"], "words": (s["err"].strip() or s["out"].strip())[:300]} for s in rows_of(kept)[known:]]

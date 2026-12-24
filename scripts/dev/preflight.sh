@@ -444,6 +444,7 @@ python3 scripts/dev/read-back-measure-boot.test.py
 python3 scripts/dev/read-back-measure-made.test.py
 python3 scripts/dev/read-back-measure-turn.test.py
 python3 scripts/dev/read-back-measure-clear-data.test.py
+python3 scripts/dev/read-back-measure-kept-prefs.test.py
 python3 scripts/dev/read-back-verb-cells.test.py
 python3 scripts/dev/read-back-guest-measures.test.py
 python3 scripts/dev/read-back-screen-measures.test.py

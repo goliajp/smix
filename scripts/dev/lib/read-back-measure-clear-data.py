@@ -40,37 +40,21 @@ Exits: 0 judged, whichever way; 4 not measured. Needs SMIX, OUT, UDID, PORT
 import os
 import plistlib
 import re
-import shutil
 import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from read_back_rounds import (  # noqa: E402
-    ask, keep, load1, node_of, now_ms, out_path, reading, rows_of, says_absent, seconds_left, smix, words_of)
+    ask, keep, load1, node_of, now_ms, out_path, reading, rows_of, says_absent, seconds_left, smix, with_deletes_kept, words_of)
 
 KEY, LABEL, BEFORE, SWITCH = "fixture-written", "pref-read-back", "pref-before-write", "-write-pref"
-ROUNDS, DELETES = "rounds.jsonl", "deletes.jsonl"
+ROUNDS = "rounds.jsonl"
 ABSENT, NO_KEY, UNREAD, NOTHING = "absent", "no-key", "unread", "nothing read back"
 # a label is waited for this long, then the plist
 LABEL_S, PREFS_S, LATE_S = (float(os.environ.get(f"CLEAR_DATA_{n}", v)) for n, v in (("LABEL_S", 40), ("PREFS_S", 20), ("LATE_S", 30)))
 MOST_ROUNDS = int(os.environ.get("CLEAR_DATA_MOST_ROUNDS", "40"))
 # the seconds between the clear and the launch, in turn
 GAPS = (0, 0, 3, 3)
-
-# passes everything on as it came; of `defaults delete` it keeps the answer too
-XCRUN = r'''#!/usr/bin/python3
-import json, os, subprocess, sys
-real, kept, argv = {real!r}, {kept!r}, sys.argv[1:]
-if "defaults" not in argv or "delete" not in argv:
-    os.execv(real, [real, *argv])
-p = subprocess.run([real, *argv], capture_output=True)
-with open(kept, "a") as f:
-    f.write(json.dumps({{"argv": argv, "rc": p.returncode, "out": p.stdout.decode(errors="replace"), "err": p.stderr.decode(errors="replace")}}) + "\n")
-sys.stdout.buffer.write(p.stdout)
-sys.stderr.buffer.write(p.stderr)
-sys.exit(p.returncode)
-'''
-
 
 class OutOfTime(Exception):
     pass
@@ -134,21 +118,8 @@ def on_app(tag: str, secs: float, *words: str):
 
 def clear(tag: str, row: dict) -> None:
     """`sim clear-data`, with what its `defaults delete` was answered"""
-    aside, old = out_path("xcrun-kept"), os.environ["PATH"]
-    if not os.path.exists(aside):
-        os.mkdir(aside)
-        with open(f"{aside}/xcrun", "w") as f:
-            f.write(XCRUN.format(real=shutil.which("xcrun"), kept=out_path(DELETES)))
-        os.chmod(f"{aside}/xcrun", 0o755)
-    known = len(rows_of(out_path(DELETES)))
-    os.environ["PATH"] = f"{aside}:{old}"
-    try:
-        a = on_app(f"{tag}-clear", 90, "clear-data")
-    finally:
-        os.environ["PATH"] = old
-    said = rows_of(out_path(DELETES))[known:]
-    row.update(clear=a.rc, clear_ms=a.took_ms, verified=a.said.get("verified"),
-               delete=[{"rc": s["rc"], "words": (s["err"].strip() or s["out"].strip())[:300]} for s in said])
+    a, said = with_deletes_kept(lambda: on_app(f"{tag}-clear", 90, "clear-data"))
+    row.update(clear=a.rc, clear_ms=a.took_ms, verified=a.said.get("verified"), delete=said)
 
 
 def labels(tag: str, since: str) -> tuple:

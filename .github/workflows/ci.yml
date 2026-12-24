@@ -894,6 +894,8 @@ jobs:
         run: python3 scripts/dev/read-back-measure-made.test.py
       - name: the cleared-preferences measurement tells a missing plist from one it did not read
         run: python3 scripts/dev/read-back-measure-clear-data.test.py
+      - name: the kept-preferences measurement tells an old value that stays from a write that never lands
+        run: python3 scripts/dev/read-back-measure-kept-prefs.test.py
       - name: the verb table's measurement finds a cell that is not as the table says
         run: python3 scripts/dev/read-back-verb-cells.test.py
       - name: the measurements of an emulator's guest tell a restart from a cold boot
