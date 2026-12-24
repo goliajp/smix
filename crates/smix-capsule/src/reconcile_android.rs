@@ -39,19 +39,94 @@ pub(crate) fn remove_reverse_port(
 }
 
 /// An emulator is stopped the one way that lets it quit cleanly, `emu
-/// kill`, and is done when adb no longer lists it. `simctl` has never heard
-/// of one: a lease reconcile, and `cleanup`, failed on every emulator smix
-/// had booted with "Invalid device".
-pub(crate) fn shutdown_emulator(serial: &str, refusal: impl FnOnce() -> Option<String>) -> Outcome {
-    use smix_adb::shutdown::{Stop, StopError, stop_if_listed_guarded};
-    match stop_if_listed_guarded(serial, refusal) {
-        Ok(Stop::Stopped) => Outcome::Closed(format!("emulator {serial} stopped")),
-        Ok(Stop::AlreadyStopped) => {
-            Outcome::AlreadyGone(format!("emulator {serial} was already stopped"))
+/// kill`, and is off when adb no longer lists it and its process is gone.
+/// One that stays without adb is ended by its process, when the ledger says
+/// smix started exactly that one. `simctl` has never heard of an emulator: a
+/// lease reconcile, and `cleanup`, failed on every one smix had booted with
+/// "Invalid device".
+pub(crate) fn shutdown_emulator(serial: &str, refusal: impl Fn() -> Option<String>) -> Outcome {
+    use crate::emulator_process::{
+        NotOurs, RETURN_WAIT, Settled, end_recorded, may_be_the_recorded, settle,
+    };
+    use smix_adb::shutdown::{Stop, StopError, listed, stop_if_listed_guarded};
+    let left = |why: String| {
+        Outcome::Failed(CloseFailure::EmulatorProcessLeft {
+            serial: serial.to_string(),
+            why,
+        })
+    };
+    let still_listed = || {
+        Outcome::Failed(CloseFailure::EmulatorNotStopped(StopError::StillListed {
+            serial: serial.to_string(),
+        }))
+    };
+    let leases = match crate::runner::machine_leases() {
+        Ok(leases) => leases,
+        Err(why) => return left(why),
+    };
+    let mut quit = false;
+    // twice, for one that was away from adb at the first and came back
+    for _ in 0..2 {
+        // asked once adb has listed it, right before it is told to quit
+        let not_ours = std::cell::Cell::new(None);
+        let kept = || {
+            refusal().or_else(|| {
+                let why = may_be_the_recorded(serial, &leases).err()?;
+                let said = why.to_string();
+                not_ours.set(Some(why));
+                Some(said)
+            })
+        };
+        match stop_if_listed_guarded(serial, kept) {
+            Ok(Stop::Stopped) => quit = true,
+            Ok(Stop::AlreadyStopped) => {}
+            Err(StopError::NotAuthorized(said)) => {
+                return match not_ours.take() {
+                    Some(NotOurs::Another(_)) => Outcome::AlreadyGone(said),
+                    Some(NotOurs::Unread(_)) => left(said),
+                    None => Outcome::Refused(said),
+                };
+            }
+            Err(why) => return Outcome::Failed(CloseFailure::EmulatorNotStopped(why)),
         }
-        Err(StopError::NotAuthorized(why)) => Outcome::Refused(why),
-        Err(why) => Outcome::Failed(CloseFailure::EmulatorNotStopped(why)),
+        let asked = || listed(serial).map_err(|e| e.to_string());
+        let waits = |process: &smix_adb::EmulatorProcess| {
+            eprintln!(
+                "waiting up to {}s for the emulator on {serial} to quit or to return to adb: its \
+                 process runs (pid {})",
+                RETURN_WAIT.as_secs(),
+                process.pid
+            );
+        };
+        match settle(serial, RETURN_WAIT, asked, waits) {
+            Ok(Settled::Gone) if quit => {
+                return Outcome::Closed(format!("emulator {serial} stopped"));
+            }
+            Ok(Settled::Gone) => {
+                return Outcome::AlreadyGone(format!("emulator {serial} was already stopped"));
+            }
+            Ok(Settled::Listed) => {}
+            Ok(Settled::Runs(process)) => {
+                if let Some(why) = refusal() {
+                    return Outcome::Refused(why);
+                }
+                return match end_recorded(serial, &process, &leases, "the shutdown") {
+                    Ok((signal, _)) => Outcome::Closed(format!(
+                        "emulator {serial}: process {} ended with {signal}; adb did not list it, \
+                         so no snapshot was saved",
+                        process.pid
+                    )),
+                    Err(why) => left(why),
+                };
+            }
+            Err(why) => {
+                return left(format!(
+                    "whether emulator {serial} is off was not read: {why}"
+                ));
+            }
+        }
     }
+    still_listed()
 }
 
 /// Stop an Android instrumentation runner.

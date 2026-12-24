@@ -39,6 +39,11 @@ fn a_cycle_of_a_recorded_phone_runner(
         });
     }
 
+    let phone = serde_json::json!({"deviceName": "x", "kind": "physicalIos",
+        "udid": PHONE, "runtime": "", "deviceType": ""});
+    let phone = serde_json::from_value(phone).expect("a registry row");
+    smix_simctl::registry::SimRegistry::register(&m.join("devices"), "made-up", phone)
+        .expect("registered in the test's machine directory");
     let port_text = port.to_string();
     let mut c = smix(&m, &["runner", "cycle", "--runner-port", &port_text]);
     c.env("HOME", &*m).current_dir(&*m);

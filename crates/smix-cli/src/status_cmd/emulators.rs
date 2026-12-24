@@ -1,6 +1,9 @@
 //! The emulators' half of `smix status`: which run here, and what is said
 //! when adb gave no list of them.
 
+use std::collections::BTreeMap;
+
+use super::DeviceRow;
 use smix_adb::{AdbDevice, AdbError};
 use smix_simctl::registry::{DeviceKind, is_emulator_serial};
 
@@ -25,11 +28,36 @@ pub(super) fn running(listed: Result<Vec<AdbDevice>, AdbError>) -> (Vec<String>,
     }
 }
 
+/// Mark each emulator of `rows` whose process runs as running, though adb
+/// did not list it as ready. One nobody recorded gets no row by this. What
+/// is missing for each that could not be told is given back.
+pub(super) fn on_by_process(
+    rows: &mut BTreeMap<String, DeviceRow>,
+    process_on: impl Fn(&str) -> Result<Option<smix_adb::EmulatorProcess>, String>,
+) -> Vec<String> {
+    let mut unread = Vec::new();
+    let off = rows
+        .values_mut()
+        .filter(|row| !row.running && is_emulator_serial(&row.id));
+    for row in off {
+        match process_on(&row.id) {
+            Ok(process) => row.running = process.is_some(),
+            Err(why) => {
+                unread.push(format!(
+                    "whether {} runs was not read: {why}. It is shown as off",
+                    row.id
+                ));
+            }
+        }
+    }
+    unread
+}
+
 /// Add `unread` to what `status` could not read, unless it was asked about
 /// one device and that is no emulator.
 pub(super) fn say_unread(
     unreadable: &mut Vec<String>,
-    unread: Option<String>,
+    unread: impl IntoIterator<Item = String>,
     named: Option<DeviceKind>,
 ) {
     let about_emulators = named.is_none_or(|kind| match kind {
@@ -48,6 +76,36 @@ mod tests {
     use smix_simctl::registry::{RegisteredSim, SimRegistry};
 
     const SIMULATOR: &str = "00000000-0000-4000-8000-0000000005A1";
+
+    /// An emulator whose process could not be looked for is not said to be off
+    /// without a word.
+    #[test]
+    fn a_process_table_that_was_not_read_is_said() {
+        let rows = || {
+            let row = DeviceRow {
+                id: "emulator-6702".into(),
+                ..Default::default()
+            };
+            BTreeMap::from([(row.id.clone(), row)])
+        };
+        let mut unread = rows();
+        let mut second = rows().remove("emulator-6702").expect("the row");
+        second.id = "emulator-6704".into();
+        unread.insert(second.id.clone(), second);
+        let said = on_by_process(&mut unread, |_| Err("no table".into()));
+        assert_eq!(said.len(), 2, "each is named: {said:?}");
+        let said = said.concat();
+        assert!(said.contains("emulator-6704"), "{said}");
+        assert!(
+            said.contains("emulator-6702") && said.contains("no table"),
+            "{said}"
+        );
+        assert!(!unread["emulator-6702"].running);
+
+        let mut off = rows();
+        assert!(on_by_process(&mut off, |_| Ok(None)).is_empty());
+        assert!(!off["emulator-6702"].running);
+    }
 
     fn ran_out() -> Result<Vec<AdbDevice>, AdbError> {
         Err(AdbError::TimedOut {

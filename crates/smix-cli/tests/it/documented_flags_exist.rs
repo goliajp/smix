@@ -235,6 +235,6 @@ fn every_command_the_cli_offers_is_in_the_reference() {
     written.sort_unstable();
     let mut offered: Vec<String> = leaves().iter().map(|(path, _)| path.join(" ")).collect();
     offered.sort_unstable();
-    assert_eq!(offered.len(), 100);
+    assert_eq!(offered.len(), 101);
     assert_eq!(written, offered);
 }

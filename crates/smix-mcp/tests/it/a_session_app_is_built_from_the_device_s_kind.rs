@@ -142,6 +142,16 @@ fn a_port_that_reaches_another_device_is_judged_by_the_kind_s_own_authority() {
         .status()
         .expect("sh runs");
     assert!(wrote.success(), "{wrote}");
+    for (kind, id, _) in DEVICES.into_iter().filter(|(kind, ..)| kind.is_physical()) {
+        let row = serde_json::json!({"deviceName": id, "kind": kind, "udid": id,
+            "runtime": "", "deviceType": ""});
+        smix_simctl::registry::SimRegistry::register(
+            &sdk.path().join("devices"),
+            kind.word(),
+            serde_json::from_value(row).expect("a registry row"),
+        )
+        .expect("registered in the test's machine directory");
+    }
     let out = std::process::Command::new(std::env::current_exe().expect("this test binary"))
         .args(["--exact", NAME])
         .env("ANDROID_HOME", sdk.path())

@@ -15,7 +15,7 @@ pub(super) fn dialled(port: u16) {
 /// machine tells the device's kind, adb running out of time included.
 pub(crate) fn acted_on() -> Option<Device> {
     let id = match super::NAMED_DEVICE.get() {
-        Some((id, _)) => id.clone(),
+        Some(named) => named.id.clone(),
         None => recorded_on(*DIALLED.get()?)?,
     };
     let kind = super::known_device_kind(&id).ok()??;

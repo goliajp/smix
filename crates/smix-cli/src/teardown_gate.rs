@@ -65,6 +65,7 @@ pub fn unreadable_refusal(leases: &LeaseDir, id: &str, e: &LeaseError) -> String
             LeaseError::Unverifiable { pid, .. } => Some(*pid),
             LeaseError::Io { .. }
             | LeaseError::Malformed { .. }
+            | LeaseError::MalformedRecord { .. }
             | LeaseError::BadDeviceId { .. } => None,
         },
     }

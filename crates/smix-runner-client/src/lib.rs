@@ -107,6 +107,21 @@ pub type PortOwnerCheck = for<'a> fn(
     Box<dyn std::future::Future<Output = Option<SharedError>> + Send + 'a>,
 >;
 
+/// Asked before each request; an error keeps the request from being sent.
+pub type ReachCheck = Arc<dyn Fn() -> Result<(), SharedError> + Send + Sync>;
+
+struct MayReach(Option<ReachCheck>);
+
+impl std::fmt::Debug for MayReach {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(if self.0.is_some() {
+            "asked"
+        } else {
+            "not asked"
+        })
+    }
+}
+
 use serde::{Deserialize, Serialize};
 use smix_input::{KeyName, SwipeDirection};
 use smix_screen::A11yNode;
@@ -287,6 +302,8 @@ pub struct HttpRunnerClient {
     owner_probe: Option<PortOwnerCheck>,
     /// The refusal, or its absence, computed once.
     port_verdict: tokio::sync::OnceCell<Option<SharedError>>,
+    /// Whether the device may still be reached.
+    may_reach: MayReach,
     /// What the runner said it checks before a touch.
     aim_checks: Arc<std::sync::atomic::AtomicU8>,
     /// Rolling-window state for liveness observability. `None` when

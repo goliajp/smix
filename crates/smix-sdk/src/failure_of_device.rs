@@ -47,6 +47,11 @@ pub fn simctl_to_failure(e: DeviceControlError) -> ExpectationFailure {
             Cause::Host,
             Some("xcrun not found — install Xcode command-line tools".into()),
         ),
+        DeviceControlError::Refused(refused) => (
+            FailureCode::DriverError,
+            smix_target::registration::refusal_cause(refused),
+            None,
+        ),
         DeviceControlError::NonZeroExit { .. } => (
             FailureCode::DriverError,
             Cause::Unknown,

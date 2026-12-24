@@ -17,8 +17,9 @@
 
 use std::io;
 use std::net::{TcpListener, TcpStream};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::time::Duration;
 
 use crate::UsbmuxError;
 
@@ -55,6 +56,13 @@ pub trait ReadWrite: io::Read + io::Write + Send {
     ///
     /// Propagates the underlying shutdown failure.
     fn shutdown_write(&self) -> io::Result<()>;
+
+    /// End the connection both ways, so that a read waiting on it returns.
+    ///
+    /// # Errors
+    ///
+    /// Propagates the underlying shutdown failure.
+    fn shutdown_both(&self) -> io::Result<()>;
 }
 
 impl ReadWrite for std::os::unix::net::UnixStream {
@@ -64,6 +72,10 @@ impl ReadWrite for std::os::unix::net::UnixStream {
 
     fn shutdown_write(&self) -> io::Result<()> {
         self.shutdown(std::net::Shutdown::Write)
+    }
+
+    fn shutdown_both(&self) -> io::Result<()> {
+        self.shutdown(std::net::Shutdown::Both)
     }
 }
 
@@ -75,17 +87,84 @@ impl ReadWrite for TcpStream {
     fn shutdown_write(&self) -> io::Result<()> {
         self.shutdown(std::net::Shutdown::Write)
     }
+
+    fn shutdown_both(&self) -> io::Result<()> {
+        self.shutdown(std::net::Shutdown::Both)
+    }
 }
 
 /// The usbmux connector: one tunnel per call.
-struct UsbmuxConnector {
-    device_id: u32,
-    device_port: u16,
+pub struct UsbmuxConnector {
+    /// The daemon's number for the device.
+    pub device_id: u32,
+    /// The port on the device.
+    pub device_port: u16,
 }
 
 impl Connector for UsbmuxConnector {
     fn open(&self) -> Result<Box<dyn ReadWrite>, UsbmuxError> {
         Ok(Box::new(crate::connect(self.device_id, self.device_port)?))
+    }
+}
+
+/// Whether the device may still be reached, or why not. Asked before each
+/// connection to it, and again while one is open.
+pub type MayReach = dyn Fn() -> Result<(), String> + Send + Sync;
+
+/// What the connections of one forwarder share.
+#[derive(Default)]
+struct Carried {
+    open: Vec<(u64, TcpStream, Box<dyn ReadWrite>)>,
+    next: u64,
+    /// Why nothing goes to the device any more.
+    refused: Option<String>,
+}
+
+struct Gate {
+    may_reach: Arc<MayReach>,
+    carried: Mutex<Carried>,
+    changed: Condvar,
+}
+
+impl Gate {
+    fn carried(&self) -> MutexGuard<'_, Carried> {
+        self.carried
+            .lock()
+            .expect("nothing panics while it holds the connections")
+    }
+
+    /// Ask, and on a refusal cut every connection to the device.
+    fn asked(&self) -> bool {
+        let Err(why) = (self.may_reach)() else {
+            return self.carried().refused.is_none();
+        };
+        let mut carried = self.carried();
+        for (_, client, device) in carried.open.drain(..) {
+            let _ = device.shutdown_both();
+            let _ = client.shutdown(std::net::Shutdown::Both);
+        }
+        carried.refused.get_or_insert(why);
+        self.changed.notify_all();
+        false
+    }
+
+    /// Keep handles to a connection so that a refusal can cut it; `None`
+    /// once there was one.
+    fn enter(&self, client: TcpStream, device: Box<dyn ReadWrite>) -> Option<u64> {
+        let mut carried = self.carried();
+        if carried.refused.is_some() {
+            let _ = device.shutdown_both();
+            return None;
+        }
+        let id = carried.next;
+        carried.next += 1;
+        carried.open.push((id, client, device));
+        self.changed.notify_all();
+        Some(id)
+    }
+
+    fn leave(&self, id: u64) {
+        self.carried().open.retain(|(open, ..)| *open != id);
     }
 }
 
@@ -97,6 +176,7 @@ impl Connector for UsbmuxConnector {
 pub struct Forward {
     local_port: u16,
     stop: Arc<AtomicBool>,
+    gate: Arc<Gate>,
 }
 
 impl Forward {
@@ -115,6 +195,28 @@ impl Forward {
         // Unblock the accept loop by connecting to it once.
         let _ = TcpStream::connect(("127.0.0.1", self.local_port));
     }
+
+    /// Hold the forwarder until the device may not be reached any more, and
+    /// answer why. While a connection is open that is asked every `each`. By
+    /// the time this returns every connection is cut and the port refuses.
+    pub fn until_refused(&self, each: Duration) -> String {
+        let mut carried = self.gate.carried();
+        loop {
+            if let Some(why) = carried.refused.clone() {
+                drop(carried);
+                self.stop();
+                return why;
+            }
+            if carried.open.is_empty() {
+                carried = self.gate.changed.wait(carried).expect("see Gate::carried");
+                continue;
+            }
+            drop(carried);
+            std::thread::sleep(each);
+            self.gate.asked();
+            carried = self.gate.carried();
+        }
+    }
 }
 
 impl Drop for Forward {
@@ -123,7 +225,8 @@ impl Drop for Forward {
     }
 }
 
-/// Forward `127.0.0.1:local_port` to `device_port` on a device.
+/// Forward `127.0.0.1:local_port` to `device_port` on a device for as long as
+/// `may_reach` allows it; see [`Forward::until_refused`].
 ///
 /// `local_port` may be 0, in which case the kernel picks one and
 /// [`Forward::local_port`] reports it.
@@ -133,14 +236,17 @@ impl Drop for Forward {
 /// Binding failures only — a device that refuses the tunnel shows up per
 /// connection, not here, because the device is not contacted until
 /// somebody actually connects.
-pub fn forward(device_id: u32, device_port: u16, local_port: u16) -> io::Result<Forward> {
-    forward_with(
-        Arc::new(UsbmuxConnector {
-            device_id,
-            device_port,
-        }),
-        local_port,
-    )
+pub fn forward(
+    device_id: u32,
+    device_port: u16,
+    local_port: u16,
+    may_reach: Arc<MayReach>,
+) -> io::Result<Forward> {
+    let connector = Arc::new(UsbmuxConnector {
+        device_id,
+        device_port,
+    });
+    forward_with(connector, local_port, may_reach)
 }
 
 /// Forward using any connector. The seam the tests use.
@@ -148,31 +254,45 @@ pub fn forward(device_id: u32, device_port: u16, local_port: u16) -> io::Result<
 /// # Errors
 ///
 /// Binding failures.
-pub fn forward_with(connector: Arc<dyn Connector>, local_port: u16) -> io::Result<Forward> {
+pub fn forward_with(
+    connector: Arc<dyn Connector>,
+    local_port: u16,
+    may_reach: Arc<MayReach>,
+) -> io::Result<Forward> {
     let listener = TcpListener::bind(("127.0.0.1", local_port))?;
     let bound = listener.local_addr()?.port();
     let stop = Arc::new(AtomicBool::new(false));
+    let gate = Arc::new(Gate {
+        may_reach,
+        carried: Mutex::default(),
+        changed: Condvar::new(),
+    });
 
-    let stop_for_thread = Arc::clone(&stop);
+    let (stop_for_thread, gate_for_thread) = (Arc::clone(&stop), Arc::clone(&gate));
     std::thread::spawn(move || {
         for incoming in listener.incoming() {
             if stop_for_thread.load(Ordering::SeqCst) {
                 return;
             }
             let Ok(client) = incoming else { continue };
-            let connector = Arc::clone(&connector);
-            std::thread::spawn(move || pump(&client, connector.as_ref()));
+            let (connector, gate) = (Arc::clone(&connector), Arc::clone(&gate_for_thread));
+            std::thread::spawn(move || {
+                if gate.asked() {
+                    pump(&client, connector.as_ref(), &gate);
+                }
+            });
         }
     });
 
     Ok(Forward {
         local_port: bound,
         stop,
+        gate,
     })
 }
 
 /// Carry one connection's bytes both ways.
-fn pump(client: &TcpStream, connector: &dyn Connector) {
+fn pump(client: &TcpStream, connector: &dyn Connector, gate: &Gate) {
     let device = match connector.open() {
         Ok(d) => d,
         Err(_) => {
@@ -184,6 +304,19 @@ fn pump(client: &TcpStream, connector: &dyn Connector) {
             return;
         }
     };
+    let (Ok(device_cut), Ok(client_cut)) = (device.try_clone_box(), client.try_clone()) else {
+        let _ = client.shutdown(std::net::Shutdown::Both);
+        return;
+    };
+    let Some(id) = gate.enter(client_cut, device_cut) else {
+        let _ = client.shutdown(std::net::Shutdown::Both);
+        return;
+    };
+    carry(client, device);
+    gate.leave(id);
+}
+
+fn carry(client: &TcpStream, device: Box<dyn ReadWrite>) {
     let Ok(mut device_write) = device.try_clone_box() else {
         let _ = client.shutdown(std::net::Shutdown::Both);
         return;
@@ -213,256 +346,4 @@ fn pump(client: &TcpStream, connector: &dyn Connector) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::io::{Read, Write};
-    use std::sync::Mutex;
-
-    /// A local TCP server standing in for the device.
-    struct EchoDevice {
-        port: u16,
-        opens: Arc<Mutex<usize>>,
-    }
-
-    impl EchoDevice {
-        fn start(prefix: &'static str) -> Self {
-            let listener = TcpListener::bind(("127.0.0.1", 0)).expect("bind echo");
-            let port = listener.local_addr().unwrap().port();
-            std::thread::spawn(move || {
-                for s in listener.incoming() {
-                    let Ok(mut s) = s else { continue };
-                    std::thread::spawn(move || {
-                        let mut buf = [0u8; 1024];
-                        while let Ok(n) = s.read(&mut buf) {
-                            if n == 0 {
-                                return;
-                            }
-                            let mut out = prefix.as_bytes().to_vec();
-                            out.extend_from_slice(&buf[..n]);
-                            if s.write_all(&out).is_err() {
-                                return;
-                            }
-                        }
-                    });
-                }
-            });
-            Self {
-                port,
-                opens: Arc::new(Mutex::new(0)),
-            }
-        }
-
-        fn connector(&self) -> Arc<dyn Connector> {
-            Arc::new(EchoConnector {
-                port: self.port,
-                opens: Arc::clone(&self.opens),
-            })
-        }
-    }
-
-    struct EchoConnector {
-        port: u16,
-        opens: Arc<Mutex<usize>>,
-    }
-
-    impl Connector for EchoConnector {
-        fn open(&self) -> Result<Box<dyn ReadWrite>, UsbmuxError> {
-            *self.opens.lock().unwrap() += 1;
-            Ok(Box::new(
-                TcpStream::connect(("127.0.0.1", self.port)).map_err(UsbmuxError::Io)?,
-            ))
-        }
-    }
-
-    /// A connector that always refuses, like a device with nothing on
-    /// that port.
-    struct RefusingConnector;
-
-    impl Connector for RefusingConnector {
-        fn open(&self) -> Result<Box<dyn ReadWrite>, UsbmuxError> {
-            Err(UsbmuxError::Refused {
-                number: 3,
-                detail: "nothing is listening".into(),
-            })
-        }
-    }
-
-    fn round_trip(port: u16, msg: &[u8]) -> Vec<u8> {
-        let mut s = TcpStream::connect(("127.0.0.1", port)).expect("connect forwarder");
-        s.set_read_timeout(Some(std::time::Duration::from_secs(5)))
-            .unwrap();
-        s.write_all(msg).unwrap();
-        s.shutdown(std::net::Shutdown::Write).unwrap();
-        let mut out = Vec::new();
-        let _ = s.read_to_end(&mut out);
-        out
-    }
-
-    #[test]
-    fn the_reported_port_is_the_one_actually_bound() {
-        // Asking for 0 means the kernel chooses; a caller that assumed
-        // it got 0 would dial the wrong number.
-        let dev = EchoDevice::start("");
-        let f = forward_with(dev.connector(), 0).expect("forward");
-        assert_ne!(f.local_port(), 0);
-    }
-
-    #[test]
-    fn bytes_travel_both_ways() {
-        let dev = EchoDevice::start("echo:");
-        let f = forward_with(dev.connector(), 0).expect("forward");
-        let out = round_trip(f.local_port(), b"hello");
-        assert_eq!(out, b"echo:hello");
-    }
-
-    #[test]
-    fn two_connections_do_not_share_a_tunnel() {
-        // usbmux's Connect socket is a pipe to one port; sharing it would
-        // interleave two conversations into nonsense. Each connection
-        // must open its own.
-        let dev = EchoDevice::start("x:");
-        let opens = Arc::clone(&dev.opens);
-        let f = forward_with(dev.connector(), 0).expect("forward");
-        let a = round_trip(f.local_port(), b"one");
-        let b = round_trip(f.local_port(), b"two");
-        assert_eq!(a, b"x:one");
-        assert_eq!(b, b"x:two");
-        assert_eq!(*opens.lock().unwrap(), 2, "one tunnel per connection");
-    }
-
-    #[test]
-    fn a_refusing_device_closes_the_local_connection_rather_than_hanging() {
-        // A socket left open with nothing behind it reads as a timeout,
-        // and a timeout calls for a different response than a refusal.
-        let f = forward_with(Arc::new(RefusingConnector), 0).expect("forward");
-        let mut s = TcpStream::connect(("127.0.0.1", f.local_port())).expect("connect");
-        s.set_read_timeout(Some(std::time::Duration::from_secs(5)))
-            .unwrap();
-        let _ = s.write_all(b"anything");
-        let mut buf = Vec::new();
-        let n = s.read_to_end(&mut buf).unwrap_or(0);
-        assert_eq!(n, 0, "expected an immediate EOF, got {buf:?}");
-    }
-
-    /// A device-side server shaped like the runner's: it keeps every
-    /// connection open for the next request until it reads end of stream,
-    /// and counts the connections it still holds a descriptor for.
-    struct KeepAliveDevice {
-        port: u16,
-        accepted: Arc<Mutex<usize>>,
-        held: Arc<Mutex<usize>>,
-    }
-
-    impl KeepAliveDevice {
-        fn start() -> Self {
-            let listener = TcpListener::bind(("127.0.0.1", 0)).expect("bind device");
-            let port = listener.local_addr().unwrap().port();
-            let accepted = Arc::new(Mutex::new(0));
-            let held = Arc::new(Mutex::new(0));
-            let (a, h) = (Arc::clone(&accepted), Arc::clone(&held));
-            std::thread::spawn(move || {
-                for s in listener.incoming() {
-                    let Ok(s) = s else { continue };
-                    *a.lock().unwrap() += 1;
-                    *h.lock().unwrap() += 1;
-                    let h = Arc::clone(&h);
-                    std::thread::spawn(move || {
-                        serve_until_end_of_stream(s);
-                        *h.lock().unwrap() -= 1;
-                    });
-                }
-            });
-            Self {
-                port,
-                accepted,
-                held,
-            }
-        }
-    }
-
-    fn serve_until_end_of_stream(mut s: TcpStream) {
-        let mut buf = [0u8; 1024];
-        while let Ok(n) = s.read(&mut buf) {
-            if n == 0 {
-                return;
-            }
-            let reply = b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok";
-            if s.write_all(reply).is_err() {
-                return;
-            }
-        }
-    }
-
-    /// One request on a fresh connection, answer read, connection closed:
-    /// what the runner client does for every request.
-    fn one_request(port: u16) {
-        let mut s = TcpStream::connect(("127.0.0.1", port)).expect("connect forwarder");
-        s.set_read_timeout(Some(std::time::Duration::from_secs(5)))
-            .unwrap();
-        s.write_all(b"GET /health HTTP/1.1\r\nHost: runner\r\n\r\n")
-            .unwrap();
-        let mut got = Vec::new();
-        let mut buf = [0u8; 256];
-        while !got.ends_with(b"ok") {
-            let n = s.read(&mut buf).expect("read answer");
-            assert_ne!(n, 0, "the device closed before answering");
-            got.extend_from_slice(&buf[..n]);
-        }
-    }
-
-    #[test]
-    fn a_connection_the_host_closes_is_closed_on_the_device_too() {
-        // A server that keeps connections alive holds one descriptor per
-        // connection until it reads end of stream. When the host's close
-        // stopped at the forwarder, the phone's runner kept every
-        // connection it was ever sent and died on "Too many open files".
-        const REQUESTS: usize = 40;
-        let dev = KeepAliveDevice::start();
-        let connector: Arc<dyn Connector> = Arc::new(EchoConnector {
-            port: dev.port,
-            opens: Arc::new(Mutex::new(0)),
-        });
-        let f = forward_with(connector, 0).expect("forward");
-        for _ in 0..REQUESTS {
-            one_request(f.local_port());
-        }
-        let began = std::time::Instant::now();
-        while *dev.held.lock().unwrap() != 0 && began.elapsed() < std::time::Duration::from_secs(10)
-        {
-            std::thread::sleep(std::time::Duration::from_millis(20));
-        }
-        assert_eq!(
-            *dev.accepted.lock().unwrap(),
-            REQUESTS,
-            "connections the device accepted"
-        );
-        assert_eq!(
-            *dev.held.lock().unwrap(),
-            0,
-            "connections the device still holds open after the host closed all {REQUESTS}"
-        );
-    }
-
-    #[test]
-    fn stopping_closes_the_door() {
-        let dev = EchoDevice::start("");
-        let f = forward_with(dev.connector(), 0).expect("forward");
-        let port = f.local_port();
-        assert_eq!(round_trip(port, b"before"), b"before");
-        f.stop();
-        std::thread::sleep(std::time::Duration::from_millis(100));
-        // Either the connect fails or it yields nothing; both mean the
-        // forwarder is no longer serving.
-        let served = TcpStream::connect(("127.0.0.1", port))
-            .ok()
-            .and_then(|mut s| {
-                s.set_read_timeout(Some(std::time::Duration::from_millis(500)))
-                    .ok()?;
-                s.write_all(b"after").ok()?;
-                let mut buf = Vec::new();
-                let n = s.read_to_end(&mut buf).ok()?;
-                (n > 0).then_some(buf)
-            });
-        assert!(served.is_none(), "forwarder still served after stop");
-    }
-}
+mod tests;

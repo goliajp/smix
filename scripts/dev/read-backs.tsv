@@ -32,8 +32,8 @@ crates/smix-cli/src/cmd/host_read_back.rs	unread	by-design	-	-	Verified::unread(
 crates/smix-cli/src/cmd/host_read_back.rs	unread	R	-	-	Verified::unread(format!("the stamp in {at} could not be read: {e}")),	-	the stamp in {at} could not be read: {e}
 crates/smix-cli/src/cmd/host_read_back.rs	differs	D	host	ReadValue::of(other.as_str().into())	Some(other) => Verified::differs(	one-look	{at} holds the stamp {other:?}, which is not this smix's
 crates/smix-cli/src/cmd/host_read_back.rs	differs	D	host	ReadValue::flag(false)	None => Verified::differs(	one-look	{at} holds no stamp after the install
-crates/smix-cli/src/cmd/host_read_back.rs	unread	R	-	-	Verified::unread(format!(	-	whether the runner's package is still on {serial} could not be read: {e}
-crates/smix-cli/src/cmd/host_read_back.rs	differs	D	device	ReadValue::of(true.into())	Verified::differs(	one-look	the runner's package is still listed on {serial}
+crates/smix-cli/src/cmd/host_read_back.rs	unread	R	-	-	Verified::unread(format!(	-	whether the runner is still installed on {id} could not be read: {e}
+crates/smix-cli/src/cmd/host_read_back.rs	differs	D	device	ReadValue::of(true.into())	Verified::differs(	one-look	the runner is still installed on {id}
 crates/smix-cli/src/cmd/host_read_back.rs	unread	R	-	-	Verified::unread(format!(	-	the capsule's record could not be read before the change, so its runner's port was never asked: {e}
 crates/smix-cli/src/cmd/host_read_back.rs	unread	R	-	-	Verified::unread(format!("the capsule's record could not be read: {e}")),	-	the capsule's record could not be read: {e}
 crates/smix-cli/src/cmd/host_read_back.rs	differs	D	smix	ReadValue::of(record.is_some().into())	(true, None, _) => Verified::differs(	one-look	no capsule is recorded for the device
@@ -100,6 +100,8 @@ crates/smix-cli/src/lease_cmd/read_back.rs	differs	D	smix	ReadValue::of(cleanup.
 crates/smix-cli/src/lease_cmd/read_back.rs	unread	R	-	-	Verified::unread(format!("the ledgers could not be read afterwards: {e}")),	-	the ledgers could not be read afterwards: {e}
 crates/smix-cli/src/lease_cmd/read_back.rs	differs	D	smix	ReadValue::of(serde_json::json!(still))	Verified::differs(	one-look	{} of the {} ledger(s) deleted are still listed
 crates/smix-cli/src/lease_cmd/read_back.rs	differs	D	smix	ReadValue::of(ended.into())	Verified::differs(	one-look	{ended} runner row(s) whose process has ended are still in a ledger they were deleted from
+crates/smix-cli/src/lease_cmd/read_back/cleared.rs	unread	R	-	-	Verified::unread(format!("the ledger could not be read afterwards: {e}")),	-	the ledger could not be read afterwards: {e}
+crates/smix-cli/src/lease_cmd/read_back/cleared.rs	differs	D	smix	ReadValue::of(true.into())	Verified::differs(	one-look	the ledger is there again after it was cleared
 crates/smix-cli/src/lease_cmd/read_back/migration.rs	unread	R	-	-	Verified::unread(format!("{id}'s ledger could not be read afterwards: {e}")),	-	{id}'s ledger could not be read afterwards: {e}
 crates/smix-cli/src/lease_cmd/read_back/migration.rs	unread	R	-	-	Verified::unread(format!("the registry could not be read afterwards: {e}")),	-	the registry could not be read afterwards: {e}
 crates/smix-cli/src/lease_cmd/read_back/migration.rs	differs	D	smix	ReadValue::of(n.into())	n => Verified::differs(	one-look	{n} of the {} thing(s) moved are not in this machine's books
@@ -219,7 +221,7 @@ crates/smix-driver/src/typed_failure.rs	differs	D	code:AssertionFailed	from crat
 crates/smix-mcp/src/act_tools.rs	unread	by-design	-	-	None => ReadBack::unread(read_back::NO_TARGET),	-	A chain fell through to a point, without an element for a landing check.
 crates/smix-mcp/src/act_tools.rs	differs	carried	carried	from crates/smix-mcp/src/act_tools.rs::differed	read_back::differs_data(verb, &ReadBack::differs(e.cause, read, &*e.message))	-	from crates/smix-mcp/src/act_tools.rs::failure
 crates/smix-mcp/src/use_tools.rs	unread	R	-	-	&ReadBack::unread(read_back::NOTHING_BOUND),	-	Nothing was bound to release. A matched result may cover such no-op releases later.
-crates/smix-mcp/src/use_tools.rs	unread	by-design	-	-	&ReadBack::unread(read_back::RUNNER_LEFT),	-	The runner is left to whoever holds the scope, and nothing is asked of the device.
+crates/smix-mcp/src/use_tools.rs	unread	by-design	-	-	ReadBack::unread(read_back::RUNNER_LEFT),	-	The runner is left to whoever holds the scope, and nothing is asked of the device.
 crates/smix-mcp/src/gestures.rs	unread	by-design	-	-	tap_report::acted("smix_swipe", said, &ReadBack::unread(read_back::SWIPE))	-	A swipe names no target to read back.
 crates/smix-mcp/src/gestures.rs	unread	by-design	-	-	bounded::Pressed::Point => ReadBack::unread(read_back::NO_TARGET),	-	A point identifies no resolved element.
 crates/smix-mcp/src/gestures.rs	unread	by-design	-	-	bounded::Pressed::Element => ReadBack::unread(read_back::LONG_PRESS),	-	A missed press fails earlier. No app reaction is read back.

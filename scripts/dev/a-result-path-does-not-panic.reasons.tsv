@@ -21,7 +21,8 @@ crates/smix-cli/src/boot_lock.rs	keep_while_up	index	.map_err(|e| CliError::host
 crates/smix-cli/src/budget_cmd.rs	room_for	index	let rest: u64 = need[i..].iter().map(|c| c.weight()).sum();	i comes from need.iter().enumerate(), so need[i..] is in bounds
 crates/smix-cli/src/capsule/up.rs	start_capture	index	Ok(reply) => rollback_token = reply["rollbackToken"].as_str().map(str::to_owned),	a read of serde_json::Value by key or position returns Null for a missing key, element or object; it does not panic
 crates/smix-cli/src/cleanup_cmd/owner.rs	close_owned	index	let left: &[CleanupAction] = &plan[from..];	from is at or at + 1 inside plan.iter().enumerate(), so it never exceeds plan.len()
-crates/smix-cli/src/cmd/run/batch.rs	run_batch	index	super::not_run::answer(&flows[idx + 1..], flow_path, out_fmt, &mut junit_suites);	idx is the index of the flow being run in flows, so idx + 1 <= flows.len()
+crates/smix-cli/src/cmd/run/batch.rs	run_batch	index	let rest = &flows[idx + 1..];	idx is the index of the flow being run in flows, so idx + 1 <= flows.len()
+crates/smix-cli/src/cmd/run/batch.rs	run_batch	index	let rest = &flows[idx + 1..]; #2	idx is the index of the flow being run in flows, so idx + 1 <= flows.len()
 crates/smix-cli/src/cmd/run/fanout.rs	run_parallel	index	let devices = &all_devices[..sim_count];	run_parallel is called only when sim_count > 1, and effective_sim_count clamps it to all_devices.len()
 crates/smix-cli/src/cmd/run/fanout.rs	run_parallel	index	devices[i].clone(),	shard_flows returns sim_count buckets, and devices has sim_count elements
 crates/smix-cli/src/cmd/run/fanout.rs	run_parallel	index	idxs.iter().map(|&j| flow_strs[j].clone()).collect(),	shard_flows hands out indices below flow_strs.len()
@@ -38,7 +39,7 @@ crates/smix-cli/src/device_resolve.rs	resolution_json	expect	serde_json::to_valu
 crates/smix-cli/src/down/residue.rs	device_named_by	index	&line[at + 3..]	the offset comes from the end of an ASCII substring found in the same string, so it is in bounds and on a char boundary
 crates/smix-cli/src/down/residue.rs	device_named_by	index	&line[at + "simctl io ".len()..]	the offset comes from the end of an ASCII substring found in the same string, so it is in bounds and on a char boundary
 crates/smix-cli/src/down/residue.rs	leading_device_id	index	(end > 0).then(|| &rest[..end])	end is a find on rest or rest.len(), and the characters before it are ASCII
-crates/smix-cli/src/emulator_away/end.rs	below	index	let parent = found[at];	the loop runs while at < found.len()
+crates/smix-lease/src/holder/end.rs	below	index	let parent = found[at];	the loop runs while at < found.len()
 crates/smix-cli/src/federation/junit.rs	suites_of	index	let len = rest[start..]	the offset comes from find/position on the same string or slice, so it is in bounds and on a char boundary
 crates/smix-cli/src/federation/junit.rs	suites_of	index	suites.push(&rest[start..end]);	the offset comes from find/position on the same string or slice, so it is in bounds and on a char boundary
 crates/smix-cli/src/federation/junit.rs	suites_of	index	rest = &rest[end..];	the offset comes from find/position on the same string or slice, so it is in bounds and on a char boundary
@@ -190,6 +191,7 @@ crates/smix-capsule/src/signing.rs	subject_ou	index	let ou = rest[..end].trim();
 crates/smix-capsule/src/signing.rs	extract_first_team	index	let rest = &text[at..];	the offset comes from find/position on the same string or slice, so it is in bounds and on a char boundary
 crates/smix-capsule/src/signing.rs	extract_first_team	index	let close = rest[open..].find("</string>")?;	the offset comes from find/position on the same string or slice, so it is in bounds and on a char boundary
 crates/smix-capsule/src/signing.rs	extract_first_team	index	Some(rest[open..open + close].trim().to_string())	the offset comes from find/position on the same string or slice, so it is in bounds and on a char boundary
+crates/smix-cli/src/cmd/runner/by_kind.rs	supported	expect	let cell = runner_availability(command, kind).expect("each runner command has a row");	every caller names its command with a literal, and RUNNER_PLATFORMS has a row for each of them
 crates/smix-simctl/src/bplist.rs	parse	index	let trailer = &bytes[bytes.len() - 32..];	bytes.len() >= 40 is checked just above
 crates/smix-simctl/src/bplist.rs	parse	index	let offset_size = usize::from(trailer[6]);	trailer is the last 32 bytes
 crates/smix-simctl/src/bplist.rs	parse	index	let ref_size = usize::from(trailer[7]);	trailer is the last 32 bytes
@@ -357,3 +359,8 @@ crates/smix-cli/src/metro_config.rs	MetroLog::handed	expect	let text = serde_jso
 crates/smix-lease/src/holder.rs	redacted_args	index	.find(|after| w[*after..].starts_with([' ', '=']))	the end of what find found in the same string, so it is in bounds and on a char boundary
 crates/smix-lease/src/holder.rs	redacted_args	index	out.push(format!("{} …", &w[..after]));	the end of what find found in the same string, so it is in bounds and on a char boundary
 crates/smix-cli/src/settings_cmd/defaults.rs	taken	expect	.expect("the line goes to stderr, as eprintln! would");	the caller passes stderr, and a write to stderr that fails panics in eprintln! too, which this line took the place of
+crates/smix-lease/src/reach.rs	ask_before	expect	let mut asked = ASKED.lock().expect("nothing panics holding it");	the lock is held for one insert into a map, which runs no caller's code
+crates/smix-lease/src/reach.rs	allowed	expect	let asked = ASKED.lock().expect("nothing panics holding it");	the lock is held for one lookup and a clone of an Arc; the check itself runs after it is let go
+crates/smix-lease/src/reach.rs	behind	expect	let mut behind = BEHIND.lock().expect("nothing panics holding it");	the lock is held for one insert into a map, which runs no caller's code
+crates/smix-lease/src/reach.rs	may_ask	expect	let behind = BEHIND.lock().expect("nothing panics holding it");	the lock is held for one lookup and a clone of a String; the question is asked after it is let go
+crates/smix-sdk/src/device_control/runner_commands.rs	runner_availability	index	.map(|(_, row)| row[idx])	idx is a position in DeviceKind::ALL, and every RUNNER_PLATFORMS row has one entry per kind

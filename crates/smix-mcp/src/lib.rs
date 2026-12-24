@@ -27,8 +27,8 @@ pub mod timeout;
 
 pub use selector_params::{SelectorParams, chain_of, ocr_locales_of, ocr_text_of, point_of};
 pub use session::{
-    Bound, Released, Route, SessionState, Target, UNBOUND_HINT, app_for, diagnostic_refused,
-    in_nobody_s_scope, needs_the_session_of, release_route, resolve_use, session_state_report,
-    use_may_start, use_needs_a_bundle,
+    Bound, KeptOff, Released, Route, SessionState, Target, UNBOUND_HINT, app_for,
+    diagnostic_refused, in_nobody_s_scope, may_reach, needs_the_session_of, release_route,
+    resolve_use, session_state_report, use_may_start, use_needs_a_bundle,
 };
 pub use swipe::{direction_of, swipe_path, swipe_refused};

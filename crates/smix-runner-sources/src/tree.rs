@@ -63,11 +63,22 @@ impl RunnerPlatform {
         }
     }
 
-    fn stamp(self) -> String {
+    /// The stamp of the sources this build carries for it.
+    #[must_use]
+    pub fn stamp(self) -> String {
         match self {
             RunnerPlatform::Ios => version_stamp(),
             RunnerPlatform::Android => android_version_stamp(),
         }
+    }
+
+    /// The stamp of the tree in `dir`; `None` when it holds none.
+    ///
+    /// # Errors
+    ///
+    /// The stamp is there and could not be read.
+    pub fn installed_stamp(self, dir: &Path) -> Result<Option<String>, ExtractError> {
+        crate::extract::read_stamp(&dir.join(self.stamp_file()))
     }
 }
 

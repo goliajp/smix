@@ -254,6 +254,7 @@ LOCAL = {
     "the capitals field check passes only on the settled answer": "read-back-rewrites.test.py",
     "a device check that accepts an unverified answer says which kind": "read-back-outcomes.test.py",
     "the judge of an mcp session names a step that failed or was not answered": "mcp-session-judge.test.py",
+    "the judge of the runner verbs names a step that failed or was not answered": "runner-verbs-judge.test.py",
     "the judge of the state words can still go red": "android-state-description-judge.test.py",
     "the smoke chain keeps what each link answered": "smoke-chain-e2e.test.py",
     "the simulator-list wait goes on only after two quick answers in a row": "simctl-list-answers-in-time.selftest.sh",

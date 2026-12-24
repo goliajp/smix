@@ -199,6 +199,7 @@ fn lease(action: &LeaseAction) -> Vec<File<'_>> {
         | LeaseAction::Reconcile { .. }
         | LeaseAction::Claim { .. }
         | LeaseAction::Release { .. }
+        | LeaseAction::Clear { .. }
         | LeaseAction::Acquire { .. }
         | LeaseAction::Renew { .. }
         | LeaseAction::Scope { .. }

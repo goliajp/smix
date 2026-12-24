@@ -22,7 +22,7 @@
 #                 boot and the install (and the runner, which both need);
 #                 launch: the twenty launches, the one handed over, the arguments;
 #                 runner-cycle: `runner cycle` in place and with a new
-#                 process (iOS; Android has no runner cycle)
+#                 process (iOS)
 #   --android-only, --ios-only  drive one of the two devices; the other is
 #                 neither read nor booted, and the summary names what ran
 #   --no-reboots  leave out the six rounds of `sim boot` followed at once by

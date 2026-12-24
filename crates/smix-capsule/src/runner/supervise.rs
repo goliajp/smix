@@ -177,6 +177,9 @@ impl Supervisor {
 
 fn probe_health(port: u16) -> bool {
     use std::io::{Read, Write};
+    if smix_lease::reach::may_ask(port).is_err() {
+        return false;
+    }
     let addr = format!("127.0.0.1:{port}");
     let timeout = std::time::Duration::from_secs(3);
     let Ok(mut stream) = std::net::TcpStream::connect_timeout(

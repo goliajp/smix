@@ -26,6 +26,7 @@ use crate::runner::health_ok;
 mod forwards;
 pub use forwards::{ForwardReceipt, down_verdict, forward_receipt, settle_android_rows};
 mod apk;
+mod cycle;
 mod down;
 mod instrumentation;
 mod not_recorded;
@@ -35,6 +36,7 @@ mod unfinished;
 mod up;
 mod up_error;
 pub(crate) use apk::*;
+pub use cycle::cycle;
 pub use down::*;
 pub use instrumentation::EndedBecause;
 use instrumentation::*;
@@ -43,6 +45,7 @@ pub use step_error::{
     Abandoned, ApkError, BuildError, StartError, TakenBack, Unwritable, ViewBehind,
 };
 pub use up::*;
+use up_error::may_go_on;
 pub use up_error::{AndroidUpError, NoAppScreen, no_app_screen};
 
 /// The Kotlin runner's HTTP port, by convention.
@@ -75,6 +78,7 @@ pub(crate) fn get_body(port: u16, path: &str) -> Result<String, NoBody> {
     use std::io::{Read, Write};
     use std::net::TcpStream;
     use std::time::Duration;
+    smix_lease::reach::may_ask(port).map_err(|_| NoBody::NoAnswer)?;
     let mut s = TcpStream::connect_timeout(&([127, 0, 0, 1], port).into(), Duration::from_secs(2))
         .map_err(|_| NoBody::NoAnswer)?;
     // Longer than the runner's own SOCKET_READ_TIMEOUT, which is five

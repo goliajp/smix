@@ -122,6 +122,14 @@ async fn is_running(simctl: &smix_simctl::SimctlClient, t: &Target) -> Result<bo
                 })?;
             Ok(d.state != "Shutdown")
         }
+        // one that runs while adb does not list it is running
+        Target::Avd(name)
+            if smix_adb::process_of_avd(name)
+                .map_err(CliError::host)?
+                .is_some() =>
+        {
+            Ok(true)
+        }
         Target::Avd(name) => smix_adb::AdbClient::new()
             .avd_is_running(name)
             .map_err(|e| match e {

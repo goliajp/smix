@@ -44,6 +44,11 @@ pub fn up_with_options(
     port: u16,
     opts: &UpOptions,
 ) -> Result<(), AndroidUpError> {
+    smix_lease::reach::behind(port, serial);
+    bring_up(root, serial, port, opts).map_err(|why| why.or_refused(serial))
+}
+
+fn bring_up(root: &Path, serial: &str, port: u16, opts: &UpOptions) -> Result<(), AndroidUpError> {
     // An adb that cannot start would hold every step below until its own
     // time limit; say so once, before anything is installed or forwarded.
     smix_adb::adb_usable().map_err(AndroidUpError::Adb)?;
@@ -65,6 +70,7 @@ pub fn up_with_options(
     // now? `--force` cycles a runner of ours whose session stopped
     // working; it is not consent to take theirs.
     let leases = crate::runner::machine_leases().map_err(AndroidUpError::NoLedgers)?;
+    port_is_free_of_others(&leases, serial, port)?;
     crate::holder_gate::android_gate(&leases, serial, take_over, "up")
         .map_err(AndroidUpError::Held)?;
 
@@ -105,6 +111,7 @@ pub fn up_with_options(
     // tell", not "mismatch", and it keeps the old behaviour rather than
     // reinstalling on a runner this cannot judge.
     let ours = env!("CARGO_PKG_VERSION");
+    may_go_on(serial)?;
     let running = crate::runner::health_runner_version(port);
     let version_drifted = runner_is_not_ours(running.as_deref(), ours);
     if version_drifted {
@@ -113,6 +120,7 @@ pub fn up_with_options(
             running.as_deref().unwrap_or("?"),
         );
     }
+    let mut stopped = false;
     // health-decider: whether this port is already serving, and whether
     // what serves it is ours — deferred: whether the session behind it
     // still works is asked after it: of a runner already serving by
@@ -177,9 +185,15 @@ pub fn up_with_options(
             port,
             error,
         })?;
+        stopped = true;
     }
 
-    install_and_forward(serial, &apk, port)?;
+    install_and_forward(serial, &apk, port).map_err(|error| match error {
+        AndroidUpError::PortShared(said) if stopped => AndroidUpError::PortShared(format!(
+            "{said}. The runner that was on {serial} is stopped"
+        )),
+        error => error,
+    })?;
 
     unfinished::runner_or_nothing(root, serial, port, opts)
 }
@@ -223,6 +237,7 @@ fn judge_running_runner(
         }
         std::thread::sleep(std::time::Duration::from_secs(1));
         let look = asking.look();
+        may_go_on(serial)?;
         verdict = runner_view_is_current(port, foreground.as_deref().unwrap_or(""));
         if asking.passed_by(look) {
             break;
@@ -265,6 +280,26 @@ pub(super) fn answering_settled(
     }
 }
 
+/// adb moves a port that is forwarded for one device to another without a
+/// word, and the first one's runner is then out of reach.
+fn port_is_free_of_others(
+    leases: &smix_lease::store::LeaseDir,
+    serial: &str,
+    port: u16,
+) -> Result<(), AndroidUpError> {
+    let on = crate::runner_rows::any_live_on_port_except(leases, port, serial);
+    if let Some(other) = on.row() {
+        return Err(AndroidUpError::PortShared(
+            other.forward_refusal(port, serial),
+        ));
+    }
+    // one damaged file of an unrelated device does not stop every bring-up
+    for unread in &on.unread {
+        eprintln!("{}", unread.passed_by_up(port));
+    }
+    Ok(())
+}
+
 pub(super) fn install_and_forward(
     serial: &str,
     apk: &Path,
@@ -273,6 +308,13 @@ pub(super) fn install_and_forward(
     println!("[runner] android device: {serial}");
     smix_adb::packages::install_test_apk(serial, apk).map_err(AndroidUpError::Install)?;
 
+    // the install is long enough for another device's runner to come up there
+    let leases = crate::runner::machine_leases().map_err(AndroidUpError::NoLedgers)?;
+    if let Some(other) = crate::runner_rows::any_live_on_port_except(&leases, port, serial).row() {
+        return Err(AndroidUpError::PortShared(
+            other.forward_refusal(port, serial),
+        ));
+    }
     // Host:device port forward. Re-running is harmless; adb replaces.
     //
     // The two sides are not the same number. Inside the device the

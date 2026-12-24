@@ -73,6 +73,12 @@ fn cases() -> Vec<(&'static str, AndroidUpError, bool, Cause)> {
             Cause::Host,
         ),
         (
+            "PortShared",
+            E::PortShared("port 28080 is recorded for another".into()),
+            true,
+            Cause::Host,
+        ),
+        (
             "NoLedgerHome",
             E::Fenced(Refused::NoLedgerHome("no HOME".into())),
             true,
@@ -331,5 +337,5 @@ fn every_failed_android_bring_up_is_judged() {
         judged += 1;
     }
     assert_eq!(wrong, Vec::<String>::new(), "{}", wrong.join("\n"));
-    assert_eq!(judged, 62);
+    assert_eq!(judged, 63);
 }

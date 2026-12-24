@@ -1,4 +1,5 @@
 use super::*;
+use crate::phone_gate::PhoneGate;
 
 mod sources;
 use sources::*;
@@ -14,23 +15,34 @@ pub(super) async fn run_flow_inner(args: FlowArgs, outcome: &mut FlowOutcome) ->
         let s = Stopped::new(Cause::Flow, 2, format!("error: metro log allowlist: {e}"));
         return stopped_before_a_step(&args, &s, StoppedAt::ReadingTheFlow, outcome);
     }
-    let seen = match know_the_device(&args) {
-        Ok(seen) => seen,
+    let (seen, gate) = match know_the_device(&args) {
+        Ok((seen, gate)) => (seen, std::sync::Arc::new(gate)),
         Err((s, at)) => return stopped_before_a_step(&args, &s, at, outcome),
     };
     let (app, bundle_id) = match connect_runner(&args, seen, bundle_id).await {
         Ok(v) => v,
-        Err(s) => return stopped_before_a_step(&args, &s, StoppedAt::ReachingTheRunner, outcome),
+        Err(s) => {
+            let (s, at) = or_refused(&args, &gate, s, StoppedAt::ReachingTheRunner);
+            return stopped_before_a_step(&args, &s, at, outcome);
+        }
     };
-    let holder = match open_session(&args, app, &bundle_id).await {
+    let holder = match open_session(&args, app, &bundle_id, &gate).await {
         Ok(v) => v,
-        Err(s) => return stopped_before_a_step(&args, &s, StoppedAt::OpeningTheSession, outcome),
+        Err(s) => {
+            let (s, at) = or_refused(&args, &gate, s, StoppedAt::OpeningTheSession);
+            return stopped_before_a_step(&args, &s, at, outcome);
+        }
     };
+    if let Err(why) = gate.ask() {
+        let s = Stopped::unregistered(&why, left_on(&args, &[]));
+        return stopped_before_a_step(&args, &s, at(&why), outcome);
+    }
     let holds_animations = match prepare_device(&args, &holder, seen, &bundle_id).await {
         Ok(v) => v,
         Err((s, holds_animations)) => {
-            close_down(holder, holds_animations).await;
-            return stopped_before_a_step(&args, &s, StoppedAt::PreparingTheDevice, outcome);
+            outcome.unregistered = close_down(holder, holds_animations, &gate, &mut vec![]).await;
+            let (s, at) = or_refused(&args, &gate, s, StoppedAt::PreparingTheDevice);
+            return stopped_before_a_step(&args, &s, at, outcome);
         }
     };
     // The step lines are written by the runtime as each one starts.
@@ -63,6 +75,7 @@ pub(super) async fn run_flow_inner(args: FlowArgs, outcome: &mut FlowOutcome) ->
     if let Some(device) = args.udid.as_deref() {
         adapter = adapter.with_device_id(device);
     }
+    adapter = adapter.with_phone_gate(std::sync::Arc::clone(&gate));
     if let Some(dir) = args.debug_output.clone() {
         adapter = adapter.with_debug_output(dir);
     }
@@ -97,7 +110,7 @@ pub(super) async fn run_flow_inner(args: FlowArgs, outcome: &mut FlowOutcome) ->
     if any_source {
         adapter = adapter.with_metro_tail(tail.clone());
     }
-    let mut sources = start_sources(&args, &bundle_id, &tail).await;
+    let mut sources = start_sources(&args, &bundle_id, &tail, &gate).await;
     let metro_url = args.metro_log_url.as_deref();
     let from_stdin = metro_url.is_some_and(|url| url == "-" || url.starts_with("stdin://"));
     if from_stdin {
@@ -107,50 +120,8 @@ pub(super) async fn run_flow_inner(args: FlowArgs, outcome: &mut FlowOutcome) ->
         .filter(|_| !from_stdin)
         .and_then(|url| metro_source(url, tail.clone()));
 
-    // Race the flow
-    // execution against SIGINT / SIGTERM. On signal we abandon the
-    // in-flight flow (its next .await point drops out), run the
-    // session-close cascade below, and exit with the POSIX-conventional
-    // 130 (SIGINT) or 143 (SIGTERM). Without this handler, ctrl-C
-    // would drop the tokio runtime and orphan the runner-side session
-    // until its idle-close timer fired.
-    let mut interrupted_by: Option<&'static str> = None;
     let setup_ms = run_began.elapsed().as_millis() as u64;
-    let result = {
-        let flow_task = adapter.run(&flow);
-        tokio::pin!(flow_task);
-        let mut sigterm =
-            tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).ok();
-        let sigterm_fut = async {
-            if let Some(s) = sigterm.as_mut() {
-                s.recv().await;
-            } else {
-                std::future::pending::<Option<()>>().await;
-            }
-        };
-        tokio::pin!(sigterm_fut);
-        tokio::select! {
-            r = &mut flow_task => r,
-            _ = tokio::signal::ctrl_c() => {
-                interrupted_by = Some("SIGINT");
-                eprintln!("interrupted (SIGINT) — running session-close cascade");
-                Err(crate::RunError::Sdk(ExpectationFailure::new(FailureInit {
-                    code: Some(FailureCode::DriverError),
-                    message: "smix run interrupted by SIGINT".to_string(),
-                    ..FailureInit::caused_by(smix_sdk::Cause::Host)
-                })))
-            },
-            _ = &mut sigterm_fut => {
-                interrupted_by = Some("SIGTERM");
-                eprintln!("interrupted (SIGTERM) — running session-close cascade");
-                Err(crate::RunError::Sdk(ExpectationFailure::new(FailureInit {
-                    code: Some(FailureCode::DriverError),
-                    message: "smix run interrupted by SIGTERM".to_string(),
-                    ..FailureInit::caused_by(smix_sdk::Cause::Host)
-                })))
-            },
-        }
-    };
+    let (mut result, interrupted_by) = raced(&mut adapter, &flow, &gate).await;
     // Snapshot per-step trace records BEFORE dropping
     // the adapter, so a failed run still surfaces its partial trace
     // in run-summary.json.
@@ -161,10 +132,19 @@ pub(super) async fn run_flow_inner(args: FlowArgs, outcome: &mut FlowOutcome) ->
     };
     let last_step = adapter.stopped_in_step();
     let step_timings: Vec<crate::StepTiming> = adapter.step_timings().to_vec();
+    let mut left = Vec::new();
+    let settings = adapter.settings_changed();
+    if !settings.is_empty() {
+        left.push(format!("the settings it changed ({})", settings.join(", ")));
+    }
     let steps_ended = std::time::Instant::now();
     drop(adapter);
     stop_sources(sources).await;
-    close_down(holder, holds_animations).await;
+    outcome.unregistered = close_down(holder, holds_animations, &gate, &mut left).await;
+    if let Some(why) = &outcome.unregistered {
+        let said = format!("{why}\n{}", left_on(&args, &left));
+        result = Err(ended_by(why.cause(), said));
+    }
     let timing = crate::RunTiming {
         total_ms: run_began.elapsed().as_millis() as u64,
         setup_ms,
@@ -208,9 +188,88 @@ fn metro_source(
     }
 }
 
-async fn close_down(holder: AppHolder, holds_animations: bool) {
+/// Run the flow until it ends, a signal ends it, or its phone may not be
+/// reached any more; with the signal's name.
+///
+/// On a signal the in-flight flow is abandoned (its next .await point drops
+/// out), the caller closes the session, and the exit code is the
+/// POSIX-conventional 130 (SIGINT) or 143 (SIGTERM). Without this, ctrl-C
+/// would drop the tokio runtime and orphan the runner-side session until its
+/// idle-close timer fired.
+async fn raced(
+    adapter: &mut Adapter<'_, App>,
+    flow: &crate::Flow,
+    gate: &PhoneGate,
+) -> (Result<RunReport, RunError>, Option<&'static str>) {
+    let mut sigterm =
+        tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).ok();
+    let sigterm = async {
+        match sigterm.as_mut() {
+            Some(s) => s.recv().await,
+            None => std::future::pending().await,
+        }
+    };
+    let signal = tokio::select! {
+        ran = adapter.run(flow) => return (ran, None),
+        why = gate.refused() => return (Err(ended_by(why.cause(), why.to_string())), None),
+        _ = tokio::signal::ctrl_c() => "SIGINT",
+        _ = sigterm => "SIGTERM",
+    };
+    eprintln!("interrupted ({signal}) — running session-close cascade");
+    let said = format!("smix run interrupted by {signal}");
+    (Err(ended_by(smix_sdk::Cause::Host, said)), Some(signal))
+}
+
+/// The failure of a run something other than its steps ended.
+fn ended_by(cause: smix_sdk::Cause, message: String) -> RunError {
+    RunError::Sdk(ExpectationFailure::new(FailureInit {
+        code: Some(FailureCode::DriverError),
+        message,
+        ..FailureInit::caused_by(cause)
+    }))
+}
+
+/// `s` and where it stopped the run, or, when the phone may not be reached
+/// any more, that: the failure is then only how the refusal looked there.
+fn or_refused(
+    args: &FlowArgs,
+    gate: &PhoneGate,
+    s: Stopped,
+    stopped: StoppedAt,
+) -> (Stopped, StoppedAt) {
+    match gate.ask() {
+        Ok(()) => (s, stopped),
+        Err(why) => (Stopped::unregistered(&why, left_on(args, &[])), at(&why)),
+    }
+}
+
+/// What a run that stops reaching its phone leaves on it. No animations: a
+/// phone's are not turned off.
+fn left_on(args: &FlowArgs, more: &[String]) -> String {
+    let device = args.udid.as_deref().unwrap_or_default();
+    smix_target::registration::left_on(device, args.runner_port, more)
+}
+
+/// Put back what the run changed and close its session, unless its phone may
+/// not be reached any more: then nothing is sent, why is answered, and a
+/// recording it had under way is added to what is `left` there.
+async fn close_down(
+    holder: AppHolder,
+    holds_animations: bool,
+    gate: &PhoneGate,
+    left: &mut Vec<String>,
+) -> Option<smix_target::Unregistered> {
+    // never of a phone
     if holds_animations {
         crate::animations::put_back(holder.app()).await;
+    }
+    if let Err(why) = gate.ask() {
+        // asks before it sends anything, and only a recording can be refused
+        let stopped = holder.app().device().stop_recording().await;
+        if matches!(stopped, Err(smix_simctl::DeviceControlError::Refused(_))) {
+            left.push("the recording it had not finished".to_string());
+        }
+        return Some(why);
     }
 
     // Release the session (best-effort). Errors here are
@@ -232,6 +291,7 @@ async fn close_down(holder: AppHolder, holds_animations: bool) {
             ),
         }
     }
+    gate.refused_already()
 }
 
 fn exit_code_of(

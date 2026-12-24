@@ -27,12 +27,13 @@ mod frontmost;
 mod levels;
 mod reasons;
 mod rules;
+mod runner_commands;
 mod table;
 mod unanswered;
 mod verbs;
 pub use {
-    availability::*, commands::*, for_kind::*, frontmost::*, levels::*, rules::*, table::*,
-    verbs::*,
+    availability::*, commands::*, for_kind::*, frontmost::*, levels::*, rules::*,
+    runner_commands::*, table::*, verbs::*,
 };
 
 /// Sim/host control trait. The iOS impl wraps `xcrun simctl`; the

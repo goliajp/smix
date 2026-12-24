@@ -120,6 +120,22 @@ pub fn is_process_backed(r: &Resource) -> bool {
     }
 }
 
+/// The row is of one boot of the device and says nothing of a later one:
+/// that smix booted it, which emulator it is, a route it dials.
+#[must_use]
+pub fn ends_with_the_boot(r: &Resource) -> bool {
+    match r {
+        Resource::Booted { .. } | Resource::Emulator { .. } | Resource::ReversePort { .. } => true,
+        Resource::Runner { .. }
+        | Resource::AndroidRunner { .. }
+        | Resource::Recording { .. }
+        | Resource::Supervisor { .. }
+        | Resource::PortForward { .. }
+        | Resource::Claimed { .. }
+        | Resource::Environment { .. } => false,
+    }
+}
+
 /// The process a row names, where it names one.
 #[must_use]
 pub fn process_of(r: &Resource) -> Option<&ProcIdentity> {

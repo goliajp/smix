@@ -9,7 +9,7 @@ use smix_lease::procinfo::{self, ProcRow};
 pub struct EmulatorProcess {
     /// The qemu process.
     pub pid: u32,
-    /// The AVD it was started for (`-avd`).
+    /// The AVD it was started for (`-avd NAME`, or `@NAME`).
     pub avd: String,
     /// The console port it was given (`-port`), when it was given one.
     pub port: Option<String>,
@@ -34,9 +34,13 @@ pub fn emulator_process(pid: u32, args: &[String]) -> Option<EmulatorProcess> {
         return None;
     }
     let after = |flag: &str| args.windows(2).find(|w| w[0] == flag).map(|w| w[1].clone());
+    let at = || {
+        let named = args[1..].iter().find_map(|word| word.strip_prefix('@'));
+        named.map(str::to_owned)
+    };
     Some(EmulatorProcess {
         pid,
-        avd: after("-avd")?,
+        avd: after("-avd").or_else(at)?,
         port: after("-port"),
     })
 }
@@ -71,9 +75,252 @@ pub fn emulator_processes() -> Vec<EmulatorProcess> {
     emulators_of(&procinfo::list(), |pid| procinfo::args(pid).ok().flatten())
 }
 
+/// [`emulator_processes`], where a process table that could not be read is
+/// not a machine without emulators. Another user's process whose arguments
+/// the system keeps back is none of this user's emulators and is left out.
+///
+/// # Errors
+///
+/// The process table, or a process of this user that may be an emulator,
+/// was not read.
+pub fn emulator_processes_read() -> Result<Vec<EmulatorProcess>, String> {
+    table().map(|table| table.running)
+}
+
+fn table() -> Result<Table, String> {
+    read_from_table(
+        &procinfo::list(),
+        std::process::id(),
+        args_of_running,
+        procinfo::is_another_users,
+    )
+}
+
+/// The emulator whose process runs on `serial`'s port, asked of the process
+/// table: adb can stop listing an emulator that still runs, and lists none
+/// that hangs before its first answer.
+///
+/// An emulator started without `-port` names no serial. It is the one on
+/// this port when the port answers and no other such emulator runs.
+///
+/// # Errors
+///
+/// The process table was not read, or which of several emulators without
+/// `-port` holds the port cannot be told, or the port answers and the only
+/// process that may be its emulator is another user's.
+pub fn process_on(serial: &str) -> Result<Option<EmulatorProcess>, String> {
+    of_serial(table()?, serial, answers)
+}
+
+/// Whether an emulator process runs the AVD `name`, whatever adb lists.
+///
+/// # Errors
+///
+/// As [`emulator_processes_read`].
+pub fn process_of_avd(name: &str) -> Result<Option<EmulatorProcess>, String> {
+    let running = emulator_processes_read()?;
+    Ok(running.into_iter().find(|emulator| emulator.avd == name))
+}
+
+/// Something listens on the console port of `serial`.
+fn answers(serial: &str) -> bool {
+    let port = serial
+        .strip_prefix("emulator-")
+        .and_then(|port| port.parse::<u16>().ok());
+    port.is_some_and(|port| {
+        let at = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+        std::net::TcpStream::connect_timeout(&at, std::time::Duration::from_secs(1)).is_ok()
+    })
+}
+
+fn of_serial(
+    Table { running, hidden }: Table,
+    serial: &str,
+    answers: impl Fn(&str) -> bool,
+) -> Result<Option<EmulatorProcess>, String> {
+    if let Some(named) = running
+        .iter()
+        .find(|emulator| emulator.serial().as_deref() == Some(serial))
+    {
+        return Ok(Some(named.clone()));
+    }
+    let mut portless = running.into_iter().filter(|e| e.port.is_none());
+    let first = portless.next();
+    if (first.is_none() && hidden.is_none()) || !answers(serial) {
+        return Ok(None);
+    }
+    let Some(first) = first else {
+        return hidden.map_or(Ok(None), |pid| {
+            Err(format!(
+                "{serial}'s port answers, and pid {pid}, another user's, may be its emulator: \
+                 the system does not give its arguments"
+            ))
+        });
+    };
+    match portless.next() {
+        None => Ok(Some(first)),
+        Some(second) => Err(format!(
+            "{serial}'s port answers, and which emulator holds it cannot be told: pid {} \
+             (AVD `{}`) and pid {} (AVD `{}`) were both started without `-port`",
+            first.pid, first.avd, second.pid, second.avd
+        )),
+    }
+}
+
+/// The arguments of `pid`; `None` when it is gone, or has exited and is
+/// only waiting to be collected.
+fn args_of_running(pid: u32) -> Result<Option<Vec<String>>, procinfo::ProcUnreadable> {
+    match procinfo::facts(pid)? {
+        Some(found) if !found.state.starts_with('Z') => procinfo::args(pid),
+        Some(_) | None => Ok(None),
+    }
+}
+
+/// The system kept back the arguments of a process: what is given instead is
+/// its name alone, in the brackets `ps` shows it in.
+fn withheld(args: &[String]) -> bool {
+    matches!(args, [name] if name.starts_with(['(', '[']))
+}
+
+/// What the process table says of the emulators on this machine.
+#[derive(Debug, PartialEq, Eq)]
+struct Table {
+    running: Vec<EmulatorProcess>,
+    /// Another user's process that goes by an emulator's name and whose
+    /// arguments the system keeps back.
+    hidden: Option<u32>,
+}
+
+/// [`emulators_of`], where a table that did not answer is not an empty one:
+/// this process, `me`, is always in it.
+fn read_from_table(
+    rows: &[ProcRow],
+    me: u32,
+    args_of: impl Fn(u32) -> Result<Option<Vec<String>>, procinfo::ProcUnreadable>,
+    another_users: impl Fn(u32) -> bool,
+) -> Result<Table, String> {
+    if !rows.iter().any(|row| row.pid == me) {
+        return Err("the process table was not read".into());
+    }
+    let unread = std::cell::RefCell::new(None);
+    let hidden = std::cell::Cell::new(None);
+    let running = emulators_of(rows, |pid| {
+        let why = match args_of(pid) {
+            Ok(Some(args)) if withheld(&args) && another_users(pid) => {
+                hidden.set(Some(pid));
+                return None;
+            }
+            Ok(Some(args)) if withheld(&args) => "the system does not give them".to_string(),
+            Ok(args) => return args,
+            Err(e) => e.to_string(),
+        };
+        *unread.borrow_mut() = Some(format!(
+            "pid {pid} may be an emulator, and its arguments were not read: {why}"
+        ));
+        None
+    });
+    match unread.into_inner() {
+        Some(why) => Err(why),
+        None => Ok(Table {
+            running,
+            hidden: hidden.get(),
+        }),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn running(pid: u32, avd: &str, port: Option<&str>) -> EmulatorProcess {
+        EmulatorProcess {
+            pid,
+            avd: avd.into(),
+            port: port.map(str::to_owned),
+        }
+    }
+
+    #[test]
+    fn the_emulator_on_a_serial_is_the_one_that_names_its_port() {
+        let seen = |running, hidden| Table { running, hidden };
+        let two = || {
+            let both = vec![running(4, "tab", Some("6612")), running(5, "phone", None)];
+            seen(both, Some(9))
+        };
+        let on = |serial, open| of_serial(two(), serial, |_| open);
+        assert_eq!(
+            on("emulator-6612", false),
+            Ok(Some(running(4, "tab", Some("6612"))))
+        );
+        // one that names no port is on it only when the port answers
+        assert_eq!(on("emulator-6610", false), Ok(None));
+        assert_eq!(
+            on("emulator-6610", true),
+            Ok(Some(running(5, "phone", None)))
+        );
+        let several = vec![running(5, "phone", None), running(6, "tab", None)];
+        let several = seen(several, None);
+        let why = of_serial(several, "emulator-6610", |_| true).expect_err("either of two");
+        assert!(why.contains("pid 5") && why.contains("pid 6"), "{why}");
+        // another user's process matters only where the port answers
+        let theirs = |answers| of_serial(seen(Vec::new(), Some(9)), "emulator-6610", |_| answers);
+        assert_eq!(theirs(false), Ok(None));
+        assert!(theirs(true).is_err_and(|why| why.contains("pid 9")));
+    }
+
+    #[test]
+    fn a_table_that_did_not_answer_is_not_a_machine_without_emulators() {
+        let me = row(1, "smix");
+        let args = |_| Ok(Some(words(&row(40, PHONE))));
+        let table_of =
+            |rows: &[ProcRow],
+             args: &dyn Fn(u32) -> Result<Option<Vec<String>>, procinfo::ProcUnreadable>,
+             theirs| { read_from_table(rows, 1, args, |_| theirs) };
+        let none = || {
+            Ok(Table {
+                running: Vec::new(),
+                hidden: None,
+            })
+        };
+        assert!(table_of(&[], &args, false).is_err());
+        assert_eq!(table_of(std::slice::from_ref(&me), &args, false), none());
+        let both = [me, row(40, PHONE)];
+        let one = table_of(&both, &args, false).map(|table| table.running.len());
+        assert_eq!(one, Ok(1));
+        // it ended between the two reads
+        assert_eq!(table_of(&both, &|_| Ok(None), false), none());
+        let eio = |_| Err(procinfo::ProcUnreadable("EIO".into()));
+        let why = table_of(&both, &eio, false);
+        assert!(
+            why.as_ref()
+                .is_err_and(|e| e.contains("pid 40") && e.contains("EIO")),
+            "{why:?}"
+        );
+        // its name is all there is of it: this user's may be the emulator
+        // asked for, another user's is not
+        let named = |pid| match pid {
+            41 => Ok(Some(vec!["(qemu-system-aarch64)".to_string()])),
+            _ => args(pid),
+        };
+        let [me, ours] = both;
+        let beside = [me, ours, row(41, "(qemu-system-aarch64)")];
+        let why = table_of(&beside, &named, false);
+        assert!(why.as_ref().is_err_and(|e| e.contains("pid 41")), "{why:?}");
+        let table = table_of(&beside, &named, true).expect("read");
+        assert_eq!((table.running.len(), table.hidden), (1, Some(41)));
+    }
+
+    #[test]
+    fn an_emulator_started_with_an_at_sign_is_one() {
+        let started = row(
+            9,
+            "/sdk/emulator/qemu/qemu-system-aarch64 @phone -port 6584",
+        );
+        assert_eq!(
+            emulator_process(&started),
+            Some(running(9, "phone", Some("6584")))
+        );
+    }
 
     fn row(pid: u32, cmd: &str) -> ProcRow {
         child(pid, 1, cmd)

@@ -58,6 +58,7 @@ impl HttpRunnerClient {
     /// `GET /health`, once, read for who answers: no retry, and no part in
     /// the liveness or port-owner checks.
     pub async fn identity(&self) -> Result<RunnerIdentity, RunnerTransportError> {
+        self.may_reach()?;
         let endpoint = "/health";
         let url = format!("{}{endpoint}", self.base());
         let res = self

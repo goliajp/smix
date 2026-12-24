@@ -44,16 +44,17 @@ pub(crate) fn route(e: &RunnerTransportError) -> Option<&str> {
 }
 
 /// A runner call that failed, and whether asking again can end otherwise:
-/// a runner that has no such route has none the next time either.
+/// a runner that has no such route has none the next time either, and a
+/// request that was kept from being sent is kept again.
 pub(crate) enum Refused {
-    NoRoute(ExpectationFailure),
+    Lasting(ExpectationFailure),
     Otherwise(ExpectationFailure),
 }
 
 impl From<Refused> for ExpectationFailure {
     fn from(refused: Refused) -> Self {
         match refused {
-            Refused::NoRoute(failure) | Refused::Otherwise(failure) => failure,
+            Refused::Lasting(failure) | Refused::Otherwise(failure) => failure,
         }
     }
 }
@@ -186,10 +187,10 @@ impl crate::IosDriver {
 
     /// [`Self::failed`], kept apart by whether a poll may ask again.
     pub(crate) async fn refused(&self, e: RunnerTransportError) -> Refused {
-        let no_route = route(&e).is_some();
+        let lasting = route(&e).is_some() || matches!(e, RunnerTransportError::Preflight { .. });
         let failure = self.failed(e).await;
-        if no_route {
-            Refused::NoRoute(failure)
+        if lasting {
+            Refused::Lasting(failure)
         } else {
             Refused::Otherwise(failure)
         }

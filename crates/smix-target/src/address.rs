@@ -64,8 +64,9 @@ pub enum TargetError {
     /// so which port its runner is on is unknown.
     #[error(
         "which port the runner on {device} is on could not be read from its ledger \
-         ({ledger}): {source}. Check it with `smix status --device {device}` or `cat {ledger}`, or pass \
-         --runner-port"
+         ({ledger}): {}. Check it with `smix status --device {device}` or `cat {ledger}`, or pass \
+         --runner-port",
+        source.to_string().trim_end_matches('.')
     )]
     PortUnreadable {
         /// The device as named.
@@ -114,7 +115,7 @@ pub enum TargetError {
     /// An emulator alias, while adb gave no list to find its AVD in.
     #[error(
         "{alias} names an emulator, and whether and where it is running could not be read: \
-         {why}. Run the command again once `adb devices` answers"
+         {why}. Run the command again once that can be read"
     )]
     AdbUnanswered {
         /// The alias as given.
@@ -207,10 +208,21 @@ impl<S: Sources> Host<S> {
     /// the serial its AVD runs as now, since a serial is a port and the
     /// AVD may have taken another one.
     ///
+    /// A phone given back here is asked about again before anything more is
+    /// sent to it; see [`crate::Phone::guarded`].
+    ///
     /// # Errors
     ///
     /// [`TargetError`] naming what stopped it.
     pub fn address(&self, name: &str) -> Result<Addressed, TargetError> {
+        let addressed = self.addressed(name)?;
+        if addressed.kind.is_physical() {
+            let _phone = crate::Phone::of(&addressed.id).guarded();
+        }
+        Ok(addressed)
+    }
+
+    fn addressed(&self, name: &str) -> Result<Addressed, TargetError> {
         if registry::is_udid(name) {
             let udid = name.to_ascii_uppercase();
             let sim = self.registered(&udid);

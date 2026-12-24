@@ -86,6 +86,7 @@ impl crate::HttpRunnerClient {
         if self.reachable.load(Ordering::Acquire) {
             return Ok(());
         }
+        self.may_reach()?;
         let answered = self.client.get(self.url("/health", None)).send().await;
         let ok = matches!(&answered, Ok(res) if res.status().is_success());
         if answered.is_ok() {

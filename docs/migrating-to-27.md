@@ -117,8 +117,8 @@ brought up by an smix from before the workspace's store. 26 read that file
 in `capsule down`, stopped the runner on the port it named and shut the
 device down on its word, and left the file, so every later `capsule down`
 reported a capsule still up. 27 stops nothing on that file's word. The
-result names the file in `oldRecord`, and `after.active` is read from the
-store's record alone. If a runner still answers on the port the file
+result names the file in `oldRecord`, and `after.active` is read from this
+machine's record alone. If a runner still answers on the port the file
 names, the command exits 1 and says how to stop it:
 
 ```
@@ -128,8 +128,40 @@ smix runner down --runner-port <N> --include-unrecorded
 Delete the file once nothing it names is running; 27 neither writes nor
 deletes it.
 An old file that does not read stops `capsule down` before anything is
-asked or stopped, the capsule in the store included: exit 1, `cause:
+asked or stopped, a recorded capsule included: exit 1, `cause:
 host`, the file named. Move or delete it, then run `capsule down` again.
+
+### Capsule records are kept by the machine, not by the checkout
+
+`capsule up` wrote its record into the store of the checkout it ran in, so
+`capsule down` from another directory found no capsule. 27 keeps it in
+`capsules/<UDID>.json` under the machine directory
+(`~/.local/share/smix/`, or `SMIX_MACHINE_DIR`), and `capsule down` finds it
+from any directory. Nothing is written to the checkout's store.
+
+Take down every capsule that is up with the smix that brought it up, before you
+upgrade. A record 26 left in a checkout is read and never written, deleted or
+acted on. `capsule up` in that checkout refuses while it is there, exit 1,
+`cause: "host"`, and starts nothing. `capsule down` there, with no capsule of 27
+recorded for the simulator, names it and stops nothing, exit 0, with its path in
+`oldRecord`; with one recorded, it takes that one down and does not
+look at the store.
+
+A capsule now ends what it started and nothing else:
+
+- `capsule up` refuses while a runner that no capsule of 27 has is running on
+  the simulator, exit 1, `cause: "host"`. 26 took the runner over and ended it
+  with the capsule. After `runner up`, run `runner down` before `capsule up`.
+- `capsule down` refuses, exit 1, when the runner on the simulator is not the
+  one its capsule was brought up with.
+- `capsule down` leaves a simulator on that was on before `capsule up`, or that
+  was turned on again since. 26 shut it down when smix had booted it, `sim boot`
+  included.
+
+Do not use capsules of 26 and of 27 on one simulator. 26 does not read the
+records of 27: its `capsule up` comes up on a simulator where a capsule of 27
+is up, and its `capsule down` then stops the runner and shuts the simulator
+down.
 
 ### `capsule down --runner-port` is checked against the capsule's record
 
@@ -143,7 +175,7 @@ to another port does not refuse the command, so a shell that exports it
 for every command keeps working: the capsule's recorded port is worked
 on, the result carries `environmentRunnerPort` with the port that was not
 used, and stderr has one `note:` line naming both.
-With no capsule recorded for the device, in the store or in an old file,
+With no capsule recorded for the device, by 27 or in an old file,
 a typed port has nothing to be checked against: nothing on it is asked
 or stopped, the command exits 0, and a `note:` line on stderr says the
 port was not used.
@@ -615,13 +647,30 @@ message with 26's text compares its first line instead. The exit code is
 the same. On Android, the result's `runnerLeft` (new in 27) is
 `{ "device", "unread" }` when the ledger did not read after the failure.
 
+### `--platform` beside a device has to be the device's own
+
+`runner up`, `runner down`, `runner cycle` and `runner uninstall` went by
+`--platform` whatever `--device` was. Now one that is not the device's is
+refused with exit 2 before anything is done, for a registered device and for
+one whose identifier says what it is (`emulator-5554`, a simulator's UDID):
+
+```
+error: --platform android was given, and my-sim is an iOS Simulator. Leave --platform out: the device says which runner it has.
+```
+
+Take `--platform` out of the command. `runner cycle --platform android`
+without a device is exit 2 as well, where it was 1: an Android runner is
+reached through its device, so name it with `--device`.
+
 ### `runner up` refuses a port another device is recorded on
 
 In 26 `smix runner up` on iOS started on a port as long as nothing answered
 there. In 27 it exits 1, with `cause: "host"` and no runner built or started, when
 the ledgers record another device's runner or port forward on the port and that
 process is still running. Give the runner another port with `--runner-port`, or
-stop the other one first with the command the message names.
+stop the other one first with the command the message names. On an Android device
+26 moved the port to it from the other emulator, whose runner was then out of
+reach; 27 refuses that in the same way.
 
 The error of a port with two running runners recorded on it reads differently
 too: 26 said `the ledger has 2 running runners on one port`, 27 says
@@ -658,6 +707,28 @@ that cannot be read refuses, with `cause: "host"` and the registry file named,
 also when the device is given by a name that registry would hold. Simulators
 and emulators are not asked about. Nodes of `smix run --nodes` each need 27: an
 older smix on a node does not ask.
+
+### A phone's registration can be removed during a run
+
+26 asked whether a phone is registered when a command began. In 27 `smix run`,
+`runner forward`, `runner supervise` and `sim log --follow` ask while they run,
+the MCP server asks before each request, and every command asks before each
+`adb`, `devicectl` or `xcodebuild` it starts against a phone. If you `smix sim unregister` a
+phone meanwhile, nothing more is sent to it, also nothing to clean up: its
+runner stays, with whatever the run had changed. The first four end with a
+non-zero exit. So does any other command stopped before it had done what it was
+asked; one that had, and could only not read it back, says `not verified` and
+exits 0. Run
+`smix runner down --device <device>` before you remove a registration.
+
+### `smix run` refuses an iPhone that is not registered
+
+26 drove it when a runner answered on the port. 27 exits 1 before the first
+request, with the class `NOT_REGISTERED`. Register it once, if its owner agrees:
+
+```
+smix sim register <name> --device <UDID> --kind physical-ios
+```
 
 ### A change that could not be read back exits 0
 
@@ -950,6 +1021,18 @@ was not read.
   ignores the field; when it writes that ledger again the field is gone,
   and a later `sim shutdown` by 27 refuses as for any emulator without the
   record.
+- `smix sim shutdown --device emulator-<port>` in 26 said `was already shut
+  down`, dropped the boot record and exited 0 when adb did not list the
+  emulator, also while its process ran. In 27 it does as for an alias:
+  waits, ends the process smix started, or exits 1 with the pid and keeps
+  the record. `lease reconcile`, `cleanup` and `down` do the same, and `sim
+  boot --device emulator-<port>` starts no second emulator on the port.
+- An emulator on the port of one smix started, once that one has quit, is
+  not smix's: `sim shutdown` refuses it, exit 1, and `lease reconcile`,
+  `cleanup` and `down` leave it on. `smix lease clear --device
+  emulator-<port>` takes the old record away. An emulator 26 booted has only
+  its AVD on record, so one of the same AVD that was started by hand on that
+  port since is still taken for it.
 
 ### An `adb devices` that gives no list is not "no devices"
 
@@ -2340,8 +2423,9 @@ the error still gives the device, ledger path and recovery advice.
 returned `String`, and so does `BringUpAttempter::attempt`
 (`AttemptError`): an implementation of the trait changes its return type,
 and returns `Attempt::Up { runner }`, the `smix_lease::ProcIdentity` of the
-`xcodebuild` it started. `up_on_with` gives that process back, or `None` when
-it started none, where it returned `()`.
+`xcodebuild` it started. `up_on_with`, `up_on` and `bring_up::bring_up` give
+that process back, or `None` when they started none, where they returned `()`;
+`bring_up` gives `None` for an Android runner.
 `error.to_string()` gives the sentence the `String` held. A `match` on
 `AlreadyServing::Refuse { message }` adds `..` or reads the new `by`
 field. `BringUpError::Fenced` and `BringUpError::Runner` hold

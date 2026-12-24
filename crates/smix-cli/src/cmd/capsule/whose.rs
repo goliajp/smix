@@ -9,17 +9,15 @@ use crate::error::FailedStep;
 use smix_capsule::bring_up::BringUpError;
 use smix_error::Cause;
 
-/// The caller asked for a capsule on a kind of device that takes none.
-pub(crate) fn not_a_simulator(said: String) -> CliError {
-    CliError::said(Cause::Flow, said)
-}
-
 /// A capsule record of this machine could not be opened, read or written.
 pub(crate) fn record(e: &CapsuleStateError) -> CliError {
     let said = e.to_string();
     match e {
-        // the store under the workspace, or a file an earlier smix left there
-        CapsuleStateError::Open { .. }
+        // this machine's directory, the store under the workspace, or a file
+        // an earlier smix left there
+        CapsuleStateError::NoMachineDir(_)
+        | CapsuleStateError::File { .. }
+        | CapsuleStateError::Open { .. }
         | CapsuleStateError::Record { .. }
         | CapsuleStateError::ReadLegacy { .. }
         | CapsuleStateError::DecodeLegacy { .. } => CliError::host(said),
@@ -31,10 +29,18 @@ pub(crate) fn not_up(e: CapsuleUpError) -> CliError {
     let said = e.to_string();
     match e {
         // a window is on this machine's screen and a hard capsule was asked for
-        CapsuleUpError::Guard(_) | CapsuleUpError::SimulatorsUnread(_) => CliError::host(said),
+        // and a record an older smix left, or a runner somebody else brought up,
+        // is on this machine
+        CapsuleUpError::Guard(_)
+        | CapsuleUpError::SimulatorsUnread(_)
+        | CapsuleUpError::RunnerUnread(_)
+        | CapsuleUpError::RunnerNotACapsuleS { .. }
+        | CapsuleUpError::RecordedByAnOlderSmix { .. } => CliError::host(said),
         CapsuleUpError::Record(unwritten) => record(&unwritten),
         // what the command leaves is said after it; the failure decides
-        CapsuleUpError::Left { error, .. } => whose_ios::reworded(&not_up(*error), said),
+        CapsuleUpError::Left { error, .. } | CapsuleUpError::Overtaken { error, .. } => {
+            whose_ios::reworded(&not_up(*error), said)
+        }
         // the bring-up's own failure decides; a rollback that failed is
         // said after it
         CapsuleUpError::Runner { error, capture, .. } => {
@@ -77,7 +83,9 @@ fn step_cause(step: &Step) -> Cause {
     match step {
         // every failure of the iOS runner's teardown is a process, a
         // ledger or a port of this machine: nothing in it asks the device
-        Step::Runner(_) | Step::Ledger(_) | Step::ShutdownRefused(_) => Cause::Host,
+        Step::Runner(_) | Step::Ledger(_) | Step::BootUnread(_) | Step::ShutdownRefused(_) => {
+            Cause::Host
+        }
         Step::Capture(e) => capture_cause(e),
         Step::Shutdown(e) => crate::error::simctl_cause(e),
     }
@@ -167,6 +175,7 @@ mod tests {
                 Cause::Host,
             ),
             (one(Step::Ledger("not JSON".into())), Cause::Host),
+            (one(Step::BootUnread("no table".into())), Cause::Host),
             (
                 one(Step::Capture(CaptureError::Scheme("ftp://a".into()))),
                 Cause::Flow,
@@ -211,7 +220,7 @@ mod tests {
             assert_eq!(judged.to_string(), said);
             read += 1;
         }
-        assert_eq!(read, 13);
+        assert_eq!(read, 14);
         let both = steps(vec![Step::Runner("left".into()), status()]);
         assert_eq!(
             both.to_string(),
@@ -350,8 +359,9 @@ mod tests {
     fn a_record_that_does_not_open_is_the_host_s() {
         let root = tempfile::tempdir().expect("a directory");
         // a file where the store's directory would be
-        std::fs::write(root.path().join(".smix"), "a file").expect("write");
-        let unopened = crate::capsule::read_state(root.path(), "made-up").expect_err("no store");
+        std::fs::create_dir_all(root.path().join(".smix/kv")).expect("a store's place");
+        std::fs::create_dir(root.path().join(".smix/store.lock")).expect("no lock file");
+        let unopened = crate::capsule::store_record(root.path(), "made-up").expect_err("no store");
         assert!(
             matches!(unopened, CapsuleStateError::Open { .. }),
             "{unopened}"

@@ -322,3 +322,93 @@ async fn a_step_the_app_driver_has_no_way_to_carry_out_is_the_flows_failure() {
     );
     assert_eq!(failure.cause, smix_sdk::Cause::Flow, "{}", failure.message);
 }
+
+/// Ends the process with the test, also with one that fails.
+struct Ends(std::process::Child);
+
+impl Drop for Ends {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+/// The ledger names an emulator that has quit: the change is written down for
+/// the one that has its port now.
+#[tokio::test]
+async fn a_setting_is_recorded_for_the_emulator_that_is_there() {
+    use smix_lease::{Resource, store};
+    use std::os::unix::process::CommandExt;
+    let machine = isolated_ledger();
+    let leases = store::LeaseDir::at(machine.path().join("leases"));
+    let serial = "emulator-6572";
+    let row = Resource::Emulator {
+        avd: "one-that-quit".into(),
+        console_log: None,
+        proc: None,
+    };
+    store::record_boot(&leases, serial, true).expect("a boot of smix's");
+    store::add_resource(&leases, serial, row).expect("its emulator");
+
+    // the shell under the name of an emulator is one to the process table
+    let dir = tempfile::tempdir().expect("tempdir");
+    let stand_in = dir.path().join("qemu-system-stand-in");
+    std::fs::write(&stand_in, "while :; do sleep 1; done\n").expect("the stand-in");
+    let avd = format!("setting-there-{}", std::process::id());
+    let emulator = std::process::Command::new("/bin/sh")
+        .arg0(&stand_in)
+        .arg(&stand_in)
+        .args(["-avd", &avd, "-port", "6572"])
+        .spawn()
+        .expect("sh runs");
+    let _emulator = Ends(emulator);
+    // the ledger as it is when the setting is written
+    let then = dir.path().join("then");
+    let on_set = format!(
+        "cp -R '{}' '{}'; echo 1.15 > value",
+        machine.path().join("leases").display(),
+        then.display()
+    );
+    let entry = read_back_of_extra_large(serial, &on_set, "cat value").await;
+
+    assert_eq!(entry["verified"], true, "{entry}");
+    let lease = store::read(&store::LeaseDir::at(then), serial)
+        .expect("read")
+        .expect("a ledger");
+    let rows: Vec<&Resource> = lease.known_resources().collect();
+    assert!(
+        rows.iter()
+            .any(|r| matches!(r, Resource::Emulator { avd: of, .. } if *of == avd)),
+        "{rows:?}"
+    );
+    assert!(
+        !rows.iter().any(|r| matches!(r, Resource::Booted { .. })),
+        "{rows:?}"
+    );
+}
+
+/// A run puts back what it changed: to the value from before an earlier run
+/// that left the setting changed, and what else that one left stays recorded.
+#[tokio::test]
+async fn a_run_keeps_what_an_earlier_one_left_to_put_back() {
+    use smix_lease::environment::{EnvChange, record, recorded};
+    let machine = isolated_ledger();
+    let leases = smix_lease::store::LeaseDir::at(machine.path().join("leases"));
+    let serial = "emulator-6574";
+    let left = |setting: &str, before: &str| EnvChange {
+        setting: setting.into(),
+        before: before.into(),
+        app: None,
+    };
+    record(&leases, serial, left("appearance", "light")).expect("an earlier change");
+    read_back_of_extra_large(serial, "echo 1.15 > value", "cat value").await;
+    let kept = recorded(&leases, serial).expect("read");
+    assert_eq!(kept, [left("appearance", "light")]);
+
+    // the scale reads 1.3 when the run begins, and was 1.0 before the first
+    record(&leases, serial, left("textSize", "1.0")).expect("an earlier change");
+    let on_get = "[ -e later ] && cat value || { touch later; echo 1.3; }";
+    read_back_of_extra_large(serial, "echo 1.15 > value", on_get).await;
+    let kept = recorded(&leases, serial).expect("read");
+    assert_eq!(kept, [left("appearance", "light")]);
+}

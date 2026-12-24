@@ -6,6 +6,27 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Breaking
 
+- **A capsule ends what it started and nothing else.** `smix capsule
+  up` refuses, exit 1, while a runner that no capsule of this smix has is
+  running on the simulator, one from `smix runner up` included; it took that
+  runner over before. `smix capsule down` refuses when the runner there is not
+  its capsule's, and leaves a simulator on that was on before `capsule up`, or
+  that was turned on again since; it shut down one that smix had booted.
+  Both refusals say whose runner it is.
+- **`--platform` beside a device of the other platform is a usage error**
+  (exit 2) for `smix runner up`, `down`, `cycle` and `uninstall`. They went by
+  the option and looked for the wrong runner. Leave it out: the device says
+  which runner it has. `smix runner cycle --platform android` with no device
+  is exit 2 too; it was exit 1.
+- **`RefusalRule` has a value more, `AnotherCommandDoesIt`**
+  (`another-command-does-it`). A `match` over the rules needs an arm for it.
+- **`smix_capsule::budget::Running` has a field more, `serial_known`.** It is
+  false for an emulator whose command line names no port; its `id` is then
+  `avd:<name>`. Code that builds a `Running` sets it.
+- **`smix run` drives no iPhone that is not registered.** 26 drove one when a
+  runner answered on its port. The run ends with exit 1 and `NOT_REGISTERED`
+  before its first request. Register the phone once with `smix sim register
+  <name> --device <UDID> --kind physical-ios`, if its owner agrees.
 - **On Android a node that is not a text field carries its
   `stateDescription` as `value`, and a `text` selector matches it.** Neither
   reader of the tree carried it. `text: "On"` can now match a switch, and
@@ -452,7 +473,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `ProjectMissing`, and `BringUpAttempter::attempt` returns `AttemptError`
   (an implementation of the trait changes its signature). `Attempt::Up` has a
   field `runner: ProcIdentity`, the `xcodebuild` the attempt started;
-  `up_on_with` gives it back, and `None` when it started none.
+  `up_on_with`, `up_on` and `bring_up::bring_up` give it back, and `None` when
+  they started none (`bring_up` also for an Android runner).
   `AlreadyServing::Refuse` has a new field `by: ServedBy` (`Another`,
   `Unrecorded`, `ThisUnusable`). In `smix_capsule::bring_up`,
   `BringUpError::Fenced` holds `device_fence::Fence` (`Unread`,
@@ -775,7 +797,11 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `SIMCTL_UNANSWERED` is new: `simctl` had to say whether the device is a
   simulator and could not be asked (`StoppedAt::AskingSimctl`); the message
   names `simctl`, and the registry too when it could not be read either.
-  Both are exit 1 with `cause: host`. A simulator or an emulator is driven
+  Both are exit 1 with `cause: host`; `REGISTRY_UNREADABLE` is exit 3 when a
+  flow was under way. `NOT_REGISTERED` is new: the phone is not registered,
+  or was not any more (`StoppedAt::AskingForTheRegistration`,
+  `FlowOutcome::unregistered`); its `cause` is `flow`, and it is exit 1
+  before the first step and exit 3 once a flow was under way. A simulator or an emulator is driven
   whatever the registry says. Rust API: `smix_adapter_maestro::registered_device`
   returns `Registration` (`Registered(kind, opted_in)`, `NotRegistered`,
   `Unreadable { book, why }`) in place of an `Option` that read a registry
@@ -1362,6 +1388,27 @@ All notable changes to the `smix` workspace are documented here. The format foll
   block still skips them. In Rust, `ExpectationFailure::judges_the_screen`
   says this of one failure.
 
+- **The record of a capsule is kept by the machine**, in
+  `capsules/<UDID>.json` under the machine directory, not in the checkout's
+  store, so `smix capsule down` works from any directory. While a checkout
+  holds a capsule record an older smix wrote, `capsule up` there refuses, and
+  `capsule down` names it and stops nothing when this smix has no capsule there.
+- **A runner's command refuses a device in the platform table's words.**
+  `smix runner cycle` and `supervise` on Android, `runner uninstall` on iOS,
+  `runner forward` anywhere but on a physical iPhone or iPad, and `capsule up` and `down`
+  anywhere but on a simulator say `<device> cannot do this: …` and `Instead:
+  …`. `runner forward` on a simulator or an Android device named usbmux. The
+  exit code stays 1 and the cause `flow`.
+- **A device ledger that does not parse is no longer said to be yours to
+  delete.** The error told its reader to inspect the file and delete it. It
+  says now that every smix on the machine reads it, that the person at the
+  machine decides, and that `smix lease clear` sets it aside.
+- **`smix_use` lets the device it was driving go before it takes another.** 26
+  left the first device's runner up and its lease in this session's name. Now
+  the runner is stopped when this session drove it, the structured result says
+  under `released` whether it was read to be gone, and the switch is refused,
+  with the session still on the first device, when that one cannot be let go or
+  somebody holds the next.
 - **`smix_devices` lists more than simulators.** The answer is an array as
   before, and each row has five more keys, `kind`, `platform`, `alias`,
   `usable` and `why`: running Android emulators and every registered device
@@ -2170,6 +2217,32 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Added
 
+- **`smix runner cycle` works on Android**, on an emulator and on a registered
+  phone. The instrumentation is stopped and started again on the same port, and
+  the app it was brought up for comes to the front without being relaunched.
+  Nothing is started when it could not be stopped, and nothing is done while
+  another device's running runner is recorded on the port.
+- **`smix runner supervise` works on Android.** After three probes of the
+  runner's port in a row that fail it restarts the runner, and it ends when the
+  registration of the phone it watches is removed.
+- **`smix runner uninstall` works on a simulator.** It stops the runner recorded
+  there, removes its two apps and reads back that they are gone. On a physical
+  iPhone or iPad it is refused.
+- **`smix runner up --device emulator-5554` brings the Android runner up**
+  without `--platform android`, registered or not. An unregistered serial was
+  taken for a simulator.
+- **`smix runner install --platform android`** extracts the Android runner's
+  sources, for a machine that builds them with no network. It took the iOS
+  ones alone.
+- **The capability matrix has the runner's commands**, each on each kind of
+  device. In Rust: `smix_sdk::device_control::RUNNER_PLATFORMS` and
+  `runner_availability`.
+- **`smix lease clear --device <ID>` takes away a device's row that nothing
+  else settles**: of a phone that is gone, or of a device nobody registered.
+  It prints the row, sends the device nothing, and refuses while the holder
+  or a process the row names is alive, or while an emulator or simulator is on
+  that the row says a run changed. A ledger that does not parse is kept
+  under another name.
 - **`smix_session_state` says the bound device's `kind` and `platform`**
   beside its `udid` and `port`: `simulator` and `ios`, or `emulator` and
   `android`.
@@ -2183,7 +2256,12 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `SMIX_UDID` take one by its alias or serial. An iPhone or iPad is refused as
   before. A phone that is not registered is refused with whose decision that
   is before the command: an agent asks the phone's owner and does not register
-  it on its own.
+  it on its own. The registry is asked
+  again before every tool and before each request one sends the runner: once
+  the phone is unregistered, or while the registry cannot be read, a session
+  already bound to it is refused with nothing more sent, a tool that is
+  waiting ends so too, and `smix_release` only unbinds the phone and leaves
+  its runner.
 - **`smix_clear_app_data` empties an app's data and starts the app again.** On
   an iOS simulator the app's folders are read before it starts, and `verified`
   is true when nothing was in them. On a phone it is refused until the phone is
@@ -2631,6 +2709,68 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `SmixRunnerCore`, `AppRunningWaiter` takes the moment to stop looking (a
   `Date`) where it took a number of seconds; only a runner implements it.
 
+- **`smix runner up` on Android takes no port from another device.** adb gives
+  a host port to one device at a time, and a runner brought up on the port of
+  another emulator's running runner put that one out of reach without a word.
+  It is refused, exit 1, naming the device that has the port. A device ledger
+  that does not read is named, and the runner comes up. Rust API:
+  `AndroidUpError` gains `PortShared`.
+- **An Android emulator is called off only when its process is gone.** adb
+  can stop listing one that still runs, and 26 took that for off. `smix sim
+  shutdown --device emulator-<port>` said `was already shut down`, dropped the
+  boot record and exited 0; `lease reconcile`, `cleanup` and `down` cleared
+  the ledger. All of them, and a shutdown whose emulator left adb's list and
+  stayed, now wait up to 30 seconds for it to quit or return, then end the
+  process the ledger says smix started (same pid, same start time) or fail,
+  name the pid and keep the record. `sim boot` by serial starts no second
+  emulator on the port, `sim delete` does not delete the AVD of one that
+  runs, `lease prune` keeps its ledger, `status` shows it as running, no
+  departure is recorded, and `cleanup --orphans` keeps its settings row as
+  `not-answering` and reclaims one nobody holds. A boot that fails after 180
+  seconds ends the emulator it started also when that never reached adb. A
+  process table that could not be read is said, and no emulator is shut down,
+  started again, deleted or forgotten on the strength of it; `status` shows
+  such an emulator as off and says that it was not read. An emulator that took
+  the port of one smix started, once that one had quit, is left alone: `sim
+  shutdown` refuses and names `smix lease clear`, which takes the old record
+  away, and `sim boot` that finds it running does not call its boot smix's.
+  Settings recorded for the first are not put on the second when it is of
+  another AVD: what they were before is said and their row goes. The record of
+  changed settings outlives a boot by smix, which dropped it unsaid, so
+  `cleanup --orphans` still puts them back.
+  Rust API: `smix_capsule::emulator_process`, `smix_adb::process_on` and
+  `process_of_avd`, `smix_adb::shutdown::listed`, `smix_lease::holder::end`.
+- **`smix runner down --runner-port` ends no runner of a phone that was
+  unregistered.** The interrupt has the runner close its session on the
+  phone. The command exits 1 with `cause: flow` and leaves it running.
+- **A long session notices a newer iOS runner's `/keyboard-state`.** A driver
+  that once met a runner without the route never asked again, so after the
+  runner was replaced its keys still went out as if no hardware keyboard
+  could be set. It asks again after 30 seconds;
+  `with_keyboard_state_asked_again_after` on `IosDriver` and `BindingDriver`
+  gives another time.
+- **An Android emulator started by hand without `-port` counts in the device
+  budget.** It held its memory and was left out, so a boot could be let in
+  beside it that had no room. `smix sim budget` lists it as `avd:<name>` and
+  says that nothing tells who owns it.
+- **A command that is running reaches no phone whose registration was
+  removed.** `smix run`, `runner forward`, `runner supervise` and `sim log
+  --follow` asked the registry once, when they began. They now ask while they
+  run and end by name with a non-zero exit: a flow fails and is not retried,
+  the flows after it are not run, the forward closes its port and what runs
+  through it, the supervisor restarts nothing. Every other command that acts
+  on a phone asks before each `adb`, `devicectl` or `xcodebuild` it starts, so
+  `runner up` and `runner cycle` stop between two steps, and a build under way
+  is ended. Nothing more is sent to the phone, not even to clean up, and the
+  message says what is left there. A registry that cannot be read ends them
+  the same way.
+  Rust API: `smix_target::Phone`; `smix_lease::reach` holds what says whether
+  a device may be reached, for everything in the process that starts a tool
+  against it or asks its runner; `HttpRunnerClient::with_reach_check` asks before each request
+  and before it sends one again; `smix_usbmux::forward` and `forward_with`
+  take what says whether the device may be reached, and `ReadWrite` gained `shutdown_both`;
+  `SuperviseError` gained `Unregistered`; `AdbError`, `DeviceControlError`,
+  `AttemptError`, `CycleError` and `AndroidUpError` gained `Refused`.
 - **The help of `--ocr-locale` says what is read without it.** It said the
   recogniser works out the language itself. iOS reads the text as English, and
   Android reads Latin script whatever is named.
@@ -3458,7 +3598,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
   runs. Only an AVD with no emulator on the machine is told to start one.
   In Rust, `EmulatorAddress` gains the variant `NotAnswering`, and
   `smix_target::Sources` the methods `listed_emulators` and
-  `emulator_processes`.
+  `emulator_processes`, which is a `Result`: an unread process table is no
+  machine without emulators. `smix_adb::emulator_processes_read` says so too,
+  and `AdbError` gains `ProcessesUnread`.
 - Android: a device without a PIN, pattern or password is no longer said to
   be locked while it starts. Its user is `RUNNING_LOCKED` for a while on
   every boot, also after `sys.boot_completed` is 1, and `smix sim launch`,

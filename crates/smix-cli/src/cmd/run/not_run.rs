@@ -1,4 +1,5 @@
-//! Answering for the flows a `--fail-fast` run did not reach.
+//! Answering for the flows a run did not reach: `--fail-fast` stopped it, or
+//! its device may not be reached any more.
 
 use smix_adapter_maestro::OutputFormat;
 use std::path::{Path, PathBuf};
@@ -14,12 +15,21 @@ fn object(flow: &Path, stopped_at: &Path) -> serde_json::Map<String, serde_json:
     })
 }
 
+/// What stopped the run before the rest of its flows.
+#[derive(Clone, Copy)]
+pub(super) enum Because {
+    FailFast,
+    /// The device may not be reached any more, as the flow before says.
+    TheDevice,
+}
+
 /// Answer for each of `rest`, the flows after `stopped_at`: one line on
 /// stderr for all of them, and an object or a skipped suite for each in
 /// the format that has one.
 pub(super) fn answer(
     rest: &[PathBuf],
     stopped_at: &Path,
+    because: Because,
     format: OutputFormat,
     junit_suites: &mut Vec<String>,
 ) {
@@ -27,9 +37,13 @@ pub(super) fn answer(
         return;
     }
     eprintln!(
-        "smix run: {} flow{} not run, skipped and not failed: --fail-fast stopped the run at {}",
+        "smix run: {} flow{} not run, skipped and not failed: {} stopped the run at {}",
         rest.len(),
         if rest.len() == 1 { "" } else { "s" },
+        match because {
+            Because::FailFast => "--fail-fast",
+            Because::TheDevice => "a device that may not be reached any more",
+        },
         stopped_at.display()
     );
     for flow in rest {

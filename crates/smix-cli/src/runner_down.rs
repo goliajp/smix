@@ -122,7 +122,7 @@ fn one_runner_s_port(
     }
 }
 
-/// What this machine records for `device`: its iOS runner, else a port
+/// What this machine records for `device`: its runner, else a port
 /// forward a bring-up that failed left.
 pub(crate) fn recorded_port(device: &str) -> Result<Option<Recorded>, CliError> {
     let udid = crate::resolve_device(device)?;
@@ -136,6 +136,10 @@ pub(crate) fn recorded_port(device: &str) -> Result<Option<Recorded>, CliError> 
     .map_err(CliError::host)?;
     if let Some(st) = found {
         return Ok(Some(Recorded::Runner(st.port)));
+    }
+    let android = crate::cmd::host_read_back::runner::recorded_runner(&leases, &udid);
+    if let Some((port, _)) = android.map_err(CliError::host)? {
+        return Ok(Some(Recorded::Runner(port)));
     }
     let forward =
         smix_capsule::runner_rows::recorded_forward(&leases, &udid).map_err(CliError::host)?;
@@ -227,6 +231,7 @@ pub(crate) async fn run(
     take_over: bool,
     port: PortSaid,
 ) -> Result<(), CliError> {
+    crate::cmd::runner::by_kind::platform_agrees(platform, device.as_deref())?;
     let kind = device.as_deref().map(crate::device_kind_of);
     // a kind that is known always has a platform: the refusal is for none
     let platform =
@@ -288,9 +293,12 @@ pub(crate) async fn run(
         }
         // attempted and not finished: what is there now is still read
         Err(DownError::Failed(why)) => Err(forward.not_stopped(runner, why)),
-        // another run holds the device, whose it is did not read, or a
-        // process nothing recorded holds the port
-        Err(DownError::Refused { why, .. }) => Err(CliError::host(why)),
+        // another run holds the device, whose it is did not read, a process
+        // nothing recorded holds the port, or the phone may not be reached
+        Err(DownError::Refused { device, why }) => {
+            let cause = crate::cmd::runner::whose_ios::refused_whose(device.as_deref());
+            Err(CliError::said(cause, why))
+        }
     }
 }
 

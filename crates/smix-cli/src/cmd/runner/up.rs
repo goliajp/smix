@@ -14,6 +14,13 @@ use smix_error::Cause;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+/// How long an Android runner is given to answer.
+pub(super) fn android_timeout_secs() -> Result<u64, CliError> {
+    smix_capsule::runner::up_timeout_secs(smix_capsule::runner::ANDROID_UP_TIMEOUT_SECS)
+        // a variable the caller set to what is no number of seconds
+        .map_err(|not_a_number| CliError::said(Cause::Flow, not_a_number))
+}
+
 /// Refuse `runner up` flags that only the iOS path implements.
 ///
 /// The Android branch reads `--runner-port` and nothing else. It used to
@@ -22,9 +29,10 @@ use std::process::ExitCode;
 /// `App-Bundle-Id` header on each request, not at startup), so its help
 /// text — "Required: `runner up` refuses to start without one" — was
 /// false on this platform; `--runner-project` points at an .xcodeproj;
-/// and `--supervise` promises a sidecar that `runner supervise` has no
-/// Android path for at all, which is the worst of the three, because a
-/// user who asked for supervision and got none is told nothing.
+/// and `--supervise` promises a sidecar that an Android runner is not given
+/// (`runner supervise` watches one, in the foreground), which is the worst of
+/// the three, because a user who asked for supervision and got none is told
+/// nothing.
 ///
 /// Same species as the four defects fixed the same week — a parameter
 /// accepted and dropped — but one branch deep, where a scan for "clap
@@ -106,8 +114,8 @@ pub(crate) async fn up(
     force: bool,
     take_over: bool,
 ) -> Result<ExitCode, CliError> {
-    let platform =
-        crate::platform::runner_up_platform(platform, lookup_registered(&device).map(|s| s.kind));
+    super::by_kind::platform_agrees(platform, Some(&device))?;
+    let platform = crate::platform::runner_up_platform(platform, super::by_kind::known(&device));
     let row = lookup_registered(&device);
     // kept by the id of a registered device; an unregistered one has none
     let kept = row.as_ref().map_or(Ok(None), |row| {
@@ -144,7 +152,8 @@ pub(crate) async fn up(
         Err(Refused::Registered(why)) => return Err(CliError::said(Cause::Flow, why)),
     };
     if platform == RunPlatform::Android {
-        reject_ios_only_up_flags(runner_project.is_some(), supervise)
+        let project = super::by_kind::typed_project(runner_project.as_deref());
+        reject_ios_only_up_flags(project.is_some(), supervise)
             .map_err(|why| CliError::not_for_this_kind(Kind::RunnerUpIosFlag, why))?;
         let port = port_flag
             .or_else(|| lookup_registered(&device).and_then(|s| s.runner_port))
@@ -154,11 +163,7 @@ pub(crate) async fn up(
         // this installs an APK.
         let serial = resolve_android_serial(&device)?;
         let opts = smix_capsule::runner_android::UpOptions {
-            timeout_secs: smix_capsule::runner::up_timeout_secs(
-                smix_capsule::runner::ANDROID_UP_TIMEOUT_SECS,
-            )
-            // a variable the caller set to what is no number of seconds
-            .map_err(|not_a_number| CliError::said(Cause::Flow, not_a_number))?,
+            timeout_secs: android_timeout_secs()?,
             force,
             take_over,
             app: bundle,

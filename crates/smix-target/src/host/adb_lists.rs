@@ -64,7 +64,10 @@ impl<S: Sources> Host<S> {
             .here
             .get_or_init(|| empty_without_adb(self.src.listed_emulators()))
             .as_deref()?;
-        let processes = self.processes.get_or_init(|| self.src.emulator_processes());
+        let processes = self
+            .processes
+            .get_or_init(|| self.src.emulator_processes())
+            .as_deref()?;
         Ok((listed, processes))
     }
 }

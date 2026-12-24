@@ -122,6 +122,9 @@ impl<'a> Guard<'a> {
             (Some(Stopped::Lease(why)), Outcome::Failed(failed)) => {
                 Err(Stopped::Lease(format!("{failed}; {why}")))
             }
+            // the outcome says too what was done before the refusal
+            (Some(Stopped::Scope(..)), Outcome::Refused(said)) => Err(Stopped::Scope(said, None)),
+            (Some(Stopped::Lease(_)), Outcome::Refused(said)) => Err(Stopped::Lease(said)),
             (Some(stopped), _) => Err(stopped),
             (None, outcome) => {
                 if let CleanupAction::StopRunner { .. } = action

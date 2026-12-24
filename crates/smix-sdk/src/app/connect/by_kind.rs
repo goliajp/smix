@@ -14,7 +14,13 @@ impl App {
     #[must_use]
     pub fn lazy_for(kind: DeviceKind, id: &str, port: u16) -> Self {
         let client = |probe: OwnerProbe| {
-            HttpRunnerClient::new(port).with_port_owner_check(Some(id.to_string()), probe.checker())
+            let client = HttpRunnerClient::new(port)
+                .with_port_owner_check(Some(id.to_string()), probe.checker());
+            if kind.is_physical() {
+                client.with_reach_check(smix_target::Phone::of(id).guarded().check())
+            } else {
+                client
+            }
         };
         let driver: Box<dyn Driver> = match kind {
             DeviceKind::Simulator | DeviceKind::PhysicalIos => {

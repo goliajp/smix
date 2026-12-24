@@ -24,7 +24,9 @@ and `smix_use` says it "was not started by smix and nobody has claimed it",
 do not work around it — tell the person, who can stop it and boot it
 through smix, or take it on with `smix lease claim --device <device> --reason "<why>"`.
 
-To switch devices mid-session, call `smix_use` again. To stop, `smix_release`.
+To switch devices mid-session, call `smix_use` again: the device you were
+driving is let go first and its runner stopped, and if it cannot be let go the
+session stays on it. To stop, `smix_release`.
 
 ## Look before you act
 
@@ -113,8 +115,9 @@ SMIX_RUNNER_PORT=22091 smix tap "id:submit-button" --device emulator-5554
 smix runner down --platform android --device emulator-5554
 ```
 
-`--platform android` is not optional there and does not default: without it
-the runner comes up through Xcode, on a device that has none.
+From smix 27 the serial says which runner it is and `--platform android` can
+be left out. An older smix needs it: without it the runner comes up through
+Xcode, on a device that has none.
 
 Two things that look like device problems and are not:
 

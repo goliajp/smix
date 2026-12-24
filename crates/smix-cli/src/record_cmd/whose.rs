@@ -11,9 +11,10 @@ pub(crate) fn ledger_cause(e: &LeaseError) -> Cause {
     match e {
         // a ledger of this machine that cannot be read or written, or does
         // not parse, and a process table that does not answer
-        LeaseError::Io { .. } | LeaseError::Malformed { .. } | LeaseError::Unverifiable { .. } => {
-            Cause::Host
-        }
+        LeaseError::Io { .. }
+        | LeaseError::Malformed { .. }
+        | LeaseError::MalformedRecord { .. }
+        | LeaseError::Unverifiable { .. } => Cause::Host,
         // the device the caller named cannot be a ledger's name
         LeaseError::BadDeviceId { .. } => Cause::Flow,
     }

@@ -20,7 +20,7 @@ pub(crate) enum Runs {
 
 /// The kind the registry has `id` under; for a device nobody registered,
 /// the kind of the tool that names devices that way, when one does.
-fn kind_known(registry: &SimRegistry, id: &str) -> Option<DeviceKind> {
+pub(crate) fn kind_known(registry: &SimRegistry, id: &str) -> Option<DeviceKind> {
     if let Some(recorded) = registry.lookup(id) {
         return Some(recorded.kind);
     }
@@ -80,6 +80,9 @@ impl NotRead<'_> {
 pub(crate) enum IfRunning<'a, E> {
     Would(E),
     NotRead(NotRead<'a>),
+    /// adb does not list the emulator, and whether its process runs was not
+    /// read; the sentence.
+    Process(String),
 }
 
 impl<E: std::fmt::Display> std::fmt::Display for IfRunning<'_, E> {
@@ -87,6 +90,7 @@ impl<E: std::fmt::Display> std::fmt::Display for IfRunning<'_, E> {
         match self {
             IfRunning::Would(e) => write!(f, "{e}"),
             IfRunning::NotRead(e) => write!(f, "{e}"),
+            IfRunning::Process(e) => f.write_str(e),
         }
     }
 }
@@ -98,26 +102,66 @@ pub(crate) struct Running {
     registry: SimRegistry,
     simulators: OnceLock<Result<Vec<String>, ListUnread>>,
     emulators: Result<Vec<String>, ListUnread>,
+    /// Those adb lists as anything but ready: coming up, or not answering.
+    not_ready: Vec<String>,
+    /// The emulator process on a serial's port, whatever adb lists.
+    process_on: fn(&str) -> Result<Option<smix_adb::EmulatorProcess>, String>,
 }
 
 impl Running {
+    /// Nothing registered and nothing listed, with `process_on` for what the
+    /// process table says.
+    #[cfg(test)]
+    pub(crate) fn nothing_listed(
+        process_on: fn(&str) -> Result<Option<smix_adb::EmulatorProcess>, String>,
+    ) -> Self {
+        Running {
+            registry: SimRegistry::default(),
+            simulators: Ok(Vec::new()).into(),
+            emulators: Ok(Vec::new()),
+            not_ready: Vec::new(),
+            process_on,
+        }
+    }
+
     pub(crate) async fn listed() -> Self {
+        let mut not_ready = Vec::new();
         let emulators = smix_adb::AdbClient::new()
             .devices()
             .await
             .map(|devices| {
-                devices
-                    .into_iter()
-                    .filter(|d| d.state == "device")
-                    .map(|d| d.serial)
-                    .collect()
+                let (ready, others): (Vec<_>, Vec<_>) =
+                    devices.into_iter().partition(|d| d.state == "device");
+                not_ready = others.into_iter().map(|d| d.serial).collect();
+                ready.into_iter().map(|d| d.serial).collect()
             })
             .map_err(ListUnread::Emulators);
         Self {
             registry: crate::load_registry().registry,
             simulators: OnceLock::new(),
             emulators,
+            not_ready,
+            process_on: smix_adb::process_on,
         }
+    }
+
+    /// The process of the emulator on `serial`, which adb can stop listing
+    /// while it runs.
+    ///
+    /// # Errors
+    ///
+    /// Whether it runs was not read; the sentence, naming it.
+    pub(crate) fn process(
+        &self,
+        serial: &str,
+    ) -> Result<Option<smix_adb::EmulatorProcess>, String> {
+        (self.process_on)(serial)
+            .map_err(|why| format!("whether {serial} is running was not read: {why}"))
+    }
+
+    /// Whether adb lists `serial` and does not call it ready.
+    pub(crate) fn lists_as_not_ready(&self, serial: &str) -> bool {
+        self.not_ready.iter().any(|listed| listed == serial)
     }
 
     fn simulators(&self) -> &Result<Vec<String>, ListUnread> {
@@ -198,7 +242,15 @@ impl Running {
         id: &str,
         would: Result<Option<T>, E>,
     ) -> Result<Option<T>, IfRunning<'_, E>> {
-        let runs = |id| self.runs(id).map_err(IfRunning::NotRead);
+        let runs = |id: &str| {
+            let listed = self.runs(id).map_err(IfRunning::NotRead)?;
+            if listed || self.kind(id) != Some(DeviceKind::Emulator) {
+                return Ok(listed);
+            }
+            // adb can stop listing one that runs
+            let process = self.process(id).map_err(IfRunning::Process)?;
+            Ok(process.is_some())
+        };
         match would {
             Ok(None) => Ok(None),
             Ok(Some(held)) => Ok(runs(id)?.then_some(held)),

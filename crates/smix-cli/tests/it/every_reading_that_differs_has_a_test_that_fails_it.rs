@@ -22,7 +22,7 @@ fn ledger() -> Vec<Vec<String>> {
 
 /// Each file with `D` rows, the file holding its test, and the test.
 /// Rows of the MCP server are its own surface's and are left out here.
-const TESTED: [(&str, &str, &str); 35] = [
+const TESTED: [(&str, &str, &str); 36] = [
     (
         "crates/smix-cli/src/accessibility_cmd/app.rs",
         "crates/smix-cli/src/accessibility_cmd/app/tests.rs",
@@ -77,6 +77,11 @@ const TESTED: [(&str, &str, &str); 35] = [
         "crates/smix-cli/src/lease_cmd/read_back.rs",
         "crates/smix-cli/src/lease_cmd/read_back.rs",
         "a_claim_the_ledger_does_not_hold_fails",
+    ),
+    (
+        "crates/smix-cli/src/lease_cmd/read_back/cleared.rs",
+        "crates/smix-cli/src/lease_cmd/read_back/cleared.rs",
+        "a_ledger_still_there_fails_the_clear",
     ),
     (
         "crates/smix-cli/src/lease_cmd/read_back/migration.rs",
@@ -312,7 +317,7 @@ fn every_changing_command_reads_back_or_says_why_not() {
         let verb = rest.split('"').nth(1).expect("a verb");
         rows.push((name.trim().to_owned(), kind.to_owned(), verb.to_owned()));
     }
-    assert_eq!(rows.len(), 73, "{rows:#?}");
+    assert_eq!(rows.len(), 74, "{rows:#?}");
     let ledger_files: BTreeSet<String> = ledger().into_iter().map(|row| row[0].clone()).collect();
     let src = root.join("crates/smix-cli/src");
     let mut files = Vec::new();
@@ -370,7 +375,7 @@ fn every_changing_command_reads_back_or_says_why_not() {
         through_another, named,
         "verbs said to be read in another file"
     );
-    assert_eq!((unread, read), (17, 56));
+    assert_eq!((unread, read), (17, 57));
 }
 
 fn has_word(text: &str, word: &str) -> bool {

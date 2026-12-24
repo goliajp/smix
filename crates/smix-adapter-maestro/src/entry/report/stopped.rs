@@ -16,6 +16,16 @@ impl Stopped {
         Self { code, said, cause }
     }
 
+    /// A phone that may not be reached, with what is `left` on it.
+    pub(in crate::entry) fn unregistered(why: &smix_target::Unregistered, left: String) -> Self {
+        let left = if left.is_empty() {
+            left
+        } else {
+            format!("\n{left}")
+        };
+        Self::new(why.cause(), 1, format!("error: {why}{left}"))
+    }
+
     /// A flow that did not parse: the flow's when it is written wrong, the
     /// machine's when it, or a file it names, could not be read.
     pub(in crate::entry) fn parse(e: &crate::ParseError, said: String) -> Self {
@@ -67,6 +77,9 @@ pub enum StoppedAt {
     /// that simctl's list or its serial does not show to be a simulator or
     /// an emulator.
     ReadingTheRegistry,
+    /// Asking the registry whether the device, a phone, is registered: it
+    /// is not.
+    AskingForTheRegistration,
     /// Asking simctl whether a device the registry does not settle is a
     /// simulator, which simctl did not answer.
     AskingSimctl,

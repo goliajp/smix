@@ -156,6 +156,7 @@ pub(crate) async fn run(ask: Ask) -> Result<ExitCode, crate::CliError> {
         // a device nobody booted is still an answer: nobody answers for it
         rows.entry(id.clone()).or_default().id = id.clone();
     }
+    let processes_unread = emulators::on_by_process(&mut rows, smix_adb::process_on);
     let registry = crate::load_registry();
     let memory =
         crate::footprint::of_devices(rows.values().filter(|r| r.running).map(|r| r.id.as_str()));
@@ -187,6 +188,7 @@ pub(crate) async fn run(ask: Ask) -> Result<ExitCode, crate::CliError> {
     let named = only.as_deref().zip(only_kind);
     simulators::say_unread(&mut read.unreadable, simulators_unread, named);
     emulators::say_unread(&mut read.unreadable, emulators_unread, only_kind);
+    emulators::say_unread(&mut read.unreadable, processes_unread, only_kind);
     let (mut runners, unread) = runners::read(&read.leases, survey);
     read.unreadable.extend(unread);
     if let Some(id) = &only {

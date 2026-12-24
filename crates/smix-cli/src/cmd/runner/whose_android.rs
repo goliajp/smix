@@ -35,8 +35,12 @@ pub(crate) fn not_up(e: AndroidUpError, registered: bool) -> CliError {
     let said = e.to_string();
     let cause = match e {
         // adb does not start, or ran out of time; no place for ledgers;
-        // another run holds the device, or whose it is did not read
-        E::Adb(_) | E::ListNotRead { .. } | E::NoLedgers(_) | E::Held(_) => Cause::Host,
+        // another run holds the device, or whose it is did not read; another
+        // device's runner has the port on this machine
+        E::Adb(_) | E::ListNotRead { .. } | E::NoLedgers(_) | E::Held(_) | E::PortShared(_) => {
+            Cause::Host
+        }
+        E::Refused { refused, .. } => smix_target::registration::refusal_cause(&refused),
         // a registered device adb does not list as ready
         E::NotListed { .. } if registered => Cause::Device,
         // a serial nobody registered, which adb does not list either

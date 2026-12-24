@@ -1,5 +1,5 @@
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use crate::ios_driver::key_asks::{self, KeyAsks};
 use crate::ios_driver::keyboard_record::{KeyboardRecord, MachineRecord};
@@ -125,44 +125,64 @@ fn host(message: String) -> KeyFailure {
     KeyFailure::NotPressed(smix_error::Cause::Host, message)
 }
 
+/// How long a runner that answered that it has no `/keyboard-state` is
+/// taken at its word. The one on its port can be another a while later: a
+/// runner brought up again, or after smix was updated.
+pub const KEYBOARD_STATE_ASKED_AGAIN_AFTER: Duration = Duration::from_secs(30);
+
 /// Where keys go from one connection to a runner: the host's keyboard, the
 /// record of which simulators had one set on through smix, and what the
 /// runner said of its routes.
 pub(crate) struct KeyPath {
     pub(crate) host: Arc<dyn HostKeys>,
     pub(crate) record: Arc<dyn KeyboardRecord>,
-    /// Set once the runner answered that it has no `/keyboard-state`.
-    no_keyboard_state: AtomicBool,
+    /// When the runner last answered that it has no `/keyboard-state`.
+    absent_since: Mutex<Option<Instant>>,
+    pub(crate) ask_again_after: Duration,
 }
 
 impl KeyPath {
     pub(crate) fn new() -> Self {
-        Self::with(Arc::new(SimulatorKeys), Arc::new(MachineRecord))
+        Self::with(
+            Arc::new(SimulatorKeys),
+            Arc::new(MachineRecord),
+            KEYBOARD_STATE_ASKED_AGAIN_AFTER,
+        )
     }
 
-    pub(crate) fn with(host: Arc<dyn HostKeys>, record: Arc<dyn KeyboardRecord>) -> Self {
+    pub(crate) fn with(
+        host: Arc<dyn HostKeys>,
+        record: Arc<dyn KeyboardRecord>,
+        ask_again_after: Duration,
+    ) -> Self {
         Self {
             host,
             record,
-            no_keyboard_state: AtomicBool::new(false),
+            absent_since: Mutex::new(None),
+            ask_again_after,
         }
     }
 
-    /// The keyboard state, asked once of a runner that has no such route.
+    /// The keyboard state. A runner that has no such route is not asked
+    /// again until `ask_again_after` has passed.
     async fn state(
         &self,
         runner: &HttpRunnerClient,
         focus: Focus,
     ) -> Result<Option<KeyboardState>, RunnerTransportError> {
-        if self.no_keyboard_state.load(Ordering::Relaxed) {
+        let absent_since = *self.absent_since();
+        if absent_since.is_some_and(|at| at.elapsed() < self.ask_again_after) {
             return Ok(None);
         }
         let state = runner.keyboard_state(focus).await?;
-        if state.is_none() {
-            // which routes a runner serves does not change while it runs
-            self.no_keyboard_state.store(true, Ordering::Relaxed);
-        }
+        *self.absent_since() = state.is_none().then(Instant::now);
         Ok(state)
+    }
+
+    fn absent_since(&self) -> std::sync::MutexGuard<'_, Option<Instant>> {
+        self.absent_since
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Whether the runner is asked for its keyboard state before `asked`. A
@@ -287,6 +307,15 @@ impl IosDriver {
     #[must_use]
     pub fn with_keyboard_record(mut self, record: Arc<dyn KeyboardRecord>) -> Self {
         self.keys.record = record;
+        self
+    }
+
+    /// Ask a runner that answered that it has no `/keyboard-state` again
+    /// once `after` has passed, instead of
+    /// [`KEYBOARD_STATE_ASKED_AGAIN_AFTER`].
+    #[must_use]
+    pub fn with_keyboard_state_asked_again_after(mut self, after: Duration) -> Self {
+        self.keys.ask_again_after = after;
         self
     }
 

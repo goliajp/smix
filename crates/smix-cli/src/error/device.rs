@@ -71,7 +71,9 @@ pub(crate) fn adb_whose(e: &AdbError) -> Option<Cause> {
         | AdbError::BinaryNotFound
         | AdbError::NoSdk
         | AdbError::CannotStart(_)
+        | AdbError::ProcessesUnread(_)
         | AdbError::TimedOut { .. } => Some(Cause::Host),
+        AdbError::Refused(refused) => Some(smix_target::registration::refusal_cause(refused)),
         // adb answered and smix could not read the answer
         AdbError::Malformed { .. } => Some(Cause::Smix),
         // the emulator was told to quit and is still there
@@ -88,9 +90,10 @@ fn lease_cause(e: &LeaseError) -> Cause {
     match e {
         // a file of this machine's that cannot be read or written, or its
         // process table that did not answer
-        LeaseError::Io { .. } | LeaseError::Malformed { .. } | LeaseError::Unverifiable { .. } => {
-            Cause::Host
-        }
+        LeaseError::Io { .. }
+        | LeaseError::Malformed { .. }
+        | LeaseError::MalformedRecord { .. }
+        | LeaseError::Unverifiable { .. } => Cause::Host,
         // the device the caller named has an id no file can be named by
         LeaseError::BadDeviceId { .. } => Cause::Flow,
     }

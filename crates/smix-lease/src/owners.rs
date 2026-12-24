@@ -132,7 +132,7 @@ pub fn keep_only(leases: &LeaseDir, lease: &crate::Lease) -> Result<(), LeaseErr
 pub fn read(leases: &LeaseDir, device_id: &str) -> Result<Owners, LeaseError> {
     let p = path(leases, device_id)?;
     match std::fs::read(&p) {
-        Ok(bytes) => serde_json::from_slice(&bytes).map_err(|e| LeaseError::Malformed {
+        Ok(bytes) => serde_json::from_slice(&bytes).map_err(|e| LeaseError::MalformedRecord {
             path: p.display().to_string(),
             detail: e.to_string(),
         }),
@@ -161,7 +161,7 @@ fn write(leases: &LeaseDir, owners: &Owners) -> Result<(), LeaseError> {
     }
     let dir = dir_of(leases);
     std::fs::create_dir_all(&dir).map_err(io(&dir))?;
-    let json = serde_json::to_vec_pretty(owners).map_err(|e| LeaseError::Malformed {
+    let json = serde_json::to_vec_pretty(owners).map_err(|e| LeaseError::MalformedRecord {
         path: p.display().to_string(),
         detail: e.to_string(),
     })?;

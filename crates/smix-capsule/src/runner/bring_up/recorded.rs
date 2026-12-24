@@ -23,6 +23,16 @@ pub(super) fn record(
     let take_back = || take_back_runner_row(ledger, udid, &proc);
     match gives_way(ledger, port, udid, RowKind::Runner, child, take_back) {
         Some(why) => Err(AttemptError::PortRecordedForAnother(why)),
-        None => Ok(proc),
+        None => {
+            // at once: the runner answers only much later, and this process
+            // can be ended before it does
+            if let Err(why) = crate::capsule_runner::started(ledger, udid, &proc) {
+                eprintln!(
+                    "warning: whether the capsule recorded on {udid} is to name this runner was \
+                     not read, or it was not written: {why}"
+                );
+            }
+            Ok(proc)
+        }
     }
 }

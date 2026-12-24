@@ -15,6 +15,7 @@ use crate::standins::{
     self, CASE, RECORDS_AND_LISTS, Started, a_port_answering_now, bring_up_in, ended, executable,
 };
 
+mod by_health;
 mod holder;
 mod overtaken;
 
@@ -265,9 +266,13 @@ impl Machine {
         goes: Goes,
     ) -> (Result<(), SuperviseError>, BringUp, PathBuf) {
         let root = std::env::current_dir().expect("cwd");
-        let (runner, log) = attach(&self.leases, by, None).expect("a runner is recorded");
+        let (runner, watches) = attach(&self.leases, by, None).expect("a runner is recorded");
+        let Watches::Xcodebuild(log) = watches else {
+            panic!("an iOS runner is recorded");
+        };
         std::fs::write(&log, MARKER).expect("write the marker");
         let mut watched = Watched {
+            phone: None,
             leases: &self.leases,
             root: &root,
             runner_project: None,
@@ -277,7 +282,7 @@ impl Machine {
             },
             port: self.port,
             launcher: runner.proc,
-            log,
+            watches: Watches::Xcodebuild(log),
         };
         let mut bring_up = BringUp::that(goes);
         let mut state = Supervisor::default();
@@ -290,7 +295,10 @@ impl Machine {
                 .expect("it goes on with the runner it watches now");
             assert_eq!(state.recent_cycles.len(), 1);
         }
-        (ended, bring_up, watched.log)
+        let Watches::Xcodebuild(log) = watched.watches else {
+            panic!("it watches an iOS runner");
+        };
+        (ended, bring_up, log)
     }
 
     fn lookups(&self) -> [Lookup<'static>; 2] {

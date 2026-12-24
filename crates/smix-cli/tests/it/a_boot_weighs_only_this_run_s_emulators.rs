@@ -40,6 +40,19 @@ pub(super) fn another_run_s_emulators(host: &Host, prefix: &str) -> Others {
 /// Start a stand-in emulator for each AVD and port, and wait until the
 /// process table shows each one's command line.
 pub(super) fn emulators_in_the_process_table(host: &Host, wanted: &[(String, u16)]) -> Others {
+    let wanted: Vec<_> = wanted
+        .iter()
+        .map(|(avd, port)| (avd.clone(), Some(*port)))
+        .collect();
+    stand_ins(host, &wanted)
+}
+
+/// As a person starts one: its command line names the AVD and no port.
+fn an_emulator_without_a_port(host: &Host, avd: &str) -> Others {
+    stand_ins(host, &[(avd.to_string(), None)])
+}
+
+fn stand_ins(host: &Host, wanted: &[(String, Option<u16>)]) -> Others {
     // read by the shell, never executed itself: the shell under its name is
     // what makes the process an emulator's
     let stand_in = host.dir.path().join("qemu-system-stand-in");
@@ -48,13 +61,12 @@ pub(super) fn emulators_in_the_process_table(host: &Host, wanted: &[(String, u16
         wanted
             .iter()
             .map(|(avd, port)| {
-                Command::new("/bin/sh")
-                    .arg0(&stand_in)
-                    .arg(&stand_in)
-                    .args(["-avd", avd, "-port"])
-                    .arg(port.to_string())
-                    .spawn()
-                    .expect("sh runs")
+                let mut emulator = Command::new("/bin/sh");
+                emulator.arg0(&stand_in).arg(&stand_in).args(["-avd", avd]);
+                if let Some(port) = port {
+                    emulator.arg("-port").arg(port.to_string());
+                }
+                emulator.spawn().expect("sh runs")
             })
             .collect(),
     );
@@ -62,7 +74,10 @@ pub(super) fn emulators_in_the_process_table(host: &Host, wanted: &[(String, u16
     loop {
         let seen = smix_adb::emulator_processes()
             .iter()
-            .filter(|p| wanted.iter().any(|(avd, _)| *avd == p.avd) && p.serial().is_some())
+            .filter(|p| {
+                let port = p.port.as_ref().and_then(|port| port.parse().ok());
+                wanted.contains(&(p.avd.clone(), port))
+            })
             .count();
         if seen == wanted.len() {
             return others;
@@ -120,4 +135,43 @@ fn a_boot_is_not_refused_for_another_run_s_emulators() {
         "the emulator was never started, so the boot was weighed against another run's \
          emulators: {said}"
     );
+}
+
+/// An emulator holds its memory however it was started. The one whose AVD
+/// this home holds is weighed, the other is said to be left out.
+#[test]
+fn an_emulator_started_without_a_port_is_weighed() {
+    let host = Host::new("no-port");
+    let (ours, theirs) = (
+        format!("no-port-{}-ours", std::process::id()),
+        format!("no-port-{}-theirs", std::process::id()),
+    );
+    let avds = host.dir.path().join("avd");
+    std::fs::create_dir_all(&avds).expect("the temp dir is writable");
+    std::fs::write(avds.join(format!("{ours}.ini")), "").expect("the temp dir is writable");
+    let _ours = an_emulator_without_a_port(&host, &ours);
+    let _theirs = an_emulator_without_a_port(&host, &theirs);
+
+    let out = host.run(&["sim", "budget"]);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+    let printed = String::from_utf8_lossy(&out.stdout);
+    let id = format!("avd:{ours}");
+    let lines: Vec<&str> = printed.lines().filter(|l| l.contains(&id)).collect();
+    assert_eq!(lines.len(), 1, "{} lines name {id}: {printed}", lines.len());
+    let line = lines[0];
+    assert!(line.contains("no serial"), "{line}");
+    assert!(!line.contains("unreadable"), "{line}");
+    assert!(
+        line.contains("about ") && !line.contains("about 0 GiB"),
+        "{line}"
+    );
+
+    let left_out: Vec<&str> = printed.lines().filter(|l| l.contains(&theirs)).collect();
+    assert_eq!(left_out.len(), 1, "{printed}");
+    assert!(
+        left_out[0].starts_with("SMIX_DEVICE_BUDGET_AVD_HOME_ONLY=1: "),
+        "{}",
+        left_out[0]
+    );
+    assert!(!left_out[0].contains(&ours), "{}", left_out[0]);
 }

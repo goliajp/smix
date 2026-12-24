@@ -3,7 +3,9 @@
 
 use super::*;
 use crate::Registration;
+use crate::phone_gate::PhoneGate;
 use smix_simctl::registry::DeviceKind;
+use smix_target::{Phone, Unregistered};
 
 /// What the registry, and where it does not settle it simctl's list, say
 /// the flow's device is.
@@ -34,12 +36,29 @@ impl Seen {
 }
 
 /// What the flow's device is, once the registry has been read for it and the
-/// opt-in asked when it is a phone; `None` when no device was named.
-pub(super) fn know_the_device(args: &FlowArgs) -> Result<Option<Seen>, (Stopped, StoppedAt)> {
+/// opt-in asked when it is a phone, with what keeps the run off a phone that
+/// is not registered any more; `None` when no device was named.
+pub(super) fn know_the_device(
+    args: &FlowArgs,
+) -> Result<(Option<Seen>, PhoneGate), (Stopped, StoppedAt)> {
     let needs = needs_of(args);
     let seen = read_the_registry(args, !needs.is_empty())?;
+    let gate = PhoneGate::on(args.udid.as_deref().and_then(|udid| match seen? {
+        Seen::Unasked => Phone::known(udid),
+        seen => seen.is_phone().then(|| Phone::of(udid)),
+    }));
+    gate.ask()
+        .map_err(|why| (Stopped::unregistered(&why, String::new()), at(&why)))?;
     ask_for_the_opt_in(args, seen, &needs).map_err(|s| (s, StoppedAt::AskingForTheOptIn))?;
-    Ok(seen)
+    Ok((seen, gate))
+}
+
+/// Where a run is stopped by `why`, before its first step.
+pub(super) fn at(why: &Unregistered) -> StoppedAt {
+    match why {
+        Unregistered::Absent { .. } => StoppedAt::AskingForTheRegistration,
+        Unregistered::Unread { .. } => StoppedAt::ReadingTheRegistry,
+    }
 }
 
 /// The steps of the flow that need a phone's opt-in. Read on the thread

@@ -23,6 +23,7 @@ use super::runner_cycle_restarts_a_runner_that_cannot_soft_cycle::{
 use smix_lease::Resource;
 use smix_lease::store::LeaseDir;
 use smix_simctl::registry::DeviceKind;
+use std::os::unix::process::CommandExt;
 use std::process::Output;
 
 const APP: &str = "dev.fixture";
@@ -147,17 +148,44 @@ fn capsule_up_boots_the_simulator_starts_its_runner_and_records_the_capsule() {
         APP,
         "--no-capture",
     ];
+    // one whose process is not found is not guessed at
+    let b = bring_up("capsule-up-no-process", &line);
+    booted_and_started(&b);
+    let said = text(&b.out);
+    assert!(
+        said.contains(&format!("the process of {SIMULATOR} was not found")),
+        "{said}"
+    );
+    let file = super::a_runner_or_a_capsule_changed_is_read_back::capsule_file(&b.host);
+    let capsule = std::fs::read_to_string(&file).expect("a capsule recorded for the simulator");
+    assert!(capsule.contains("\"booted\": null"), "{capsule}");
+
+    // the process a simulator that is on runs under, as the table shows it
+    let mut simulator = std::process::Command::new("/bin/sh")
+        .arg0("launchd_sim")
+        .args(["-c", "while :; do sleep 0.1; done"])
+        .arg(format!("/made-up/Devices/{SIMULATOR}/data/bootstrap.plist"))
+        .spawn()
+        .expect("a stand-in simulator");
     let b = bring_up("capsule-up-started", &line);
+    simulator.kill().expect("end it");
+    simulator.wait().expect("it ends");
     booted_and_started(&b);
     let result = object(&b.out, "smix capsule up --json");
     assert_eq!(result["ok"], true, "{result}");
     assert_eq!(result["verb"], "capsule up", "{result}");
+    let file = super::a_runner_or_a_capsule_changed_is_read_back::capsule_file(&b.host);
+    let capsule = std::fs::read_to_string(&file).expect("a capsule recorded for the simulator");
+    let capsule: serde_json::Value = serde_json::from_str(&capsule).expect("a JSON record");
+    // nothing about the capsule goes into the checkout's store
     let store = smix_store::Store::open(&b.host.dir.path().join(".smix")).expect("the store");
-    let capsule: serde_json::Value = store
-        .capsules()
-        .get_json(SIMULATOR)
-        .expect("the store reads")
-        .expect("a capsule recorded for the simulator");
+    assert_eq!(
+        store.capsules().get(SIMULATOR).expect("the store reads"),
+        None
+    );
     assert_eq!(capsule["runner_port"], b.port, "{capsule}");
     assert_eq!(capsule["no_capture"], true, "{capsule}");
+    // the process it started and the boot it made, which `down` goes by
+    assert_eq!(capsule["runner"]["pid"], b.started[0], "{capsule}");
+    assert_eq!(capsule["booted"]["pid"], simulator.id(), "{capsule}");
 }

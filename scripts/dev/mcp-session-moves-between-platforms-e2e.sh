@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# What one MCP session leaves on the device it moves away from: smix_use on an
-# iOS simulator, smix_use on an Android emulator, smix_release, and after each
-# call whether each device's runner still answers and who holds its lease.
+# One MCP session that moves from an iOS simulator to an Android emulator:
+# smix_use on the first, smix_use on the second, smix_release. Once the session
+# is on the second device the first one's runner port refuses and its lease is
+# not the server's; once it is released the same is so of the second.
 #
-# A reading, not a verdict, which is why the name does not end in -e2e.sh: the
-# device layer of a release runs every scripts/dev/*-e2e.sh that e2e-lanes.py
-# does not leave out, and this has nothing to pass or fail. Exit 0 the readings were made, 2 they were not.
+# Exit 0 judged and passed, 1 judged and failed, 2 could not judge. A release
+# does not run it (NOT_IN_A_RELEASE in e2e-lanes.py): it needs both devices on
+# at once.
 #
 # Both devices are named, $SMIX_E2E_IOS and $SMIX_E2E_ANDROID, and are on with
 # the fixture app in them before this starts; it boots neither.
@@ -29,7 +30,7 @@ PKG=dev.smix.fixture
 WORK="$(mktemp -d)"
 
 log()  { printf '[mcp-moves] %s\n' "$*" >&2; }
-cannot_judge() { printf '[mcp-moves] not read: %s\n' "$*" >&2; exit 2; }
+cannot_judge() { printf '[mcp-moves] CANNOT JUDGE: %s\n' "$*" >&2; exit 2; }
 
 UDID="" SERIAL=""
 cleanup() {
@@ -59,5 +60,8 @@ SERIAL="$ANDROID"
 xcrun simctl get_app_container "$UDID" "$BUNDLE" >/dev/null 2>&1 || cannot_judge "$BUNDLE is not installed on $E2E_IOS"
 
 log "iOS $UDID on port $IOS_PORT, then Android $SERIAL on port $PORT"
-MCP_SESSION_READINGS=1 mcp_session moves 3 1500 "$SERIAL" "$PORT" "$PKG" "$WORK" \
-  "ios=$UDID" "ios_port=$IOS_PORT" "ios_bundle=$BUNDLE" || cannot_judge "see NOT READ above"
+rc=0
+mcp_session moves 3 1500 "$SERIAL" "$PORT" "$PKG" "$WORK" \
+  "ios=$UDID" "ios_port=$IOS_PORT" "ios_bundle=$BUNDLE" || rc=$?
+[ "$rc" = 0 ] || exit "$rc"
+echo "MCP-MOVES-E2E-PASS"

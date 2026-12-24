@@ -15,7 +15,12 @@ fn main() {
         eprintln!("no device with serial {serial}");
         std::process::exit(1);
     };
-    let forward = match smix_usbmux::forward(device.device_id, LOCKDOWND, 0) {
+    let forward = match smix_usbmux::forward(
+        device.device_id,
+        LOCKDOWND,
+        0,
+        std::sync::Arc::new(|| Ok(())),
+    ) {
         Ok(f) => f,
         Err(e) => {
             eprintln!("could not bind a local port: {e}");

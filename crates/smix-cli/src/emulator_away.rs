@@ -13,22 +13,19 @@
 use crate::CliError;
 use crate::device_resolve::not_answering;
 use crate::outcome::Verified;
+use smix_capsule::emulator_process::RETURN_WAIT;
 use smix_error::Cause;
-use smix_lease::holder::{self, Refusal};
-use smix_lease::{Lease, ProcIdentity, Resource};
+use smix_lease::ProcIdentity;
+use smix_lease::holder::end::{end, still_there};
 use smix_runner_wire::ReadValue;
 use smix_simctl::registry::{DeviceKind, EmulatorAddress, RegisteredSim, Unanswering};
 use std::time::Duration;
 
-mod end;
-use end::{end, still_there};
 mod refuse;
 use refuse::{refusal, to_end, wait_for_return};
 #[cfg(test)]
 mod after_the_wait_tests;
 
-/// How long an emulator that left adb is given to return.
-const RETURN_WAIT: Duration = Duration::from_secs(30);
 const POLL: Duration = Duration::from_secs(1);
 
 /// Whether what this machine shows is this AVD's own emulator: a row that
@@ -134,6 +131,69 @@ pub(crate) async fn returned_for_boot(
     }
 }
 
+/// For `sim boot`: whether an emulator that runs on `serial`'s port without
+/// adb is back once it was waited for; `room` is asked before `false` is
+/// said of one that quit in the wait, whose memory another boot can have
+/// taken. `false` too when none was there. One that stays is a failure that
+/// names it, never a reason to start another on its port.
+pub(crate) async fn returned_to_port(
+    device: &str,
+    serial: &str,
+    room: impl AsyncFnOnce() -> Result<(), CliError>,
+) -> Result<bool, CliError> {
+    use smix_capsule::emulator_process::{Settled, left_running, settle};
+    let ready = || {
+        let listed = smix_adb::ready_serials().map_err(|e| e.to_string())?;
+        Ok(listed.iter().any(|s| s == serial))
+    };
+    let mut waited = false;
+    let waits = |process: &smix_adb::EmulatorProcess| {
+        waited = true;
+        eprintln!(
+            "{}",
+            waiting_for(
+                &process.avd,
+                &Unanswering::Unlisted {
+                    pid: process.pid,
+                    serial: Some(serial.to_string()),
+                }
+            )
+        );
+    };
+    match settle(serial, RETURN_WAIT, ready, waits) {
+        Ok(Settled::Gone) => gone_from_the_port(waited, room).await.map(|()| false),
+        Ok(Settled::Listed) => Ok(true),
+        Ok(Settled::Runs(process)) => {
+            let why = format!(
+                "smix did not start a second emulator on that port. `smix sim shutdown --device \
+                 {device}` ends one smix started that stays this way."
+            );
+            // the emulator is here and does not answer adb
+            Err(CliError::said(
+                Cause::Device,
+                left_running(serial, &process, &why),
+            ))
+        }
+        Err(why) => Err(CliError::host(format!(
+            "whether an emulator already runs on {serial}'s port was not read: {why}"
+        ))),
+    }
+}
+
+/// An emulator may start on a port whose own has gone: there is `room`
+/// for it, asked again when this command `waited` since it last asked.
+async fn gone_from_the_port(
+    waited: bool,
+    room: impl AsyncFnOnce() -> Result<(), CliError>,
+) -> Result<(), CliError> {
+    if !waited {
+        return Ok(());
+    }
+    // this command's own look was taken before the wait
+    crate::host::forget();
+    room().await
+}
+
 /// An emulator ended by its process.
 pub(crate) struct Ended {
     /// The serial its ledger is kept under.
@@ -187,52 +247,8 @@ pub(crate) async fn shutdown(device: &str) -> Result<Option<Ended>, CliError> {
     }))
 }
 
-/// The process the ledger says smix started as this AVD's emulator.
-fn started_by_smix<'a>(lease: &'a Lease, avd: &str) -> Option<&'a ProcIdentity> {
-    let booted = lease
-        .known_resources()
-        .any(|r| matches!(r, Resource::Booted { by_us: true }));
-    let started = lease.known_resources().find_map(|r| {
-        if let Resource::Emulator {
-            avd: of,
-            proc: Some(started),
-            ..
-        } = r
-            && of == avd
-        {
-            Some(started)
-        } else {
-            None
-        }
-    });
-    started.filter(|_| booted)
-}
-
-/// Whether the live process `pid`, whose command line names the AVD, is
-/// the one recorded: the same pid, and the start time the ledger kept.
-fn is_the_recorded(pid: u32, recorded: &ProcIdentity, live: smix_lease::HolderProbe) -> bool {
-    recorded.pid == pid && live.pid_exists && live.identity_matches
-}
-
-/// Why the emulator on `serial` may not be ended now: the check every
-/// action that ends somebody's run goes through.
-fn holder_allows(
-    serial: &str,
-    read: Result<Option<ProcIdentity>, holder::HolderUnreadable>,
-) -> Result<(), String> {
-    match holder::may_end(read, false) {
-        Ok(()) => Ok(()),
-        Err(Refusal::Foreign(by)) => Err(format!(
-            "{serial} is held by pid {} (`{}`), which is still alive, so nothing was ended. \
-             `smix lease status --device {serial}` says what it has open.",
-            by.pid, by.cmd
-        )),
-        Err(Refusal::Unreadable(u)) => Err(u.refusal("sim shutdown")),
-    }
-}
-
 /// Read that the process is gone and adb does not list the serial.
-async fn read_gone(proc: &ProcIdentity, serial: &str) -> Verified {
+pub(crate) async fn read_gone(proc: &ProcIdentity, serial: &str) -> Verified {
     let process = still_there(proc);
     let listed = smix_adb::AdbClient::new().serial_is_listed(serial).await;
     gone(proc.pid, serial, process, listed)
@@ -318,91 +334,12 @@ mod tests {
         );
     }
 
-    fn somebody(pid: u32) -> ProcIdentity {
-        ProcIdentity {
-            pid,
-            started_at: "Thu Jan  1 00:00:00 2026".into(),
-            cmd: "smix run flow.yaml".into(),
-        }
-    }
-
-    #[test]
-    fn a_holder_that_is_alive_or_was_not_read_stops_the_ending() {
-        assert_eq!(holder_allows("emulator-6556", Ok(None)), Ok(()));
-        let held = holder_allows("emulator-6556", Ok(Some(somebody(4242)))).expect_err("held");
-        assert!(
-            held.contains("emulator-6556 is held by pid 4242 (`smix run flow.yaml`)")
-                && held.contains("nothing was ended"),
-            "{held}"
-        );
-        let unread = holder_allows(
-            "emulator-6556",
-            Err(holder::HolderUnreadable {
-                device: "emulator-6556".into(),
-                why: "the process table did not answer".into(),
-                ledger: None,
-                pid: Some(4242),
-            }),
-        )
-        .expect_err("a holder that was not read is not nobody");
-        assert!(
-            unread.contains("sim shutdown stopped: cannot tell who holds emulator-6556")
-                && unread.contains("the process table did not answer")
-                && unread.contains("nothing was ended"),
-            "{unread}"
-        );
-    }
-
-    fn ledger(rows: Vec<Resource>) -> Lease {
-        Lease {
-            device_id: "emulator-6556".into(),
-            holder: somebody(1),
-            acquired_at: String::new(),
-            heartbeat_at: String::new(),
-            resources: rows.into_iter().map(smix_lease::Row::Known).collect(),
-        }
-    }
-
-    fn emulator(avd: &str, proc: Option<ProcIdentity>) -> Resource {
-        Resource::Emulator {
-            avd: avd.into(),
-            console_log: None,
-            proc,
-        }
-    }
-
-    #[test]
-    fn only_a_boot_by_smix_with_the_process_of_this_avd_is_a_record() {
-        let ours = Resource::Booted { by_us: true };
-        let found = Resource::Booted { by_us: false };
-        let p = somebody(77);
-        let both = ledger(vec![ours.clone(), emulator("phone", Some(p.clone()))]);
-        assert_eq!(started_by_smix(&both, "phone"), Some(&p));
-        // the row of another AVD, a name this one is a prefix of included
-        assert_eq!(started_by_smix(&both, "phone_2"), None);
-        assert_eq!(started_by_smix(&both, "pho"), None);
-        // found running, not started
-        let adopted = ledger(vec![found, emulator("phone", Some(p.clone()))]);
-        assert_eq!(started_by_smix(&adopted, "phone"), None);
-        // a row that kept no process
-        let old = ledger(vec![ours.clone(), emulator("phone", None)]);
-        assert_eq!(started_by_smix(&old, "phone"), None);
-        // the process without the boot
-        let unbooted = ledger(vec![emulator("phone", Some(p))]);
-        assert_eq!(started_by_smix(&unbooted, "phone"), None);
-    }
-
-    #[test]
-    fn the_recorded_process_is_the_same_pid_with_the_same_start() {
-        let recorded = somebody(77);
-        let probe = |pid_exists, identity_matches| smix_lease::HolderProbe {
-            pid_exists,
-            identity_matches,
-        };
-        assert!(is_the_recorded(77, &recorded, probe(true, true)));
-        assert!(!is_the_recorded(78, &recorded, probe(true, true)));
-        assert!(!is_the_recorded(77, &recorded, probe(true, false)));
-        assert!(!is_the_recorded(77, &recorded, probe(false, false)));
+    #[tokio::test]
+    async fn room_for_a_boot_is_asked_again_after_a_wait() {
+        let full = async || Err(CliError::host("no room".to_string()));
+        assert!(gone_from_the_port(false, full).await.is_ok());
+        let refused = gone_from_the_port(true, full).await;
+        assert!(refused.is_err_and(|e| e.to_string().contains("no room")));
     }
 
     #[test]

@@ -185,6 +185,10 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
                         .offers(smix_sdk::devicectl_device::CAPABILITY_SCREENSHOT)
                         .await
                         .ok();
+                    smix_lease::reach::allowed(&udid).map_err(|refused| {
+                        let cause = smix_target::registration::refusal_cause(&refused);
+                        crate::CliError::said(cause, refused.to_string())
+                    })?;
                     match phone_screenshot_route(offers) {
                         PhoneScreenshotRoute::Devicectl => phone.screenshot(&udid).await?,
                         PhoneScreenshotRoute::Runner => {

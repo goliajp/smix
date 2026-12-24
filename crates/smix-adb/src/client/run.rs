@@ -130,6 +130,7 @@ impl AdbClient {
         for a in args {
             cmd.arg(a);
         }
+        smix_lease::reach::may_run(cmd.as_std())?;
         let limit = command_limit(subcommand);
         let _span = smix_timing::span_with(|| format!("spawn adb {subcommand} {}", args.join(" ")));
         let output = async {
@@ -149,7 +150,7 @@ impl AdbClient {
                 if e.kind() == io::ErrorKind::NotFound {
                     AdbError::BinaryNotFound
                 } else {
-                    AdbError::Spawn(e)
+                    e.into()
                 }
             })
     }
@@ -211,6 +212,7 @@ impl AdbClient {
         }
         c.stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::piped());
+        smix_lease::reach::may_run(c.as_std())?;
         c.spawn().map_err(|e| {
             if e.kind() == io::ErrorKind::NotFound {
                 AdbError::BinaryNotFound

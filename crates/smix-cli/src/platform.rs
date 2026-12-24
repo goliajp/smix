@@ -36,8 +36,7 @@ pub(crate) fn resolve_run_platform(
 }
 
 /// The runner `runner up` brings up: `--platform` when given, else the
-/// registered device's kind, else iOS — a raw simulator UDID has always
-/// been accepted here without registering it.
+/// kind the device is known as, else iOS.
 pub(crate) fn runner_up_platform(
     explicit: Option<RunPlatform>,
     device_kind: Option<smix_simctl::registry::DeviceKind>,

@@ -119,15 +119,19 @@ pub(super) fn a_forward_recorded(host: &Host, port: u16) {
     smix_lease::store::add_resource(&leases(host), SIMULATOR, forward).expect("record a forward");
 }
 
-fn uninstall_on_ios() -> Output {
-    let line = ["runner", "uninstall", "--platform", "ios", "--device", "x"];
-    run(&host("uninstall-ios"), &[&line[..], &["--json"]].concat())
+fn uninstall_on_a_phone() -> Output {
+    let host = host("uninstall-ios");
+    register(&host, "phone", PHONE, "physical-ios", &[]);
+    run(
+        &host,
+        &["runner", "uninstall", "--device", "phone", "--json"],
+    )
 }
 
 fn cycle_on_android() -> Output {
     run(
         &host("cycle-android"),
-        &["runner", "cycle", "--platform", "android", "--json"],
+        &["runner", "cycle", "--device", "emulator-5998", "--json"],
     )
 }
 
@@ -157,8 +161,9 @@ fn up_with_a_wait_that_is_no_number() -> Output {
         "runner-whose-up-wait",
         "devices*) echo 'List of devices attached'; echo 'emulator-5998\tdevice'; exit 0;;",
     ));
-    let line = ["runner", "up", "--platform", "android", "--json"];
-    smix_on(&host, &[&line[..], &["--device", "emulator-5998"]].concat())
+    // nobody registered it, and its serial says which runner it has
+    let line = ["runner", "up", "--device", "emulator-5998", "--json"];
+    smix_on(&host, &line)
         .env("SMIX_RUNNER_UP_TIMEOUT_SECS", "soon")
         .output()
         .expect("smix runs")
@@ -171,12 +176,6 @@ fn a_phone_with_a_prefix(tag: &str) -> Host {
     host
 }
 
-fn up_on_android_for_a_device_registered_with_a_prefix() -> Output {
-    let host = a_phone_with_a_prefix("up-registered-prefix");
-    let line = ["runner", "up", "--device", "phone", "--json"];
-    run(&host, &[&line[..], &["--platform", "android"]].concat())
-}
-
 fn up_with_a_kept_prefix_that_does_not_read() -> Output {
     let host = a_phone_with_a_prefix("up-prefix-unread");
     let kept = host.machine.join("runner-bundle-prefix").join(PHONE);
@@ -184,19 +183,19 @@ fn up_with_a_kept_prefix_that_does_not_read() -> Output {
     run(&host, &["runner", "up", "--device", "phone", "--json"])
 }
 
-pub(super) const ROWS: [Row; 8] = [
+pub(super) const ROWS: [Row; 7] = [
     Row {
         origin: "cmd/runner.rs:runner (uninstall)",
-        fails: "the caller asks an iOS device to uninstall a runner package",
+        fails: "the caller asks to take the runner off a phone, which smix has not checked",
         cause: "flow",
-        says: "runner uninstall is Android-only",
-        drive: uninstall_on_ios,
+        says: "phone cannot do this: removing the runner from a phone goes through devicectl",
+        drive: uninstall_on_a_phone,
     },
     Row {
         origin: "cmd/runner.rs:runner (cycle)",
-        fails: "the caller asks for a cycle on Android, which has none",
+        fails: "the caller names an Android device no runner is recorded for",
         cause: "flow",
-        says: "runner cycle has no Android path",
+        says: "no runner is recorded for emulator-5998, so there is none to cycle",
         drive: cycle_on_android,
     },
     Row {
@@ -226,13 +225,6 @@ pub(super) const ROWS: [Row; 8] = [
         cause: "flow",
         says: "SMIX_RUNNER_UP_TIMEOUT_SECS=\"soon\" is not a whole number of seconds",
         drive: up_with_a_wait_that_is_no_number,
-    },
-    Row {
-        origin: "cmd/runner/signed_as.rs:bundle_prefix_for (registered)",
-        fails: "the caller asks for an unsigned runner on a device registered with a prefix",
-        cause: "flow",
-        says: "is registered with runnerBundlePrefix com.example.team",
-        drive: up_on_android_for_a_device_registered_with_a_prefix,
     },
     Row {
         origin: "stored_prefix.rs:stored",
@@ -276,5 +268,5 @@ pub(super) fn driven(rows: &[Row]) -> usize {
 #[test]
 fn a_failed_runner_up_cycle_or_uninstall_says_whose_failure_it_is() {
     assert_eq!(driven(&ROWS), ROWS.len());
-    assert_eq!(ROWS.len(), 8);
+    assert_eq!(ROWS.len(), 7);
 }

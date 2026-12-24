@@ -1,5 +1,14 @@
 use crate::*;
 
+/// `client`, asking the registry before every request when `device` is a
+/// phone: one that is not registered any more is sent nothing.
+fn asking(client: HttpRunnerClient, device: Option<&str>) -> HttpRunnerClient {
+    match device.and_then(smix_target::Phone::known) {
+        Some(phone) => client.with_reach_check(phone.guarded().check()),
+        None => client,
+    }
+}
+
 impl App {
     /// Construct from a fully-wired driver + simctl client. Use this when
     /// you already manage Cell / UDID lifecycle externally.
@@ -193,7 +202,7 @@ impl App {
             &smix_driver::port_owner::ask_ios(port),
             smix_driver::Platform::Ios,
         )?;
-        let client = HttpRunnerClient::new(port);
+        let client = asking(HttpRunnerClient::new(port), named_device);
         client.ensure_reachable().await.map_err(|e| {
             smix_driver::runner_call_failure(
                 probe_said("runner", &e),
@@ -225,6 +234,7 @@ impl App {
             named_device.map(str::to_string),
             smix_driver::OwnerProbe::Ios.checker(),
         );
+        let client = asking(client, named_device);
         App::new_with(
             Box::new(SimctlDriver::new(client)),
             Box::new(IosDeviceControl::new()),
@@ -246,7 +256,7 @@ impl App {
             &smix_driver::port_owner::ask_android(port),
             smix_driver::Platform::Android,
         )?;
-        let client = HttpRunnerClient::new(port);
+        let client = asking(HttpRunnerClient::new(port), named_device);
         client.ensure_reachable().await.map_err(|e| {
             smix_driver::runner_call_failure(
                 probe_said("Android runner", &e),

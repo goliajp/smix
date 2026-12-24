@@ -100,7 +100,7 @@ const CHANGING: [Changing; 16] = [
     },
     Changing {
         name: "smix_use",
-        reads: &["of_runner"],
+        reads: &["of_release", "of_runner"],
         reasons: &[],
     },
 ];

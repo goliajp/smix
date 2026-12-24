@@ -93,6 +93,15 @@ pub(crate) enum AskedBy {
     Supervisor,
 }
 
+/// Whether the runner on `udid` may still be sent anything.
+pub(crate) fn may_cycle(udid: &str, port: u16) -> Result<(), CycleError> {
+    smix_lease::reach::allowed(udid).map_err(|refused| CycleError::Refused {
+        refused,
+        udid: udid.to_string(),
+        port,
+    })
+}
+
 /// What a cycle did to the runner's process.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Cycled {
@@ -145,6 +154,9 @@ pub(crate) fn cycle_recorded(
             message: beside.cycle_refusal(leases, cycle_port, &udid),
         });
     }
+    let _phone = smix_target::Phone::known(&udid).map(smix_target::Phone::guarded);
+    smix_lease::reach::behind(cycle_port, &udid);
+    may_cycle(&udid, cycle_port)?;
     println!("cycling runner: udid={udid} port={cycle_port} bundle={bundle:?}");
 
     // Try the in-process soft-cycle first: if the XCUITest host is alive
@@ -162,6 +174,7 @@ pub(crate) fn cycle_recorded(
             Ok(Cycled::InPlace)
         }
         smix_runner_client::CyclePlan::HardFallback { reason } => {
+            may_cycle(&udid, cycle_port)?;
             println!("soft-cycle unavailable ({reason}); hard-cycling via xcodebuild");
             // read before the teardown, which drops the rows that say it
             let (build, note) = rebuild_for(leases, &udid, said).map_err(CycleError::Rebuild)?;
@@ -175,29 +188,43 @@ pub(crate) fn cycle_recorded(
             // asked about: the cycle brings the same runner back on the
             // same device and port for whoever is driving it — the
             // supervisor does this in the middle of somebody's run.
-            down_launcher(leases, &udid, &runner.proc).map_err(CycleError::Down)?;
-            up_admitted(
-                attempter,
-                leases,
-                root,
-                &udid,
-                cycle_port,
-                bundle.as_deref(),
-                runner_project,
-                UpOptions {
-                    supervise: sidecar,
-                    ..Default::default()
-                },
-                build.target(),
-            )
-            .map(Cycled::Restarted)
-            .map_err(|up| CycleError::Left {
-                error: Box::new(CycleError::Up(up)),
-                left: crate::left::Left::PreviousRunnerStopped {
-                    udid: udid.clone(),
-                    port: cycle_port,
-                },
-            })
+            if let Err(why) = crate::capsule_runner::restarting(leases, &udid, &runner.proc) {
+                eprintln!(
+                    "warning: the capsule recorded on {udid} was not told that its runner is \
+                     being restarted, so `smix capsule down` may refuse the new one: {why}"
+                );
+            }
+            let up = down_launcher(leases, &udid, &runner.proc).map(|_| {
+                up_admitted(
+                    attempter,
+                    leases,
+                    root,
+                    &udid,
+                    cycle_port,
+                    bundle.as_deref(),
+                    runner_project,
+                    UpOptions {
+                        supervise: sidecar,
+                        ..Default::default()
+                    },
+                    build.target(),
+                )
+            });
+            if let Err(why) = crate::capsule_runner::restarted(leases, &udid) {
+                eprintln!(
+                    "warning: the capsule recorded on {udid} was not told that the restart is \
+                     over: {why}"
+                );
+            }
+            up.map_err(CycleError::Down)?
+                .map(Cycled::Restarted)
+                .map_err(|up| CycleError::Left {
+                    error: Box::new(CycleError::Up(up)),
+                    left: crate::left::Left::PreviousRunnerStopped {
+                        udid: udid.clone(),
+                        port: cycle_port,
+                    },
+                })
         }
     }
 }

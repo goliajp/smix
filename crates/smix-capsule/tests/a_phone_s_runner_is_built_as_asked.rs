@@ -80,6 +80,11 @@ fn a_phone_checkout() -> (tempfile::TempDir, Started) {
     std::fs::write(root.join("xcodebuild.says"), REFUSED_INSTALL).expect("what the build says");
     executable(&root.join("xcrun"), RECORDS_AND_LISTS);
     std::fs::write(root.join("xcrun.lists"), listing(SIMULATOR)).expect("what the listing says");
+    let phone = serde_json::json!({"deviceName": "x", "kind": "physicalIos",
+        "udid": PHONE, "runtime": "", "deviceType": ""});
+    let phone = serde_json::from_value(phone).expect("a registry row");
+    smix_simctl::registry::SimRegistry::register(&root.join("devices"), "made-up", phone)
+        .expect("registered in the test's machine directory");
     let started = Started {
         pid_files: vec![root.join("forwarder.pids")],
         children: Vec::new(),

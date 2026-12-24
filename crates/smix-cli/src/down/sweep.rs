@@ -181,6 +181,11 @@ pub(super) async fn shutdown_registered(
         };
         match booted {
             Ok(true) => {}
+            // the ledgers' step has tried to end one adb does not list
+            Ok(false) if sim.kind == DeviceKind::Emulator => {
+                problems.extend(still_runs(alias, &sim.udid));
+                continue;
+            }
             Ok(false) => continue,
             Err(why) => {
                 if may_use_boot(leases, alias, &sim.udid, expected, problems) {
@@ -197,30 +202,40 @@ pub(super) async fn shutdown_registered(
         // a runner the runner step stopped has stopped answering on its port,
         // so none of it is left to be taken for a holder
         if super::held::shutdown_permitted(boot_ok, alias, &sim.udid, skip, &gate, problems) {
-            stop_device(&simctl, &adb, alias, sim).await?;
+            stop_device(&simctl, alias, sim).await?;
             finish_shutdown(leases, alias, &sim.udid, expected, problems);
         }
     }
     Ok(())
 }
 
+/// What is said of an emulator adb does not call ready and that is not
+/// seen to be off.
+fn still_runs(alias: &str, serial: &str) -> Option<String> {
+    match smix_adb::process_on(serial) {
+        Ok(None) => None,
+        Ok(Some(process)) => Some(format!(
+            "{alias} ({serial}) is not off: its emulator process runs (pid {}) and adb does not \
+             call it ready",
+            process.pid
+        )),
+        Err(why) => Some(format!(
+            "whether {alias} ({serial}) is off was not read: {why}"
+        )),
+    }
+}
+
 async fn stop_device(
     simctl: &SimctlClient,
-    adb: &smix_adb::AdbClient,
     alias: &str,
     sim: &RegisteredSim,
 ) -> Result<(), crate::CliError> {
     if sim.kind == DeviceKind::Emulator {
-        adb.stop_emulator(&sim.udid).await.map_err(|e| {
-            let said = format!("shutdown {alias} ({}): {e}", sim.udid);
-            match crate::error::adb_whose(&e) {
-                Some(cause) => crate::CliError::said(cause, said),
-                None => crate::CliError::unjudged(
-                    "a typed reason from adb for the emulator it did not stop",
-                    said,
-                ),
-            }
-        })
+        crate::sim_shutdown::stop_emulator(&sim.udid)
+            .await
+            .map_err(|e| {
+                crate::CliError::said_of(&e, format!("shutdown {alias} ({}): {e}", sim.udid))
+            })
     } else {
         simctl.shutdown(&sim.udid).await.map_err(|e| {
             crate::CliError::tool_said(&e, format!("shutdown {alias} ({}): {e}", sim.udid))

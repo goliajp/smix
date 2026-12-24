@@ -157,6 +157,7 @@ pub(crate) fn adb_to_simctl_err(e: AdbError, subcommand: &str) -> DeviceControlE
             -1,
             "adb binary not found in PATH; install Android SDK platform-tools",
         ),
+        AdbError::Refused(refused) => DeviceControlError::Refused(refused),
         AdbError::Spawn(io) => {
             DeviceControlError::non_zero_exit(subcommand, -1, format!("adb spawn failed: {io}"))
         }

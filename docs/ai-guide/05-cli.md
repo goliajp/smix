@@ -182,7 +182,7 @@ With `--json`, typed before or after `--version`, the answer is one object:
 | `version` | the version, as in the text line: `"27.0.0"` |
 | `commit` | the 12-digit commit, or `null` where the build could not tell |
 | `wireSchema.supports` | the wire schemas this smix speaks to a runner, a list of numbers. A runner's `/health` names its own in `wireSchema.supports`, and `runner up` needs one in common |
-| `runnerSources.ios`, `runnerSources.android` | the stamp of the iOS and of the Android runner project this binary carries: the version, a space, and 16 hex digits read from the packed sources. `runner install --json` reports the iOS one as `after.stamp`. Two binaries with the same stamp build the same runner |
+| `runnerSources.ios`, `runnerSources.android` | the stamp of the iOS and of the Android runner project this binary carries: the version, a space, and 16 hex digits read from the packed sources. `runner install --json` reports the one of the platform it installed as `after.stamp`. Two binaries with the same stamp build the same runner |
 
 `--version` answers for the binary that was run and reads nothing else on
 the line: with `--host <HOST>` the other machine is not asked, and `--owner`
@@ -536,7 +536,7 @@ installed, removed, launched or stopped there is `verified: false` with
 | Command | `verified` is true when | `before` / `after` |
 |---|---|---|
 | `sim boot` | **iOS simulator**: simctl's device list, read after smix's own calls on the device (its registered locale, this machine's default settings), says `Booted`. Another state fails the command, `cause: device`, `read` the state. **Android emulator**: the device, asked again after smix's own calls on it (the unlock, the default settings), answers as booted with the boot id it had when it came up, and `dumpsys power` and `dumpsys window` each answered with their own dump while that boot id held, before smix's own calls. When it does not answer as that boot, the command fails (exit 1) and `booted:` is not printed. A boot that held while `dumpsys power` or `dumpsys window` had not answered when its 180 s ran out is `verified: false` naming the service that did not answer, `booted:` is still printed and the exit code is 0. This machine's default settings (`sim settings --default`) are held to the rule `sim settings` follows: a default that reads otherwise fails the boot (exit 1) with every default that missed in `misses`; defaults that could not be read back, none reading otherwise, leave the boot as the device read it, are listed in `misses`, and one line `settings: <id>: <why> (not read back)` goes to stderr. | Android: `after.bootId`; `after.avdUnread` when the emulator was found running and its console did not name its AVD (why, also said on stderr); `processNotRecorded` beside the result's own fields (string, only when present) when the emulator smix started could not be recorded in the device ledger by its process, naming the device and why; it is in a failed boot's result too, and stderr says it once as `warning: …` |
-| `sim shutdown` | simctl's list no longer says the simulator is `Booted`; adb no longer lists the emulator. A device already off is true. False with what was read instead: `simctl's device list was not read: …`, `simctl no longer lists <udid>, so whether it is running was not read`, `adb's device list was not read: …`, or that the tool still lists it as running. **An emulator ended by its process** (its process is running, adb lists no device for it after a 30 s wait, and this machine's ledger says smix started that process): the process is gone and adb does not list the serial; false with `pid <n> is still running` or `adb lists <serial>` | an emulator ended by its process: `after.endedBy` (`"process"`), `after.pid`, `after.snapshotSaved` (`false`) |
+| `sim shutdown` | simctl's list no longer says the simulator is `Booted`; adb no longer lists the emulator and its process is gone. A device already off is true. False with what was read instead: `simctl's device list was not read: …`, `simctl no longer lists <udid>, so whether it is running was not read`, `adb's device list was not read: …`, or that the tool still lists it as running. **An emulator ended by its process** (its process is running, adb lists no device for it after a 30 s wait, whether it was unlisted from the start or left the list at `emu kill`, and this machine's ledger says smix started that process): the process is gone and adb does not list the serial; false with `pid <n> is still running` or `adb lists <serial>` | an emulator ended by its process: `after.endedBy` (`"process"`), `after.pid`, `after.snapshotSaved` (`false`) |
 | `sim create` | `--ios`: simctl lists the new UDID. `--android`: the AVD's own `.ini` file is in the AVD home (without it the command fails) | `--android`: `after.avd`, `after.file`, and `device` is `null`, since an AVD is not a device until it runs |
 | `sim delete` | a simulator: simctl no longer lists it. An AVD: its `.ini` file is gone from the AVD home, and `device` is `null` | — |
 | `sim install` | **Android**: `pm list packages -f`, read once before the install and once after, shows exactly one package in a new place (every install, a reinstall of the same file included, gives the package a new directory). No package moved, several moved, or a list that was not read is false with that reason. **iOS simulator**: the bundle id in the app's `Info.plist` has an app container on the simulator | `after.app`: the package or bundle id the device now lists |
@@ -636,12 +636,12 @@ nothing, so there is nothing to read back`.
 | Command | `verified` is true when | `before` / `after` |
 |---|---|---|
 | `runner up` | the device's ledger records a runner on the port asked for, and that port answers `/health`. On iOS, a simulator the command boots takes this machine's default settings by the rule of `sim boot`: one that reads otherwise fails the command, ones not read back are listed in `misses` with the line on stderr | `after.port`, `after.recorded`, `after.answers`; on Android, in the result of an `up` that failed, `runnerLeft` beside the result's own fields: `{ "device", "port", "pid" }` of the runner the command started, could not take back and left recorded, `null` when it left none, `{ "device", "unread" }` when the ledger did not read after the failure; on iOS also `runnerBundlePrefix` beside the result's own fields: the prefix the runner now serving the device was built under, read after bring-up from this machine's record of that build (`dev.smix` for a simulator, and for a phone built with none). A runner that was already up is not built again: a team or a prefix that was given, or a registered prefix, that differs from the ones it was built with is refused before anything is started, and a command that named no prefix keeps the runner and prints one line naming the team and prefix it has. It is `null` for a phone whose runner this machine has no build record for. It is what the build was told, not something read from the device |
-| `runner cycle` | as `runner up`, and the runner's `/health` says another start of its service (`startedAtMs`) than before the cycle, or, where it does not say, the ledger names another runner process (pid or start time). A runner restarted inside the same process is told by its start alone. The port is looked at for up to 8 s (the 5 s a restart in place keeps it closed, and the 3 s bound). The same start as before at the last two looks is `differs`: the service was not restarted. A look before the last that read something else (no answer, or another start) is `unread` with `lastReads`; one look after the cycle is `unread`. A runner that does not say its start (older than 27.0.0) in the same process, and a port still silent at the bound while the process recorded before the cycle still runs, are `unread` | `before.pid`, `before.startedAt`, `before.startedAtMs`; `after.port`, `after.recorded`, `after.answers`, `after.pid`, `after.startedAt`, `after.startedAtMs` |
+| `runner cycle` | as `runner up`, and the runner's `/health` says another start of its service (`startedAtMs`) than before the cycle, or, where it does not say, the ledger names another runner process (pid or start time). A runner restarted inside the same process is told by its start alone. The port is looked at for up to 8 s (the 5 s a restart in place keeps it closed, and the 3 s bound). The same start as before at the last two looks is `differs`: the service was not restarted. A look before the last that read something else (no answer, or another start) is `unread` with `lastReads`; one look after the cycle is `unread`. A runner that does not say its start (older than 27.0.0) in the same process, and a port still silent at the bound while the process recorded before the cycle still runs, are `unread`. An Android runner always comes back in a new process | `before.pid`, `before.startedAt`, `before.startedAtMs`; `after.port`, `after.recorded`, `after.answers`, `after.pid`, `after.startedAt`, `after.startedAtMs` |
 | `runner down` | the ledger no longer records the runner and its port refuses the connection. An iOS `runner down` prints `port <N> closed` only for a refused connection: for a port that takes the connection and does not answer it prints `port <N> was not refused after teardown` with what the read came to, exits 0, and the result is `verified: false`; for a port that still answers `/health` it exits 1 with `ok: false` and the same `before` and `after`. With `--device` on iOS, a port the ledgers also record for another device's runner or port forward that is still running is not asked, since an answer there would not be this runner's: the runner is stopped and its row dropped, the command exits 0, `after.answers` is `null`, and `verified: false` with a `why` that names the other device. The same when another device's ledger could not be read. On iOS also: the ledger no longer records a port forward for the device (a phone's runner is reached through one). On Android also: the runner's process is no longer on the device (`pidof`), since the host's port refuses as soon as the forward is gone | `after.port`, `after.recorded`, `after.answers`: `true` for a 200, `false` for a refused connection, `null` when the port accepted and did not answer, or was not asked (then `verified` is false); iOS: `before.forward` and `after.forward`, the pid of the port forwarder the ledger recorded before the stop and the one it records after, `null` for none; Android: `after.running`, `null` when the device could not be asked |
 | `runner install` | the directory holds the version stamp of this smix | `after.path`, `after.stamp` |
-| `runner uninstall` | adb no longer lists the runner's package on the device | `after.installed` |
+| `runner uninstall` | on Android, adb no longer lists the runner's package on the device; on a simulator, simctl no longer has either of the runner's two apps | `after.installed` |
 | `capsule up` | the capsule's record is there, names the runner port asked for, and that port answers `/health` | `after.active`, `after.runnerPort`, `after.answers` (as for `runner down`) |
-| `capsule down` | the capsule's record is gone and its runner's port refuses the connection. False when the record could not be read before the change, since the port it named was never asked, and, for a capsule the store had, when the ledgers record another device on that port, as for `runner down` | the same three; and `oldRecord` beside the result's own fields while the workspace still has `.smix/capsule/<UDID>.state.json`, the file an smix from before the workspace's store kept a capsule in: its path. That file is not a capsule that is up (`after.active` is read from the store's record alone), nothing is stopped on its word, and this version leaves it untouched; delete it by hand. With no record in the store, the runner port the file names is the one asked. A runner still answering there is not stopped, since the only record of it is that file: the command exits 1 with `ok: false`, `after.answers: true`, and a `why` that names the file and the command that stops the runner by its port (`smix runner down --runner-port <N> --include-unrecorded`), as a runner still answering after `runner down` is exit 1. `--runner-port <N>` does not choose what is taken down, the capsule's record does: typed on the command line with a port other than the recorded one (or, with no record in the store, the one the old file names) it is a usage error (exit 2) that names both ports, and nothing is stopped; read from `SMIX_RUNNER_PORT` with another port, the command works on the recorded port, the result carries `environmentRunnerPort` (the environment's port, which was not used) and one `note:` line on stderr says both ports. The recorded port given either way says nothing. With no capsule recorded for the device, in the store or in an old file, a typed `--runner-port <N>` has nothing to be compared against: the command exits 0 as before, nothing on that port is asked or stopped, and one `note:` line on stderr says the port was not used and that `smix runner down --runner-port <N>` stops a runner by its port. An old file that is there and does not read (not a capsule record, or a read error) stops the command before anything is asked or stopped, the store's capsule included: exit 1, `cause: host`, and the message names the file; move or delete it and run the command again. A path that is not UTF-8 is written in `oldRecord` as the text line shows it, each byte that is not UTF-8 as U+FFFD. |
+| `capsule down` | the capsule's record is gone and its runner's port refuses the connection. False when the record could not be read before the change, since the port it named was never asked, and, for a capsule this machine had recorded, when the ledgers record another device on that port, as for `runner down` | the same three; and `oldRecord` beside the result's own fields while the workspace still has `.smix/capsule/<UDID>.state.json`, the file an smix from before the workspace's store kept a capsule in: its path; or, with no capsule of this smix recorded, the path of the workspace's store while an older smix's record of one is in it, which is named and not acted on. That file is not a capsule that is up (`after.active` is read from this machine's record alone), nothing is stopped on its word, and this version leaves it untouched; delete it by hand. With no record of this machine's, the runner port the file names is the one asked. A runner still answering there is not stopped, since the only record of it is that file: the command exits 1 with `ok: false`, `after.answers: true`, and a `why` that names the file and the command that stops the runner by its port (`smix runner down --runner-port <N> --include-unrecorded`), as a runner still answering after `runner down` is exit 1. `--runner-port <N>` does not choose what is taken down, the capsule's record does: typed on the command line with a port other than the recorded one (or, with no record of this machine's, the one the old file names) it is a usage error (exit 2) that names both ports, and nothing is stopped; read from `SMIX_RUNNER_PORT` with another port, the command works on the recorded port, the result carries `environmentRunnerPort` (the environment's port, which was not used) and one `note:` line on stderr says both ports. The recorded port given either way says nothing. With no capsule recorded for the device, by this smix or in an old file, a typed `--runner-port <N>` has nothing to be compared against: the command exits 0 as before, nothing on that port is asked or stopped, and one `note:` line on stderr says the port was not used and that `smix runner down --runner-port <N>` stops a runner by its port. An old file that is there and does not read (not a capsule record, or a read error) stops the command before anything is asked or stopped, a recorded capsule included: exit 1, `cause: host`, and the message names the file; move or delete it and run the command again. A path that is not UTF-8 is written in `oldRecord` as the text line shows it, each byte that is not UTF-8 as U+FFFD. |
 | `record start` | the device's ledger holds a recording whose recorder is running and writes the file asked for | `after.recording`, `after.output`, `after.pid` |
 | `record stop` | the ledger holds no recording row, and the recorder the row named is gone from the process table. Stopping a device that was not recording is true | `after.recording`: `false`; `after.pid`, `after.running` when a recorder was stopped (`running` is `null` when the process table could not be read) |
 | `lease scope <name> --device …` | the scope's file, read again, covers the devices given with the `requireHolder` given. `--remove`: the scope is no longer among this machine's scopes | `after.devices`, `after.requireHolder`; `--remove`: `after.declared` |
@@ -649,6 +649,7 @@ nothing, so there is nothing to read back`.
 | `lease renew` | the scope's file names this holder, its `lastSeen` is no earlier than the time this renewal wrote, and `until` is the one given when one was | as `lease acquire` |
 | `lease release` | `--scope`: the holder is neither the scope's holder nor in its queue. `--device`: the ledger holds no claim | `--scope`: `after.holder`, `after.queued`. `--device`: `after.claimed` |
 | `lease claim` | the ledger holds a claim with the reason given. For a device smix booted no claim is written (it is answered for already): `verified: false` saying so | `after.claimed`, `after.reason` |
+| `lease clear` | the device has no ledger any more; one set aside is also there under its new name. With nothing recorded it says so and is verified | `after.id`, `after.recorded`; `device` is `null` where nothing says what kind of device the ID is; beside the result's own fields, `removed`: the ledger as it was in the file, else `null`, and `setAside`: the new path of one that did not parse, else `null` |
 | `lease reconcile` | the ledger, judged again, is free or adoptable: nothing is owed, nobody holds the device, and what is left is for the next command to take (a runner left serving, and what serves it). False when closes are still owed and when a live process holds the device. A verified result lists in `kept` each row the ledger still has, in its order, as `{ device, kind, pid, port, startedAtMs, why }`: `kind` as the ledger spells it; `pid` the process the row names while it is still that process, else `null`; `port` the port of this machine the row holds, else `null`; `startedAtMs` what that runner's `/health` says of its start (`null` for a runner whose process ended, whose port another device's ledger also records, or that does not say, and for every other kind); `why` one of `a runner left serving, for the next command to adopt`, `serves the runner that was left`, `a record of the device's state, not something to close`. A free ledger with no rows has `kept: []`; a result that is not verified has no `kept` | `after.ledger`: `free`, `adoptable`, `held` or `abandoned`; `after.owed`: how many closes are still owed; `kept` |
 | `lease prune` | none of the ledgers deleted is listed again, and no ended runner row is left in a ledger rows were deleted from | `after.removed`, `after.stillThere` |
 | `lease migrate` | every ledger moved and every device recorded can be read again from this machine's books. A registry that cannot be read is false with `the registry could not be read afterwards: …` | `after.ledgers`, `after.devices`: the ones found; beside the result's own fields, also with `--dry-run`, `optInsNotCarried` and `refusalsNotCarried` (see *Physical devices*) |
@@ -756,6 +757,8 @@ no longer be read, after an earlier flow of the same command (one that lacks
 it from the start has no attempt: nothing of the command ran),
 `REGISTRY_UNREADABLE` for a device the registry could no longer be read for
 and that is neither an `emulator-*` serial nor a UDID `simctl` lists,
+`NOT_REGISTERED` for a phone that is not registered, or not any more (these
+two also with exit 3, when a flow was under way),
 `SIMCTL_UNANSWERED` for a device `simctl` had to be asked about and did not
 answer for, `RUNNER_REFUSED` for the runner. The other classes are `EXPECTATION_FAILURE`
 (exit 3, a step ran and failed), `PREPARE_FAILED` (the device could not be
@@ -797,6 +800,10 @@ shape every command's failure has, with `cause: "flow"` and `code:
 
 | Command | Typed | Refused for |
 |---|---|---|
+| `runner up`, `runner down`, `runner cycle`, `runner uninstall` | `--platform` | a device of the other platform |
+| `runner cycle` | `--platform android` | no device named |
+| `runner cycle`, `runner supervise` | `--runner-project` | an Android device |
+| `runner install --platform android` | `--path` | the Android runner's sources, which go under the machine directory |
 | `runner up` | `--team`, `--runner-bundle-prefix` | a simulator, an Android device |
 | `runner up --platform android` | `--runner-project`, `--supervise` | an Android device |
 | `sim register` | `--runner-bundle-prefix`; `--avd` | a `--kind` other than `physical-ios`; a `--kind` other than `emulator` |
@@ -892,6 +899,10 @@ codes of its own.
 - With `--fail-fast`, in every format, stderr has one line for the flows
   that were not run: `smix run: N flows not run, skipped and not failed:
   --fail-fast stopped the run at <path>`.
+- When a phone's registration is removed during a run, or the registry can no
+  longer be read, the flows after that one are not run, with or without
+  `--fail-fast`, and are reported the same way; the line on stderr says `a
+  device that may not be reached any more stopped the run at <path>`.
 - Without either, stdout has the summary line
   `{"ok":true,"steps":N,"warnings":N,"skipped":N,"expandedSubflows":N}` on
   success and nothing on failure.
@@ -1222,7 +1233,7 @@ smix sim boot --device <ALIAS>          # an Android emulator runs with no windo
 smix sim boot --device <ALIAS> --window # an Android emulator with its window on the desktop; refused on an iOS simulator, whose boot opens no window (exit 2, nothing is booted), on an emulator already running and on a phone (exit 1)
 smix sim boot --device <ALIAS> --cold   # an Android emulator boots from scratch instead of its Quick Boot snapshot, which keeps whatever state the device stopped in (a system UI that died stays dead); refused on anything else, and on an emulator already running
 smix sim boot --device <ALIAS> --unlock-pin 1357   # an Android emulator with a lock-screen PIN (or a password of up to 16 printable ASCII characters) is unlocked once it is up, with no window, before `booted` is printed; SMIX_UNLOCK_PIN is the default. Unlocked means both the user unlocked and the lock screen gone: the lock screen comes back whenever the screen goes off, so an emulator already running whose lock screen is back has its PIN entered again, and one without a PIN has its lock screen dismissed. Without a PIN, a locked emulator fails the boot with "is locked" or "shows its lock screen again"; a pattern cannot be entered. An emulator that is locked and does not say whether it has a credential (Android 10 does not) fails the boot as that when no PIN is given, and is not said to lack one; with a PIN given, it passes when it opens by itself, has the PIN typed when it asks for one, and else fails as that, saying whether the PIN was typed. Works with the runner up. The PIN is never written down. It goes to adb on its standard input and is in no argument list smix gives on this machine; given as `--unlock-pin <PIN>` it is in the list of the `smix` you typed and, with `--host`, of the ssh it starts; from SMIX_UNLOCK_PIN it is in none. On the emulator it is an argument of the `input text` that types it, for less than a second, where adb's shell and the system can read it
-smix sim shutdown --device <ALIAS|UDID> # shutdown; for an emulator, returns once adb no longer lists it; an emulator alias whose process is running while adb does not list it is waited for up to 30 s, then its process is ended (SIGTERM, then SIGKILL) only when this machine's ledger says smix started that very process (same pid, same start time) and no other live process holds the device; otherwise exit 1 naming the pid, nothing ended
+smix sim shutdown --device <ALIAS|UDID> # shutdown; an emulator is off once adb no longer lists it and its process is gone; one whose process is running while adb does not list it is waited for up to 30 s, then its process is ended (SIGTERM, then SIGKILL) only when this machine's ledger says smix started that very process (same pid, same start time) and no other live process holds the device; otherwise exit 1 naming the pid, nothing ended and the boot record kept
 smix sim erase --device <ALIAS|UDID>    # wipe (reset content)
 smix sim repair --device <ALIAS|UDID>   # rebuild PosterBoard's store when PosterBoard cannot load it; a running simulator is shut down and booted again, refused unless smix booted it and nobody holds it
 smix sim screenshot --device <ALIAS|UDID> <out.png>   # simulator → simctl, Android → adb, physical iPhone → devicectl (Xcode 27) or the runner (Xcode <= 26, must be up); a foldable simulator is photographed on its lit screen
@@ -1742,6 +1753,7 @@ Things worth knowing before you rely on them:
   real phone yet. `--app` matches the app's uid, so it isolates an installed app but not a system app that shares
   uid 1000. `--since` takes a span back from now (`90s`, `10m`, `2h`) or a time
   today (`14:05`); `--follow` needs `--timeout-ms` and exits 0 when it runs out.
+  It exits 1 when the phone's registration is removed meanwhile.
 - **`split` puts two apps side by side on an emulator** (Android 12L or
   later, a large screen, both apps resizable), the primary on the left, or on
   top when the screen is upright. Without `--secondary` the app in front takes
@@ -2195,7 +2207,11 @@ it names — `runner up`, `runner down`, `runner cycle`, `smix down` and
 `capsule down` stop without ending anything, and say which device, why, and
 how to look for yourself. `--take-over` does not get past this: it replaces
 a holder smix has read and can name, and an unreadable one is neither
-somebody nor nobody. Check by hand, then fix or remove the ledger:
+somebody nor nobody. Check by hand. When a ledger does not parse and nothing
+runs on the device any more, the person at the machine can set it aside with
+`smix lease clear --device <ID>`, which keeps the file under another name; an
+agent acting for them asks first, since every smix on the machine reads that
+file:
 
 ```
 $ smix runner down --device emulator-5554 --platform android --take-over
@@ -2323,7 +2339,9 @@ configure anything:
   app of its own, two of them: `dev.smix.SmixRunner` and
   `dev.smix.SmixRunnerUITests`. `--runner-bundle-prefix <PREFIX>` signs
   them as `<PREFIX>.SmixRunner` and `<PREFIX>.SmixRunnerUITests`
-  instead. The prefix is a reverse-DNS string your team may register
+  instead. On the device the second one is installed as
+  `<PREFIX>.SmixRunnerUITests.xctrunner`, the name `sim uninstall --app`
+  takes. The prefix is a reverse-DNS string your team may register
   (`com.example.team`: two or more segments of ASCII letters, digits and
   hyphens, separated by single dots); anything else is a usage error.
   Priority: the flag, then the prefix the device was registered with
@@ -2368,6 +2386,25 @@ configure anything:
   allow-destructive --device <ALIAS>` first). smix never removes the
   installed runner by itself. A build that stops on a signing error
   names the prefix setting too.
+- **A phone that is not registered any more is reached no more.** A
+  registration can be removed while a command runs. `smix run` asks the
+  registry before each step and every second in between, `runner forward` at
+  each new connection and every second while one is open, `runner supervise`
+  before each probe and each restart, and `sim log --follow` every second.
+  Each then ends with the refusal: a flow fails (exit 3), is not retried, and
+  the flows after it are not run; the forward closes its port and every
+  connection through it; the supervisor restarts nothing. The last three exit
+  1. Nothing more is sent to the phone, not even to clean up, so the message
+  says what is still there: the runner, the settings a run had changed
+  (`setEnvironment`), each by name, and a recording that was not finished
+  (`/data/local/tmp/smix-record-…` on an Android phone). The phone's owner can
+  end that on the phone, or register it again, after which `smix runner down
+  --device <ALIAS>` ends the runner. A registry that cannot be read ends them
+  the same way. Every other command asks before each `adb`, `devicectl` or
+  `xcodebuild` it starts against the phone: `runner up` and `runner cycle` stop
+  between two steps, and end an `xcodebuild` that is under way. A command that
+  had made its change by then and could only not read it back says `not
+  verified`, exit 0.
 - **A port forward opens first.** The runner listens on the *device's*
   loopback, so smix runs a forwarder that makes `127.0.0.1:<port>` reach
   it. It is a separate process (`smix runner forward`, visible in `ps`)
@@ -2434,7 +2471,9 @@ cycled. …
 ```
 
 A `--runner-port` typed beside `--device` that is not the port of its runner is
-refused, and so is an Android device, as by `runner cycle`. Without `--device`
+refused, as by `runner cycle`; the [capability
+matrix](capability-matrix.md#the-runners-commands) says what each of the
+runner's commands does on each kind of device. Without `--device`
 the supervisor watches the runner recorded on the port; with two running runners
 recorded there it stops and names both. The port `runner up` uses comes from
 `--runner-port`, else `SMIX_RUNNER_PORT`, else the alias's `runnerPort` in the
@@ -2502,8 +2541,8 @@ this command`.
 Nothing to fetch or build first: the runner project ships inside smix,
 the same way the Swift one does. The first `up` of a smix build on a
 machine extracts it to
-`~/.local/share/smix/runner-sources/android/<version>-<digest>/` and runs a
-gradle build there, which takes a build's worth of time; later runs find
+`~/.local/share/smix/runner-sources/android/<version>-<digest>/` (`smix runner
+install --platform android` does that alone) and runs a gradle build there, which takes a build's worth of time; later runs find
 the APK already built. Each set of runner sources has a directory of its
 own, so two smix builds on one machine (an installed release beside one a
 checkout builds) never replace each other's tree; the two most recently
@@ -2534,7 +2573,10 @@ smix started that process, and the result says `endedBy: process` and
 `snapshotSaved: false`, since an emulator ended this way saved no
 snapshot. With no such record, another live holder, a holder that could
 not be read, or a pid that is now another process, the shutdown exits 1,
-names the pid and ends nothing. Default port is the device's registered `runnerPort`, else 28080; `--runner-port` sets the host side, which
+names the pid and ends nothing. The same holds for a device named by its
+serial (`emulator-5554`), for an emulator that leaves adb's list at the
+shutdown while its process stays, and for the emulators `lease reconcile`,
+`cleanup` and `down` shut down. Default port is the device's registered `runnerPort`, else 28080; `--runner-port` sets the host side, which
 adb forwards to the runner's own port inside the device. Verbs given `--device` and no port dial the port the runner was brought up on. `runner down` takes the device positionally too, as `runner up` does. `runner up` is
 idempotent: if `/health` already answers on that port it says so and
 returns rather than stacking a second instrumentation onto it.
@@ -2587,14 +2629,31 @@ does not re-push 50 MB. When you do want it gone — and on a device that
 is not yours, you do:
 
 ```bash
-smix runner uninstall --platform android --device <SERIAL>
+smix runner uninstall --device <SERIAL>
 ```
+
+On a simulator the same command stops the runner recorded there and removes
+its two apps, `dev.smix.SmixRunner` and `dev.smix.SmixRunnerUITests.xctrunner`.
+A physical iPhone or iPad is refused.
 
 It asks whether the package is there before removing it. Android answers a
 missing package with `DELETE_FAILED_INTERNAL_ERROR`, which is also what a
 device policy refusing the removal returns — reading idempotence out of that
 string would swallow the refusal. Absent is reported as absent; a refusal
 stays an error.
+
+`smix runner cycle --device <SERIAL>` stops the instrumentation and starts it
+again on the same port, in a new process, and the app the runner was brought up
+for comes to the front without being relaunched. One that could not be stopped
+is not started again. A device a live session holds is refused, naming the
+holder, and so is a port another device's running runner is recorded on. `smix runner supervise --device <SERIAL>` stays in
+the foreground, asks the port every 10 s and does that cycle after three
+failed probes in a row, also while a run of yours holds the device: a runner
+that stopped answering serves nobody. It does not read the instrumentation's
+log (`.smix/runner/runner-<SERIAL>.log`). It ends when another device's running
+runner is recorded on the port. On a phone it ends when the
+phone's registration is removed. Neither takes `--runner-project`, which names
+an Xcode project; a `SMIX_RUNNER_PROJECT` in the environment is left alone.
 
 Bringing the Android runner up by hand, if you need to:
 
@@ -2728,6 +2787,7 @@ smix lease status --device <DEVICE> --json  # {device, path, lease, heldBy}: the
 smix status --device <DEVICE> --json   # who answers for it, in `owner`: "smix", "claim", "scope" or null
 smix lease claim --device <DEVICE> --reason "<why>"   # answer for one this machine did not boot; the reason is kept in the ledger and the fence log
 smix lease release --device <DEVICE>    # give that up again
+smix lease clear --device <ID>          # take away the row of a device no other command settles, registered or not (see below)
 smix lease acquire --scope <S> --holder <H> --wait   # take a shared group of devices in turn (see below)
 smix lease reconcile --device <DEVICE>  # close what an abandoned session left open
 smix lease prune               # drop ledgers that no longer describe anything, and runner rows whose process has ended
@@ -2743,6 +2803,22 @@ after the command that started it has exited, which is the normal state
 once `smix runner up` returns.
 When the device's scope does not authorize the caller, `reconcile` reports
 the scope refusal and exits 7.
+
+`lease clear` is for a person, and for the row `reconcile`, `prune` and
+`cleanup` leave: of a phone that is gone or was unregistered, or of a ledger
+that does not parse. It sends nothing to the device and prints the row it takes
+away (`removed` with `--json`). It exits 7 and changes nothing while the holder
+or any process the row names is alive, naming each, or while a scope keeps the
+caller off the device. It exits 1 and changes nothing while a simulator or
+emulator is on that the row says smix booted, on which a run left a route or a
+setting, or of which a newer smix wrote a row this one does not know, and says
+what settles each (that smix booted an emulator keeps no row once that one has
+quit, also while another is on its port); when whether something
+still runs could not be read; and when the row
+was written again while it looked. No option gets past that. A ledger that does not parse is
+renamed to `<ID>.json.malformed-<time>` in the same directory (`setAside` with
+`--json`), whoever held it: what runs there cannot be read from it, so look with
+`smix status` first.
 
 Two things it will not do, both deliberate:
 
@@ -3035,8 +3111,9 @@ is free. Swap in use is not read: macOS keeps it long after the pressure that
 grew it has passed. A device that is already running is not weighed again.
 Emulators are read from the machine's process table, whoever started them:
 each process whose own program is named `qemu-system…` and whose arguments
-give its AVD (`-avd`) and its port (`-port`), as smix gives them. One started
-by hand without a port is not weighed. A `sh -c` or `caffeinate` that wraps an
+give its AVD (`-avd`). One started by hand without a port (`-port`) is
+weighed too: it is listed as `avd:<name>`, with no owner, since nothing on its
+command line says which serial it has. A `sh -c` or `caffeinate` that wraps an
 emulator is not a second one. Simulators are read from simctl's list. When it
 cannot be read on a Mac, a simulator is not booted and `smix sim budget`
 fails (exit 1), since the machine would count as empty; an Android emulator,
@@ -3128,7 +3205,10 @@ closed; a device somebody else booted by hand is never one of them.
 left as it is.
 
 Both act only on a device that is running, read from simctl's list of
-simulators and adb's list of devices. When the list a device would be in
+simulators and adb's list of devices. An emulator adb does not list is looked
+for in this machine's process table as well, and is reclaimed when its process
+runs; a table that could not be read fails it the way an unread list does. When
+the list a device would be in
 cannot be read, a device that would be reclaimed, or whose settings would
 be put back, is not taken for off: the command prints `could not reclaim
 <id>: whether <id> is running was not read: simctl could not list the
@@ -3172,12 +3252,19 @@ kept, not only those two. `reason` is one of:
 | `holder-running` | the process that holds the device still runs | no |
 | `scope-protected` | the device's scope does not authorize this command | no |
 | `not-running` | the simulator or emulator is off | no |
+| `not-answering` | the emulator's process runs and adb does not list it as `device` | no |
 | `physical` | it is a registered physical device | no |
 | `kind-unknown` | nothing says what kind of device it is | no |
 | `dry-run` | `--dry-run`: it would have been put back | no |
 | `running-unread` | the list the device would be in could not be read | yes |
 | `holder-unread` | whether its holder still runs could not be read | yes |
 | `put-back-failed` | putting the settings back was tried and failed | yes |
+
+Settings recorded for an emulator that has quit are not put on an emulator
+of another AVD that has its port by then. The command says what they were
+before the run and drops the row; so do `smix run`, `lease reconcile`,
+`down` and `sim boot` when they come to it first. The same AVD started again
+has its settings put back.
 
 A row kept for a reason that does not fail the command is also a `left
 <id>'s settings as they are: …` line; one that fails it is a `could not
@@ -3882,6 +3969,21 @@ Headless boot, capture and runner start together (`up`), and the
 reverse (`down`). The guard rejects a windowed session by default;
 `--soft` accepts the soft-capsule fallback.
 
+The record of a capsule is this machine's, `capsules/<UDID>.json` under the
+machine directory, so `capsule down` works from any directory. One an older
+smix left in the checkout, in its store or in the file from before it, is not
+acted on: `capsule up` refuses while it is there, and `capsule down` names it
+when this smix has no capsule of its own there, with its path in `oldRecord`.
+
+A capsule ends what it started and nothing else. Its record names its runner by
+process id and start time (`runner cycle` and `runner supervise` keep that up to
+date) and says whether `capsule up` turned the simulator on. `capsule up`
+refuses while a runner that no capsule of this smix has is running on the
+simulator, one from `runner up` included, and `capsule down` refuses when the
+runner there is not its own: exit 1, `cause: host`, with whose runner it is as
+far as the ledger knows, and nothing started or stopped. A simulator that was on
+before `capsule up` stays on after `capsule down`.
+
 `capsule down` goes on past a step that did not finish (the runner's
 teardown, reading the device's ledger, stopping the capture, the shutdown)
 and keeps the capsule's record when any did. With `--json` it exits 1 with
@@ -3928,7 +4030,8 @@ smix diagnostic store --root PATH   # another store
 ```
 
 Prints everything smix has persisted, as JSON: the device registry,
-runner handles, capsule records and the diagnostic buffers. State used
+runner handles and the diagnostic buffers, and in a checkout an older smix
+used, that smix's capsule records. State used
 to be JSON files you could `cat`; this is what replaces that. A value
 that is not valid JSON is shown as hex rather than stopping the dump,
 because this is what you run when something is already wrong.

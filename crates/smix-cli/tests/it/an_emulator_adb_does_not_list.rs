@@ -103,14 +103,14 @@ impl Away {
         self.emulator.id()
     }
 
-    fn process(&self) -> ProcIdentity {
+    pub(super) fn process(&self) -> ProcIdentity {
         smix_lease::holder::identify_checked(self.pid())
             .expect("the process table answers")
             .expect("the stand-in is running")
     }
 
     /// The ledger `sim boot` leaves once its own process has exited.
-    fn booted_by_smix(&self, started: Option<ProcIdentity>) {
+    pub(super) fn booted_by_smix(&self, started: Option<ProcIdentity>) {
         let dir = self.leases();
         store::record_boot(&dir, &self.serial, true).expect("the ledger is writable");
         store::add_resource(
@@ -130,7 +130,7 @@ impl Away {
         store::write(&dir, &lease).expect("the ledger is writable");
     }
 
-    fn says_smix_booted_it(&self) -> bool {
+    pub(super) fn says_smix_booted_it(&self) -> bool {
         store::read(&self.leases(), &self.serial)
             .expect("read")
             .is_some_and(|lease| {
@@ -174,7 +174,7 @@ impl Away {
     }
 }
 
-fn nothing_listed(_: &Host, _: &str) -> String {
+pub(super) fn nothing_listed(_: &Host, _: &str) -> String {
     "devices*) echo 'List of devices attached'; exit 0;;".to_string()
 }
 
@@ -225,12 +225,14 @@ fn a_shutdown_whose_emulator_comes_back_to_adb_is_the_ordinary_one() {
         format!(
             "devices*) echo 'List of devices attached'; \
              if [ -e '{back}' ] && [ ! -e '{killed}' ]; then echo '{serial}\tdevice'; fi; exit 0;;\n\
-             *emu\\ kill*) touch '{killed}'; exit 0;;",
+             *emu\\ kill*) touch '{killed}'; kill \"$(cat '{pid}')\"; exit 0;;",
             back = host.at("back"),
             killed = host.at("killed"),
+            pid = host.at("pid"),
         )
     });
     away.booted_by_smix(Some(away.process()));
+    std::fs::write(away.host.at("pid"), away.pid().to_string()).expect("writable");
     let back = comes_back(away.host.at("back"), Duration::from_secs(3));
     let out = away.shutdown();
     back.join().expect("the marker was written");
@@ -240,10 +242,7 @@ fn a_shutdown_whose_emulator_comes_back_to_adb_is_the_ordinary_one() {
         asked.contains(&format!("-s {} emu kill", away.serial)),
         "the emulator answered adb again and was not stopped through it: {asked:?}"
     );
-    assert!(
-        away.emulator_runs(),
-        "an emulator that answered adb again was ended by its pid"
-    );
+    assert!(!away.emulator_runs(), "it quit when it was told to");
     let said = result(&out, "smix sim shutdown --json");
     assert_eq!(said["verified"], true, "{said}");
     assert_eq!(said["after"], serde_json::Value::Null, "{said}");

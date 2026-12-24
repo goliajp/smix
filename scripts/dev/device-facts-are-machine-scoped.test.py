@@ -13,7 +13,9 @@ in the fixture too. Cases:
     the file and line;
   - the machine-scoped names of the CLI are defined nowhere → red, naming
     them (a gate reading only `main.rs` would pass this);
-  - a function that resolves a path and is on no list → red.
+  - a function that resolves a path and is on no list → red;
+  - a capsule record written to or deleted from the checkout's store → red,
+    naming the function; one that is only read → clean.
 """
 
 import ast
@@ -77,6 +79,10 @@ REGISTRY_SPLIT = {
 FALLBACK = "fn fallback() {\n    let p = registry_path().unwrap_or_else(|_| here());\n}\n"
 
 
+def store_call(name, call):
+    return f"fn {name}(root: &Path) {{\n    open_store(root)?\n        .capsules()\n        .{call}(udid)\n}}\n"
+
+
 def split_fixture(more):
     files = fixture(COMPLETE)
     files["crates/smix-cli/src/other.rs"] = files["crates/smix-cli/src/other.rs"].replace(fn("open_all"), "")
@@ -103,6 +109,19 @@ CASES = [
     ("a fallback write in a CLI file that is also named registry.rs", split_fixture({
         "crates/smix-cli/src/registry.rs": FALLBACK}), 1,
      ["crates/smix-cli/src/registry.rs:2 falls back to a path of its own"]),
+    ("a capsule record written to the checkout's store", fixture(COMPLETE, store_call("write_state", "put_json")), 1,
+     ["`write_state` calls `.put_json(` on"]),
+    ("a capsule record deleted from the checkout's store", fixture(COMPLETE, store_call("clear_state", "delete")), 1,
+     ["`clear_state` calls `.delete(` on"]),
+    ("a capsule record written through a variable", fixture(COMPLETE,
+        "fn keep(root: &Path) {\n    let c = store.capsules();\n    c.put_json::<T>(udid, &s)\n}\n"), 1,
+     ["`keep` calls `.put_json(` on"]),
+    ("a capsule record written by the function that reads them", fixture(COMPLETE, store_call("store_record", "put_json")), 1,
+     ["`store_record` calls `.put_json(` on"]),
+    ("a capsule record read by another function", fixture(COMPLETE, store_call("look", "get_json")), 1,
+     ["`look` reaches the checkout store's capsules"]),
+    ("a capsule record read from the checkout's store", fixture(COMPLETE, store_call("store_record", "get_json")), 0,
+     ["clean"]),
 ]
 
 

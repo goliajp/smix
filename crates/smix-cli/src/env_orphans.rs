@@ -28,6 +28,8 @@ pub(crate) enum Kept {
     HolderRunning,
     /// The device is off.
     NotRunning,
+    /// The emulator runs and adb does not list it as ready.
+    NotAnswering,
     /// A physical device: a cleanup reaches no phone.
     Physical,
     /// Nothing says what kind of device it is.
@@ -45,6 +47,21 @@ pub(crate) enum Kept {
 }
 
 impl Kept {
+    /// Whether no cleanup will ever settle the row.
+    fn only_a_person_ends_it(self) -> bool {
+        match self {
+            Kept::Physical | Kept::KindUnknown => true,
+            Kept::HolderRunning
+            | Kept::NotRunning
+            | Kept::NotAnswering
+            | Kept::RunningUnread
+            | Kept::HolderUnread
+            | Kept::PutBackFailed
+            | Kept::ScopeProtected
+            | Kept::DryRun => false,
+        }
+    }
+
     /// Whether keeping the row for this reason fails the command, and for
     /// whom: nothing inside when no party is named. `judged` is the party
     /// of the error a failed read or put-back carries.
@@ -52,6 +69,7 @@ impl Kept {
         match self {
             Kept::HolderRunning
             | Kept::NotRunning
+            | Kept::NotAnswering
             | Kept::Physical
             | Kept::KindUnknown
             | Kept::ScopeProtected
@@ -99,16 +117,9 @@ pub(crate) fn restore_verdict(held: Result<HolderProbe, ProcUnreadable>, running
 /// What each setting was before the run that changed it, for the owner
 /// of a device this command does not reach.
 fn before(changes: &[smix_lease::environment::EnvChange]) -> String {
-    let was: Vec<String> = changes
-        .iter()
-        .map(|c| match &c.app {
-            Some(app) => format!("{} of {app} was {:?}", c.setting, c.before),
-            None => format!("{} was {:?}", c.setting, c.before),
-        })
-        .collect();
     format!(
         "Before the run that changed them: {}; `smix status` lists them until they are put back",
-        was.join(", ")
+        smix_lease::environment::were(changes)
     )
 }
 
@@ -147,10 +158,16 @@ pub(crate) async fn restore_left_changed(dry_run: bool) -> Result<Restored, Stri
             failed.add(party);
             eprintln!("could not put back {id}'s settings: {why}");
         } else {
-            let said = format!(
+            let mut said = format!(
                 "left {id}'s settings as they are: {why}. {}",
                 before(&changes)
             );
+            if reason.only_a_person_ends_it() {
+                said.push_str(&format!(
+                    "; a person clears its row with `smix lease clear {}`",
+                    smix_lease::holder::device_flag(&id)
+                ));
+            }
             // with --json stdout is the object, which lists the row
             if crate::outcome::json() {
                 eprintln!("{said}");
@@ -191,6 +208,23 @@ fn put_back(
     match running.has(id) {
         Ok(Runs::Yes) => {}
         Ok(Runs::No) => {
+            match running.process(id) {
+                Ok(None) => {}
+                Ok(Some(process)) => {
+                    return Some((
+                        Kept::NotAnswering,
+                        format!(
+                            "{id} runs as process {} and adb does not list it as ready, and a \
+                             setting is put back through adb",
+                            process.pid
+                        ),
+                        None,
+                    ));
+                }
+                Err(why) => {
+                    return Some((Kept::RunningUnread, why, Some(Cause::Host)));
+                }
+            }
             return Some((
                 Kept::NotRunning,
                 format!("{id} is not running, and a setting is put back on a running device"),
@@ -220,6 +254,7 @@ fn put_back(
         "{id}: {} left changed by a run that has ended",
         names.join(", ")
     );
+    let changed = changes.clone();
     let action = smix_lease::CleanupAction::RestoreEnvironment {
         device_id: id.to_string(),
         changes,
@@ -238,18 +273,29 @@ fn put_back(
         }
         Err(Stopped::Lease(why)) => return Some((Kept::PutBackFailed, why, Some(Cause::Host))),
         Ok(None) => {
-            println!("would put back {what}");
-            return Some((
-                Kept::DryRun,
-                "a dry run puts nothing back; without --dry-run they would be".to_string(),
-                None,
-            ));
+            use smix_target::environment::{another_avd, not_put_on};
+            let why = match another_avd(id, leases) {
+                Ok(None) => {
+                    println!("would put back {what}");
+                    "a dry run puts nothing back; without --dry-run they would be".to_string()
+                }
+                Ok(Some((quit, there))) => {
+                    format!("a dry run; {}", not_put_on(&quit, &there, &changed))
+                }
+                Err(why) => return Some((Kept::RunningUnread, why, Some(Cause::Host))),
+            };
+            return Some((Kept::DryRun, why, None));
         }
         Ok(outcome) => outcome,
     };
     match outcome.as_ref() {
         Some(smix_capsule::reconcile::Outcome::Closed(line)) => {
             eprintln!("put back {line}");
+            None
+        }
+        // they were of another emulator, and the row went with this sentence
+        Some(smix_capsule::reconcile::Outcome::AlreadyGone(line)) => {
+            eprintln!("{line}");
             None
         }
         other => Some((
@@ -265,11 +311,10 @@ fn close_party(outcome: &smix_capsule::reconcile::Outcome) -> Option<Cause> {
     use smix_capsule::reconcile::Outcome;
     match outcome {
         Outcome::Failed(why) => crate::cleanup_cmd::party_of(why),
-        // a put-back answers closed or failed; another answer is smix's
-        Outcome::Closed(_)
-        | Outcome::AlreadyGone(_)
-        | Outcome::Skipped(_)
-        | Outcome::Refused(_) => Some(Cause::Smix),
+        // the process table or the ledger was not read
+        Outcome::Refused(_) => Some(Cause::Host),
+        // a put-back answers none of these with its row still there
+        Outcome::Closed(_) | Outcome::AlreadyGone(_) | Outcome::Skipped(_) => Some(Cause::Smix),
     }
 }
 

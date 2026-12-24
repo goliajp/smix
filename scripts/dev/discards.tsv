@@ -49,6 +49,7 @@ crates/smix-capsule/src/runner/health.rs	.and_then(|(_, length)| length.trim().p
 crates/smix-cli/src/cmd/host_read_back/runner/cycle.rs	.ok()	optional	a ledger that could not be read names no port; the port the command was given is asked, and the failed read is in the verdict
 crates/smix-cli/src/cmd/host_read_back/runner/cycle.rs	.ok()	optional	the port to look at after a cycle: without a readable row it is the one the command was given, and the failed read is in the verdict
 crates/smix-cli/src/footprint.rs	let args_of = |pid| procinfo::args(pid).ok().flatten();	optional	a process whose arguments were not read is not taken for the launchd_sim or the emulator, and a device with none has no memory in the list, shown as unknown
+crates/smix-cli/src/footprint.rs	let args_of = |pid| procinfo::args(pid).ok().flatten();	optional	a process whose arguments were not read is not taken for the simulator, and capsule up says that none was found
 crates/smix-adb/src/server.rs	.and_then(|l| usize::from_str_radix(l, 16).ok())	optional	the None becomes the io::Error naming the length on the next line, so no error is lost
 crates/smix-adb/src/server.rs	.and_then(|p| p.parse().ok())	optional	ANDROID_ADB_SERVER_PORT is usually unset; adb's default 5037 applies, as the adb client itself does
 crates/smix-adb/src/server.rs	.ok()	optional	ANDROID_ADB_SERVER_PORT is usually unset; adb's default 5037 applies, as the adb client itself does
@@ -119,8 +120,8 @@ crates/smix-capsule/src/budget.rs	pressure_level: sysctl("kern.memorystatus_vm_p
 crates/smix-cli/src/capsule/capture_http.rs	.and_then(|s| s.parse().ok())	optional	the None becomes the malformed status line error on the next line, so no error is lost
 crates/smix-cli/src/cleanup_cmd.rs	.ok()	optional	a heartbeat in the future gives a negative idle time, which is never judged idle, so the device is kept
 crates/smix-cli/src/cleanup_cmd.rs	let at = |s: &str| chrono::DateTime::parse_from_rfc3339(s).ok();	optional	an unparseable timestamp is never judged idle, so cleanup keeps the device rather than reclaiming it
-crates/smix-cli/src/departures.rs	let avd = smix_adb::server::console_avd_name(port).ok()?;	optional	a console that does not answer leaves the emulator off the consoles list, so presence reads it as gone, which is what a closed console means
-crates/smix-cli/src/departures.rs	let port = id.strip_prefix("emulator-")?.parse().ok()?;	optional	a ledger id that is not an emulator serial has no console to ask; vanish::presence then judges it on adb alone
+crates/smix-cli/src/departures.rs	smix_adb::server::console_avd_name(port).ok()	optional	asked beside the process table, which says whether the emulator runs; a console that does not answer names no AVD and the process does
+crates/smix-cli/src/departures.rs	let port = id.strip_prefix("emulator-").and_then(|p| p.parse().ok());	optional	a ledger id that is not an emulator serial has no console and no process to ask; vanish::presence then judges it on adb alone
 crates/smix-cli/src/device_hub.rs	Ok(first.and_then(|p| p.parse().ok()))	optional	pgrep prints one pid per line; no first line that is a pid means no DeviceHub process was listed, and a pgrep that could not run is already an error above
 crates/smix-cli/src/doctor_cmd.rs	.and_then(|dir| smix_store::Store::open(&dir).ok())	best-effort	doctor omits the downgrade hint when the existing store will not open; the next command that opens .smix/kv reports the error
 crates/smix-cli/src/doctor_cmd.rs	.ok()	optional	with no readable working directory there is no workspace store, and doctor has no store fact to report
@@ -138,7 +139,7 @@ crates/smix-cli/src/host_remote/relay.rs	let _ = STOPPED.set(code);	optional	one
 crates/smix-cli/src/host_remote/relay.rs	let _ = writeln!(std::io::stderr(), "{line}");	fmt	forwards a remote stderr line to the local stderr
 crates/smix-cli/src/lease_cmd/upkeep.rs	.ok()	optional	with no readable working directory there is no checkout to fold, and migrate prints that none were found and how to name them with --from
 crates/smix-cli/src/device_resolve.rs	.filter_map(|(serial, _)| serial.strip_prefix("emulator-")?.parse().ok())	optional	a serial that is not emulator-<port> holds no console port; each candidate is then asked of the OS as well
-crates/smix-cli/src/emulator_away/end.rs	.filter_map(|pid| holder::identify_checked(pid).ok().flatten())	best-effort	a child whose process record could not be read is left unsignalled: a pid is signalled only with its start time in hand, and the emulator process itself is read with the error kept
+crates/smix-lease/src/holder/end.rs	.filter_map(|pid| holder::identify_checked(pid).ok().flatten())	best-effort	a child whose process record could not be read is left unsignalled: a pid is signalled only with its start time in hand, and the emulator process itself is read with the error kept
 crates/smix-cli/src/cmd/run/batch.rs	.ok()	optional	the bundle only labels crash attribution; a flow that does not parse here is reported by the run itself
 crates/smix-cli/src/cmd/sim_io.rs	.ok();	optional	a devicectl that cannot list its capabilities sends the screenshot through the runner, which reports its own failure
 crates/smix-cli/src/cmd/sim_app.rs	let after = control.frontmost_app(&udid).await.ok().flatten();	best-effort	only decides whether to print the note that the reinstall stopped the running app; the install result is already reported
@@ -239,7 +240,7 @@ crates/smix-mcp/src/device_hold.rs	.and_then(|leases| smix_lease::store::read(&l
 crates/smix-mcp/src/main.rs	.ok()	optional	the resolve error is printed to stderr by inspect_err just above; the server then starts unbound, as documented
 crates/smix-mcp/src/main.rs	let bound = std::env::var("SMIX_UDID").ok().and_then(|name| {	optional	SMIX_UDID is optional; unset leaves the session unbound until smix_use
 crates/smix-mcp/src/main.rs	let idle = smix_mcp::idle::limit_from(std::env::var(smix_mcp::idle::IDLE_ENV).ok().as_deref())?;	optional	the idle limit variable is optional; a set value that is not valid is refused by limit_from's error
-crates/smix-mcp/src/session.rs	.ok()	optional	SMIX_LEASE_HOLDER is unset for processes outside a scope; the refusal check then treats this process as no holder
+crates/smix-mcp/src/session/reach.rs	.ok()	optional	SMIX_LEASE_HOLDER is unset for processes outside a scope; the refusal check then treats this process as no holder
 crates/smix-metro-log/src/process.rs	let _ = child.start_kill();	best-effort	the output could not be read, so the program is ended; the read error said right after is what matters, and the wait that follows reaps it
 crates/smix-metro-log/src/process.rs	let _ = child.wait().await;	reaped	reaps the program after its output could not be read; a wait error here is not said, since the program was being ended
 crates/smix-metro-log/src/process.rs	let _ = child.start_kill();	best-effort	the program could not be waited for, which is said right after; the kill is the last thing tried before the handle is dropped, whose kill_on_drop tries again
@@ -263,6 +264,7 @@ crates/smix-target/src/port_owner/host.rs	.filter_map(|l| l.trim().parse::<u32>(
 crates/smix-target/src/port_owner.rs	.ok()?	optional	documented None when the runner does not answer in time; the caller then asks lsof instead
 crates/smix-target/src/port_owner.rs	.ok()?;	optional	documented None when /health fails; the caller then asks lsof instead
 crates/smix-target/src/port_owner.rs	let udid = res.headers().get("X-Smix-Device")?.to_str().ok()?;	optional	documented None when the runner names no device (older runner, phone); the caller then asks lsof instead
+crates/smix-target/src/environment/whose.rs	.and_then(|p| p.parse().ok());	optional	a serial whose suffix is no port has no console to ask, and that is the sentence of the error beside it
 crates/smix-runner-client/src/response_body.rs	let parsed: Option<Unavailable> = serde_json::from_str(body).ok();	optional	an unavailable body that is not JSON comes from an older runner; the body is then reported as free text
 crates/smix-runner-client/src/response_headers.rs	.and_then(|v| v.to_str().ok())	optional	X-Smix-Aim is absent on older runners and must be ASCII; a missing or non-ASCII value means no checks are claimed
 crates/smix-runner-client/src/response_headers.rs	.filter_map(|(n, ms)| Some((n, ms.parse().ok()?)))	optional	a stage pair whose ms is not a number is left out of the timing report, as documented
@@ -340,6 +342,11 @@ crates/smix-cli/src/cmd/host_read_back.rs	let leases = smix_capsule::runner::mac
 crates/smix-cli/src/cmd/host_read_back/runner/cycle.rs	let process = now.as_ref().ok().cloned().flatten().map(|(_, p)| p);	optional	the pid and start time are copied for after; the failed read is kept in now and becomes the reason of verified: false in serving
 crates/smix-timing/src/lib.rs	let _ = std::io::stderr().lock().write_all(text.as_bytes());	fmt	writes the SMIX_TIMING report to stderr
 crates/smix-usbmux/src/forward.rs	let _ = TcpStream::connect(("127.0.0.1", self.local_port));	best-effort	connects once only to wake the accept loop; if nothing is listening the loop is already gone, and the stop flag stays set
+crates/smix-usbmux/src/forward.rs	let _ = client.shutdown(std::net::Shutdown::Both);	best-effort	cuts the client's side once the phone may not be reached; it fails only when that side is already gone
+crates/smix-usbmux/src/forward.rs	let _ = client.shutdown(std::net::Shutdown::Both);	best-effort	closes the local socket of a connection made as the phone was refused; the client sees the connection close
+crates/smix-usbmux/src/forward.rs	let _ = client.shutdown(std::net::Shutdown::Both);	best-effort	closes the local socket of a connection the phone may not be reached for any more; the client sees the connection close
+crates/smix-usbmux/src/forward.rs	let _ = device.shutdown_both();	best-effort	cuts the phone's side once it may not be reached; it fails only when that side is already gone
+crates/smix-usbmux/src/forward.rs	let _ = device.shutdown_both();	best-effort	cuts a connection opened as the phone was refused; it fails only when that side is already gone
 crates/smix-usbmux/src/forward.rs	let _ = client.shutdown(std::net::Shutdown::Both);	best-effort	closes the local socket when the device side could not be opened; the client sees the connection close
 crates/smix-usbmux/src/forward.rs	let _ = client.shutdown(std::net::Shutdown::Both);	best-effort	closes the local socket when the device stream could not be cloned; the client sees the connection close
 crates/smix-usbmux/src/forward.rs	let _ = client_write.shutdown(std::net::Shutdown::Write);	best-effort	half-closes the client side after the device closed; the client sees EOF either way when the socket drops
@@ -371,3 +378,16 @@ crates/smix-adb/src/packages/processes.rs	user.parse().ok()	optional	the user pa
 crates/smix-adb/src/resumed.rs	n.parse().ok()	optional	a u or t token that is empty or too large for u32 names no user or task; the record is still read and the number is reported as absent
 crates/smix-runner-wire/src/windows.rs	let doc: Value = serde_json::from_str(&body[start..]).ok()?;	optional	a body that is not JSON is not the /windows list and yields None, as the doc comment states
 crates/smix-runner-wire/src/windows.rs	Self::try_from(doc).ok()	optional	JSON that is not the /windows shape is not the window list and yields None, as the doc comment states
+crates/smix-adapter-maestro/src/phone_gate.rs	let _ = tokio::time::timeout(ASKED_EVERY, self.told.notified()).await;	best-effort	whether it was told or the time ran out, the next turn of the loop asks the registry again
+crates/smix-adb/src/emulator_process.rs	.and_then(|port| port.parse::<u16>().ok());	optional	a serial that is not emulator-<port> has no console port, so nothing listens on it
+crates/smix-capsule/src/android_bring_back/device.rs	smix_lease::reach::allowed(self.serial).ok()?;	optional	None is a screen that was not asked about; the bring-up asks again right after and says the refusal
+crates/smix-capsule/src/runner/bring_up.rs	let _ = child.kill();	best-effort	it fails only for an xcodebuild that ended by itself, which is what the kill is for
+crates/smix-capsule/src/runner/bring_up.rs	let _ = child.wait();	best-effort	only reaps the xcodebuild ended on the line before; how it ended is not said
+crates/smix-cli/src/boot_record.rs	let there = smix_adb::process_on(udid).ok().flatten()?;	best-effort	the recorded emulator was read to have quit; when the one there does not read, no row names its AVD and the next boot asks again
+crates/smix-cli/src/boot_record.rs	let lease = smix_lease::store::read(leases, udid).ok().flatten()?;	optional	a ledger that does not read names no AVD to compare; the caller then keeps what is recorded and says that it was not judged
+crates/smix-cli/src/boot_record.rs	let lease = smix_lease::store::read(leases, udid).ok().flatten();	best-effort	the same ledger is written right after, and a failure to read it again is said there; this read only decides whether the row of the one that quit stays
+crates/smix-cli/src/footprint.rs	smix_lease::holder::identify_checked(pid).ok().flatten()	optional	the None is said by capsule up, which then leaves the simulator on at the end
+crates/smix-cli/src/cmd/capsule.rs	let root = root.ok();	optional	capsule down finds its capsule from any directory; one with no workspace holds no older record
+crates/smix-sdk/src/devicectl_device/control.rs	let _ = rec.child.kill().await; // gone already is what is wanted	best-effort	it fails only for a devicectl that ended by itself, which is what the kill is for
+crates/smix-sdk/src/devicectl_device/control.rs	let _ = tokio::fs::remove_file(&rec.complaints).await; // scratch	best-effort	a scratch file left behind costs nothing, and the refusal is what is answered
+crates/smix-mcp/src/device_hold.rs	.and_then(|leases| smix_lease::store::read(&leases, id).ok().flatten())	optional	a ledger that does not read names no holder, and the sentence then says only that this session does not hold the device

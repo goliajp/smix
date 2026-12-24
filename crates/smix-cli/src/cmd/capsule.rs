@@ -5,17 +5,16 @@ use crate::CliError;
 use crate::act;
 use crate::capsule;
 use crate::cmd::host_read_back as read_back;
+use crate::cmd::runner::by_kind;
 use crate::cmd::smix_workspace_root;
-use crate::device_kind_of;
 use crate::outcome::changes;
-use crate::resolve_device;
 use smix_error::Cause;
 use std::process::ExitCode;
 
 mod whose;
 
 pub(crate) async fn capsule(action: CapsuleAction) -> Result<ExitCode, CliError> {
-    let root = smix_workspace_root()?;
+    let root = smix_workspace_root();
     let port = match &action {
         CapsuleAction::Up { runner_port: p, .. } | CapsuleAction::Down { runner_port: p, .. } => {
             act::runner_port(*p)?
@@ -33,11 +32,9 @@ pub(crate) async fn capsule(action: CapsuleAction) -> Result<ExitCode, CliError>
             no_launch,
             ..
         } => {
-            let udid = resolve_device(&device)?;
-            capsule::capsule_supports(device_kind_of(&device), &device)
-                .map_err(whose::not_a_simulator)?;
+            let udid = by_kind::resolved("capsule_up", &device)?;
             capsule::up(capsule::UpOptions {
-                root: &root,
+                root: &root?,
                 udid: &udid,
                 runner_port: port,
                 capture_endpoint: &capture_endpoint,
@@ -52,7 +49,7 @@ pub(crate) async fn capsule(action: CapsuleAction) -> Result<ExitCode, CliError>
             let (after, verified) = read_back::capsule(
                 true,
                 Ok(Some(port)),
-                read_back::capsule_port(&root, &udid),
+                read_back::capsule_port(&udid),
                 smix_capsule::runner::read_health,
             );
             changes::CAPSULE_UP
@@ -65,12 +62,24 @@ pub(crate) async fn capsule(action: CapsuleAction) -> Result<ExitCode, CliError>
             runner_port: given,
             runner_port_from_env,
         } => {
-            let udid = resolve_device(&device)?;
-            capsule::capsule_supports(device_kind_of(&device), &device)
-                .map_err(whose::not_a_simulator)?;
-            let old = capsule::old_record(&root, &udid).map_err(|e| whose::record(&e))?;
+            let udid = by_kind::resolved("capsule_down", &device)?;
+            // the capsule is found from any directory; one with no workspace
+            // holds no older record either
+            let root = root.ok();
+            let old = root.as_deref().map(|root| capsule::old_record(root, &udid));
+            let old = old.transpose().map_err(|e| whose::record(&e))?.flatten();
             // the record names the runner's port, and `down` deletes it
-            let was = read_back::capsule_port(&root, &udid);
+            let was = read_back::capsule_port(&udid);
+            // looked for only when this smix has none of its own to take down
+            let in_checkout = match &was {
+                Ok(None) => root
+                    .as_deref()
+                    .map(|root| capsule::store_record(root, &udid))
+                    .transpose()
+                    .map_err(|e| whose::record(&e))?
+                    .flatten(),
+                Ok(Some(_)) | Err(_) => None,
+            };
             // the port the record names is the one worked on; one given that
             // differs is refused when typed and said when the environment's
             let recorded = match &was {
@@ -98,7 +107,7 @@ pub(crate) async fn capsule(action: CapsuleAction) -> Result<ExitCode, CliError>
             {
                 eprintln!(
                     "note: --runner-port {given} was not used: no capsule is recorded for \
-                     {udid}, in the store or in a file an earlier smix wrote, so there is no \
+                     {udid} by this smix, or in a file an earlier one wrote, so there is no \
                      record to compare the port against and nothing on port {given} was asked \
                      or stopped. Stop a runner by its port with `smix runner down \
                      --runner-port {given}`"
@@ -111,23 +120,19 @@ pub(crate) async fn capsule(action: CapsuleAction) -> Result<ExitCode, CliError>
                 );
                 crate::outcome::fields!({ "environmentRunnerPort": given })
             });
-            capsule::down(&root, &udid).await.map_err(whose::not_down)?;
+            capsule::down(&udid).await.map_err(whose::not_down)?;
             let unrecorded = matches!(was, Ok(None));
-            let in_store = matches!(was, Ok(Some(_)));
+            let recorded_here = matches!(was, Ok(Some(_)));
             // with no record, the port an old file names is still asked
             let asked = was.map(|port| port.or(old.as_ref().map(|old| old.runner_port)));
-            let (after, verified) = read_back::capsule(
-                false,
-                asked,
-                read_back::capsule_port(&root, &udid),
-                |port| {
-                    if in_store {
+            let (after, verified) =
+                read_back::capsule(false, asked, read_back::capsule_port(&udid), |port| {
+                    if recorded_here {
                         read_back::health_after_capsule_down(&udid, port)
                     } else {
                         smix_capsule::runner::read_health(port)
                     }
-                },
-            );
+                });
             let result = changes::CAPSULE_DOWN
                 .done(read_back::device(&udid), verified)
                 .after_read(after.as_ref());
@@ -135,34 +140,14 @@ pub(crate) async fn capsule(action: CapsuleAction) -> Result<ExitCode, CliError>
                 Some(said) => result.with(said),
                 None => result,
             };
-            // a runner the store never recorded, on the port the old file names
+            // a runner no record of this smix names, on the port the old file names
             let left_running = old.as_ref().filter(|_| {
                 unrecorded
                     && after.as_ref().and_then(|a| a.get("answers"))
                         == Some(&serde_json::Value::Bool(true))
             });
             if let Some(old) = left_running {
-                let port = old.runner_port;
-                // the store has no capsule for it; the ledger may still record a runner there
-                let why = match recorded_on(port) {
-                    Some(device) => format!(
-                        "port {port} still answers /health and smix did not stop what answers \
-                         there: this machine records a runner for {device} on that port, and \
-                         it is not a capsule's. {} names the port and is a capsule record an \
-                         earlier smix wrote; nothing is stopped on that file's word. Stop the \
-                         runner with `smix runner down --device {device}`",
-                        old.path.display()
-                    ),
-                    None => format!(
-                        "port {port} still answers /health and smix did not stop what answers \
-                         there: the only record of it is {}, a capsule record an earlier smix \
-                         wrote, and nothing is stopped on that file's word. Stop it by its \
-                         port with `smix runner down --runner-port {port} \
-                         --include-unrecorded`; this version neither writes nor deletes the \
-                         file",
-                        old.path.display()
-                    ),
-                };
+                let why = still_answers(old);
                 eprintln!("capsule down: {why}");
                 result
                     .failed(Cause::Host, why)
@@ -170,6 +155,9 @@ pub(crate) async fn capsule(action: CapsuleAction) -> Result<ExitCode, CliError>
                     .with(&crate::outcome::fields!({ "oldRecord": old.path.display().to_string() }))
                     .print();
                 return Ok(ExitCode::from(1));
+            }
+            if let Some(older) = &in_checkout {
+                name_older(&udid, older);
             }
             let quiet = after.as_ref().and_then(|a| a.get("answers"))
                 != Some(&serde_json::Value::Null)
@@ -195,11 +183,52 @@ pub(crate) async fn capsule(action: CapsuleAction) -> Result<ExitCode, CliError>
                         .with(&crate::outcome::fields!({ "oldRecord": old.path.display().to_string() }))
                         .print();
                 }
-                None => result.print(),
+                None => match in_checkout {
+                    Some(older) => result
+                        .with(&crate::outcome::fields!({ "oldRecord": older.path.display().to_string() }))
+                        .print(),
+                    None => result.print(),
+                },
             }
         }
     }
     Ok(ExitCode::SUCCESS)
+}
+
+/// Why a runner no capsule of this smix is on was left on the port an old
+/// file names; the ledger may still record one there.
+fn still_answers(old: &capsule::OldRecord) -> String {
+    let port = old.runner_port;
+    match recorded_on(port) {
+        Some(device) => format!(
+            "port {port} still answers /health and smix did not stop what answers \
+             there: this machine records a runner for {device} on that port, and \
+             it is not a capsule's. {} names the port and is a capsule record an \
+             earlier smix wrote; nothing is stopped on that file's word. Stop the \
+             runner with `smix runner down --device {device}`",
+            old.path.display()
+        ),
+        None => format!(
+            "port {port} still answers /health and smix did not stop what answers \
+             there: the only record of it is {}, a capsule record an earlier smix \
+             wrote, and nothing is stopped on that file's word. Stop it by its \
+             port with `smix runner down --runner-port {port} \
+             --include-unrecorded`; this version neither writes nor deletes the \
+             file",
+            old.path.display()
+        ),
+    }
+}
+
+/// The capsule an older smix recorded in this checkout, which is not acted on.
+fn name_older(udid: &str, older: &capsule::OldRecord) {
+    println!(
+        "capsule down: no capsule of this smix is up on {udid}. An older smix recorded one in \
+         this checkout (runner port {}, in {}); it is named here and not acted on. Take it down \
+         with that smix, or `smix runner down --device {udid}`.",
+        older.runner_port,
+        older.path.display()
+    );
 }
 
 /// The device whose recorded runner this machine's ledger puts on `port`.

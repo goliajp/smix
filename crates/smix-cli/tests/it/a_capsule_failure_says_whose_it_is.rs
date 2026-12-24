@@ -52,21 +52,23 @@ fn down_with_an_old_record_that_does_not_read() -> Output {
     down(&host, "sim-a")
 }
 
-/// Put `record` where the store keeps the simulator's capsule.
+/// Put `record` where this machine keeps the simulator's capsule.
 pub(super) fn with_a_capsule_recorded(tag: &str, record: &[u8]) -> Host {
     let host = with_a_simulator(tag);
-    let store = smix_store::Store::open(&host.dir.path().join(".smix")).expect("the store opens");
-    store.capsules().put(SIMULATOR, record).expect("put");
-    store.sync().expect("on disk");
+    let records = host.machine.join("capsules");
+    std::fs::create_dir_all(&records).expect("the records' directory");
+    std::fs::write(records.join(format!("{SIMULATOR}.json")), record).expect("write");
     host
 }
 
 /// A capsule on a port nothing listens on, whose capture is at `endpoint`.
 pub(super) fn a_capsule_capturing_at(port: u16, endpoint: &str) -> String {
+    // a process that runs stands for the simulator this capsule turned on
+    let booted = serde_json::to_string(&smix_lease::store::identify_self()).expect("JSON");
     format!(
         "{{\"mode\":\"hard\",\"udid\":\"{SIMULATOR}\",\"started_at\":\"2026-12-11T00:00:00Z\",\
          \"runner_port\":{port},\"capture_endpoint\":\"{endpoint}\",\
-         \"window_was_on_screen\":false,\"no_capture\":false}}"
+         \"window_was_on_screen\":false,\"no_capture\":false,\"booted\":{booted}}}"
     )
 }
 
@@ -89,17 +91,17 @@ fn down_with_no_capture_server() -> Output {
 
 const ROWS: [Row; 7] = [
     Row {
-        origin: "capsule.rs:capsule_supports (up)",
+        origin: "cmd/capsule.rs:capsule (up on a phone)",
         fails: "the caller asks for a capsule on a device that is no simulator",
         cause: "flow",
-        says: "capsule up is for iOS Simulators, and phone is a physical iPhone or iPad",
+        says: "phone cannot do this: a capsule begins by booting the device",
         drive: up_on_a_phone,
     },
     Row {
-        origin: "capsule.rs:capsule_supports (down)",
+        origin: "cmd/capsule.rs:capsule (down on a phone)",
         fails: "the caller takes a capsule down on a device that is no simulator",
         cause: "flow",
-        says: "capsule up is for iOS Simulators, and phone is a physical iPhone or iPad",
+        says: "phone cannot do this: a capsule is brought up on a simulator alone",
         drive: down_on_a_phone,
     },
     Row {
@@ -117,8 +119,8 @@ const ROWS: [Row; 7] = [
         drive: down_with_an_old_record_that_does_not_read,
     },
     Row {
-        origin: "capsule/state.rs:read_state (Record)",
-        fails: "the capsule record in this machine's store does not read",
+        origin: "capsule/state.rs:Records::read (File)",
+        fails: "this machine's record of the capsule does not read",
         cause: "host",
         says: "read capsule 00000000-0000-4000-8000-0000000C12A0: ",
         drive: down_with_a_record_that_does_not_read,

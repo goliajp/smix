@@ -211,6 +211,7 @@ fn post_soft_cycle(port: u16) -> Result<(u16, Vec<u8>), ()> {
     use std::time::Duration;
     let wait = smix_runner_client::route_limits::route_wait("/soft-cycle", false)
         .expect("/soft-cycle is a fixed-wait route");
+    smix_lease::reach::may_ask(port).map_err(|_| ())?;
     let mut s = TcpStream::connect_timeout(&([127, 0, 0, 1], port).into(), Duration::from_secs(2))
         .map_err(|_| ())?;
     s.set_read_timeout(Some(wait)).map_err(|_| ())?;

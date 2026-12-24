@@ -152,7 +152,7 @@ impl IosDriver {
                 match self.runner.find_on_screen(selector, include).await {
                     Ok(present) => return Ok(present),
                     Err(e) => match self.refused(e).await {
-                        Refused::NoRoute(failure) => return Err(failure),
+                        Refused::Lasting(failure) => return Err(failure),
                         Refused::Otherwise(failure) => {
                             if start.elapsed() >= timeout {
                                 return Err(last_transport_err.unwrap_or(failure));
@@ -263,7 +263,7 @@ impl IosDriver {
                 Err(e) => self.refused(e).await,
             };
             match e {
-                Refused::NoRoute(e) => return Err(e),
+                Refused::Lasting(e) => return Err(e),
                 Refused::Otherwise(e) => {
                     if in_background.gives_up(&e) {
                         return Err(e);

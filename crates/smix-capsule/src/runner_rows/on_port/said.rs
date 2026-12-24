@@ -75,9 +75,18 @@ impl Beside {
         }
     }
 
-    /// The refusal of a cycle of `udid`'s runner on `port`.
-    pub(crate) fn cycle_refusal(&self, leases: &LeaseDir, port: u16, udid: &str) -> String {
-        let clause = match self {
+    /// Why the runner of `udid` a cycle stopped is not started again on `port`.
+    pub(crate) fn not_started_again(&self, port: u16, udid: &str) -> String {
+        format!(
+            "{} it was not started again. `smix runner up --device {udid} --app <bundle-id> \
+             --runner-port <port>` starts it on a free port",
+            self.holds(port)
+        )
+    }
+
+    /// The first half of a refusal: what else is on `port`, or may be.
+    fn holds(&self, port: u16) -> String {
+        match self {
             Beside::Row(row) => {
                 let and = match &row.unasked {
                     None => ", so".to_string(),
@@ -93,7 +102,12 @@ impl Beside {
                 ledger.subject(),
                 ledger.why
             ),
-        };
+        }
+    }
+
+    /// The refusal of a cycle of `udid`'s runner on `port`.
+    pub(crate) fn cycle_refusal(&self, leases: &LeaseDir, port: u16, udid: &str) -> String {
+        let clause = self.holds(port);
         format!(
             "{clause} what answers there may not be {udid}'s runner — nothing was cycled. \
              `smix runner down --device {udid}` stops {udid}'s, and `smix runner up --device \
@@ -114,8 +128,20 @@ impl Beside {
 }
 
 impl OtherRow {
+    /// Why an Android runner is not brought up on `port`, which adb would
+    /// take from what is recorded there.
+    pub(crate) fn forward_refusal(&self, port: u16, serial: &str) -> String {
+        format!(
+            "port {port} is recorded for {}'s {} (pid {}), and adb would take it from there: \
+             nothing was forwarded to {serial}. Bring its runner up on a free port with \
+             `--runner-port <port>`",
+            self.device, self.what, self.pid
+        )
+    }
+
     /// The refusal of a bring-up of `udid` on `port`.
-    pub(crate) fn up_refusal(&self, leases: &LeaseDir, port: u16, udid: &str) -> String {
+    #[must_use]
+    pub fn up_refusal(&self, leases: &LeaseDir, port: u16, udid: &str) -> String {
         let state = match &self.unasked {
             None => "which is still running,".into(),
             Some(why) => format!("whose process could not be asked ({why}),"),

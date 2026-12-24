@@ -26,6 +26,7 @@ pub fn query(cmd: &mut Command) -> io::Result<Output> {
 /// [`query`] with a limit of the caller's, for a tool whose answer is
 /// slower than a process table's but still a report.
 pub fn query_within(cmd: &mut Command, limit: Duration) -> io::Result<Output> {
+    crate::reach::may_run(cmd)?;
     let _span = smix_timing::span_with(|| format!("spawn {}", argv(cmd)));
     let deadline = Instant::now() + limit;
     let mut child = cmd

@@ -109,6 +109,15 @@ fn one_bring_up(
     let mut last_session_gap: Option<String> = None;
     loop {
         let look = deadline.look();
+        if let Err(refused) = smix_lease::reach::allowed(udid) {
+            // ended at once: an interrupt would have it close its session on
+            // the phone first
+            let _ = child.kill();
+            let _ = child.wait();
+            forget_runner_row(ledger, udid, &proc);
+            let ended = Some(child.id());
+            return Err(AttemptError::Refused { refused, ended });
+        }
         if !announced_block && let Some(blocked) = crate::device_build_log::preflight_block(&log) {
             println!("runner up: waiting on the device — {blocked}");
             announced_block = true;
@@ -207,6 +216,10 @@ fn spawn_xcodebuild(
         use std::os::unix::process::CommandExt;
         cmd.process_group(0);
     }
+    smix_lease::reach::allowed(udid).map_err(|refused| AttemptError::Refused {
+        refused,
+        ended: None,
+    })?;
     let mut child = cmd.spawn().map_err(AttemptError::Spawn)?;
     let pid = child.id();
 
@@ -292,9 +305,7 @@ fn confirm_ready(
                 wire_reported = true;
             }
             None => {
-                crate::runner_stop::stop_recorded(udid, port, runner.pid)
-                    .map_err(AttemptError::Stop)?;
-                forget_runner_row(ledger, udid, &runner);
+                stop_started(ledger, udid, port, &runner)?;
                 return Err(AttemptError::NoCommonWire {
                     ours: smix_runner_wire::WIRE_SCHEMA_SUPPORTED,
                     theirs,
@@ -302,16 +313,17 @@ fn confirm_ready(
             }
         }
     }
-    match health_runner_version(port) {
+    let said = health_runner_version(port);
+    // a refused request reads like a runner too old to say its version
+    may_go_on(ledger, udid, &runner)?;
+    match said {
         Some(v) if v == cli_version => {
             if !wire_reported {
                 println!("runner up: http://localhost:{port}/health = 200 (runner v{v})");
             }
         }
         Some(v) => {
-            crate::runner_stop::stop_recorded(udid, port, runner.pid)
-                .map_err(AttemptError::Stop)?;
-            forget_runner_row(ledger, udid, &runner);
+            stop_started(ledger, udid, port, &runner)?;
             return Err(AttemptError::VersionMismatch {
                 cli: cli_version,
                 runner: v,
@@ -366,6 +378,38 @@ fn confirm_ready(
     Ok(Attempt::Up { runner })
 }
 
+/// End the runner this bring-up started when `udid` may not be reached any
+/// more: at once, since an interrupt would have it close its session on the
+/// phone first.
+fn may_go_on(
+    ledger: &smix_lease::store::LeaseDir,
+    udid: &str,
+    runner: &ProcIdentity,
+) -> Result<(), AttemptError> {
+    let Err(refused) = smix_lease::reach::allowed(udid) else {
+        return Ok(());
+    };
+    crate::runner::signal(runner.pid, "-KILL").map_err(AttemptError::Stop)?;
+    forget_runner_row(ledger, udid, runner);
+    Err(AttemptError::Refused {
+        refused,
+        ended: Some(runner.pid),
+    })
+}
+
+/// Stop the runner this bring-up started and drop its row.
+fn stop_started(
+    ledger: &smix_lease::store::LeaseDir,
+    udid: &str,
+    port: u16,
+    runner: &ProcIdentity,
+) -> Result<(), AttemptError> {
+    may_go_on(ledger, udid, runner)?;
+    crate::runner_stop::stop_recorded(udid, port, runner.pid).map_err(AttemptError::Stop)?;
+    forget_runner_row(ledger, udid, runner);
+    Ok(())
+}
+
 /// Stop a runner that never became healthy, then drop its row. Gone
 /// before the row goes: the caller retries with a second xcodebuild on
 /// the same device, and this one would outlive it unrecorded.
@@ -378,9 +422,8 @@ fn stop_unhealthy(
     timeout_secs: u64,
 ) -> Result<(), AttemptError> {
     let pid = child.id();
-    crate::runner_stop::stop_recorded(udid, port, pid).map_err(AttemptError::Stop)?;
+    stop_started(ledger, udid, port, proc)?;
     let reaped = child.try_wait();
-    forget_runner_row(ledger, udid, proc);
     reaped.map(drop).map_err(|error| AttemptError::NotReaped {
         pid,
         timeout_secs,

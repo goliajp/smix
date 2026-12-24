@@ -474,8 +474,8 @@ fn a_supervisor_is_refused_a_port_that_is_not_the_device_s_and_an_android_device
             format!("no runner is recorded for {OTHER}, so there is none to supervise."),
         ),
         (
-            vec!["--device", "an-emulator"],
-            "runner supervise has no Android path.".into(),
+            vec!["--device", "emulator-5998"],
+            "no runner is recorded for emulator-5998, so there is none to supervise.".into(),
         ),
     ] {
         let out = s.host.run(&[&["runner", "supervise"][..], &args].concat());

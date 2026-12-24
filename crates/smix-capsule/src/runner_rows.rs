@@ -13,7 +13,9 @@ mod on_port;
 pub(crate) use forward_stop::stop_forward_rows;
 pub use forward_stop::stop_forwards;
 pub(crate) use on_port::gives_way;
-pub use on_port::{Beside, OnPort, OtherRow, RowKind, UnreadLedger, live_on_port_except};
+pub use on_port::{
+    Beside, OnPort, OtherRow, RowKind, UnreadLedger, any_live_on_port_except, live_on_port_except,
+};
 
 /// Record the port forwarder this process just started, and give back
 /// the process the row names.
@@ -95,7 +97,7 @@ pub(crate) fn record_this_supervisor(
 
 /// Make `holder` the device's holder again where `pid` is it. Judged on the
 /// lease that is written: somebody can have taken the device meanwhile.
-fn put_back(
+pub(crate) fn put_back(
     leases: &LeaseDir,
     udid: &str,
     pid: u32,

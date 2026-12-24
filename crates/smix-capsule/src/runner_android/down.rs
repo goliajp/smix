@@ -60,8 +60,9 @@ impl std::error::Error for UninstallError {}
 pub enum AndroidDownError {
     /// The adb of this machine does not start; the sentence says why.
     Adb(String),
-    /// Stopped before acting: there is no place for ledgers, somebody
-    /// else's run is on the device, or whose it is could not be read.
+    /// There is no place for ledgers, somebody else's run is on the device,
+    /// or whose it is could not be read. The sentence says so when the runner
+    /// was stopped before that was seen; otherwise nothing was done.
     Refused(String),
     /// Something was attempted and did not finish.
     Unfinished {
@@ -211,7 +212,9 @@ pub(crate) fn down_with_guarded(
                 not_stopped: stopped.err(),
                 forwards: receipt,
             }),
-            Ok(_) => Err(AndroidDownError::Refused(why)),
+            Ok(_) => Err(AndroidDownError::Refused(format!(
+                "the runner on {serial} was stopped, and {why}"
+            ))),
         };
     }
     if let Err(e) = settle_android_rows(&leases, serial, &verdict) {

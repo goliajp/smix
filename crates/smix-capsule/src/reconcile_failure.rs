@@ -93,6 +93,14 @@ pub enum CloseFailure {
     ReverseNotRemoved(smix_adb::forwarding::ReverseError),
     /// An emulator smix booted was not stopped.
     EmulatorNotStopped(smix_adb::shutdown::StopError),
+    /// An emulator adb does not list was not seen to end: its process still
+    /// runs and smix may not end it, or whether it runs was not read.
+    EmulatorProcessLeft {
+        /// The emulator.
+        serial: String,
+        /// The process, and why it was left.
+        why: String,
+    },
     /// The host-side process of an Android runner could not be read.
     AndroidRunnerUnread {
         /// The device.
@@ -178,6 +186,7 @@ impl std::fmt::Display for CloseFailure {
             }
             Self::ReverseNotRemoved(error) => write!(f, "{error}"),
             Self::EmulatorNotStopped(error) => write!(f, "{error}"),
+            Self::EmulatorProcessLeft { why, .. } => f.write_str(why),
             Self::AndroidRunnerUnread {
                 serial,
                 port,

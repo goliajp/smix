@@ -28,6 +28,8 @@ fn simctl_unread(registry: SimRegistry) -> Running {
         )))
         .into(),
         emulators: Ok(vec!["emulator-5998".into(), PHONE.into()]),
+        not_ready: Vec::new(),
+        process_on: |_| Ok(None),
     }
 }
 
@@ -109,6 +111,8 @@ fn whether_a_device_runs_is_asked_only_when_something_would_hold_of_it() {
         registry: SimRegistry::default(),
         simulators: Err(ListUnread::Simulators(e)).into(),
         emulators: Ok(Vec::new()),
+        not_ready: Vec::new(),
+        process_on: |_| Ok(None),
     };
     let refused = unlisted(DeviceControlError::ListExited {
         subcommand: "list devices".into(),
@@ -137,4 +141,35 @@ fn whether_a_device_runs_is_asked_only_when_something_would_hold_of_it() {
     assert_eq!(worded(off), Ok(None));
     let on = running.if_running::<u64, _>("emulator-5998", Err("unreadable".to_string()));
     assert!(matches!(on, Err(IfRunning::Would(w)) if w == "unreadable"));
+}
+
+/// An emulator adb does not list runs when its process does, and one whose
+/// process was not read is not off.
+#[test]
+fn an_emulator_off_adb_s_list_is_asked_of_the_process_table() {
+    const SERIAL: &str = "emulator-5996";
+    let runs = Running {
+        process_on: |_| {
+            Ok(Some(smix_adb::EmulatorProcess {
+                pid: 7,
+                avd: "phone".into(),
+                port: None,
+            }))
+        },
+        ..simctl_unread(SimRegistry::default())
+    };
+    assert_eq!(
+        worded(runs.if_running::<_, String>(SERIAL, Ok(Some(90)))),
+        Ok(Some(90))
+    );
+    let unread = Running {
+        process_on: |_| Err("no table".into()),
+        ..simctl_unread(SimRegistry::default())
+    };
+    let why = unread.if_running::<_, String>(SERIAL, Ok(Some(90)));
+    assert!(
+        matches!(&why, Err(IfRunning::Process(why))
+            if why == "whether emulator-5996 is running was not read: no table"),
+        "{why:?}"
+    );
 }

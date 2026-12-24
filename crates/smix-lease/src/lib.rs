@@ -27,8 +27,8 @@
 pub mod beat;
 mod classify;
 pub use classify::{
-    holds_something, is_process_backed, is_service, kept_because, may_drive, may_shut_down,
-    process_of, served_port, unnamed_kinds,
+    ends_with_the_boot, holds_something, is_process_backed, is_service, kept_because, may_drive,
+    may_shut_down, process_of, served_port, unnamed_kinds,
 };
 mod carry;
 pub mod environment;
@@ -38,6 +38,7 @@ pub mod holder;
 pub mod owners;
 pub mod procinfo;
 pub mod query;
+pub mod reach;
 pub mod scope;
 pub mod store;
 pub mod vanish;

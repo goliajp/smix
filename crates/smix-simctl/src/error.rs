@@ -15,7 +15,10 @@ use recording_left::recording_left;
 pub enum DeviceControlError {
     /// Failed to spawn the device-control process (PATH lookup / fork failure).
     #[error("spawn failed: {0}")]
-    Spawn(#[from] io::Error),
+    Spawn(#[source] io::Error),
+    /// The device may not be sent anything now, so the tool was not run.
+    #[error("{0}")]
+    Refused(smix_lease::reach::Refused),
     /// The bundle is not installed on the device. `simctl
     /// get_app_container` exiting non-zero is the canonical signal —
     /// surfaced as its own variant because "run a flow whose appId
@@ -292,6 +295,15 @@ pub enum DeviceControlError {
         /// Suggested minimum delay before the next attempt.
         retry_after: Duration,
     },
+}
+
+impl From<io::Error> for DeviceControlError {
+    fn from(e: io::Error) -> Self {
+        match smix_lease::reach::Refused::of(&e) {
+            Some(refused) => Self::Refused(refused.clone()),
+            None => Self::Spawn(e),
+        }
+    }
 }
 
 impl DeviceControlError {

@@ -249,7 +249,14 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
                 app: app.clone(),
             };
             let dir = self.environment.ledger().map_err(host).map_err(fail)?;
-            ledger_environment::record(&dir, device, change.clone())
+            let (d, leases) = (device.to_owned(), dir.clone());
+            let of_one_that_quit =
+                blocking(move || environment::name_the_one_there(&d, &leases).map_err(host));
+            if let Some(said) = of_one_that_quit.await.map_err(fail)? {
+                eprintln!("setEnvironment: {device}: {said}");
+            }
+            // the value from before an earlier run that did not put it back
+            let change = ledger_environment::record(&dir, device, change)
                 .map_err(|e| fail(host(e.to_string())))?;
             self.environment.changed =
                 ledger_environment::with_change(&self.environment.changed, change);
@@ -296,6 +303,15 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
         out
     }
 
+    /// The settings changed and not put back yet, by name.
+    pub(crate) fn settings_changed(&self) -> Vec<String> {
+        self.environment
+            .changed
+            .iter()
+            .map(|c| c.setting.clone())
+            .collect()
+    }
+
     /// Put back what this run changed, newest first, and drop it from the
     /// ledger; one line for each setting that could not be put back. The
     /// commands that put a value back run on this machine, and so does the
@@ -307,29 +323,34 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
         ) else {
             return Vec::new();
         };
-        let changes = std::mem::take(&mut self.environment.changed);
-        let d = device.clone();
-        let adb = self.environment.adb.clone();
-        let failed: Vec<Refusal> =
-            tokio::task::spawn_blocking(move || environment::restore(&d, &changes, &*adb))
-                .await
-                .map(|lines| {
-                    lines
-                        .into_iter()
-                        .map(|l| (l.cause(), l.to_string()))
-                        .collect()
-                })
-                .unwrap_or_else(|e| {
-                    vec![(
-                        Cause::Smix,
-                        format!("putting the settings back panicked: {e}"),
-                    )]
-                });
+        let own = self.environment.changed.clone();
+        let mut failed: Vec<Refusal> = Vec::new();
+        // one at a time, and off the list only once it is back: a run that is
+        // ended in the middle says which settings are still changed
+        for i in (0..self.environment.changed.len()).rev() {
+            let one = self.environment.changed[i].clone();
+            let (d, adb) = (device.clone(), self.environment.adb.clone());
+            let put =
+                tokio::task::spawn_blocking(move || environment::restore(&d, &[one], &*adb)).await;
+            let said: Vec<Refusal> = match put {
+                Ok(lines) => lines
+                    .into_iter()
+                    .map(|l| (l.cause(), l.to_string()))
+                    .collect(),
+                Err(e) => vec![(
+                    Cause::Smix,
+                    format!("putting the settings back panicked: {e}"),
+                )],
+            };
+            if said.is_empty() {
+                self.environment.changed.remove(i);
+            }
+            failed.extend(said);
+        }
         if failed.is_empty()
-            && let Err(e) = self
-                .environment
-                .ledger()
-                .and_then(|l| ledger_environment::forget(&l, &device).map_err(|e| e.to_string()))
+            && let Err(e) = self.environment.ledger().and_then(|l| {
+                ledger_environment::forget_those(&l, &device, &own).map_err(|e| e.to_string())
+            })
         {
             return vec![(
                 Cause::Host,

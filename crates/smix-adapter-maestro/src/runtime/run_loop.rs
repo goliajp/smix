@@ -56,6 +56,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         if let Ok(report) = &mut ran {
             report.warnings = self.warnings();
         }
+        self.phone.go_on().await;
         // put back what `setEnvironment` changed, however the run ended
         let (ended, after_the_steps) = ended(&self.restore_environment().await, ran);
         self.failed_after_the_steps = after_the_steps;

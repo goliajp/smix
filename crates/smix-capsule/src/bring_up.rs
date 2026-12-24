@@ -86,10 +86,11 @@ pub async fn bring_up<F: Future<Output = Result<(), String>>>(
     port: u16,
     request: RunnerRequest<'_>,
     prepare_simulator: impl FnOnce(BootClaim) -> F,
-) -> Result<(), BringUpError> {
+) -> Result<Option<smix_lease::ProcIdentity>, BringUpError> {
     match request {
         RunnerRequest::Android(options) => {
             crate::runner_android::up_with_options(root, device, port, &options)
+                .map(|()| None)
                 .map_err(BringUpError::Android)
         }
         RunnerRequest::Apple {

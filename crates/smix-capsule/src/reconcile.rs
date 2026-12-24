@@ -30,7 +30,8 @@ pub enum Outcome {
     Closed(String),
     /// The process was already gone — nothing to close, and that is a
     /// success: the ledger outliving its resource is the ordinary case
-    /// after a hard kill.
+    /// after a hard kill. So is a setting of an AVD that has quit when
+    /// another has its port.
     AlreadyGone(String),
     /// The pid is alive but is no longer what the ledger recorded.
     /// Deliberately not signalled.
@@ -38,8 +39,9 @@ pub enum Outcome {
     /// The close was attempted and failed. Reported, never swallowed:
     /// the next holder needs to know the device is not clean.
     Failed(CloseFailure),
-    /// The close was not attempted: somebody else's run is on the device,
-    /// or whose it is could not be read. Nothing after it in the plan runs.
+    /// Somebody else's run or emulator is on the device, or whose it is could
+    /// not be read. The sentence says what was done before that was seen, if
+    /// anything was. Nothing after it in the plan runs.
     Refused(String),
 }
 
@@ -187,14 +189,33 @@ fn close_action(
             }
         }
         CleanupAction::RestoreEnvironment { device_id, changes } => {
+            use smix_target::environment::{another_avd, not_put_on};
+            let leases = crate::runner::machine_leases();
+            let another = match leases.and_then(|leases| another_avd(device_id, &leases)) {
+                Ok(another) => another,
+                Err(why) => {
+                    return Outcome::Refused(format!(
+                        "{device_id}: whose settings a run changed was not read, so none was put \
+                         back: {why}"
+                    ));
+                }
+            };
+            if let Some((quit, there)) = another {
+                let said = format!("{device_id}: {}", not_put_on(&quit, &there, changes));
+                return match forget_the_settings(device_id) {
+                    Ok(()) => Outcome::AlreadyGone(said),
+                    Err(error) => Outcome::Failed(CloseFailure::SettingsStillListed {
+                        device_id: device_id.clone(),
+                        error: format!("{said}; {error}"),
+                    }),
+                };
+            }
             let failed =
                 smix_target::environment::restore(device_id, changes, &smix_adb::std_command);
             if !failed.is_empty() {
                 return Outcome::Failed(CloseFailure::SettingsNotRestored(failed));
             }
-            match crate::runner::machine_leases().and_then(|leases| {
-                smix_lease::environment::forget(&leases, device_id).map_err(|e| e.to_string())
-            }) {
+            match forget_the_settings(device_id) {
                 Ok(()) => Outcome::Closed(format!(
                     "{device_id}: {} setting(s) put back",
                     changes.len()
@@ -207,6 +228,11 @@ fn close_action(
         }
         CleanupAction::ShutdownSim { udid } => shutdown_sim(udid, target_refusal, stopped),
     }
+}
+
+fn forget_the_settings(device_id: &str) -> Result<(), String> {
+    let leases = crate::runner::machine_leases()?;
+    smix_lease::environment::forget(&leases, device_id).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

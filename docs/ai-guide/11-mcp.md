@@ -111,6 +111,15 @@ nothing: they unbind it, give the session's lease back so that nobody is kept
 off by it, and leave the runner running. Set `SMIX_LEASE_HOLDER=<you>` in the
 server's `env` to drive the devices of a scope you hold.
 
+A phone is asked about in the registry before every tool and before every
+request a tool sends its runner, not only when it is bound. Once its owner has removed it (`smix sim unregister`), or while the
+registry cannot be read, every tool that drives it is refused with nothing
+sent, one that is waiting for an element ends with that refusal, and
+`smix_release` and the idle release unbind it as above. The runner stays on the
+phone. To stop it with smix the phone has to be registered again, which is for
+its owner to decide: an agent asks them first. After that,
+`smix runner down --device <device>` stops it.
+
 ## On another machine
 
 When the simulators are on another machine, run the server there over ssh;
@@ -155,6 +164,16 @@ getting `ELEMENT_NOT_FOUND` is the slow path.
 `smix_describe { "compact": true }` gives one line per element — role, name,
 id — without bounds, around a tenth of the size. An element is listed once: a
 button and the label inside it that carries the same name are one entry.
+
+A session drives one device. `smix_use` with another udid, or another port,
+lets the first one go before it touches the next: its runner is stopped and its
+lease given back when this session drove it, and only the binding is dropped
+when it did not, when another session holds the device by then, or when a scope
+keeps this session off it. The answer says which, and `released` in the
+structured result says whether the first runner was read to be gone. When the
+next device is held by somebody else, its port reaches another device, or the
+first one cannot be let go, the first stays bound and the error says so. When the next one does not come up, the
+session is bound to nothing.
 
 ## Naming an element
 

@@ -73,7 +73,10 @@ pub use boot_wait::{BootReading, Held, Service, same_boot};
 pub use crash::{
     CrashLoop, CrashReport, ENDED_AT_SHUTDOWN, crash_loops, crash_loops_at, crash_time,
 };
-pub use emulator_process::{EmulatorProcess, emulator_process, emulator_processes, emulators_of};
+pub use emulator_process::{
+    EmulatorProcess, emulator_process, emulator_processes, emulator_processes_read, emulators_of,
+    process_of_avd, process_on,
+};
 pub use emulator_start::EmulatorStartError;
 pub use launch::{LAUNCH_DRAWS_WITHIN, Launched, start_launcher_activity};
 pub use launcher::{
@@ -102,7 +105,10 @@ use tokio::process::Command;
 pub enum AdbError {
     /// Failed to spawn `adb` (missing binary / PATH lookup / fork failure).
     #[error("spawn adb failed: {0}")]
-    Spawn(#[from] io::Error),
+    Spawn(#[source] io::Error),
+    /// The device may not be sent anything now, so adb was not run.
+    #[error("{0}")]
+    Refused(smix_lease::reach::Refused),
     /// `adb` was not found in PATH at all.
     #[error("adb binary not found in PATH; install Android SDK platform-tools")]
     BinaryNotFound,
@@ -149,6 +155,10 @@ pub enum AdbError {
         /// Parser-side detail.
         detail: String,
     },
+    /// This machine's process table could not say which emulators run; the
+    /// reason is in the text.
+    #[error("which emulators run here was not read: {0}")]
+    ProcessesUnread(String),
     /// `emu kill` was accepted and adb still listed the emulator when the
     /// wait ran out. Nothing further was sent to it: an emulator killed
     /// while it quits is the one that leaves a crash dialog behind.
@@ -164,6 +174,15 @@ pub enum AdbError {
     },
 }
 
+impl From<io::Error> for AdbError {
+    fn from(e: io::Error) -> Self {
+        match smix_lease::reach::Refused::of(&e) {
+            Some(refused) => AdbError::Refused(refused.clone()),
+            None => AdbError::Spawn(e),
+        }
+    }
+}
+
 impl AdbError {
     /// Whether this machine has no adb at all. Any other error is of an
     /// adb that is here, so what it would have said is unknown.
@@ -173,9 +192,11 @@ impl AdbError {
             AdbError::Spawn(e) => e.kind() == io::ErrorKind::NotFound,
             AdbError::BinaryNotFound | AdbError::NoSdk => true,
             AdbError::CannotStart(_)
+            | AdbError::Refused(_)
             | AdbError::TimedOut { .. }
             | AdbError::NonZeroExit { .. }
             | AdbError::Malformed { .. }
+            | AdbError::ProcessesUnread(_)
             | AdbError::StillListed { .. } => false,
         }
     }

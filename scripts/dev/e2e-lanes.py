@@ -66,6 +66,8 @@ NOT_IN_A_RELEASE = frozenset({
     # part of the whole sessions, which a release runs
     "mcp-short-android-e2e.sh",
     "mcp-short-ios-e2e.sh",
+    # needs a simulator and an emulator on at once
+    "mcp-session-moves-between-platforms-e2e.sh",
 })
 
 

@@ -223,12 +223,12 @@ SESSIONS = {
         Step("smix_find", {"id": "no_such_row"}, looks=("find:id:no_such_row",), check="same_find"),
         _RELEASE,
     ),
-    # one server, an iOS simulator and then an Android emulator; what the
-    # first one is left with is read after each call and judged by nobody
+    # one server, an iOS simulator and then an Android emulator: moving to the
+    # second gives the first one up, and the release gives up the second
     "moves": (
         replace(_use("{ios}", "{ios_port}", "{ios_bundle}"), looks=("both",)),
-        replace(_use(), looks=("both",)),
-        replace(_RELEASE, looks=("both",), check=None),
+        replace(_use(), looks=("both",), check="first_let_go"),
+        replace(_RELEASE, looks=("both",), check="second_let_go"),
     ),
 }
 

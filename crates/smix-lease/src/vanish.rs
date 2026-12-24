@@ -248,7 +248,7 @@ pub fn history(dir: &LeaseDir) -> Result<Vec<Vanished>, LeaseError> {
         .filter(|l| !l.trim().is_empty())
         .enumerate()
         .map(|(i, l)| {
-            serde_json::from_str(l).map_err(|e| LeaseError::Malformed {
+            serde_json::from_str(l).map_err(|e| LeaseError::MalformedRecord {
                 path: format!("{}:{}", path.display(), i + 1),
                 detail: e.to_string(),
             })

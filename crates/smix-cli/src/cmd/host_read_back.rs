@@ -49,18 +49,16 @@ pub(crate) fn rehearsed() -> Verified {
 }
 
 /// `runner install` left the runner's sources in `dir`.
-pub(crate) fn runner_installed(dir: &Path) {
+pub(crate) fn runner_installed(dir: &Path, platform: smix_runner_sources::RunnerPlatform) {
     let at = dir.display().to_string();
-    let (after, verified) = match smix_runner_sources::read_installed_version(dir) {
+    let (after, verified) = match platform.installed_stamp(dir) {
         Err(e) => (
             None,
             Verified::unread(format!("the stamp in {at} could not be read: {e}")),
         ),
         Ok(stamp) => {
             let verified = match &stamp {
-                _ if smix_runner_sources::stamp_is_current(stamp.as_deref()) => {
-                    Verified::read_as_asked(&stamp)
-                }
+                Some(held) if *held == platform.stamp() => Verified::read_as_asked(&stamp),
                 Some(other) => Verified::differs(
                     Cause::Host,
                     ReadValue::of(other.as_str().into()),
@@ -81,13 +79,14 @@ pub(crate) fn runner_installed(dir: &Path) {
         .print();
 }
 
-/// `runner uninstall` removed the runner's package from `serial`.
-pub(crate) fn runner_uninstalled(serial: &str) {
-    let (after, verified) = match smix_capsule::runner_android::runner_installed(serial) {
+/// `runner uninstall` took the runner off `id`; `installed` is what the
+/// device says of it since.
+pub(crate) fn runner_uninstalled(id: &str, installed: Result<bool, String>) {
+    let (after, verified) = match installed {
         Err(e) => (
             None,
             Verified::unread(format!(
-                "whether the runner's package is still on {serial} could not be read: {e}"
+                "whether the runner is still installed on {id} could not be read: {e}"
             )),
         ),
         Ok(true) => (
@@ -95,7 +94,7 @@ pub(crate) fn runner_uninstalled(serial: &str) {
             Verified::differs(
                 Cause::Device,
                 ReadValue::of(true.into()),
-                format!("the runner's package is still listed on {serial}"),
+                format!("the runner is still installed on {id}"),
             ),
         ),
         Ok(listed @ false) => (
@@ -104,7 +103,7 @@ pub(crate) fn runner_uninstalled(serial: &str) {
         ),
     };
     changes::RUNNER_UNINSTALL
-        .done(device(serial), verified)
+        .done(device(id), verified)
         .after_read(after.as_ref())
         .print();
 }
@@ -197,8 +196,9 @@ pub(crate) fn health_after_capsule_down(udid: &str, port: u16) -> HealthRead {
 }
 
 /// The runner port a capsule's record names for `udid`.
-pub(crate) fn capsule_port(root: &Path, udid: &str) -> Result<Option<u16>, String> {
-    crate::capsule::read_state(root, udid)
+pub(crate) fn capsule_port(udid: &str) -> Result<Option<u16>, String> {
+    crate::capsule::Records::machine()
+        .and_then(|records| records.read(udid))
         .map(|state| state.map(|s| s.runner_port))
         .map_err(|e| e.to_string())
 }

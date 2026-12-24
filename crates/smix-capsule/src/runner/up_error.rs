@@ -124,6 +124,17 @@ pub enum CycleError {
         /// The refusal, naming the other device.
         message: String,
     },
+    /// The phone is not registered any more, or whether it is could not be
+    /// read: the runner there was sent nothing more.
+    #[error("{refused}\n{}", smix_target::registration::left_on(.udid, *.port, &[]))]
+    Refused {
+        /// Why it may not be reached.
+        refused: smix_lease::reach::Refused,
+        /// The phone.
+        udid: String,
+        /// The runner's port.
+        port: u16,
+    },
     /// How the runner was built could not be read from this machine's
     /// records; the sentence.
     #[error("{0}")]
@@ -134,6 +145,12 @@ pub enum CycleError {
     /// The runner was torn down and not brought back.
     #[error(transparent)]
     Up(UpError),
+    /// The Android runner was not stopped, so none was started.
+    #[error(transparent)]
+    AndroidDown(crate::runner_android::AndroidDownError),
+    /// The Android runner was stopped and did not come back.
+    #[error(transparent)]
+    AndroidUp(Box<crate::runner_android::AndroidUpError>),
     /// A failure after the teardown, and what it leaves on the device;
     /// judged as `error` is.
     #[error("{error}{left}")]
@@ -195,6 +212,17 @@ pub enum SuperviseError {
         watched: String,
         /// The process its ledger records now, in the same words.
         recorded: String,
+    },
+    /// The runner is on a phone that is not registered any more, or whose
+    /// registry could not be read. It was not probed and not cycled.
+    #[error("supervise: {why}\n{}", smix_target::registration::left_on(.udid, *.port, &[]))]
+    Unregistered {
+        /// The phone.
+        udid: String,
+        /// The port of its runner.
+        port: u16,
+        /// Why it may not be reached.
+        why: smix_target::Unregistered,
     },
     /// The runner's row names no log to watch; the sentence.
     #[error("{0}")]

@@ -37,6 +37,8 @@ struct Fake {
     asked_live: AtomicU32,
     /// the process table gives no answer
     ps_silent: bool,
+    /// The process table does not say which emulators run.
+    table_silent: bool,
 }
 
 fn ran_out() -> AdbError {
@@ -107,15 +109,19 @@ impl Sources for &Fake {
             })
             .collect())
     }
-    fn emulator_processes(&self) -> Vec<crate::EmulatorProcess> {
-        self.processes
+    fn emulator_processes(&self) -> Result<Vec<crate::EmulatorProcess>, AdbError> {
+        if self.table_silent {
+            return Err(AdbError::ProcessesUnread("no table".into()));
+        }
+        Ok(self
+            .processes
             .iter()
             .map(|(pid, avd, port)| crate::EmulatorProcess {
                 pid: *pid,
                 avd: avd.to_string(),
                 port: port.map(str::to_string),
             })
-            .collect()
+            .collect())
     }
     fn probe(
         &self,

@@ -1,16 +1,45 @@
 use super::*;
+use smix_capsule::capsule_runner;
 use smix_capsule::left::Left;
+use smix_capsule::simulator_boot::BootClaim;
 
 /// End-to-end `capsule up`: guard + boot + capture start + stream URL +
-/// runner up (record mode) + state.json write. Each step fails fast to
-/// stderr and skips the rest; state.json is written only on full success
-/// (atomic write+rename) so a partial failure leaves no residue.
+/// runner up (record mode) + the machine's record of it. Each step fails
+/// fast to stderr and skips the rest; the record is written only on full
+/// success, so a partial failure leaves no residue.
 ///
 /// This is an async fn because embedding a `Builder::new_current_thread()
 /// .block_on(...)` inside the `#[tokio::main]` runtime is a nested-runtime
 /// error under tokio 1.x. The surface is async and `main` awaits it
 /// directly rather than spinning up a new runtime in the cement layer.
 pub(crate) async fn up(opts: UpOptions<'_>) -> Result<(), CapsuleUpError> {
+    let records = Records::machine().map_err(CapsuleUpError::Record)?;
+    // that smix reads its store, and with nothing there the file from before it
+    let older = match store_record(opts.root, opts.udid).map_err(CapsuleUpError::Record)? {
+        None => old_record(opts.root, opts.udid).map_err(CapsuleUpError::Record)?,
+        in_the_store => in_the_store,
+    };
+    if let Some(older) = older {
+        return Err(CapsuleUpError::RecordedByAnOlderSmix {
+            udid: opts.udid.to_string(),
+            older,
+        });
+    }
+    let leases = smix_capsule::runner::machine_leases().map_err(CapsuleUpError::RunnerUnread)?;
+    no_other_runner(&leases, &records, opts.udid)?;
+    let mut booted_here = false;
+    // a boot an earlier `up` made is the capsule's for as long as it is on
+    let mut booted = records.read(opts.udid).map_or_else(
+        |why| {
+            eprintln!(
+                "warning: an earlier capsule's record does not read, so what that one left on is \
+                 not known: a simulator it turned on, a capture. This capsule's record will take \
+                 its place: {why}"
+            );
+            None
+        },
+        |before| before.and_then(|c| c.booted),
+    );
     let simctl = smix_simctl::SimctlClient::new();
     let devices = simctl
         .list_devices()
@@ -43,13 +72,24 @@ pub(crate) async fn up(opts: UpOptions<'_>) -> Result<(), CapsuleUpError> {
     let mut rollback_token = None;
     let mut capture = None;
     let mut capture_started = false;
+    let mut another_s = None;
     let runner = smix_capsule::bring_up::bring_up(
         crate::host::host(),
         opts.root,
         opts.udid,
         opts.runner_port,
         request,
-        |_| {
+        |claim| {
+            booted_here = claim == BootClaim::ClaimAsOurs;
+            if booted_here {
+                booted = the_boot_of(opts.udid);
+            }
+            // a boot takes long enough for somebody else's to come up
+            if let Err(error) = no_other_runner(&leases, &records, opts.udid) {
+                let said = error.to_string();
+                another_s = Some(error);
+                return std::future::ready(Err(said));
+            }
             std::future::ready(match start_capture(&opts, mode) {
                 Ok(token) => {
                     capture_started = !opts.no_capture;
@@ -65,7 +105,24 @@ pub(crate) async fn up(opts: UpOptions<'_>) -> Result<(), CapsuleUpError> {
         },
     )
     .await;
-    if let Err(error) = runner {
+    let brought = match (runner, another_s) {
+        (_, Some(other)) => Err(Stopped::Overtaken(other)),
+        (Err(error), None) => Err(Stopped::BringUp(error)),
+        (Ok(Some(started)), None) => Ok(Some(started)),
+        // one that answered already was left as it was: this capsule's, or
+        // somebody else's
+        (Ok(None), None) => no_other_runner(&leases, &records, opts.udid)
+            .map(|goes_on| {
+                let goes_on = goes_on?;
+                if !booted_here {
+                    // also of another `up` that finished since the first look
+                    booted = goes_on.booted;
+                }
+                goes_on.runner
+            })
+            .map_err(Stopped::Overtaken),
+    };
+    let runner = brought.map_err(|stopped| {
         // a capture that started and gave no token is still running
         let unstopped = capture_started && rollback_token.is_none();
         let rollback = rollback_token.and_then(|token| {
@@ -73,35 +130,48 @@ pub(crate) async fn up(opts: UpOptions<'_>) -> Result<(), CapsuleUpError> {
             let body = serde_json::json!({ "udid": opts.udid, "token": token });
             post_json(&url, &body.to_string()).err()
         });
-        let error = CapsuleUpError::Runner {
-            error: Box::new(error),
-            capture,
-            udid: opts.udid.to_string(),
-            rollback,
+        let udid = opts.udid.to_string();
+        let error = match stopped {
+            Stopped::Overtaken(refused) => {
+                let error = CapsuleUpError::Overtaken {
+                    error: Box::new(refused),
+                    udid: udid.clone(),
+                    rollback,
+                };
+                if booted_here {
+                    CapsuleUpError::left(error, Left::SimulatorBooted { udid: udid.clone() })
+                } else {
+                    error
+                }
+            }
+            Stopped::BringUp(error) => CapsuleUpError::Runner {
+                error: Box::new(error),
+                capture,
+                udid: udid.clone(),
+                rollback,
+            },
         };
-        return Err(if unstopped {
-            CapsuleUpError::left(
-                error,
-                Left::CaptureNotRolledBack {
-                    udid: opts.udid.to_string(),
-                },
-            )
+        if unstopped {
+            CapsuleUpError::left(error, Left::CaptureNotRolledBack { udid })
         } else {
             error
-        });
-    }
+        }
+    })?;
 
-    // 6. Record the capsule.
+    // 6. Record the capsule. The process this command started is its runner,
+    // whichever the ledger names by now.
     let state = CapsuleState {
         mode,
         udid: opts.udid.to_string(),
         started_at: chrono::Utc::now().to_rfc3339(),
         runner_port: opts.runner_port,
+        runner,
+        booted,
         capture_endpoint: opts.capture_endpoint.to_string(),
         window_was_on_screen: on_screen,
         no_capture: opts.no_capture,
     };
-    write_state(opts.root, opts.udid, &state).map_err(|unwritten| {
+    records.write(opts.udid, &state).map_err(|unwritten| {
         CapsuleUpError::left(
             CapsuleUpError::Record(unwritten),
             Left::CapsuleUnrecorded {
@@ -112,6 +182,51 @@ pub(crate) async fn up(opts: UpOptions<'_>) -> Result<(), CapsuleUpError> {
         )
     })?;
     Ok(())
+}
+
+/// What stopped an `up` once the simulator was on.
+enum Stopped {
+    BringUp(smix_capsule::bring_up::BringUpError),
+    /// A runner of somebody else's is there by now.
+    Overtaken(CapsuleUpError),
+}
+
+/// The process of the simulator that was just booted, by which `down` knows
+/// this boot from a later one.
+fn the_boot_of(udid: &str) -> Option<smix_lease::ProcIdentity> {
+    let there = crate::footprint::simulator_process(udid);
+    if there.is_none() {
+        eprintln!(
+            "warning: the process of {udid} was not found, so `smix capsule down` will leave the \
+             simulator on"
+        );
+    }
+    there
+}
+
+/// The capsule recorded on `udid` whose runner runs there, which goes on
+/// being the one that is up; `None` when no runner runs.
+///
+/// # Errors
+///
+/// A runner runs that no capsule of this smix has, or none of it was read.
+fn no_other_runner(
+    leases: &smix_lease::store::LeaseDir,
+    records: &Records,
+    udid: &str,
+) -> Result<Option<CapsuleState>, CapsuleUpError> {
+    let live = capsule_runner::live_runner(leases, udid).map_err(CapsuleUpError::RunnerUnread)?;
+    let Some(live) = live else {
+        return Ok(None);
+    };
+    let recorded = records.read(udid).map_err(CapsuleUpError::Record)?;
+    recorded
+        .filter(|c| capsule_runner::is_the_capsule_s(c.runner.as_ref(), &live))
+        .map(Some)
+        .ok_or_else(|| CapsuleUpError::RunnerNotACapsuleS {
+            udid: udid.to_string(),
+            runner: live.to_string(),
+        })
 }
 
 fn start_capture(opts: &UpOptions<'_>, mode: CapsuleMode) -> Result<Option<String>, CaptureStart> {
@@ -162,6 +277,40 @@ pub(crate) enum CapsuleUpError {
     /// shows it was not asked.
     #[error("the simulators of this machine were not read, so nothing was started: {0}")]
     SimulatorsUnread(smix_simctl::DeviceControlError),
+    /// The checkout's store holds a capsule an older smix recorded. That
+    /// smix's `capsule down` goes by it, whatever is on the device by then.
+    #[error(
+        "an older smix recorded a capsule for {udid} in this checkout (runner port {}, in {}). \
+         While that record is there, that smix's `capsule down` run from this directory would \
+         take down whatever is on the device, a capsule of this smix included. Take it down \
+         with that smix (`smix capsule down --device {udid}` from this directory), or have a \
+         person remove the record; then bring the capsule up again.",
+        .older.runner_port, .older.path.display()
+    )]
+    RecordedByAnOlderSmix {
+        /// The simulator.
+        udid: String,
+        /// What it recorded, and where.
+        older: OldRecord,
+    },
+    /// Which runner runs on the simulator was not read.
+    #[error("{0}; no capsule was brought up")]
+    RunnerUnread(String),
+    /// A runner runs on the simulator that no capsule of this smix has: its
+    /// `capsule down` would take away what somebody else brought up.
+    #[error(
+        "a runner is running on {udid} that no capsule of this smix has: {runner}. A capsule \
+         would end it on its way down, so none was brought up. It is for whoever owns it to \
+         take it down: with the smix that brought it up, by `smix capsule down --device {udid}` \
+         for a capsule and `smix runner down --device {udid}` for a runner. Then bring the \
+         capsule up again."
+    )]
+    RunnerNotACapsuleS {
+        /// The simulator.
+        udid: String,
+        /// Which it is and whose, as far as the ledger knows.
+        runner: String,
+    },
     /// The runner was not brought up, and the capture it started was
     /// rolled back or could not be.
     #[error("{error}{}", rolled_back(.udid, .rollback.as_ref()))]
@@ -170,6 +319,17 @@ pub(crate) enum CapsuleUpError {
         error: Box<smix_capsule::bring_up::BringUpError>,
         /// The capture start that stopped it, when it was that.
         capture: Option<CaptureStart>,
+        /// The simulator.
+        udid: String,
+        /// Why the capture could not be rolled back, when it could not.
+        rollback: Option<CaptureError>,
+    },
+    /// A runner of somebody else's came up while this one was coming up; the
+    /// capture it started was rolled back or could not be.
+    #[error("{error}{}", rolled_back(.udid, .rollback.as_ref()))]
+    Overtaken {
+        /// Which runner, or why it was not read.
+        error: Box<CapsuleUpError>,
         /// The simulator.
         udid: String,
         /// Why the capture could not be rolled back, when it could not.

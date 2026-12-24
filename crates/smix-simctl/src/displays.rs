@@ -114,6 +114,7 @@ pub fn lit_screen(json: &str) -> Result<LitScreen, String> {
 
 /// `devicectl device info displays --json-output -` for `udid`, as text.
 pub async fn read_displays_json(udid: &str) -> Result<String, DeviceControlError> {
+    smix_lease::reach::may_send(udid)?;
     let out = tokio::process::Command::new("xcrun")
         .args([
             "devicectl",

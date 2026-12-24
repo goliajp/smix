@@ -33,6 +33,7 @@ impl Logcat<'_> {
     pub fn command(&self, serial: &str) -> Result<std::process::Command, String> {
         let mut command = crate::std_command()?;
         command.args(self.args(serial));
+        smix_lease::reach::may_run(&command).map_err(|e| e.to_string())?;
         Ok(command)
     }
 

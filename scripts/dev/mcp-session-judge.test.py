@@ -48,7 +48,8 @@ def good_reads(step):
     """(before, after) of each look `step` has, as a session gone right reads."""
     bundle = CTX["bundle"]
     tops = {"a_1": 100, "a_2": 200}
-    held = {"ios": {"refused": False, "heldBy": HOLDER}, "android": {"refused": True, "heldBy": None}}
+    free, driven = {"refused": True, "heldBy": None}, {"refused": False, "heldBy": HOLDER}
+    first, second = {"ios": driven, "android": free}, {"ios": free, "android": driven}
     by_check = {
         "port_let_go": {"port": ({"refused": False}, {"refused": True})},
         "keyboard_left": {"keyboard": ({"up": True}, {"up": False})},
@@ -63,7 +64,9 @@ def good_reads(step):
         "given_back": {"holder": ({"heldBy": None},) * 2, "port": ({"refused": True},) * 2},
         "same_tree": {"tree": ({"root": cli_tree()},) * 2},
         "same_find": {"find": ({"exists": step.args.get("id") != "no_such_row"},) * 2},
-        None: {"both": (held, held)} if step.looks else {},
+        "first_let_go": {"both": (first, second)},
+        "second_let_go": {"both": (second, {"ios": free, "android": free})},
+        None: {"both": ({"ios": free, "android": free}, first)} if step.looks else {},
     }
     return by_check[step.check]
 
@@ -208,6 +211,10 @@ def with_reads(name, check_name, kind, before=None, after=None):
 
 def every_check_can_go_red():
     app = CTX["bundle"]
+
+    def both(read):
+        return {"ios": read, "android": read}
+
     rows = [
         ("android", "port_let_go", "port", None, {"refused": False}, "still takes a connection"),
         ("android", "port_let_go", "port", {"refused": True}, None, "nothing was let go"),
@@ -228,6 +235,10 @@ def every_check_can_go_red():
         ("android-idle", "held", "port", None, {"refused": True}, "is refused while"),
         ("android-idle", "given_back", "holder", {"heldBy": HOLDER}, None, "is still held"),
         ("android-idle", "given_back", "port", {"refused": False}, None, "still takes a connection"),
+        ("moves", "first_let_go", "both", None, both({"refused": False, "heldBy": None}), "still takes a connection on port 22111"),
+        ("moves", "first_let_go", "both", None, both({"refused": True, "heldBy": HOLDER}), "still held by the server, pid 4242"),
+        ("moves", "first_let_go", "both", both({"refused": False, "heldBy": None}), None, "nothing was let go"),
+        ("moves", "second_let_go", "both", None, both({"refused": False, "heldBy": None}), "still takes a connection on port 28111"),
         ("same-screen", "same_find", "find", {"exists": False}, {"exists": False}, "the tool says true"),
     ]
     for name, check_name, kind, before, after, why in rows:
@@ -292,19 +303,11 @@ def the_count_is_held_to_both_ends():
     check(code == 1 and "0 times" in said, f"a device that is not listed: {code} {said}")
 
 
-def readings_are_printed_and_not_judged():
-    code, said = Session("moves").judged("--readings")
-    check(code == 0 and said.count("device's runner is") == 6, f"six readings: {code} {said}")
-    check("held by pid 4242, smix-mcp" in said and "held by nobody" in said, f"whose lease: {said}")
-    missing = Session("moves")
-    missing.out[id_of(1)] = error(id_of(1))
-    code, said = missing.judged("--readings")
-    check(code == 2 and "NOT READ after smix_use(device-of-the-test)" in said, f"a call that failed is read: {code} {said}")
-    unread = Session("moves")
-    unread.looks[-1]["read"] = {"unread": "no ledger"}
-    code, said = unread.judged("--readings")
-    check(code == 2 and "no ledger" in said, f"a look not made is read: {code} {said}")
-
+def a_lease_another_process_took_is_let_go():
+    after = {"ios": {"refused": True, "heldBy": {**HOLDER, "pid": 77}}, "android": {"refused": False, "heldBy": HOLDER}}
+    spoiled, _, _ = with_reads("moves", "first_let_go", "both", None, after)
+    code, said = spoiled.judged()
+    check(code == 0, f"the first device under another holder: {code} {said}")
 
 
 def a_port_is_let_go_only_when_it_refuses():
@@ -339,7 +342,7 @@ for session in CALLS:
 every_check_can_go_red()
 two_trees_are_the_same_or_the_screen_moved()
 the_count_is_held_to_both_ends()
-readings_are_printed_and_not_judged()
+a_lease_another_process_took_is_let_go()
 a_port_is_let_go_only_when_it_refuses()
 a_window_that_comes_late_is_waited_for()
 print(f"mcp-session-judge: {judged} checks over {len(CALLS)} sessions, {looked} looks left out, {fails} failed")

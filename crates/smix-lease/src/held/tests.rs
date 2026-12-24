@@ -318,7 +318,7 @@ fn a_malformed_record_is_an_error_not_an_absence() {
         Ok(true)
     })
     .unwrap_err();
-    assert!(matches!(err, LeaseError::Malformed { .. }), "{err}");
+    assert!(matches!(err, LeaseError::MalformedRecord { .. }), "{err}");
 }
 
 #[test]

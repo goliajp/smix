@@ -343,7 +343,9 @@ fn every_init_literal_states_a_cause_or_spreads_one_that_was_given() {
         // 177: a tap by id whose target was still moving is the app's
         // 178: clearing the data of an app the session was not opened for is the
         // caller's
-        (1, 178),
+        // 177: a run ended by something other than its steps fails in one place,
+        // with the cause it is given
+        (1, 177),
         "literals that name the cause, and that spread it"
     );
     assert!(

@@ -6,12 +6,10 @@
 //! anyway. A capsule record does not say who booted the device either;
 //! the boot row in the device's ledger does.
 
-use std::path::Path;
-
 use smix_capsule::holder_gate::DownError;
 use smix_capsule::shutdown_gate::{HolderVerdict, StoppedByMe, unrecorded_holder_gate};
 
-use crate::capsule::{CapsuleStateError, CaptureError, clear_state, post_json, read_state};
+use crate::capsule::{CapsuleStateError, CaptureError, Records, post_json};
 use crate::teardown_gate::{Teardown, teardown_verdict};
 
 /// One step of `capsule down` that did not finish.
@@ -21,6 +19,9 @@ pub(crate) enum Step {
     Runner(String),
     /// The device's ledger could not be read, so it was not shut down.
     Ledger(String),
+    /// Whether the boot `capsule up` made is still on was not read, so the
+    /// simulator was not shut down.
+    BootUnread(String),
     Capture(CaptureError),
     Shutdown(smix_simctl::DeviceControlError),
     ShutdownRefused(String),
@@ -33,7 +34,7 @@ impl Step {
             Step::Runner(_) => "runner",
             Step::Ledger(_) => "ledger",
             Step::Capture(_) => "capture",
-            Step::Shutdown(_) | Step::ShutdownRefused(_) => "shutdown",
+            Step::BootUnread(_) | Step::Shutdown(_) | Step::ShutdownRefused(_) => "shutdown",
         }
     }
 }
@@ -45,6 +46,11 @@ impl std::fmt::Display for Step {
             Step::Ledger(why) => write!(
                 f,
                 "shutdown skipped, the device's ledger could not be read: {why}"
+            ),
+            Step::BootUnread(why) => write!(
+                f,
+                "shutdown skipped, whether the simulator is still on since `capsule up` was not \
+                 read: {why}"
             ),
             Step::Capture(e) => write!(f, "capture: {e}"),
             Step::Shutdown(e) => write!(f, "shutdown: {e}"),
@@ -139,31 +145,36 @@ pub(crate) fn plan_after_runner(
 /// Reverse `capsule up`: runner down, capture stop, shutdown when the
 /// boot row says this machine's smix turned the device on and nobody is
 /// on it now, and the record last.
-pub(crate) async fn down(root: &Path, udid: &str) -> Result<(), CapsuleDownError> {
+pub(crate) async fn down(udid: &str) -> Result<(), CapsuleDownError> {
     // Idempotent: nothing recorded => noop. A record that exists but
     // cannot be read is an error rather than a noop — tearing down as
     // if nothing were running would leave the runner and the capture
     // behind.
-    let Some(state) = read_state(root, udid)? else {
+    let records = Records::machine()?;
+    let Some(state) = records.read(udid)? else {
         eprintln!("capsule down: {udid} not active");
         return Ok(());
     };
+    may_take_down(&state)?;
     let (runner, stopped) = match stop_runner(&state.udid, state.runner_port) {
         Ok(stopped) => (Ok(()), stopped),
         Err(e) => (Err(e), StoppedByMe::default()),
     };
-    let verdict = device_teardown(&state.udid);
+    let boot = the_boot(&state);
     let Plan {
         stop_capture,
         shutdown,
         mut errors,
-    } = plan_after_runner(&runner, &verdict, || {
+    } = plan_after_runner(&runner, boot.teardown(), || {
         // asked of this device's own sessions, on whichever port: the one
         // just stopped is told from them by its process, since its port was
         // not asked when another device is recorded there
         unrecorded_holder_gate(&state.udid, &stopped)
     })?;
 
+    if let TheBoot::Unread(why) = &boot {
+        errors.push(Step::BootUnread(why.clone()));
+    }
     if stop_capture && !state.no_capture {
         let capture_stop_url = format!("{}/api/capture/stop", state.capture_endpoint);
         let body = format!("{{\"udid\":\"{}\"}}", state.udid);
@@ -178,29 +189,65 @@ pub(crate) async fn down(root: &Path, udid: &str) -> Result<(), CapsuleDownError
 
     if shutdown {
         let result = shutdown_after_capture(
-            || device_teardown(&state.udid),
+            || the_boot(&state),
             || unrecorded_holder_gate(&state.udid, &stopped),
-            || async { smix_simctl::SimctlClient::new().shutdown(&state.udid).await },
+            || shut_down(&state.udid),
         )
         .await;
         match result {
-            Ok(()) => crate::sim_shutdown::end_the_keeper(&state.udid),
+            Ok(None) => crate::sim_shutdown::end_the_keeper(&state.udid),
+            Ok(Some(over)) => println!("capsule down: {} {over}", state.udid),
             Err(step) => {
                 eprintln!("capsule down: {step}");
                 errors.push(step);
             }
         }
     } else {
-        println!("capsule down: {} left running ({verdict:?})", state.udid);
+        println!("capsule down: {} {boot}", state.udid);
     }
 
     // the record goes only when every step before it finished
     match unfinished(errors) {
         None => {
-            clear_state(root, udid)?;
+            records.clear(&state)?;
             Ok(())
         }
         Some(failed) => Err(failed),
+    }
+}
+
+/// Whether what runs on the simulator is this capsule's. After somebody else
+/// took it down and brought another runner up, the record is of a capsule
+/// that is over, and the runner is theirs.
+fn may_take_down(state: &crate::capsule::CapsuleState) -> Result<(), CapsuleDownError> {
+    use smix_capsule::capsule_runner::{is_the_capsule_s, live_runner};
+    let udid = &state.udid;
+    let live = smix_capsule::runner::machine_leases()
+        .and_then(|leases| live_runner(&leases, udid))
+        .map_err(|why| CapsuleDownError::Refused(format!("{why}; nothing was stopped")))?;
+    match live {
+        Some(live) if !is_the_capsule_s(state.runner.as_ref(), &live) => {
+            Err(CapsuleDownError::Refused(format!(
+                "another runner than this capsule's is running on {udid}: {live}. Nothing was \
+                 stopped. It is for whoever owns it to take it down: with the smix that brought \
+                 it up, by `smix capsule down --device {udid}` for a capsule and `smix runner \
+                 down --device {udid}` for a runner. Then run `smix capsule down` again to end \
+                 what is left of this one.",
+            )))
+        }
+        Some(_) | None => Ok(()),
+    }
+}
+
+/// Turn the simulator off. One that is off already is as asked for.
+async fn shut_down(udid: &str) -> Result<(), smix_simctl::DeviceControlError> {
+    match smix_simctl::SimctlClient::new().shutdown(udid).await {
+        Err(smix_simctl::DeviceControlError::NonZeroExit { stderr, .. })
+            if stderr.contains("current state: Shutdown") =>
+        {
+            Ok(())
+        }
+        answered => answered,
     }
 }
 
@@ -212,6 +259,66 @@ fn stop_runner(udid: &str, port: u16) -> Result<StoppedByMe, DownError> {
     Ok(stopped.by_me())
 }
 
+/// The boot `capsule up` made, now that the capsule goes. The simulator can
+/// have been on before it, or have been turned off since and on again by
+/// somebody else.
+#[derive(Debug)]
+enum TheBoot {
+    /// It is still on; what the device's ledger says to turning it off.
+    On(Teardown),
+    /// It has ended, whatever is on now.
+    Ended,
+    /// The record names none.
+    None,
+    Unread(String),
+}
+
+impl TheBoot {
+    fn teardown(&self) -> &Teardown {
+        match self {
+            TheBoot::On(verdict) => verdict,
+            TheBoot::Ended | TheBoot::None | TheBoot::Unread(_) => &Teardown::NotOurs,
+        }
+    }
+}
+
+/// What `capsule down` says of a simulator it does not turn off.
+impl std::fmt::Display for TheBoot {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            TheBoot::On(Teardown::OursButHeld { pid }) => {
+                write!(f, "is left on: live pid {pid} holds it")
+            }
+            TheBoot::On(Teardown::Unreadable(_)) => {
+                f.write_str("is left on: its ledger was not read")
+            }
+            TheBoot::On(Teardown::NotOurs | Teardown::Proceed) => {
+                f.write_str("is left on: its ledger does not say that smix turned it on")
+            }
+            TheBoot::Ended => {
+                f.write_str("is left as it is: the boot `capsule up` made has ended")
+            }
+            TheBoot::None => f.write_str(
+                "is left as it is: the capsule's record does not say that `capsule up` turned it on",
+            ),
+            TheBoot::Unread(_) => f.write_str(
+                "is left as it is: whether it is still on since `capsule up` was not read",
+            ),
+        }
+    }
+}
+
+fn the_boot(state: &crate::capsule::CapsuleState) -> TheBoot {
+    let Some(booted) = &state.booted else {
+        return TheBoot::None;
+    };
+    match smix_lease::holder::probe_checked(booted) {
+        Ok(live) if live.identity_matches => TheBoot::On(device_teardown(&state.udid)),
+        Ok(_) => TheBoot::Ended,
+        Err(e) => TheBoot::Unread(e.to_string()),
+    }
+}
+
 fn device_teardown(udid: &str) -> Teardown {
     match smix_capsule::runner::machine_leases() {
         Ok(leases) => teardown_verdict(smix_lease::store::collect_facts(&leases, udid).as_ref()),
@@ -219,15 +326,22 @@ fn device_teardown(udid: &str) -> Teardown {
     }
 }
 
+/// Shut the simulator down when all is still as it was before the capture was
+/// stopped. The boot is given back when it was not, and has ended by itself.
 async fn shutdown_after_capture<F>(
-    lease: impl FnOnce() -> Teardown,
+    boot: impl FnOnce() -> TheBoot,
     sessions: impl FnOnce() -> HolderVerdict,
     shutdown: impl FnOnce() -> F,
-) -> Result<(), Step>
+) -> Result<Option<TheBoot>, Step>
 where
     F: std::future::Future<Output = Result<(), smix_simctl::DeviceControlError>>,
 {
-    match lease() {
+    let verdict = match boot() {
+        TheBoot::On(verdict) => verdict,
+        over @ (TheBoot::Ended | TheBoot::None) => return Ok(Some(over)),
+        TheBoot::Unread(why) => return Err(Step::BootUnread(why)),
+    };
+    match verdict {
         Teardown::Proceed => {}
         Teardown::NotOurs => {
             return Err(Step::ShutdownRefused(
@@ -242,7 +356,7 @@ where
         Teardown::Unreadable(why) => return Err(Step::Ledger(why)),
     }
     match sessions() {
-        HolderVerdict::Proceed => shutdown().await.map_err(Step::Shutdown),
+        HolderVerdict::Proceed => shutdown().await.map(|()| None).map_err(Step::Shutdown),
         HolderVerdict::Refuse { why } => Err(Step::ShutdownRefused(why)),
     }
 }
@@ -256,7 +370,7 @@ mod tests {
         let permitted_before_capture = plan_after_runner(&Ok(()), &Teardown::Proceed, free);
         assert!(permitted_before_capture.is_ok_and(|plan| plan.shutdown));
         let refuse_lease = shutdown_after_capture(
-            || Teardown::OursButHeld { pid: 4100 },
+            || TheBoot::On(Teardown::OursButHeld { pid: 4100 }),
             || panic!("queried sessions on a device the lease already refused"),
             || async { panic!("shut down under a new lease holder") },
         )
@@ -264,7 +378,7 @@ mod tests {
         assert!(matches!(refuse_lease, Err(Step::ShutdownRefused(why)) if why.contains("4100")));
 
         let refuse_session = shutdown_after_capture(
-            || Teardown::Proceed,
+            || TheBoot::On(Teardown::Proceed),
             || HolderVerdict::Refuse {
                 why: "a new session is driving the simulator".into(),
             },
@@ -274,9 +388,16 @@ mod tests {
         assert!(
             matches!(refuse_session, Err(Step::ShutdownRefused(why)) if why.contains("new session"))
         );
-        shutdown_after_capture(|| Teardown::Proceed, free, || async { Ok(()) })
+        shutdown_after_capture(|| TheBoot::On(Teardown::Proceed), free, || async { Ok(()) })
             .await
             .expect("the rechecks allow the stand-in shutdown");
+        let unread = shutdown_after_capture(
+            || TheBoot::Unread("no table".into()),
+            || panic!("queried sessions of a boot that was not read"),
+            || async { panic!("shut down a boot that was not read") },
+        )
+        .await;
+        assert!(matches!(unread, Err(Step::BootUnread(why)) if why == "no table"));
     }
 
     fn free() -> HolderVerdict {

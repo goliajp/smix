@@ -252,14 +252,12 @@ fn a_place_judged_unknown_names_what_it_lacks_and_is_counted() {
         // lease_cmd/upkeep.rs, one_failure_of: a typed reason in the first
         //   failed half of `lease migrate`, when that half named no party
         ("lease", 1),
-        // down/sweep.rs: a typed reason from adb for the emulator it did
-        //   not stop (`smix down`)
         // cmd/machine.rs, cleanup: a typed reason from simctl or adb for
         //   what it refused, when the first thing `cleanup --orphans` did
         //   not close or put back failed on a tool that exited in failure
         //   (the lists of running devices, each close and each setting not
         //   put back are typed and judged; only those exits stay unknown)
-        ("machine", 2),
+        ("machine", 1),
         // each is a tool that ended in failure and gave words only:
         // error/setting.rs: adb, for a command that exited non-zero
         // error/setting.rs: simctl or devicectl, for a command that exited

@@ -236,8 +236,8 @@ mod tests {
         fn listed_emulators(&self) -> Result<Vec<ListedDevice>, AdbError> {
             self.read(Vec::new())
         }
-        fn emulator_processes(&self) -> Vec<EmulatorProcess> {
-            Vec::new()
+        fn emulator_processes(&self) -> Result<Vec<EmulatorProcess>, AdbError> {
+            Ok(Vec::new())
         }
     }
 

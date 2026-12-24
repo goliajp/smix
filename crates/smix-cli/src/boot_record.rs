@@ -1,6 +1,7 @@
 //! Registry locale enforcement and emulator ledger updates.
 
 use crate::BootClaim;
+use smix_capsule::emulator_process::{NotOurs, may_be_the_recorded};
 
 /// Registry-driven locale enforcement. When the device's registry entry
 /// has a `locale`, make the simulator's first AppleLanguages entry match;
@@ -51,14 +52,134 @@ pub(crate) fn record_emulator_boot(
     let Ok(leases) = smix_capsule::runner::machine_leases() else {
         return;
     };
-    if let Err(e) = smix_lease::store::record_boot(&leases, udid, claim == BootClaim::ClaimAsOurs) {
-        eprintln!("warning: boot not recorded in the device ledger: {e}");
+    for said in record_in(&leases, udid, claim, identity) {
+        eprintln!("warning: {said}");
+    }
+}
+
+/// [`record_emulator_boot`] in the ledgers of `leases`; what to warn of.
+fn record_in(
+    leases: &smix_lease::store::LeaseDir,
+    udid: &str,
+    claim: BootClaim,
+    identity: Option<smix_lease::Resource>,
+) -> Vec<String> {
+    let ours = claim == BootClaim::ClaimAsOurs;
+    let (identity, said) = if ours {
+        // it was off, so what the ledger names there is over
+        the_recorded_one_quit(leases, udid, identity)
+    } else {
+        of_the_one_there(leases, udid, identity)
+    };
+    let mut warnings: Vec<String> = said.into_iter().collect();
+    if let Err(e) = smix_lease::store::record_boot(leases, udid, ours) {
+        warnings.push(format!("boot not recorded in the device ledger: {e}"));
     }
     if let Some(row) = identity
-        && let Err(e) = smix_lease::store::add_resource(&leases, udid, row)
+        && let Err(e) = smix_lease::store::add_resource(leases, udid, row)
     {
-        eprintln!("warning: which AVD {udid} is was not recorded in the device ledger: {e}");
+        warnings.push(format!(
+            "which AVD {udid} is was not recorded in the device ledger: {e}"
+        ));
     }
+    warnings
+}
+
+/// An emulator was found running on `udid`, `found` when the ledger does not
+/// name its AVD yet. When the one smix recorded there has quit, its boot and
+/// its row say nothing of this one and go. The row to write, and what to warn
+/// of.
+fn of_the_one_there(
+    leases: &smix_lease::store::LeaseDir,
+    udid: &str,
+    found: Option<smix_lease::Resource>,
+) -> (Option<smix_lease::Resource>, Option<String>) {
+    let judged = may_be_the_recorded(udid, leases);
+    of_the_one_judged(leases, udid, found, judged)
+}
+
+fn of_the_one_judged(
+    leases: &smix_lease::store::LeaseDir,
+    udid: &str,
+    found: Option<smix_lease::Resource>,
+    judged: Result<(), NotOurs>,
+) -> (Option<smix_lease::Resource>, Option<String>) {
+    use smix_lease::Resource;
+    let named = |r: &Resource| match r {
+        Resource::Emulator { avd, .. } => Some(avd.clone()),
+        _ => None,
+    };
+    let of_another_avd = || {
+        let there = found.as_ref().and_then(named)?;
+        let lease = smix_lease::store::read(leases, udid).ok().flatten()?;
+        let recorded = lease.known_resources().find_map(named)?;
+        (recorded != there).then_some(())
+    };
+    match judged {
+        Ok(()) => (found, None),
+        // an AVD of another name is another emulator, whatever the table says
+        Err(NotOurs::Unread(_)) if of_another_avd().is_some() => {
+            the_recorded_one_quit(leases, udid, found)
+        }
+        Err(NotOurs::Unread(why)) => {
+            // the recorded process stays, which tells the two apart later
+            let said = format!(
+                "whether the boot recorded on {udid} is of the emulator there was not read: {why}"
+            );
+            (None, Some(said))
+        }
+        Err(NotOurs::Another(_)) => {
+            let found = found.or_else(|| {
+                let there = smix_adb::process_on(udid).ok().flatten()?;
+                Some(Resource::Emulator {
+                    avd: there.avd,
+                    console_log: None,
+                    proc: None,
+                })
+            });
+            the_recorded_one_quit(leases, udid, found)
+        }
+    }
+}
+
+/// Drop what was of the boot of an emulator that quit, for the row of `there`,
+/// the one on its port now. Settings a run changed go with it when the AVD is
+/// another, and stay when it was started again. When which AVD is there is not
+/// known, the row of the one that quit stays beside them, to tell later.
+fn the_recorded_one_quit(
+    leases: &smix_lease::store::LeaseDir,
+    udid: &str,
+    there: Option<smix_lease::Resource>,
+) -> (Option<smix_lease::Resource>, Option<String>) {
+    use smix_lease::Resource;
+    let lease = smix_lease::store::read(leases, udid).ok().flatten();
+    let rows = || lease.iter().flat_map(smix_lease::Lease::known_resources);
+    let changes = rows().find_map(|r| match r {
+        Resource::Environment { changes } => Some(changes),
+        _ => None,
+    });
+    let avd = |r: &Resource| match r {
+        Resource::Emulator { avd, .. } => Some(avd.clone()),
+        _ => None,
+    };
+    let another = rows()
+        .find_map(avd)
+        .zip(there.as_ref().and_then(avd))
+        .filter(|(quit, there)| quit != there);
+    let kept = |r: &Resource| match r {
+        Resource::Environment { .. } => another.is_none(),
+        Resource::Emulator { .. } => there.is_none() && changes.is_some(),
+        r => !smix_lease::ends_with_the_boot(r),
+    };
+    if let Err(e) = smix_lease::store::retain_resources(leases, udid, kept) {
+        let said = format!("the boot recorded on {udid} is of an emulator that quit: {e}");
+        return (None, Some(said));
+    }
+    let said = another.zip(changes).map(|((quit, there), changes)| {
+        let said = smix_target::environment::not_put_on(&quit, &there, changes);
+        format!("{udid}: {said}")
+    });
+    (there, said)
 }
 
 /// Take back a boot record written before a start that never came up.
@@ -206,6 +327,116 @@ mod tests {
     use std::os::unix::process::CommandExt;
     use std::time::{Duration, Instant};
 
+    /// The next boot of a serial finds somebody's own emulator on it.
+    #[test]
+    fn a_boot_is_not_kept_for_another_emulator_on_its_port() {
+        use smix_lease::Resource;
+        use smix_lease::store::{LeaseDir, add_resource, identify_self, read, record_boot};
+        use smix_lease::{Lease, Row};
+        const SERIAL: &str = "emulator-6690";
+        let dir = tempfile::tempdir().expect("a directory");
+        let leases = LeaseDir::at(dir.path());
+        let runs = identify_self();
+        let mut quit = runs.clone();
+        quit.started_at = "Thu Jan  1 00:00:00 1970".into();
+        let kept_of = |proc: smix_lease::ProcIdentity| {
+            let row = Resource::Emulator {
+                avd: "phone".into(),
+                console_log: None,
+                proc: Some(proc),
+            };
+            record_boot(&leases, SERIAL, true).expect("a boot");
+            add_resource(&leases, SERIAL, row).expect("its emulator");
+            super::of_the_one_there(&leases, SERIAL, None);
+            read(&leases, SERIAL)
+                .expect("read")
+                .map_or(0, |lease| lease.known_resources().count())
+        };
+        assert_eq!(kept_of(runs), 2, "the one smix started");
+        assert_eq!(kept_of(quit.clone()), 0, "one that quit");
+
+        // the process table does not read: the name alone is left to go by
+        let unread = |avd: &str| {
+            let row = |avd: &str, proc| Resource::Emulator {
+                avd: avd.into(),
+                console_log: None,
+                proc,
+            };
+            record_boot(&leases, SERIAL, true).expect("a boot");
+            add_resource(&leases, SERIAL, row("phone", Some(quit.clone()))).expect("a row");
+            let judged = Err(super::NotOurs::Unread("a made-up reason".into()));
+            let (write, said) =
+                super::of_the_one_judged(&leases, SERIAL, Some(row(avd, None)), judged);
+            let kept = read(&leases, SERIAL).expect("read").is_some();
+            (write.is_some(), kept, said.unwrap_or_default())
+        };
+        let (write, kept, said) = unread("phone");
+        assert!(!write && kept, "its process stays recorded");
+        assert!(said.contains("was not read: a made-up reason"), "{said}");
+        let another = unread("tablet");
+        assert_eq!(another, (true, false, String::new()), "another AVD");
+
+        // a setting stays with the AVD it was changed on
+        let change = |setting: &str| smix_lease::environment::EnvChange {
+            setting: setting.into(),
+            before: "light".into(),
+            app: None,
+        };
+        let changed = || smix_lease::environment::recorded(&leases, SERIAL).expect("read");
+        let row = |avd: &str| Resource::Emulator {
+            avd: avd.into(),
+            console_log: None,
+            proc: None,
+        };
+        for (there, keeps, says) in [
+            (Some("phone"), 1, ""),
+            (None, 1, ""),
+            (
+                Some("tablet"),
+                0,
+                "Before that run: appearance was \"light\"",
+            ),
+        ] {
+            smix_lease::environment::record(&leases, SERIAL, change("appearance")).expect("record");
+            add_resource(&leases, SERIAL, row("phone")).expect("a row");
+            let (write, said) = super::the_recorded_one_quit(&leases, SERIAL, there.map(row));
+            assert_eq!(write.is_some(), there.is_some(), "{there:?}");
+            assert_eq!(changed().len(), keeps, "{there:?}");
+            // whose they are stays known while who is there is not
+            let lease = read(&leases, SERIAL).expect("read");
+            let names_it = lease.is_some_and(|lease| {
+                lease
+                    .known_resources()
+                    .any(|r| matches!(r, Resource::Emulator { .. }))
+            });
+            assert_eq!(names_it, there.is_none(), "{there:?}");
+            let said = said.unwrap_or_default();
+            assert_eq!(said.is_empty(), says.is_empty(), "{said}");
+            assert!(said.contains(says), "{said}");
+        }
+
+        // a boot by smix keeps or tells them the same way
+        for (avd, keeps) in [("phone", 1), ("tablet", 0)] {
+            let left = Lease {
+                device_id: SERIAL.into(),
+                holder: quit.clone(),
+                acquired_at: "2026-01-01T00:00:00Z".into(),
+                heartbeat_at: "2026-01-01T00:00:00Z".into(),
+                resources: vec![
+                    Row::Known(row("phone")),
+                    Row::Known(Resource::Environment {
+                        changes: vec![change("appearance")],
+                    }),
+                ],
+            };
+            smix_lease::store::write(&leases, &left).expect("a ledger");
+            let ours = super::BootClaim::ClaimAsOurs;
+            let said = super::record_in(&leases, SERIAL, ours, Some(row(avd)));
+            assert_eq!(changed().len(), keeps, "{avd}: {said:?}");
+            assert_eq!(said.len(), 1 - keeps, "{avd}: {said:?}");
+        }
+    }
+
     /// An emulator smix just started can still be in the process table under
     /// the command line it had before its exec, which is its parent's. The
     /// identity recorded is the one read once it runs as the emulator.
@@ -291,10 +522,10 @@ mod tests {
             detail: "expected value".into(),
         };
         let why = error.to_string();
-        assert!(why.ends_with("start clean."), "{why}");
+        assert!(why.ends_with("under another name."), "{why}");
         let said = not_recorded("emulator-6562", &why);
         assert!(
-            said.ends_with("start clean. smix will not end that process by its pid"),
+            said.ends_with("under another name. smix will not end that process by its pid"),
             "{said}"
         );
         assert!(!said.contains(".."), "{said}");

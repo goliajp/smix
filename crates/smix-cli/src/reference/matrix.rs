@@ -1,10 +1,11 @@
-//! `capability-matrix.md`: the three platform tables, cell by cell.
+//! `capability-matrix.md`: the platform tables, cell by cell.
 
 use super::{WRITTEN_BY, cell};
 use crate::outcome::device_kind_word;
 use crate::sim_guard::{Row, sim_commands_of};
 use smix_sdk::device_control::{
-    ACTION_PLATFORMS, Availability, COMMAND_PLATFORMS, DeviceOs, VERB_PLATFORMS, VerbCell,
+    ACTION_PLATFORMS, Availability, COMMAND_PLATFORMS, DeviceOs, RUNNER_PLATFORMS, VERB_PLATFORMS,
+    VerbCell,
 };
 use smix_simctl::registry::DeviceKind;
 
@@ -103,6 +104,20 @@ pub(super) fn page() -> String {
                 let commands = sim_commands_of(Row::Command(name));
                 let commands = commands.iter().map(|c| format!("sim {c}")).collect();
                 (*name, commands, cells.iter().map(of_kind).collect())
+            })
+            .collect(),
+        &tools,
+    ));
+    out.push_str(&section(
+        "The runner's commands",
+        "Rows are the commands that bring a runner up, keep it or take it away. Given\na port and no device, `runner down`, `runner cycle` and `runner supervise`\nact on the iOS runner recorded there.",
+        "Row",
+        &kinds,
+        RUNNER_PLATFORMS
+            .iter()
+            .map(|(name, cells)| {
+                let command = name.replacen('_', " ", 1);
+                (*name, vec![command], cells.iter().map(of_kind).collect())
             })
             .collect(),
         &tools,

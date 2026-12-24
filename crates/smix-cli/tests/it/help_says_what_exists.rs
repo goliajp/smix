@@ -132,7 +132,7 @@ fn every_command_the_help_lists_is_described() {
             walked += 1;
         }
     }
-    assert_eq!(walked, 92);
+    assert_eq!(walked, 93);
 }
 
 #[test]

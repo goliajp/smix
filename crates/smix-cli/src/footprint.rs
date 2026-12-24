@@ -25,6 +25,30 @@ fn is_launchd_sim_of(args: &[String], udid: &str) -> bool {
     })
 }
 
+fn launchd_sims(
+    rows: &[ProcRow],
+    udid: &str,
+    args_of: impl Fn(u32) -> Option<Vec<String>>,
+) -> Vec<u32> {
+    rows.iter()
+        .filter(|r| r.cmd.contains(LAUNCHD_SIM) && r.cmd.contains(udid))
+        .filter(|r| args_of(r.pid).is_some_and(|args| is_launchd_sim_of(&args, udid)))
+        .map(|r| r.pid)
+        .collect()
+}
+
+/// The process a simulator that is on runs under, which begins with its boot
+/// and ends with it. `None` when it is off or the process did not read.
+pub(crate) fn simulator_process(udid: &str) -> Option<smix_lease::ProcIdentity> {
+    // a process that does not read is not the one looked for, and the caller
+    // says that none was found
+    let args_of = |pid| procinfo::args(pid).ok().flatten();
+    let pid = launchd_sims(&procinfo::list(), udid, args_of)
+        .into_iter()
+        .min()?;
+    smix_lease::holder::identify_checked(pid).ok().flatten()
+}
+
 /// The pids under a simulator: its `launchd_sim` processes (tvOS runs
 /// two) and everything they started. `args_of` gives a process's arguments
 /// kept apart: a row's joined command line does not say where its program,
@@ -39,12 +63,7 @@ fn simulator_pids(
         kids.entry(r.ppid).or_default().push(r.pid);
     }
     let mut out = Vec::new();
-    let mut stack: Vec<u32> = rows
-        .iter()
-        .filter(|r| r.cmd.contains(LAUNCHD_SIM) && r.cmd.contains(udid))
-        .filter(|r| args_of(r.pid).is_some_and(|args| is_launchd_sim_of(&args, udid)))
-        .map(|r| r.pid)
-        .collect();
+    let mut stack = launchd_sims(rows, udid, args_of);
     while let Some(p) = stack.pop() {
         out.push(p);
         stack.extend(kids.get(&p).into_iter().flatten());

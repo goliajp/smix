@@ -1,7 +1,7 @@
-//! A phone whose registry could not be read any more when the next flow of
-//! a command began is not taken for a simulator: the flow stops before
-//! anything is sent to the phone, whatever its steps are, and says that the
-//! registry could not be read.
+//! A phone whose registry could not be read any more once a flow reached its
+//! runner is not taken for a simulator: the flow stops where it is, whatever
+//! its steps are, and says that the registry could not be read; the next one
+//! on that phone is not started.
 //!
 //! The phones are made up, in a registry of the test's own, and adb and
 //! xcrun are stand-ins that write down what they were asked.
@@ -82,7 +82,7 @@ fn answers(out: &Output) -> Vec<Value> {
 }
 
 /// Run `steps` as two flows on `phone`, the registry torn when the first
-/// reaches its runner; the second flow's answer and every call a stand-in
+/// reaches its runner; the first flow's answer and every call a stand-in
 /// was given for `phone` after the tear.
 fn two_flows(host: &Host, phone: &str, steps: &str) -> (Value, Vec<String>) {
     let flows = ["first", "second"].map(|name| {
@@ -113,10 +113,11 @@ fn two_flows(host: &Host, phone: &str, steps: &str) -> (Value, Vec<String>) {
         .filter(|call| call.contains(phone))
         .cloned()
         .collect();
-    (said[1].clone(), sent)
+    assert_eq!(said[1]["runOutcome"], "notRun", "{}", said[1]);
+    (said[0].clone(), sent)
 }
 
-/// The second flow stopped reading the registry, for the machine.
+/// The flow stopped reading the registry, for the machine.
 fn stopped_reading_the_registry(host: &Host, said: &Value) {
     assert_eq!(said["ok"], false, "{said}");
     assert_eq!(said["cause"], "host", "{said}");
@@ -125,10 +126,8 @@ fn stopped_reading_the_registry(host: &Host, said: &Value) {
     assert!(words.contains("could not be read"), "{said}");
     assert!(!words.contains("sim register"), "{said}");
     let classes = recorded(host);
-    assert_eq!(classes.len(), 2, "{classes:?}");
-    assert_ne!(classes[0].1, "REGISTRY_UNREADABLE", "{classes:?}");
-    let second = ("second".to_string(), "REGISTRY_UNREADABLE".to_string());
-    assert_eq!(classes[1], second, "{said}");
+    let first = ("first".to_string(), "REGISTRY_UNREADABLE".to_string());
+    assert_eq!(classes, [first], "{said}");
 }
 
 #[test]

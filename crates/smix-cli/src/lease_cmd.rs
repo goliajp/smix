@@ -12,6 +12,7 @@ use smix_lease::store::{CheckoutLedgers, LeaseDir, LedgerDivergence};
 use smix_lease::{Admission, store};
 use std::path::{Path, PathBuf};
 
+mod clear;
 mod divergence;
 pub(crate) use divergence::Divergences;
 mod read_back;
@@ -76,6 +77,7 @@ pub async fn run(leases: &LeaseDir, action: LeaseAction) -> Result<u8, crate::Cl
             return reconcile(leases, &diverged.rows, &diverged.checkout, device);
         }
         LeaseAction::Claim { device, reason } => return claim(leases, &device, &reason),
+        LeaseAction::Clear { device } => return clear::clear(leases, &device).await,
         LeaseAction::Release {
             device: Some(device),
             ..

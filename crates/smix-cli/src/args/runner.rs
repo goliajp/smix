@@ -11,7 +11,9 @@ pub(crate) enum RunnerAction {
         device: String,
         /// Which runner to bring up: `ios` (XCUITest via xcodebuild) or
         /// `android` (the instrumentation APK). A registered device's own
-        /// kind decides when this is left out; an unregistered one is iOS.
+        /// kind decides when this is left out; an unregistered one is
+        /// Android when it is an `emulator-<port>` serial and iOS otherwise. One
+        /// that is not the device's is a usage error.
         #[arg(long, value_enum)]
         platform: Option<RunPlatform>,
         /// The app under test: `runner up` finishes with it in front. On
@@ -113,7 +115,8 @@ pub(crate) enum RunnerAction {
         /// Which runner to stop. Read from `--device` when that is given;
         /// iOS when neither is. `android` needs `--device` too: adb
         /// commands must name their device, or they act on whichever one
-        /// happens to be attached.
+        /// happens to be attached. One that is not the device's is a usage
+        /// error.
         #[arg(long, value_enum)]
         platform: Option<RunPlatform>,
         /// The device whose runner to stop: an adb serial, a simulator, or
@@ -169,16 +172,18 @@ pub(crate) enum RunnerAction {
         #[arg(long = "device-port", default_value_t = smix_runner_wire::DEFAULT_IOS_RUNNER_PORT)]
         device_port: u16,
     },
-    /// Remove the Android instrumentation package `runner up` installed.
+    /// Take the runner `runner up` installed off the device.
     ///
-    /// Android only: the iOS runner is not installed as a standalone
-    /// package, it is launched by xcodebuild and leaves nothing behind.
+    /// On Android it is one package. On a simulator it is two apps,
+    /// `dev.smix.SmixRunner` and `dev.smix.SmixRunnerUITests.xctrunner`, and
+    /// a runner recorded there is stopped first. What is not there is said
+    /// and is no failure. On a physical iPhone or iPad this is refused.
     Uninstall {
-        /// Which platform; read from `--device` when left out. Only
-        /// `android` is meaningful here.
+        /// Which platform, for a device nothing says it of; one that is not
+        /// the device's is a usage error.
         #[arg(long, value_enum)]
         platform: Option<RunPlatform>,
-        /// Device serial. Required — an unpinned uninstall would reach
+        /// The device. Required — an unpinned uninstall would reach
         /// whatever is attached.
         #[arg(long)]
         device: String,
@@ -190,12 +195,14 @@ pub(crate) enum RunnerAction {
     /// in ~3 s. Errors if the device ledger records no runner on
     /// the port — use `runner up` for a cold start.
     ///
-    /// iOS only, and it says so when handed anything else. It took no
-    /// device at all until 6.6, which is how it came to read one
-    /// platform's records about the other's runner.
+    /// On Android the instrumentation is stopped and started again in a new
+    /// process, and the app it was brought up for comes to the front without
+    /// being relaunched. A runner that was not stopped is not started again,
+    /// and none is while another device's running runner is recorded on the
+    /// port.
     Cycle {
-        /// Which platform; read from `--device` when left out. iOS only —
-        /// Android is refused by name.
+        /// Which platform, for a device nothing says it of; one that is not
+        /// the device's is a usage error, and so is `android` with no device.
         #[arg(long, value_enum)]
         platform: Option<RunPlatform>,
         /// The device whose runner to cycle; its recorded port is used.
@@ -214,8 +221,9 @@ pub(crate) enum RunnerAction {
         #[arg(skip)]
         runner_port_from_env: bool,
     },
-    /// Attach a supervisor to a running runner: tail its log and
-    /// auto-`cycle` on interrupt patterns (`** TEST INTERRUPTED **` /
+    /// Attach a supervisor to a running runner: `cycle` it when three probes
+    /// of its port in a row fail and, on iOS, when its log shows an interrupt
+    /// (`** TEST INTERRUPTED **` /
     /// `SchemeActionResultOperation started unexpectedly`). Foreground
     /// process; SIGINT or SIGTERM cleanly exits. Session persistence
     /// preserves client session ids across each cycle.
@@ -226,9 +234,9 @@ pub(crate) enum RunnerAction {
         /// The supervisor looks before each probe (every 10 s) and each
         /// cycle, and ends without asking the port anything once that
         /// runner is gone from the ledger, replaced or on another port, its
-        /// ledger cannot be read, or another iOS device's running runner or
+        /// ledger cannot be read, or another device's running runner or
         /// forward is recorded on its port; before a cycle, also when another
-        /// device's ledger cannot be read. iOS only.
+        /// device's ledger cannot be read.
         #[arg(long)]
         device: Option<String>,
         /// Explicit path to `SmixRunner.xcodeproj` for the cycle
@@ -245,13 +253,17 @@ pub(crate) enum RunnerAction {
         #[arg(skip)]
         runner_port_from_env: bool,
     },
-    /// Extract the CLI's embedded Swift runner sources into the tree for
-    /// them, `~/.local/share/smix/runner-sources/ios/<version>-<digest>/`
+    /// Extract the runner sources this smix carries into the tree for them,
+    /// `~/.local/share/smix/runner-sources/<platform>/<version>-<digest>/`
     /// — one per set of sources. `smix runner up` does it; this is for
-    /// troubleshooting or an air-gapped machine. `--path` extracts there
-    /// instead, backing up any tree already there.
+    /// troubleshooting or an air-gapped machine. `--path` extracts the iOS
+    /// ones there instead, backing up any tree already there.
     Install {
-        /// Destination directory. Defaults to this binary's tree under
+        /// Whose sources: `ios` (the Swift runner) or `android` (the Kotlin
+        /// one).
+        #[arg(long, value_enum, default_value = "ios")]
+        platform: RunPlatform,
+        /// Destination directory, for the iOS sources. Defaults to this binary's tree under
         /// `$XDG_DATA_HOME/smix/runner-sources/ios/` (falling back to
         /// `~/.local/share/smix/runner-sources/ios/`).
         #[arg(long)]

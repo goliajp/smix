@@ -3,6 +3,7 @@
 use super::whose;
 use crate::CliError;
 use crate::cmd::host_read_back as read_back;
+use smix_runner_sources::RunnerPlatform;
 use std::path::Path;
 
 /// `smix runner install --path <dir>`: that directory, replaced whole,
@@ -22,7 +23,7 @@ pub(super) fn runner_install_into(target: &Path, force: bool) -> Result<(), CliE
             target.display(),
             smix_runner_sources::SOURCES_VERSION
         );
-        read_back::runner_installed(target);
+        read_back::runner_installed(target, RunnerPlatform::Ios);
         return Ok(());
     }
     let report = smix_runner_sources::extract_to(target, true)
@@ -53,7 +54,7 @@ pub(super) fn runner_install_into(target: &Path, force: bool) -> Result<(), CliE
         backup_note,
         pruned_note
     );
-    read_back::runner_installed(target);
+    read_back::runner_installed(target, RunnerPlatform::Ios);
     Ok(())
 }
 
@@ -61,11 +62,14 @@ pub(super) fn runner_install_into(target: &Path, force: bool) -> Result<(), CliE
 /// under the machine directory, which `runner up` would have extracted
 /// anyway. `--force` removes that tree first — only this binary's; other
 /// sources' trees, and a build running in one of them, are not touched.
-pub(super) fn runner_install_default(force: bool) -> Result<(), CliError> {
+pub(super) fn runner_install_default(
+    platform: RunnerPlatform,
+    force: bool,
+) -> Result<(), CliError> {
     let machine = smix_lease::store::machine_root().ok_or_else(|| {
         CliError::host("runner install: no HOME or XDG_DATA_HOME, so there is no machine directory")
     })?;
-    let dir = smix_runner_sources::tree_dir(&machine, smix_runner_sources::RunnerPlatform::Ios);
+    let dir = smix_runner_sources::tree_dir(&machine, platform);
     if force && dir.exists() {
         std::fs::remove_dir_all(&dir).map_err(|e| {
             CliError::host(format!(
@@ -74,9 +78,8 @@ pub(super) fn runner_install_default(force: bool) -> Result<(), CliError> {
             ))
         })?;
     }
-    let ensured =
-        smix_runner_sources::ensure_tree(&machine, smix_runner_sources::RunnerPlatform::Ios)
-            .map_err(|e| whose::sources(&e, format!("runner install: {e}")))?;
+    let ensured = smix_runner_sources::ensure_tree(&machine, platform)
+        .map_err(|e| whose::sources(&e, format!("runner install: {e}")))?;
     let pruned_note = if ensured.pruned.is_empty() {
         String::new()
     } else {
@@ -99,6 +102,6 @@ pub(super) fn runner_install_default(force: bool) -> Result<(), CliError> {
             smix_runner_sources::SOURCES_VERSION
         );
     }
-    read_back::runner_installed(&ensured.dir);
+    read_back::runner_installed(&ensured.dir, platform);
     Ok(())
 }
