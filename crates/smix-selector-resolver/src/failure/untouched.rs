@@ -37,7 +37,9 @@ impl WhyUntouched {
 /// the reason and it is known.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Untouched {
+    /// What kept it off.
     pub why: WhyUntouched,
+    /// What lies over the element, when that is known.
     pub by: Option<String>,
 }
 
