@@ -41,7 +41,7 @@ fn the_first_time(host: &Host, call: &str, then: &str) -> String {
 }
 
 /// A runner that answers whatever a run asks.
-fn a_runner() -> u16 {
+pub(super) fn a_runner() -> u16 {
     let health = json(value!({ "ok": true, "runnerVersion": env!("CARGO_PKG_VERSION") }));
     let session = json(value!({ "sessionId": "S1", "activatedOnce": true }));
     let (port, _asked) = runner(&[("/health", health), ("/session/open", session)], ok());
@@ -49,7 +49,7 @@ fn a_runner() -> u16 {
 }
 
 /// Every JSON object on stdout, one for each flow.
-fn answers(out: &Output) -> Vec<Value> {
+pub(super) fn answers(out: &Output) -> Vec<Value> {
     serde_json::Deserializer::from_slice(&out.stdout)
         .into_iter()
         .collect::<Result<_, _>>()

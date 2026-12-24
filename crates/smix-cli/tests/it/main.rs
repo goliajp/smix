@@ -12,6 +12,7 @@ mod a_changed_state_is_read_back;
 mod a_check_that_does_not_hold_is_a_failure;
 mod a_checkout_s_opt_in_does_not_count;
 mod a_clear_says_what_the_field_read;
+mod a_cleared_app_starts_without_its_old_preferences;
 mod a_close_cleanup_could_not_finish_says_whose_it_is;
 mod a_close_cleanup_owner_could_not_finish_says_whose_it_is;
 mod a_command_as_typed;
@@ -206,6 +207,7 @@ mod only_a_runner_that_never_answered_is_exit_6;
 mod parallel_run;
 #[path = "../../../smix-runner-client/tests/it/plain_runner.rs"]
 mod plain_runner;
+mod preferences_stand_in;
 mod read_back_results;
 mod runner_command_lines;
 mod runner_cycle_on_a_phone;
