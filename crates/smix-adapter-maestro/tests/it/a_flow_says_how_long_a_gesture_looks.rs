@@ -4,7 +4,7 @@
 
 use std::time::Duration;
 
-use crate::silent_app::SilentMockApp;
+use crate::silent_app::{SilentMockApp, a_screen_of};
 use smix_adapter_maestro::{Adapter, RunError, RunStepReport, parse_flow_yaml};
 use smix_driver::TargetLook;
 use smix_sdk::FailureCode;
@@ -85,7 +85,7 @@ async fn a_press_with_frames_looks_as_long_as_its_step_says() {
 /// How long a chain none of whose layers is there is walked.
 async fn chain_took(key: &str) -> Duration {
     let app = SilentMockApp {
-        by_id_absent: vec!["v2-tab-home".into(), "v2-tab-more".into()],
+        screen: Some(a_screen_of(&["other"])),
         ..SilentMockApp::default()
     };
     let began = tokio::time::Instant::now();
@@ -117,6 +117,7 @@ async fn a_fallback_chain_is_walked_for_as_long_as_its_step_says() {
 async fn an_optional_tap_by_id_with_no_wait_is_skipped_at_once() {
     let app = SilentMockApp {
         by_id_absent: vec!["back".into()],
+        screen: Some(a_screen_of(&["other"])),
         ..SilentMockApp::default()
     };
     let began = tokio::time::Instant::now();
@@ -131,7 +132,8 @@ async fn an_optional_tap_by_id_with_no_wait_is_skipped_at_once() {
         matches!(done, Ok(RunStepReport::Skipped { .. })),
         "{done:?}"
     );
-    assert_eq!(app.taps.lock().unwrap().len(), 2, "one look each");
+    // the optional one is looked for by the host, which saw no such button
+    assert_eq!(app.taps.lock().unwrap().len(), 1);
     assert!(
         began.elapsed() < Duration::from_millis(100),
         "{:?}",

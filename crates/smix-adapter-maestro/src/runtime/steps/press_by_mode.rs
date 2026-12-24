@@ -82,6 +82,15 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
             let ready = !matches!(&stands, Ok(Stands { ready: false, .. }));
             let held = match stands {
                 _ if !optional => None,
+                Err(unseen)
+                    if runner_judges
+                        && unseen
+                            .untouched
+                            .as_ref()
+                            .is_some_and(|u| u.why == WhyUntouched::OffScreen) =>
+                {
+                    None
+                }
                 Err(unseen) => Some(unseen),
                 Ok(Stands { kept_off, .. }) => kept_off
                     .filter(|u| !runner_judges || u.why == WhyUntouched::StillMoving)

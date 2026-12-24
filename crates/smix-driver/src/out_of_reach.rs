@@ -5,7 +5,7 @@ use smix_host_coord_resolver::{HostResolveError, Touchable, touch_point};
 use smix_screen::{A11yNode, Rect};
 use smix_selector::Selector;
 use smix_selector_resolver::failure::{ExpectationFailure, Untouched, WhyUntouched};
-use smix_selector_resolver::resolve_selector;
+use smix_selector_resolver::{matched_off_screen, resolve_selector};
 
 use crate::aim::describe_cover;
 use crate::{RunnerFrame, hit_element};
@@ -17,7 +17,16 @@ const MODAL: [&str; 3] = ["alert", "dialog", "sheet"];
 /// holds no such element, or shows nothing in the way.
 #[must_use]
 pub fn what_keeps_a_touch_off(tree: &A11yNode, selector: &Selector) -> Option<Untouched> {
-    of_node(tree, resolve_selector(tree, selector)?)
+    match resolve_selector(tree, selector) {
+        Some(node) => of_node(tree, node),
+        // what is off the screen is never resolved
+        None => is_off_screen(tree, selector).then(|| WhyUntouched::OffScreen.into()),
+    }
+}
+
+/// Whether `tree` holds `selector`'s element, off the screen.
+pub(crate) fn is_off_screen(tree: &A11yNode, selector: &Selector) -> bool {
+    !matched_off_screen(tree, selector).is_empty()
 }
 
 /// [`what_keeps_a_touch_off`] of `node`, one of `tree`'s.

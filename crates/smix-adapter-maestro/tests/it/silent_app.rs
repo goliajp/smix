@@ -13,7 +13,7 @@ use std::time::Duration;
 
 #[path = "silent_app_touches.rs"]
 mod touches;
-pub(crate) use touches::{Tapped, Touch};
+pub(crate) use touches::{Tapped, Touch, a_screen_of};
 use touches::{missed, not_found};
 
 #[derive(Default)]
@@ -23,7 +23,7 @@ pub(crate) struct SilentMockApp {
     pub(crate) last_warning_count: Mutex<usize>,
     /// What `find` sees, by `describe_selector`; nothing by default.
     pub(crate) on_screen: Vec<String>,
-    /// `assertVisible` fails for what is not on screen.
+    /// `assertVisible` and a wait fail for what is not on screen.
     pub(crate) asserts_fail: bool,
     /// The waits and looks asked for, in order.
     pub(crate) calls: Mutex<Vec<String>>,
@@ -141,10 +141,11 @@ impl AppLike for SilentMockApp {
         // and with nothing to scroll it into reach, is not tapped
         let by_id = smix_sdk::id(id);
         if self
-            .node_of(&by_id)
-            .is_some_and(|n| n.hittable == Some(false))
+            .screen
+            .as_ref()
+            .is_some_and(|screen| smix_driver::what_keeps_a_touch_off(screen, &by_id).is_some())
         {
-            return Err(not_found(id));
+            return Err(not_found(id).sent_no_touch(smix_sdk::WhyUntouched::OutOfReach));
         }
         self.touched("tap_by_id", &by_id);
         Ok(())
@@ -243,8 +244,8 @@ impl AppLike for SilentMockApp {
     ) -> Result<(), ExpectationFailure> {
         Ok(())
     }
-    async fn wait_for(&self, _: &Selector, _: Duration) -> Result<(), ExpectationFailure> {
-        Ok(())
+    async fn wait_for(&self, selector: &Selector, _: Duration) -> Result<(), ExpectationFailure> {
+        self.assert_visible(selector).await
     }
     async fn wait_for_not_visible(
         &self,

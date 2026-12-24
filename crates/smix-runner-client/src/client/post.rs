@@ -56,7 +56,12 @@ impl HttpRunnerClient {
             .await?;
         let status = res.status();
         if !status.is_success() {
-            let body = self.body_of(endpoint, res).await?;
+            // the status says the act was refused, whatever became of the
+            // rest; the words keep it from reading as a missing route
+            let body = match res.text().await {
+                Ok(body) => body,
+                Err(cut) => format!("the answer was cut short: {cut}"),
+            };
             let err = classify_error_body(endpoint, status.as_u16(), &body);
             let recorded = if per.secret {
                 format!(

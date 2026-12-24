@@ -303,6 +303,7 @@ async fn an_effect_that_never_came_is_not_skipped_for_its_covered_retry() {
     let step = "tapOn: { id: go, timeout: 0, optional: true, until: { visible: { id: menu } } }";
     let app = SilentMockApp {
         refuses_after: 1,
+        asserts_fail: true,
         ..refusing(covered.clone())
     };
     let ran = run(&app, step).await;
@@ -343,7 +344,7 @@ async fn every_touch_walks_a_chain() {
         let missed = run(&refusing(absent.clone()), &chain("{ id: b }")).await;
         assert!(
             matches!(&missed, Err(RunError::Sdk(e)) if e.code == FailureCode::ElementNotFound
-                && e.message.starts_with(verb)),
+                && e.message.contains(&format!("{verb} fallback chain"))),
             "{verb}: {missed:?}"
         );
         checked += 1;

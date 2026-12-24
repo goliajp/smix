@@ -179,7 +179,15 @@ async fn an_android_tap_whose_limit_ran_out_says_it_saw_the_element_and_pressed_
          after 28075 ms"
     );
     let missed = r#"{"ok":false,"id":"arrive-press","path":"none","saw_node":false,"saw_action_click":false,"lookedMs":50}"#;
-    let failure = smix_driver::AndroidDriver::new(HttpRunnerClient::new(answering(missed)))
+    let screen = r#"{"rawType":"application","enabled":true,"selected":false,"hasFocus":false,"visible":true,"bounds":{"x":0,"y":0,"w":400,"h":800},"children":[]}"#;
+    let (port, _) = runner(
+        &[
+            ("/tap-by-id", Answer::new("200 OK", missed)),
+            ("/tree", Answer::new("200 OK", screen)),
+        ],
+        Answer::new("404 Not Found", ""),
+    );
+    let failure = smix_driver::AndroidDriver::new(HttpRunnerClient::new(port))
         .tap_by_id("arrive-press", Duration::ZERO)
         .await
         .expect_err("not there");

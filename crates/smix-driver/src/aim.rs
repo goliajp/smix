@@ -161,7 +161,9 @@ pub(crate) fn describe_cover(c: &Cover<'_>) -> String {
 pub(crate) fn element_not_found(tree: &A11yNode, selector: &Selector) -> ExpectationFailure {
     let screen = screen_facts(tree, 10);
     let suggestions = suggestions_for(tree, selector);
-    let why = if resolve_selector(tree, selector).is_some() {
+    let why = if resolve_selector(tree, selector).is_some()
+        || crate::out_of_reach::is_off_screen(tree, selector)
+    {
         WhyUntouched::OffScreen
     } else {
         WhyUntouched::NotThere

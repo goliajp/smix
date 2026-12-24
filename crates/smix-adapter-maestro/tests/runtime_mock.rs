@@ -492,6 +492,15 @@ fn in_front(app: &str) -> smix_sdk::lifecycle_read::LaunchRead {
     }
 }
 
+/// A driver says of a tap it did not send what kept it off.
+fn as_a_driver_says(failure: ExpectationFailure) -> ExpectationFailure {
+    match failure.code {
+        FailureCode::ElementNotFound => failure.sent_no_touch(smix_sdk::WhyUntouched::NotThere),
+        FailureCode::NotVisible => failure.sent_no_touch(smix_sdk::WhyUntouched::Covered),
+        _ => failure,
+    }
+}
+
 #[async_trait]
 impl AppLike for MockApp {
     fn platform(&self) -> smix_driver::Platform {
@@ -531,21 +540,21 @@ impl AppLike for MockApp {
             {
                 *current += 1;
                 let code = *code;
-                return Err(ExpectationFailure::new(FailureInit {
+                return Err(as_a_driver_says(ExpectationFailure::new(FailureInit {
                     code: Some(code),
                     message: format!("mock transient tap failure {code:?}"),
                     selector: Some(selector.clone()),
                     ..FailureInit::caused_by(code.usual_cause())
-                }));
+                })));
             }
         }
         if let Some(code) = self.tap_failures.lock().unwrap().get(&key).copied() {
-            return Err(ExpectationFailure::new(FailureInit {
+            return Err(as_a_driver_says(ExpectationFailure::new(FailureInit {
                 code: Some(code),
                 message: format!("mock tap failure {code:?}"),
                 selector: Some(selector.clone()),
                 ..FailureInit::caused_by(code.usual_cause())
-            }));
+            })));
         }
         Ok(())
     }

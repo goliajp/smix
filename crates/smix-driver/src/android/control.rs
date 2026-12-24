@@ -232,7 +232,10 @@ impl Driver for AndroidDriver {
                 message: format!("AndroidDriver::tap_by_id: no element with resource-id '{id}'"),
                 ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
             })
-            .sent_no_touch(WhyUntouched::NotThere));
+            .sent_no_touch(
+                read.untouched
+                    .unwrap_or_else(|| WhyUntouched::NotThere.into()),
+            ));
         }
         Ok(())
     }

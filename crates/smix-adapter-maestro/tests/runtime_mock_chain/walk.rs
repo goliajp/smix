@@ -199,11 +199,16 @@ async fn a_last_resort_touch_that_fails_is_listed() {
 }
 
 #[tokio::test]
-async fn an_optional_tap_outside_a_chain_that_is_covered_fails() {
+async fn an_optional_tap_outside_a_chain_that_is_covered_is_skipped() {
     let yaml = "appId: x\n---\n- tapOn:\n    id: a\n    optional: true\n";
     let app = MockApp::new().with_tap_failure(&key("a"), FailureCode::NotVisible);
     let (r, chains) = run(&app, yaml, None).await;
-    assert_eq!(code_of(&r), FailureCode::NotVisible);
+    let report = r.expect("nothing was touched, so there is nothing to fail");
+    assert!(
+        matches!(&report.steps[0], RunStepReport::Skipped { .. }),
+        "{:?}",
+        report.steps
+    );
     assert!(chains.is_empty(), "{chains:?}");
 }
 

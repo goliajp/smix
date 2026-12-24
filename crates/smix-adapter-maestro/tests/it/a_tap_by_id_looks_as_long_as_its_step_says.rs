@@ -6,7 +6,7 @@
 
 use std::time::Duration;
 
-use crate::silent_app::{SilentMockApp, Tapped, Touch};
+use crate::silent_app::{SilentMockApp, Tapped, Touch, a_screen_of};
 use smix_adapter_maestro::{Adapter, RunError, RunReport, RunStepReport, parse_flow_yaml};
 use smix_driver::TargetLook;
 
@@ -58,26 +58,33 @@ async fn a_tap_by_id_in_a_fallback_chain_looks_once_and_the_next_layer_is_tapped
 {
     let mut checked = 0;
     for id in BY_ID_KINDS {
+        let steps = format!("- tapOn:\n    fallback:\n      - id: \"{id}\"\n      - id: present\n");
         let app = SilentMockApp {
-            by_id_absent: vec![id.to_string()],
+            screen: Some(a_screen_of(&["present"])),
             ..SilentMockApp::default()
         };
         let began = tokio::time::Instant::now();
-        let step = run(
-            &app,
-            &format!("- tapOn:\n    fallback:\n      - id: \"{id}\"\n      - id: present\n"),
-        )
-        .await;
+        let step = run(&app, &steps).await;
         assert!(matches!(step, RunStepReport::Ok), "{id}: {step:?}");
+        // the host saw no such element, so the runner was not asked for it
         let taps = taps(&app);
-        assert_eq!(taps.len(), 2, "{id}: the first pass is two taps: {taps:?}");
-        assert!(taps[0].by_id && taps[0].target == id, "{id}: {taps:?}");
-        assert_eq!(taps[0].look_for, Duration::ZERO, "{id}: one look");
+        assert_eq!(taps.len(), 1, "{id}: {taps:?}");
         assert!(
-            !taps[1].by_id && taps[1].target.contains("present"),
+            !taps[0].by_id && taps[0].target.contains("present"),
             "{taps:?}"
         );
-        assert_eq!(taps[1].at, began, "{id}: the chain waited before its hit");
+        assert_eq!(taps[0].at, began, "{id}: the chain waited before its hit");
+
+        let app = SilentMockApp {
+            screen: Some(a_screen_of(&[id, "present"])),
+            ..SilentMockApp::default()
+        };
+        let step = run(&app, &steps).await;
+        assert!(matches!(step, RunStepReport::Ok), "{id}: {step:?}");
+        let taps = self::taps(&app);
+        assert_eq!(taps.len(), 1, "{id}: {taps:?}");
+        assert!(taps[0].by_id && taps[0].target == id, "{id}: {taps:?}");
+        assert_eq!(taps[0].look_for, Duration::ZERO, "{id}: one look");
         checked += 1;
     }
     assert_eq!(checked, BY_ID_KINDS.len());
