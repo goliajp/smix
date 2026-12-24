@@ -24,7 +24,8 @@ Kept beside it and judged by nobody:
 - `defaults read` in the simulator, of the app's domain and of the plist's
   path: a value, no-key, absent (no such domain) or unread. After the launch in
   every round; on both sides of the clear only where asked=yes, half of the
-  rounds, since asking cfprefsd may itself change what it holds.
+  rounds, since asking cfprefsd may itself change what it holds. A smix that ends its
+  own clear with such a read has asked in the other half too.
 
 A round whose plist is absent is looked at again LATE_S later and after one
 more launch without a clear; then the app is installed again and the control
