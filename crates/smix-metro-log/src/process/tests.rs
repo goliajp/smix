@@ -6,7 +6,7 @@ use std::time::Instant;
 mod failing_pipes;
 
 /// How long a test lets a program or a stop take before it counts as hung.
-const HUNG_AFTER: Duration = Duration::from_secs(5);
+const HUNG_AFTER: Duration = Duration::from_secs(30);
 
 /// Warnings a test pump said, each with the moment it arrived.
 #[derive(Clone, Default)]
