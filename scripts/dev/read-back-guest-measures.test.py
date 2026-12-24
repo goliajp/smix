@@ -14,7 +14,8 @@ sys.path.insert(0, os.path.join(HERE, "lib"))
 from read_back_measure_world import drive  # noqa: E402
 
 APP, AVD = "dev.example.fixture", "sim-test"
-ENV = {"APP": APP, "AVD": AVD, "DEVICE": "emulator-5610", "ADB": "adb"}
+# by path, so that a stand-in that is not there is not looked for on this machine
+ENV = {"APP": APP, "AVD": AVD, "DEVICE": "emulator-5610", "ADB": "{world}/adb"}
 
 # the guest's life after `reboot`: gone from adb, listed and starting, up
 GUEST = r'''

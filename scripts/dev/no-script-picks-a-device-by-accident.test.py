@@ -11,6 +11,7 @@ Each mutation asserts its edit landed before the verdict is read.
 """
 
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -131,6 +132,14 @@ WORDS_CASES = [
     ("a python command string run through a shell",
      {"probe.py": 'import subprocess\nsubprocess.run(f"adb -s {X} shell echo", shell=True)\nif __name__ == "__main__":\n    pass\n'},
      True, TOUCHES_NO_SOURCE),
+    ("the serial a named test's stand-ins answer to",
+     {"read-back-guest-measures.test.py": 'DEVICE = "emulator-5610"\n'}, False, "clean"),
+    ("another serial in that test",
+     {"read-back-guest-measures.test.py": 'DEVICE = "emulator-5610"\nOTHER = "emulator-5554"\n'}, True, "hard-codes a serial"),
+    ("that serial in another file",
+     {"another.test.py": 'DEVICE = "emulator-5610"\n'}, True, "hard-codes a serial"),
+    ("that test without the serial",
+     {"read-back-guest-measures.test.py": 'DEVICE = ""\n'}, True, "take its row out"),
 ]
 
 
@@ -164,8 +173,25 @@ def check_release_stage():
                 assert "android-behaviour/cases.sh:1 falls back" in run.stdout, run.stdout
 
 
+def check_a_row_whose_file_is_gone():
+    with tempfile.TemporaryDirectory() as root:
+        d = Path(root) / "scripts" / "dev"
+        d.mkdir(parents=True)
+        for n in (os.path.basename(GATE), "_shell_lines.py"):
+            shutil.copy(os.path.join(HERE, n), d / n)
+        (d / "deliberate.sh").write_text(DELIBERATE_SCRIPT)
+        row = d / "read-back-guest-measures.test.py"
+        for there in (True, False):
+            row.write_text('DEVICE = "emulator-5610"\n') if there else row.unlink()
+            env = {k: v for k, v in os.environ.items() if k != "SMIX_GATE_ROOT"}
+            run = subprocess.run([sys.executable, str(d / os.path.basename(GATE))], capture_output=True, text=True, env=env)
+            assert (run.returncode == 0) == there, run.stdout + run.stderr
+            assert there or "is gone" in run.stdout, run.stdout + run.stderr
+
+
 def main() -> int:
     check_release_stage()
+    check_a_row_whose_file_is_gone()
     failures = []
     for name, body, must_refuse in CASES:
         r = run_with(body)

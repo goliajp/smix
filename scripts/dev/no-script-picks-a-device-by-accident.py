@@ -182,9 +182,19 @@ NOT_A_SUBJECT = {
     "v6.1-c5-two-devices-one-is-not-yours-e2e.sh": "two devices are its subject: it starts one by hand and reads `adb devices` to prove it stays up after a refusal, never to pick one to drive — ours comes from `sim resolve`",
 }
 
+# One serial in one file that only stand-ins answer to. Everything else in
+# the file is judged as in any other, another serial too.
+STAND_IN_SERIALS = {
+    "scripts/dev/read-back-guest-measures.test.py": ("emulator-5610", "its smix and adb are stand-ins started by path"),
+}
+
 
 def main() -> int:
     problems, touched, careful = [], 0, 0
+    # asked of the tree this gate is in: a fixture tree has none of these files
+    for rel in STAND_IN_SERIALS:
+        if not os.path.exists(os.path.join(HERE, "..", "..", rel)):
+            problems.append(f"{rel} is gone — take its row out of STAND_IN_SERIALS")
     for d in SCAN_DIRS:
         base = os.path.join(REPO, d)
         if not os.path.isdir(base):
@@ -214,6 +224,11 @@ def main() -> int:
                         and python_touches(open(os.path.join(base, m + ".py"),
                                                 encoding="utf-8").read())}
             rel = f"{d}/{name}"
+            if rel in STAND_IN_SERIALS:
+                serial = f'"{STAND_IN_SERIALS[rel][0]}"'
+                if serial not in code:
+                    problems.append(f"{rel} no longer names {serial} — take its row out of STAND_IN_SERIALS")
+                code = code.replace(serial, '""')
             # A serial written as a default is a guess whether or not this
             # file drives the device itself. ship.sh never touched one, so
             # this scan skipped it -- and it handed `emulator-5554` down to
