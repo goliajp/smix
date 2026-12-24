@@ -13511,14 +13511,17 @@ bindings fail with it too. The CLI and the Rust drivers read every other
 `ok: false` as `ELEMENT_NOT_FOUND`; the bindings
 (`BindingDriver::tap_by_id`, the Swift and Kotlin `tapById`, the Node
 `SmixNodeDriver.tapById`) answer `false` for it: the last look found
-nothing, or the answer says neither `seen` nor `timeRanOut`. A runner
+nothing, or the answer says none of `seen`, `failed` and `timeRanOut`; with
+`failed` they fail as `DRIVER_ERROR` too. A runner
 older than 27 answers that way whatever it saw, so it keeps the reading it had.
 
 The Android runner reads the time left against its own limit for the
 route directly before its accessibility click and before its touch. Past
 it it presses nothing and answers `ok: false`, `seen: "not-hittable"` and
-`timeRanOut: true`: it found the element and pressed nothing. It sends no
-`seen` otherwise; its answer carries `path` (`a11y`, `touch` or `none`),
+`timeRanOut: true`: it found the element and pressed nothing. A click the
+view had refused before that is `failed: "press"` instead. Without
+`timeRanOut` it sends `seen` only for an element with no click action and
+nothing to touch; its answer carries `path` (`a11y`, `touch` or `none`),
 `saw_node` and `saw_action_click` instead.
 
 ### `POST /swipe`
