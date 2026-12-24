@@ -47,6 +47,16 @@ impl SilentMockApp {
         self.refused(look_for).await
     }
 
+    /// As a driver answers for a point beside an anchor: the tree has none.
+    pub(super) fn in_the_tree(&self, selector: &Selector) -> Asked {
+        match selector {
+            Selector::AnchorRelative { .. } => {
+                Err(not_found(&smix_sdk::describe_selector(selector)))
+            }
+            _ => Ok(()),
+        }
+    }
+
     pub(super) async fn tapped(&self, by_id: bool, target: String, look_for: Duration) -> Asked {
         self.taps.lock().unwrap().push(Tapped {
             by_id,

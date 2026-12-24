@@ -92,6 +92,15 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
         {
             found = known;
         }
+        // a point beside an anchor is not in the tree, its anchor may be
+        if found.why == WhyUntouched::NotThere
+            && let Selector::AnchorRelative { anchor, .. } = selector
+            && let Ok(tree) = self.app.tree().await
+            && let Some(known) = smix_driver::what_keeps_a_touch_off(&tree, anchor)
+            && known.why == WhyUntouched::OffScreen
+        {
+            found = known;
+        }
         let target = UntouchedTarget {
             selector: describe_selector(selector),
             why: found.why,

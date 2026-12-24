@@ -445,6 +445,7 @@ impl AppLike for SilentMockApp {
         look_for: Duration,
     ) -> Result<(), ExpectationFailure> {
         self.looked("double_tap", look_for).await?;
+        self.in_the_tree(selector)?;
         self.touched("double_tap", selector);
         Ok(())
     }
@@ -458,6 +459,7 @@ impl AppLike for SilentMockApp {
         look_for: Duration,
     ) -> Result<(), ExpectationFailure> {
         self.looked("long_press", look_for).await?;
+        self.in_the_tree(selector)?;
         self.touched("long_press", selector);
         Ok(())
     }
