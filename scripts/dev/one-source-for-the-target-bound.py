@@ -49,7 +49,7 @@ PROSE = re.compile(r"(?<![\w.])5 ?s(?:ec(?:ond)?s?)?\b")
 RETRY = "TRANSPORT_RETRY_FOR"
 
 # (file, text on the line, why that number is not the target bound)
-COUNT = 52
+COUNT = 53
 
 PLACES = [
     ("crates/smix-driver/src/target_look.rs", "pub const USUAL_MS: u64 = 5000;",
@@ -116,6 +116,8 @@ PLACES = [
      "a test: a refused adb check gave up well before 5 s"),
     ("crates/smix-adb/src/avd_name.rs", "pub const AVD_NAME_BOUND: Duration",
      "how long an emulator's console is given to name its AVD"),
+    ("crates/smix-adb/src/unlock.rs", "const LOCK_SCREEN_LEAVES_WITHIN: Duration",
+     "how long a lock screen over an unlocked user takes to leave"),
     ("crates/smix-adb/src/listing.rs", "pub const SHELL_READ_BOUND: Duration",
      "how long a device's shell is given to answer one question of a listing"),
     ("crates/smix-adb/src/bounded.rs", "began.elapsed() < Duration::from_secs(5),",
