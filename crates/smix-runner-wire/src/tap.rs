@@ -64,6 +64,12 @@ pub struct TapByIdAnswer {
     /// element was found and nothing was pressed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seen: Option<TapByIdSeen>,
+    /// Beside `seen: not-hittable`: the element was read still moving from
+    /// the runner's own swipes when the looks ended, and was not touched for
+    /// that. Only the iOS runner swipes for a tap by id. A runner that does
+    /// not say it may have seen the element move all the same.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub still_moving: bool,
     /// The time the runner allows itself past the bound ran out and nothing
     /// was pressed; `seen` then says what the last look that was read saw,
     /// and its absence that no look was read. Runners older than 27 never
@@ -80,7 +86,8 @@ pub enum TapByIdSeen {
     /// The look was read and found no element of the id.
     Nothing,
     /// The look found the element and no touch reached it: covered, still
-    /// moving in, or still off the screen after the swipes.
+    /// moving in, or still off the screen after the swipes; or it was still
+    /// moving from them ([`TapByIdAnswer::still_moving`]).
     NotHittable,
     /// A word this side does not know.
     #[serde(other)]

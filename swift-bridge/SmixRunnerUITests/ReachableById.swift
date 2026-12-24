@@ -43,6 +43,7 @@ func smixReachableById(
     switch guardedReach(found) {
     case .reached(let element): return .reached(element)
     case .notYet: return .sawUnreachable
+    case .stillMoving: return .sawMoving
     case .raised: return .raised
     case .ranOut: return .ranOut(.element)
     }

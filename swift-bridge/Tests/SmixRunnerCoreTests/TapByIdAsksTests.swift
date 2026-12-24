@@ -82,7 +82,7 @@ final class TapByIdAsksTests: XCTestCase {
       "found", canSwipe: true, ranOut: a.ranOut, swiped: { true },
       hittable: { _ in a.ask("hittable", ends: endsIn == "hittable"); return false },
       scroll: { a.ask("scroll", ends: endsIn == "scroll"); return (endsIn != "scroll", "current") },
-      settle: { _ in a.ask("settle", ends: endsIn == "settle"); return true })
+      settle: { _ in a.ask("settle", ends: endsIn == "settle"); return .ended })
   }
 
   func test_aTimeRunOutInTheFirstHitTestSwipesNothing() {

@@ -258,6 +258,7 @@ test('a television refuses a swipe and names a key press that goes through', asy
 test('a tap on an element the runner saw and could not touch rejects NOT_VISIBLE, one read nowhere SCREEN_NOT_READ', async () => {
   const answers = [
     { ok: false, lookedMs: 5012, seen: 'not-hittable' },
+    { ok: false, lookedMs: 5012, seen: 'not-hittable', stillMoving: true },
     { ok: false, lookedMs: 5012, timeRanOut: true },
     { ok: false, lookedMs: 5012, seen: 'nothing' },
     { ok: false, lookedMs: 5012, seen: 'nothing', timeRanOut: true },
@@ -272,6 +273,11 @@ test('a tap on an element the runner saw and could not touch rejects NOT_VISIBLE
     await assert.rejects(d.tapById('arrive-press', 5000), (e) => {
       assert.strictEqual(e.code, 'NOT_VISIBLE')
       assert.match(e.message, /saw id="arrive-press", not hittable after 5012 ms/)
+      return true
+    })
+    await assert.rejects(d.tapById('arrive-press', 5000), (e) => {
+      assert.strictEqual(e.code, 'NOT_VISIBLE')
+      assert.match(e.message, /nothing pressed: it was still moving after 5012 ms/)
       return true
     })
     // a time that ran out before any look was read is no "not found"

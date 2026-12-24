@@ -20,7 +20,8 @@ import Foundation
 //             and "settleMs"; on ok:false "seen" is "nothing" when the last
 //             look was read and found nothing, "not-hittable" when it found
 //             the element and no touch reached it or it still moved from
-//             the swipes, and absent when the
+//             the swipes, "stillMoving": true beside it when the last reads
+//             of its place found it moving, and absent when the
 //             runner did not say what the last look saw (an exception, a
 //             request without lookBoundMs whose look found nothing, or a
 //             failure after the element was reached); "timeRanOut": true
@@ -58,14 +59,17 @@ public enum TapByIdRoute {
     public let scroll: Scroll?
     public let settleMs: Int?
     public let seen: Seen?
+    /// beside `seen: .notHittable`: the element was read still moving from
+    /// the swipes when the looks ended
+    public let stillMoving: Bool
     /// the time past the bound ran out and nothing was pressed
     public let timeRanOut: Bool
     public init(
       ok: Bool, lookedMs: Int? = nil, scroll: Scroll? = nil, settleMs: Int? = nil, seen: Seen? = nil,
-      timeRanOut: Bool = false
+      stillMoving: Bool = false, timeRanOut: Bool = false
     ) {
       (self.ok, self.lookedMs, self.scroll, self.settleMs) = (ok, lookedMs, scroll, settleMs)
-      (self.seen, self.timeRanOut) = (seen, timeRanOut)
+      (self.seen, self.stillMoving, self.timeRanOut) = (seen, stillMoving, timeRanOut)
     }
   }
 
@@ -109,6 +113,7 @@ public enum TapByIdRoute {
     }
     if let ms = a.settleMs { fields += #","settleMs":\#(ms)"# }
     if let seen = a.seen { fields += #","seen":"\#(seen.rawValue)""# }
+    if a.stillMoving { fields += #","stillMoving":true"# }
     if a.timeRanOut { fields += #","timeRanOut":true"# }
     return envelope(.ok, Data("{\(fields)}".utf8))
   }

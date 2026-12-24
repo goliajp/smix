@@ -2518,7 +2518,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
   reaches it. The wait also reads the position up and down; it read only the
   one to the side, so scrolling up or down was taken for still after three
   reads. An element still moving when the looks end is not touched and is
-  reported `not-hittable`. A tap that swiped nothing waits no longer than it
+  reported `not-hittable`, with the new optional key `stillMoving: true` in
+  the `/tap-by-id` answer (`still_moving` in the Rust `TapByIdAnswer`), and
+  the message says `nothing pressed: it was still moving after <ms> ms`
+  rather than that it was off the screen or covered. A tap that swiped nothing waits no longer than it
   did.
 - **The native libraries in the Swift and Android SDKs no longer hold the
   home directory of the machine they were built on.** A panic in one now names

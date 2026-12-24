@@ -58,9 +58,18 @@ public enum TapByIdAsks {
     }
   }
 
+  /// What `settle` read of the glide after the last swipe.
+  public enum Glide: Equatable {
+    case ended
+    /// the last read found the element somewhere else than the one before
+    case moving
+    /// the element could not be read, or the wait ended before a second read
+    case unread
+  }
+
   /// `found` where a touch reaches it. `scroll` swipes it into view and
   /// says whether that reached it and the element as last asked for;
-  /// `settle` waits out the glide after the swipes and says whether it ended.
+  /// `settle` waits out the glide after the swipes and says how it ended.
   ///
   /// `swiped` says whether this call has sent a swipe, at this look or an
   /// earlier one. The glide it leaves can bring the element under a touch at
@@ -71,7 +80,7 @@ public enum TapByIdAsks {
   public static func reach<Element>(
     _ found: Element, canSwipe: Bool, ranOut: () -> Bool, swiped: () -> Bool,
     hittable: (Element) -> Bool,
-    scroll: () -> (reached: Bool, current: Element), settle: (Element) -> Bool
+    scroll: () -> (reached: Bool, current: Element), settle: (Element) -> Glide
   ) -> TargetLook.Reach<Element> {
     // a television brings an element into view by focusing it, which the
     // activation does; there is nothing to swipe
@@ -87,10 +96,11 @@ public enum TapByIdAsks {
       current = scrolled.current
     }
     if ranOut() { return .ranOut }
-    let still = settle(current)
+    let glide = settle(current)
     if ranOut() { return .ranOut }
     guard swiped() else { return .reached(current) }
-    guard still && hittable(current) else { return .notYet }
+    if glide == .moving { return .stillMoving }
+    guard glide == .ended && hittable(current) else { return .notYet }
     return ranOut() ? .ranOut : .reached(current)
   }
 
@@ -114,7 +124,7 @@ public enum TapByIdAsks {
   /// Less than one pixel of any screen, in points.
   static let stillWithin = 0.1
 
-  /// Wait for the glide after the last swipe to end, and say whether it did:
+  /// Wait for the glide after the last swipe to end, and say how the wait ended:
   /// the element's middle is read every `pause` until two reads in a row find
   /// it where the read before did, on both axes. A read that finds it moved
   /// once `ScrollIntoView.settleMs` is spent ends the wait; reads that are
@@ -127,7 +137,7 @@ public enum TapByIdAsks {
   public static func settle(
     record: TapByIdRecord, ranOut: () -> Bool, pause: () -> Void,
     middle: () -> (x: Double, y: Double)?
-  ) -> Bool {
+  ) -> Glide {
     let swiped = record.swiped
     var previous: (x: Double, y: Double)?
     var stable = 0
@@ -139,11 +149,11 @@ public enum TapByIdAsks {
         let (dx, dy) = (abs(at.x - p.x), abs(at.y - p.y))
         let still = swiped ? dx < stillWithin && dy < stillWithin : dx < 0.5
         stable = still ? stable + 1 : 0
-        if stable >= 2 { return true }
-        if !still && record.settleSpent { break }
+        if stable >= 2 { return .ended }
+        if !still && record.settleSpent { return .moving }
       }
       previous = at
     }
-    return false
+    return .unread
   }
 }

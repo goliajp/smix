@@ -185,3 +185,42 @@ async fn an_android_tap_whose_limit_ran_out_says_it_saw_the_element_and_pressed_
         .expect_err("not there");
     assert_eq!(failure.code, FailureCode::ElementNotFound);
 }
+
+const STILL_MOVING: &str = r#"{"ok":false,"lookedMs":5012,"scroll":{"rounds":8,"swipes":8,"ms":4344},"settleMs":2000,"seen":"not-hittable","stillMoving":true}"#;
+const SWIPED_AND_OUT_OF_REACH: &str = r#"{"ok":false,"lookedMs":5012,"scroll":{"rounds":8,"swipes":8,"ms":4344},"seen":"not-hittable"}"#;
+
+#[tokio::test]
+async fn a_target_still_moving_when_the_looks_end_is_not_said_to_be_off_the_screen() {
+    let failure = ios(STILL_MOVING).await;
+    assert_eq!(failure.code, FailureCode::NotVisible);
+    assert_eq!(
+        failure.message,
+        "tap_by_id: saw id=\"arrive-press\", nothing pressed: it was still moving after 5012 ms, \
+         from 8 scroll rounds"
+    );
+    let hint = failure.hint.unwrap_or_default();
+    assert!(!hint.contains("off the screen"), "{hint}");
+    assert!(!hint.contains("covers"), "{hint}");
+    assert!(hint.contains("longer timeout"), "{hint}");
+
+    let binding = BindingDriver::new(answering(STILL_MOVING))
+        .tap_by_id("arrive-press", Duration::from_secs(5))
+        .await
+        .expect_err("nothing pressed");
+    assert_eq!(binding.code, FailureCode::NotVisible);
+    assert!(
+        binding.message.contains("still moving"),
+        "{}",
+        binding.message
+    );
+}
+
+#[tokio::test]
+async fn a_runner_that_does_not_say_still_moving_reads_as_before() {
+    let failure = ios(SWIPED_AND_OUT_OF_REACH).await;
+    assert_eq!(
+        failure.message,
+        "tap_by_id: saw id=\"arrive-press\", not hittable after 5012 ms, still off the screen or \
+         covered after 8 scroll rounds"
+    );
+}

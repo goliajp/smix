@@ -27,6 +27,7 @@ public enum TapByIdFlow {
     case .reached(let element): found = element
     case .sawNothing: return record.answer(ok: false, seen: .nothing)
     case .sawUnreachable: return record.answer(ok: false, seen: .notHittable)
+    case .sawMoving: return record.answer(ok: false, seen: .notHittable, stillMoving: true)
     case .raised: return record.answer(ok: false)
     case .ranOut(let last): return cut(last)
     }

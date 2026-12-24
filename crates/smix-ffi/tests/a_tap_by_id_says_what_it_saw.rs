@@ -17,6 +17,10 @@ async fn tap_by_id_reads_what_the_last_look_saw() {
             Some(("NOT_VISIBLE", "not hittable after 5012 ms")),
         ),
         (
+            r#"{"ok":false,"lookedMs":5012,"seen":"not-hittable","stillMoving":true}"#,
+            Some(("NOT_VISIBLE", "still moving after 5012 ms")),
+        ),
+        (
             r#"{"ok":false,"lookedMs":5012,"timeRanOut":true}"#,
             Some((
                 "SCREEN_NOT_READ",

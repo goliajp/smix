@@ -22,6 +22,7 @@ fn keys() -> BTreeSet<String> {
         }),
         settle_ms: Some(310),
         seen: Some(TapByIdSeen::NotHittable),
+        still_moving: true,
         time_ran_out: true,
     };
     let json = serde_json::to_value(whole).expect("serializes");
@@ -83,6 +84,16 @@ fn what_the_last_look_saw_is_read_by_its_word() {
         read(r#"{"ok":false,"seen":"raised"}"#),
         Some(TapByIdSeen::Unknown)
     );
+}
+
+#[test]
+fn an_answer_without_still_moving_does_not_say_it() {
+    let read = |body: &str| serde_json::from_str::<TapByIdAnswer>(body).expect("an answer");
+    assert!(read(r#"{"ok":false,"seen":"not-hittable","stillMoving":true}"#).still_moving);
+    let older = read(r#"{"ok":false,"seen":"not-hittable"}"#);
+    assert!(!older.still_moving);
+    let again = serde_json::to_string(&older).expect("serializes");
+    assert!(!again.contains("stillMoving"), "{again}");
 }
 
 #[test]

@@ -199,7 +199,10 @@ so, nothing is touched and the message reads `tap_by_id: saw id="<id>", not
 hittable after <ms> ms`. When the runner had to swipe to bring the element
 onto the screen and it was still off the screen or covered after its scroll
 rounds, the message adds `, still off the screen or covered after <n> scroll
-rounds`. Before 27 the runner gave up at once and the tap failed with
+rounds`. When the screen still moved from those swipes as the timeout ended,
+nothing is touched either, since a touch then only stops the movement: the
+message reads `tap_by_id: saw id="<id>", nothing pressed: it was still moving
+after <ms> ms, from <n> scroll rounds`. Before 27 the runner gave up at once and the tap failed with
 `ELEMENT_NOT_FOUND`. A runner older than 27 does not say what it saw, and
 such a tap still fails with `ELEMENT_NOT_FOUND`.
 
@@ -224,6 +227,8 @@ suggestion and answered `verified: true`; now nothing is touched.
 
 **Fix**:
 - Under the keyboard → `hideKeyboard` (CLI `smix hide-keyboard`) first
+- Still moving at the end of a tap by identifier → give the tap a longer
+  timeout, or bring the element into view in a step before it
 - Seen and not hittable by a tap by identifier → give the tap a timeout that
   covers the animation, or wait for what covers the element to go
 - Element may be covered by a system popup → `smix system-popups` to check

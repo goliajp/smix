@@ -106,11 +106,12 @@ public final class TapByIdRecord {
   /// The time past the bound ran out before the press.
   public func ranOut() { timeRanOut = true }
 
-  public func answer(ok: Bool, seen: TapByIdRoute.Seen? = nil) -> TapByIdRoute.Answer {
+  public func answer(ok: Bool, seen: TapByIdRoute.Seen? = nil, stillMoving: Bool = false) -> TapByIdRoute.Answer {
     let at = now()
     return TapByIdRoute.Answer(
       ok: ok, lookedMs: looked.ms(at),
       scroll: scroll.map { .init(rounds: rounds, swipes: swipes, ms: scrolledMs + $0.ms(at)) },
-      settleMs: settle.map { settledMs + $0.ms(at) }, seen: seen, timeRanOut: timeRanOut)
+      settleMs: settle.map { settledMs + $0.ms(at) }, seen: seen,
+      stillMoving: stillMoving, timeRanOut: timeRanOut)
   }
 }

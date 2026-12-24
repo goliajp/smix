@@ -140,7 +140,8 @@ final class TapWaitsOutItsGlideTests: XCTestCase {
     let s = Screen()
     s.hittable = { $0 >= 0.5 }
     s.middle = { (200, $0 * 300) }
-    unreachable(s.tap(boundMs: 1000))
+    let ending = s.tap(boundMs: 1000)
+    guard case .sawMoving = ending else { return XCTFail("\(ending)") }
   }
 
   func test_theTimePastTheBoundRunningOutInTheGlideIsARunOut() {
@@ -167,16 +168,46 @@ final class TapWaitsOutItsGlideTests: XCTestCase {
     unreachable(s.tap(boundMs: 0))
   }
 
+  /// What the route answers for a tap that ended this way, nothing pressed.
+  private func body(_ s: Screen, boundMs: Int) async throws -> String {
+    let answer = await TapByIdFlow.finish(
+      s.tap(boundMs: boundMs), record: s.record, pastBound: nil,
+      point: { (_: String) -> Int? in 1 }, layout: { () -> Int? in 1 },
+      press: { _, _ in XCTFail("pressed"); return true })
+    return String(decoding: try await TapByIdRoute.response(answer).bodyData, as: UTF8.self)
+  }
+
+  func test_theAnswerSaysATargetWasStillMovingAndOnlyWhenItWasReadMoving() async throws {
+    let moving = Screen()
+    moving.hittable = { $0 >= 0.5 }
+    moving.middle = { (200, $0 * 300) }
+    let said = try await body(moving, boundMs: 1000)
+    XCTAssertTrue(said.hasSuffix(#","seen":"not-hittable","stillMoving":true}"#), said)
+
+    let outOfReach = Screen()
+    outOfReach.hittable = { _ in false }
+    let unread = Screen()
+    unread.hittable = { $0 >= 0.5 }
+    unread.middle = { _ in nil }
+    let carriedPast = Screen()
+    carriedPast.hittable = { (0.5..<0.8).contains($0) }
+    carriedPast.middle = { (200, min($0, 0.9) * 300) }
+    for (name, screen) in [("out of reach", outOfReach), ("unread", unread), ("carried past", carriedPast)] {
+      let said = try await body(screen, boundMs: 0)
+      XCTAssertTrue(said.hasSuffix(#","seen":"not-hittable"}"#), "\(name): \(said)")
+    }
+  }
+
   private func still(_ middle: @escaping (TimeInterval) -> (x: Double, y: Double)?) -> Int? {
     let s = Screen()
     s.record.scrollBegan()
     s.record.swipe(opensRound: true)
     s.record.scrollEnded()
     s.record.settleBegan()
-    let still = TapByIdAsks.settle(
+    let glide = TapByIdAsks.settle(
       record: s.record, ranOut: { false }, pause: { s.t += 0.1 }, middle: { middle(s.t) })
     s.record.settleEnded()
-    return still ? s.settleMs : nil
+    return glide == .ended ? s.settleMs : nil
   }
 
   func test_aGlideUpOrDownIsWaitedForAsOneToTheSideIs() {

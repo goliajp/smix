@@ -9,6 +9,12 @@ pub(crate) const RAN_OUT_HINT: &str = "the runner stops a set time after the tap
      presses nothing past it; a loaded machine makes each look slow. Give the tap a longer \
      timeout";
 
+/// What to do about a tap whose target was still moving from the runner's
+/// swipes when the looks ended.
+const STILL_MOVING_HINT: &str = "the element is there, and the screen was still moving from the \
+     runner's swipes: a touch then stops the movement and presses nothing, so none was sent. \
+     Give the tap a longer timeout, or scroll the element into view in a step of its own first";
+
 /// The failure `answer` is when its last look found `id` and nothing was
 /// pressed; `None` for any other answer, which keeps the reading it had
 /// before the runner said what it saw.
@@ -27,6 +33,20 @@ pub(crate) fn not_hittable(id: &str, answer: &TapByIdAnswer) -> Option<Expectati
                 "tap_by_id: saw id=\"{id}\", nothing pressed: the time past the bound ran out{after}"
             ),
             hint: Some(RAN_OUT_HINT.into()),
+            ..FailureInit::caused_by(FailureCode::NotVisible.usual_cause())
+        }));
+    }
+    if answer.still_moving {
+        let swiped = match answer.scroll {
+            Some(scroll) if scroll.rounds > 0 => format!(", from {} scroll rounds", scroll.rounds),
+            _ => String::new(),
+        };
+        return Some(ExpectationFailure::new(FailureInit {
+            code: Some(FailureCode::NotVisible),
+            message: format!(
+                "tap_by_id: saw id=\"{id}\", nothing pressed: it was still moving{after}{swiped}"
+            ),
+            hint: Some(STILL_MOVING_HINT.into()),
             ..FailureInit::caused_by(FailureCode::NotVisible.usual_cause())
         }));
     }

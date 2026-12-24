@@ -802,7 +802,7 @@ the runner can read: the host's wait keeps one stall of the automation,
 36 s, for it beyond the 14098 ms, and its usual 15 s margin on top.
 
 Response (`TapByIdAnswer` in `smix-runner-wire`): `{ ok, lookedMs?, scroll?,
-settleMs?, seen?, timeRanOut? }` with status 200. `ok` says the element was touched.
+settleMs?, seen?, stillMoving?, timeRanOut? }` with status 200. `ok` says the element was touched.
 `lookedMs` is how long the runner looked, to the end of its last try.
 `scroll: { rounds, swipes, ms }` is present when the runner had to try
 bringing the element onto the screen, and `settleMs` is how long it waited
@@ -815,6 +815,14 @@ of 27 or later with `timeRanOut`, and says what the last look saw:
 | `nothing` | was read and found no element of the id |
 | `not-hittable` | found the element and no touch reached it, also after the swipes, or it was still moving from them |
 | absent | the runner did not say what the last look saw: XCUITest raised out of it, a request without `lookBoundMs` whose look found nothing, or the element was reached and the touch failed after that; with `timeRanOut`, no look was read |
+
+`stillMoving: true` stands beside `not-hittable` when the last two reads of
+the element's place found it moving from the runner's swipes as the looks
+ended. The host then says `tap_by_id: saw id="<id>", nothing pressed: it was
+still moving after <ms> ms, from <n> scroll rounds`. Without the key, as from
+an earlier runner, the host says the element was not hittable: it was not read
+moving, which does not say that it was still. The Android runner swipes
+nothing for this route and never sends it.
 
 Every host reads `not-hittable` as `NOT_VISIBLE`. With `timeRanOut` the
 message says the time ran out, `tap_by_id: saw id="<id>", nothing pressed:

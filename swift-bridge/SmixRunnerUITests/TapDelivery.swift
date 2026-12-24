@@ -258,7 +258,7 @@ private func smixDirection(to target: CGRect, from view: CGRect) -> SmixSwipeDir
   return nil
 }
 
-/// Wait out the glide after the last swipe; whether it ended.
+/// Wait out the glide after the last swipe; how the wait ended.
 ///
 /// XCUIElement.swipeLeft / .swipeUp etc carry inertial momentum;
 /// the scroll continues briefly after the gesture call returns.
@@ -273,7 +273,9 @@ private func smixDirection(to target: CGRect, from view: CGRect) -> SmixSwipeDir
 /// fixed 1.2s tax on the off-screen path.
 /// iOS scrollView deceleration is monotonic ease-out (no bounce
 /// outside over-scroll edge cases), so 2 stable polls suffice.
-private func smixSettle(_ element: XCUIElement, _ record: TapByIdRecord, _ ranOut: () -> Bool) -> Bool {
+private func smixSettle(
+  _ element: XCUIElement, _ record: TapByIdRecord, _ ranOut: () -> Bool
+) -> TapByIdAsks.Glide {
   TapByIdAsks.settle(
     record: record, ranOut: ranOut, pause: { Thread.sleep(forTimeInterval: 0.1) },
     middle: { (try? element.snapshot()).map { (Double($0.frame.midX), Double($0.frame.midY)) } })

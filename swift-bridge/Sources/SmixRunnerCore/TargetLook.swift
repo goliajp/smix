@@ -67,9 +67,11 @@ public enum TargetLook {
   /// What a touch came to on an element a look took.
   public enum Reach<Reached> {
     case reached(Reached)
-    /// no touch reaches it yet: covered, still moving in, still off the
-    /// screen after the swipes, or still gliding from them
+    /// no touch reaches it yet: covered, still moving in, or still off the
+    /// screen after the swipes
     case notYet
+    /// it was read still moving from the swipes, and was not touched
+    case stillMoving
     /// XCUITest raised out of the try: it says nothing about the element
     case raised
     /// the time past the bound ran out during the try
@@ -89,9 +91,10 @@ public enum TargetLook {
     case reached(Reached)
     /// the last look was read and found nothing
     case sawNothing
-    /// the last look found the element and no touch reached it, or it still
-    /// glided from the swipes
+    /// the last look found the element and no touch reached it
     case sawUnreachable
+    /// the last look found the element, still moving from the swipes
+    case sawMoving
     /// XCUITest raised out of the last look, or out of the try on what it took
     case raised
     /// the time past the bound ran out before a look or a try, or during a try
@@ -170,6 +173,9 @@ public enum TargetLook {
         case .notYet:
           log("reach \(name) n=\(count) tookMs=\(ms(ended, clock.now())) said=notYet")
           if last { return .sawUnreachable }
+        case .stillMoving:
+          log("reach \(name) n=\(count) tookMs=\(ms(ended, clock.now())) said=notYet moving")
+          if last { return .sawMoving }
         case .raised:
           log("reach \(name) n=\(count) tookMs=\(ms(ended, clock.now())) said=raised")
           if last && raisedAtTheLast { return .raised }
