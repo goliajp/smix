@@ -111,7 +111,8 @@ pub(super) async fn resolve_rect_with_implicit_wait(
         look_for,
         fill_reaches,
         fill_geometry,
-        crate::element_not_found,
+        // a fill's miss keeps its code whatever the screen held
+        (|_, tree, sel| crate::element_not_found(tree, sel), true),
     )
     .await?;
     Ok(geometry.aim((nx, ny)))
@@ -195,12 +196,14 @@ fn sole_text_field(node: &A11yNode) -> Option<&A11yNode> {
 
 /// The point to touch, and the element it is aimed at — read from the
 /// same tree, so the element the verdict compares against is the one
-/// the point was computed from.
+/// the point was computed from. `runner_checks` says the touch will be sent
+/// with its target.
 pub(super) async fn resolve_aimed(
     driver: &AndroidDriver,
     selector: &Selector,
     include: Option<IncludeScope>,
     look_for: Duration,
+    runner_checks: bool,
 ) -> Result<crate::Aimed, ExpectationFailure> {
     let ((nx, ny, aimed), (), read_by) =
         // an optional tap skips what is not there, so a screen that was not
@@ -212,7 +215,7 @@ pub(super) async fn resolve_aimed(
             look_for,
             touch_point,
             |_, _| (),
-            crate::absence::missed,
+            (crate::absence::missed, runner_checks),
         )
         .await?;
     Ok((nx, ny, aimed, read_by))
@@ -237,6 +240,12 @@ fn aimed_with<T>(
     .map(|aim| (aim, extras(tree, node))))
 }
 
+/// What a look that did not find the element fails as, `None` for the app
+/// when it is not known.
+type Missed = fn(Option<&str>, &A11yNode, &Selector) -> ExpectationFailure;
+
+/// `runner_checks`: the touch is sent with its target, so the runner makes
+/// the last of the readings that must agree when it can.
 async fn resolve_with<T>(
     driver: &AndroidDriver,
     selector: &Selector,
@@ -244,7 +253,7 @@ async fn resolve_with<T>(
     look_for: Duration,
     reaches: Reaches,
     extras: impl Fn(&A11yNode, &A11yNode) -> T,
-    missed: fn(&A11yNode, &Selector) -> ExpectationFailure,
+    (missed, runner_checks): (Missed, bool),
 ) -> Result<(crate::settle::Aim, T, smix_runner_wire::TreeReader), ExpectationFailure> {
     let budget = crate::poll::Budget::new(look_for);
     let began = std::time::Instant::now();
@@ -290,7 +299,7 @@ async fn resolve_with<T>(
                 crate::phases::mark("find", began);
                 let wait = crate::settle::with_runner_check(
                     driver.settle(),
-                    driver.runner().aim_checks().frame(),
+                    runner_checks && driver.runner().aim_checks().frame(),
                 );
                 let settled = crate::phases::time(
                     "settle",
@@ -300,7 +309,11 @@ async fn resolve_with<T>(
                             let t = driver.perceive(include).await?;
                             Ok(match aimed_with(&t.root, selector, reaches, &extras)? {
                                 Some((aim, data)) => Ok((aim, (data, t.source))),
-                                None => Err(Box::new(crate::element_not_found(&t.root, selector))),
+                                None => Err(Box::new(missed(
+                                    driver.runner().target_bundle_id(),
+                                    &t.root,
+                                    selector,
+                                ))),
                             })
                         },
                         ppp,
@@ -327,7 +340,7 @@ async fn resolve_with<T>(
                     return Err(e);
                 }
                 if budget.spent_by(look) {
-                    return Err(missed(&tree, selector));
+                    return Err(missed(app, &tree, selector));
                 }
                 tokio::time::sleep(budget.pause()).await;
                 continue;

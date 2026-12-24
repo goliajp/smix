@@ -60,7 +60,7 @@ impl IosDriver {
         let (aimed, landed) = touch_aimed::touch_where_aimed(
             selector,
             look_for,
-            |left| self.resolve_aimed(selector, include, left, Some(&named)),
+            |left| self.resolve_aimed(selector, include, left, Some(&named), true),
             |nx, ny, reader, target| async move {
                 self.runner
                     .tap_at_norm_coord_aimed_at(
@@ -87,13 +87,16 @@ impl IosDriver {
     /// at — the half of a tap that double-tap and long-press share, so
     /// all three are delivered by one route and judged by one
     /// [`landing_outcome`]. `named`, when given, is set by the reading the
-    /// aim comes from: who goes by the node's name.
+    /// aim comes from: who goes by the node's name. `runner_checks` says the
+    /// touch will be sent with its target, so the runner makes the last of
+    /// the readings that must agree; without it the host makes them all.
     pub(super) async fn resolve_aimed(
         &self,
         selector: &Selector,
         include: Option<IncludeScope>,
         look_for: Duration,
         named: Option<&Mutex<NamedAs>>,
+        runner_checks: bool,
     ) -> Result<Aimed, ExpectationFailure> {
         let budget = poll::Budget::new(look_for);
         let began = std::time::Instant::now();
@@ -177,8 +180,10 @@ impl IosDriver {
                     // Aimed only at a target that has stopped moving: this
                     // tree may be a frame of an entrance still under way.
                     // iOS frames are in points.
-                    let wait =
-                        settle::with_runner_check(self.settle, self.runner.aim_checks().frame());
+                    let wait = settle::with_runner_check(
+                        self.settle,
+                        runner_checks && self.runner.aim_checks().frame(),
+                    );
                     let (nx, ny, aimed) = phases::time(
                         "settle",
                         settle::until_settled(
@@ -238,7 +243,7 @@ impl IosDriver {
         let (aimed, landed) = touch_aimed::touch_where_aimed(
             selector,
             look_for,
-            |left| self.resolve_aimed(selector, include, left, None),
+            |left| self.resolve_aimed(selector, include, left, None, true),
             |nx, ny, reader, target| async move {
                 self.runner
                     .tap_at_norm_coord_aimed_at(
@@ -272,7 +277,7 @@ impl IosDriver {
         look_for: Duration,
     ) -> Result<(), ExpectationFailure> {
         let aim = self
-            .resolve_aimed(selector, include, look_for, None)
+            .resolve_aimed(selector, include, look_for, None, false)
             .await?;
         let landed = phases::time(
             "touch",

@@ -8,6 +8,7 @@ mod control;
 mod device;
 mod input;
 mod media;
+mod press_by_mode;
 mod signals;
 mod tap;
 mod touch;

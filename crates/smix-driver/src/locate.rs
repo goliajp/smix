@@ -237,7 +237,7 @@ async fn one<P: Places + ?Sized>(
             // an anchor not found on a screen without the app is not known
             // to be absent
             Err(read) if last && matches!(Look::missing_from(read), Look::Unread(_)) => {
-                Pass::Missed(Box::new(crate::absence::missed(read, anchor)))
+                Pass::Missed(Box::new(crate::absence::missed(None, read, anchor)))
             }
             Err(_) => missed(last, || {
                 ExpectationFailure::new(FailureInit {

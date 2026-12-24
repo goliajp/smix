@@ -60,8 +60,8 @@ pub struct TapByIdAnswer {
     /// runner did not say what the last look saw (an exception, a request
     /// without `lookBoundMs` whose look found nothing, or a failure after the
     /// element was reached), and from runners older than 27. The Android
-    /// runner says it only when its time ran out, as `not-hittable`: the
-    /// element was found and nothing was pressed.
+    /// runner says `not-hittable` when its time ran out or the element took
+    /// neither a click nor a touch, and not that it found nothing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seen: Option<TapByIdSeen>,
     /// Beside `seen: not-hittable`: the element was read still moving from
@@ -76,6 +76,28 @@ pub struct TapByIdAnswer {
     /// say it, so an answer without it reads as it did before.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub time_ran_out: bool,
+    /// What the runner itself failed at. It says nothing of whether the
+    /// element is there. Runners older than 27 answer such a failure as
+    /// one that found nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failed: Option<TapByIdFailed>,
+}
+
+/// Where a `POST /tap-by-id` failed on the runner's side.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
+pub enum TapByIdFailed {
+    /// The looks raised.
+    Look,
+    /// The element was found, and where it is was not read.
+    Place,
+    /// The touch was sent and did not end well, so it may have gone in; on
+    /// Android the element refused its click.
+    Press,
+    /// A word this side does not know.
+    #[serde(other)]
+    Unknown,
 }
 
 /// What the last look of a `POST /tap-by-id` that touched nothing saw.

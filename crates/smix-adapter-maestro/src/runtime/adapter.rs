@@ -280,34 +280,6 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         }
     }
 
-    /// Whether `selector`'s element may be touched by a tap that does not
-    /// look for itself: nothing covers it (the runner does not report it
-    /// unhittable) and it stands where it stood a moment ago. A sheet
-    /// sliding in moves its buttons, and a tap computed from one frame
-    /// lands where the button was. Absent or unreadable say nothing here:
-    /// the tap that follows answers for those.
-    pub(crate) async fn ready_to_touch(&self, selector: &Selector) -> bool {
-        let read = |tree: smix_sdk::A11yNode| {
-            smix_selector_resolver::resolve_selector(&tree, selector)
-                .map(|n| (n.hittable != Some(false), n.bounds))
-        };
-        let Ok(first) = self.app.tree().await.map(read) else {
-            return true;
-        };
-        let Some((reachable, at)) = first else {
-            return true;
-        };
-        if !reachable {
-            return false;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(80)).await;
-        match self.app.tree().await.map(read) {
-            Ok(Some((true, again))) => again == at,
-            Ok(Some((false, _))) => false,
-            _ => true,
-        }
-    }
-
     /// Do `action`, wait `within_ms` for `until` to show (or go); while it
     /// has not and the target still stands where it stood, do it again, at
     /// most `retries` more times. Once the target has moved or left, the
@@ -333,11 +305,14 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         loop {
             if !moved {
                 let report = Box::pin(self.run_step(action, warnings)).await?;
-                if !matches!(report, RunStepReport::Ok) {
+                match report {
+                    RunStepReport::Ok => times += 1,
                     // an optional action that found nothing to act on
-                    return Ok(report);
+                    _ if times == 0 => return Ok(report),
+                    // done once already, and the target cannot be reached
+                    // again: what that brought is still waited for
+                    _ => moved = true,
                 }
-                times += 1;
             }
             windows += 1;
             match self.effect_shows(until, until_visible, within).await {

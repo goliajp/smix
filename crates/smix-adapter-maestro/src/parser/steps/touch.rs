@@ -214,12 +214,13 @@ pub(crate) fn parse_long_press_on(v: &Value) -> Result<Step, ParseError> {
             // placed". Resolving the element runs before the touch goes
             // down, and a capture is not instantaneous; both come out
             // of the hold.
-            if capture_during && matches!(selector, Selector::Point { .. }) {
+            if capture_during && let Some(what) = off_the_tree(&selector) {
                 return Err(ParseError::InvalidValue {
                     field: "longPressOn.captureDuring".into(),
-                    reason: "captureDuring places frames against the pressed element's \
-                             touch, and a point has no element; name the element"
-                        .into(),
+                    reason: format!(
+                        "captureDuring places frames against the pressed element's touch, and \
+                         {what} has no element; name one by id, text, label or role"
+                    ),
                 });
             }
             if capture_during && duration_ms < CAPTURE_DURING_MIN_MS {
@@ -246,5 +247,17 @@ pub(crate) fn parse_long_press_on(v: &Value) -> Result<Step, ParseError> {
             field: "longPressOn".into(),
             reason: format!("expected string or map, got {other:?}"),
         }),
+    }
+}
+
+/// The form of `selector`, or of a layer of it, that names a place and no
+/// element of the tree.
+fn off_the_tree(selector: &Selector) -> Option<&'static str> {
+    match selector {
+        Selector::Point { .. } => Some("a point"),
+        Selector::OcrText { .. } => Some("ocrText"),
+        Selector::AnchorRelative { .. } => Some("anchored"),
+        Selector::Fallback { fallback } => fallback.iter().find_map(off_the_tree),
+        _ => None,
     }
 }

@@ -2,7 +2,7 @@
 //! with optional fields, so a key spelled another way would be lost and not
 //! refused.
 
-use super::{BroughtIntoView, TapByIdAnswer, TapByIdSeen};
+use super::{BroughtIntoView, TapByIdAnswer, TapByIdFailed, TapByIdSeen};
 use std::collections::BTreeSet;
 
 const SWIFT: &str =
@@ -24,6 +24,7 @@ fn keys() -> BTreeSet<String> {
         seen: Some(TapByIdSeen::NotHittable),
         still_moving: true,
         time_ran_out: true,
+        failed: Some(TapByIdFailed::Press),
     };
     let json = serde_json::to_value(whole).expect("serializes");
     let scroll = json["scroll"].as_object().expect("the swipes").clone();
@@ -55,7 +56,7 @@ fn the_swift_route_writes_the_keys_of_the_answer_and_no_other() {
 #[test]
 fn the_kotlin_route_writes_the_keys_it_has_an_answer_for() {
     let body = between(KOTLIN, "fun tapByIdBody(", ".toString()");
-    for key in ["ok", "lookedMs", "seen", "timeRanOut"] {
+    for key in ["ok", "lookedMs", "seen", "timeRanOut", "failed"] {
         assert!(keys().contains(key), "{key} is no key of the answer");
         assert!(
             body.contains(&format!("put(\"{key}\", ")),

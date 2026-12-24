@@ -1,5 +1,6 @@
 //! Taps and gestures, and the point a touch goes to when the tree cannot say.
 
+use super::{press_by_mode, tap};
 use crate::runtime::*;
 
 /// How long a gesture looks for its element: what the step says, else the
@@ -43,7 +44,11 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         }
     }
 
-    async fn double_tap(&mut self, target: &Selector, look_for: Duration) -> Result<(), RunError> {
+    pub(crate) async fn double_tap(
+        &mut self,
+        target: &Selector,
+        look_for: Duration,
+    ) -> Result<(), RunError> {
         if let Some((nx, ny)) = self.point_for_unreadable(target, look_for).await? {
             self.app.double_tap_at_coord(nx, ny).await?;
         } else {
@@ -56,12 +61,12 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
 
     /// A long press on `target`, the step's selector with its localized text
     /// turned into text.
-    async fn long_press(
+    pub(crate) async fn long_press(
         &mut self,
         args: &crate::LongPressOnArgs,
         target: &Selector,
+        look_for: Duration,
     ) -> Result<(), RunError> {
-        let look_for = looked_for(args.timeout_ms);
         let duration = Duration::from_millis(args.duration_ms);
         if args.capture_during {
             let capture = self
@@ -120,33 +125,10 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                         // sliding away keeps the element out of the query for
                         // a moment, and the first look failing in 64 ms is not
                         // an element that is not there.
-                        let budget = smix_driver::poll::Budget::new(looked_for(*timeout_ms));
-                        // cut to what is left, so the last attempt begins
-                        // no later than the bound's end
-                        let pause = || std::time::Duration::from_millis(100).min(budget.left());
-                        let tapped = loop {
-                            let look = budget.look();
-                            // Not while something covers it: a sheet still
-                            // going away, or a new one coming. The default
-                            // tap waits for that; this one tapped through a
-                            // transition, answered ok, and the app saw nothing.
-                            if !self.ready_to_touch(desugared.as_ref()).await
-                                && !budget.spent_by(look)
-                            {
-                                tokio::time::sleep(pause()).await;
-                                continue;
-                            }
-                            // the runner looks for what is left of the bound
-                            match self.app.tap_xcui(id, budget.left()).await {
-                                Err(e)
-                                    if e.code == FailureCode::ElementNotFound
-                                        && !budget.spent_by(look) =>
-                                {
-                                    tokio::time::sleep(pause()).await;
-                                }
-                                other => break other,
-                            }
-                        };
+                        let by = press_by_mode::By::Id(id);
+                        let tapped = self
+                            .press_by(by, &desugared, *optional, looked_for(*timeout_ms))
+                            .await;
                         let tapped = tapped.map_err(RunError::Sdk);
                         self.touched_or_skipped(
                             "tapOn (dispatch: xcui)",
@@ -158,15 +140,15 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                     }
                     Some(crate::TapDispatch::DaemonProxy) => {
                         let desugared = self.desugar_localized_text(selector);
-                        let tapped = self
-                            .app
-                            .tap_with_mode(
-                                &desugared,
-                                smix_sdk::TapMode::DaemonProxySynthesize,
-                                looked_for(*timeout_ms),
-                            )
-                            .await
-                            .map_err(RunError::Sdk);
+                        let look_for = looked_for(*timeout_ms);
+                        let tapped = if *optional {
+                            self.press_by(press_by_mode::By::Daemon, &desugared, true, look_for)
+                                .await
+                        } else {
+                            let mode = smix_sdk::TapMode::DaemonProxySynthesize;
+                            self.app.tap_with_mode(&desugared, mode, look_for).await
+                        };
+                        let tapped = tapped.map_err(RunError::Sdk);
                         self.touched_or_skipped(
                             "tapOn (dispatch: daemonProxy)",
                             &desugared,
@@ -195,6 +177,13 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 timeout_ms,
             }) => {
                 let desugared = self.desugar_localized_text(selector).into_owned();
+                if let Selector::Fallback { fallback } = &desugared {
+                    let bound = timeout_ms.map(Duration::from_millis);
+                    let act = tap::LayerAct::DoubleTap;
+                    return self
+                        .run_chain(act, &desugared, fallback, *optional, bound)
+                        .await;
+                }
                 let done = self.double_tap(&desugared, looked_for(*timeout_ms)).await;
                 self.touched_or_skipped("doubleTapOn", &desugared, *optional, done)
                     .await
@@ -219,7 +208,15 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             }
             Step::LongPressOn(args) => {
                 let desugared = self.desugar_localized_text(&args.selector).into_owned();
-                let done = self.long_press(args, &desugared).await;
+                if let Selector::Fallback { fallback } = &desugared {
+                    let bound = args.timeout_ms.map(Duration::from_millis);
+                    let act = tap::LayerAct::LongPress(args);
+                    return self
+                        .run_chain(act, &desugared, fallback, args.optional, bound)
+                        .await;
+                }
+                let look_for = looked_for(args.timeout_ms);
+                let done = self.long_press(args, &desugared, look_for).await;
                 self.touched_or_skipped("longPressOn", &desugared, args.optional, done)
                     .await
             }

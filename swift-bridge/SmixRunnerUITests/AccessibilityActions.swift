@@ -44,6 +44,7 @@ extension SmixRunnerUITests {
     // XCUITest throws an NSException from inside `.tap()` / `.frame` /
     // `.isHittable`. The trampoline maps that throw to `.notFound`,
     // the existing not-found wire shape, so the runner survives.
+    var handedOver = false
     let outcome: SmixRunnerServer.TapOutcome? = smixGuarded("tap") {
       let element: XCUIElement
       if seeThrough {
@@ -87,6 +88,8 @@ extension SmixRunnerUITests {
       let tResolveEnd = Date()
       let elementFrame = element.frame
       let tAfterFrameRead = Date()
+      // before the touch, which can take the element away
+      let label = element.label
       let tapCallMs: Double
       switch req.mode {
       case .resolve:
@@ -145,6 +148,7 @@ extension SmixRunnerUITests {
         // pattern as DaemonKeyboard sync wrappers elsewhere in the
         // runner.
         let sema = DispatchSemaphore(value: 0)
+        handedOver = true
         var synthesizeOk = false
         Task {
           do {
@@ -158,10 +162,9 @@ extension SmixRunnerUITests {
         }
         sema.wait()
         tapCallMs = Date().timeIntervalSince(tAfterFrameRead) * 1000
-        guard synthesizeOk else { return SmixRunnerServer.TapOutcome.notFound }
+        guard synthesizeOk else { return SmixRunnerServer.TapOutcome.touchFailed }
       }
       let tEnd = Date()
-      let label = element.label
       let stages = TapRoute.TapStages(
         resolveMs: tResolveEnd.timeIntervalSince(t0) * 1000,
         tapCallMs: tapCallMs,
@@ -176,7 +179,7 @@ extension SmixRunnerUITests {
         appFrame: smixShaped(cachedAppFrame, landscape: smixInterfaceIsLandscape(app))
       )
     }
-    return outcome ?? .notFound
+    return outcome ?? (handedOver ? .touchFailed : .notFound)
   }
 
   static func snapshot(

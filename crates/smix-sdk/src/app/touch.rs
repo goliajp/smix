@@ -25,7 +25,8 @@ impl App {
     /// element was tapped" are different claims, and a consumer once watched
     /// the first succeed ten times on a button whose counter never moved.
     /// The outcome lists every named element under the point, even when
-    /// `Confirmed`. A target never found sent no touch: no ledger record.
+    /// `Confirmed`. A target never found, or looked for on a screen
+    /// without the app, sent no touch: no ledger record.
     pub async fn tap(
         &self,
         selector: &Selector,
@@ -34,7 +35,7 @@ impl App {
         self.unnoted();
         let at = now_ms();
         let tapped = self.driving()?.tap_for(selector, None, look_for).await;
-        if !matches!(&tapped, Err(e) if e.code.ends_a_look()) {
+        if !matches!(&tapped, Err(e) if e.code.ends_a_look() || e.read_no_app()) {
             self.ledger.record_tap(at, Some(format!("{selector:?}")));
         }
         self.note_touch("tap", tapped.as_ref().map(|o| &o.verdict));

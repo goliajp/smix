@@ -1,4 +1,5 @@
 use crate::*;
+use smix_selector_resolver::failure::WhyUntouched;
 
 impl IosDriver {
     /// Tap a selector via an explicit dispatch mode. Used to opt into
@@ -38,7 +39,8 @@ impl IosDriver {
             };
             // a 4xx refuses the request's shape, a runner without the route
             // has none, and a bound too long for the runner was never sent:
-            // none answers otherwise next time
+            // none answers otherwise next time. A touch that failed on its
+            // way is a 409, for another would be a second touch
             let permanent = crate::absent_route::route(&e).is_some()
                 || matches!(&e, RunnerTransportError::OutlastsTheRunner { .. })
                 || matches!(
@@ -47,7 +49,11 @@ impl IosDriver {
                         if (400..500).contains(status) && *status != 404
                 );
             if permanent || budget.spent_by(look) {
-                return Err(self.failed(e).await);
+                let failure = self.failed(e).await;
+                return Err(match failure.code {
+                    FailureCode::ElementNotFound => failure.sent_no_touch(WhyUntouched::NotThere),
+                    _ => failure,
+                });
             }
             sleep(budget.pause_within()).await;
         }

@@ -52,7 +52,7 @@ impl IosDriver {
         look_for: Duration,
     ) -> Result<(PressTiming, ActVerdict), ExpectationFailure> {
         let aim = self
-            .resolve_aimed(selector, include, look_for, None)
+            .resolve_aimed(selector, include, look_for, None, false)
             .await?;
         let hold_ms = u32::try_from(duration.as_millis()).unwrap_or(u32::MAX);
         let sent_ms = host_now_ms();

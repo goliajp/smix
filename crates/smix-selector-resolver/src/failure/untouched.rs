@@ -1,6 +1,7 @@
 //! Why a touch was not sent, on a screen that was read.
 
 use super::ExpectationFailure;
+use smix_error::FailureCode;
 
 /// What kept a touch from being sent. Only ever said of a screen that was
 /// read: what could not be seen is not known to be any of these.
@@ -61,6 +62,17 @@ impl Untouched {
 }
 
 impl ExpectationFailure {
+    /// Whether the last look read a screen without the app: nothing is known
+    /// of the element, nothing was touched, and a later look may read it.
+    #[must_use]
+    pub fn read_no_app(&self) -> bool {
+        self.unread_looks.is_some()
+            && matches!(
+                self.code,
+                FailureCode::ScreenNotRead | FailureCode::AppNotInForeground
+            )
+    }
+
     /// This failure, saying that no touch was sent and why.
     #[must_use]
     pub fn sent_no_touch(mut self, why: impl Into<Untouched>) -> Self {

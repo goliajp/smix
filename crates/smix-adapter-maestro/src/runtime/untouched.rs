@@ -5,9 +5,7 @@
 
 use serde_json::{Value, json};
 use smix_driver::poll::Budget;
-use smix_sdk::{
-    ExpectationFailure, FailureCode, Selector, Untouched, WhyUntouched, describe_selector,
-};
+use smix_sdk::{Selector, WhyUntouched, describe_selector};
 
 use super::{Adapter, RunError, RunStepReport};
 use crate::AppLike;
@@ -50,20 +48,22 @@ impl UntouchedTarget {
     }
 }
 
-/// Why `failure` sent no touch, or `None` when it does not say so. The two
-/// codes are verdicts on a target before any touch, whoever gives them.
-fn why(failure: &ExpectationFailure) -> Option<Untouched> {
-    failure.untouched.clone().or(match failure.code {
-        FailureCode::ElementNotFound => Some(WhyUntouched::NotThere.into()),
-        FailureCode::NotVisible => Some(WhyUntouched::OutOfReach.into()),
-        _ => None,
-    })
-}
-
 /// Whether `done` ended on a screen that did not hold the app.
 fn read_no_app(done: &Result<RunStepReport, RunError>) -> bool {
-    matches!(done, Err(RunError::Sdk(e))
-        if e.code == FailureCode::ScreenNotRead && e.unread_looks.is_some())
+    matches!(done, Err(RunError::Sdk(e)) if e.read_no_app())
+}
+
+/// `step` looking for its element for `ms`.
+fn looking_for(step: &crate::Step, ms: u64) -> crate::Step {
+    let mut step = step.clone();
+    match &mut step {
+        crate::Step::TapOn(a) => a.timeout_ms = Some(ms),
+        crate::Step::DoubleTapOn(a) => a.timeout_ms = Some(ms),
+        crate::Step::RepeatTap(a) => a.timeout_ms = Some(ms),
+        crate::Step::LongPressOn(a) => a.timeout_ms = Some(ms),
+        _ => {}
+    }
+    step
 }
 
 impl<A: AppLike + ?Sized> Adapter<'_, A> {
@@ -81,7 +81,7 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
             Err(RunError::Sdk(failure)) => failure,
             Err(other) => return Err(other),
         };
-        let Some(mut found) = why(&failure).filter(|_| optional) else {
+        let Some(mut found) = failure.untouched.clone().filter(|_| optional) else {
             return Err(RunError::Sdk(failure));
         };
         // a runner that taps by id says only that no touch reaches it
@@ -107,9 +107,10 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
         })
     }
 
-    /// Run a tap step, again for up to [`READ_AGAIN_FOR`] while the screen
-    /// it read did not hold the app: such a look says nothing of the
-    /// element, and nothing was touched.
+    /// Run a tap step, and while the screen it read did not hold the app
+    /// again until [`READ_AGAIN_FOR`] since it began: such a look says
+    /// nothing of the element, and nothing was touched. A step that looked
+    /// that long already is not run again.
     pub(crate) async fn run_tap_step(
         &mut self,
         step: &crate::Step,
@@ -117,14 +118,15 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
     ) -> Result<RunStepReport, RunError> {
         let budget = Budget::new(READ_AGAIN_FOR);
         let walked = self.chains_walked.len();
-        loop {
-            let look = budget.look();
-            let done = self.run_tap_step_once(step, warnings).await;
-            if !read_no_app(&done) || budget.spent_by(look) {
-                return done;
-            }
+        let mut done = self.run_tap_step_once(step, warnings).await;
+        while read_no_app(&done) && !budget.left().is_zero() {
             self.chains_walked.truncate(walked);
-            tokio::time::sleep(budget.pause()).await;
+            tokio::time::sleep(budget.pause_within()).await;
+            let left = u64::try_from(budget.left().as_millis()).unwrap_or(u64::MAX);
+            done = self
+                .run_tap_step_once(&looking_for(step, left), warnings)
+                .await;
         }
+        done
     }
 }

@@ -199,7 +199,15 @@ internal object GestureWire {
         .put("saw_node", sawNode)
         .put("saw_action_click", sawActionClick)
         .put("lookedMs", lookedMs)
-        .apply { if (timeRanOut) put("seen", "not-hittable").put("timeRanOut", true) }
+        .apply {
+            when {
+                timeRanOut -> put("seen", "not-hittable").put("timeRanOut", true)
+                ok -> {}
+                // it was asked to click and said it did not
+                sawActionClick -> put("failed", "press")
+                sawNode -> put("seen", "not-hittable")
+            }
+        }
         .toString()
 
     fun doubleTapBody(ok: Boolean, x: Int, y: Int, landing: HitChain.Reading): String = JSONObject()
