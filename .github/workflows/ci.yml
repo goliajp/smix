@@ -353,6 +353,11 @@ jobs:
       # targets and with a hygiene scan named only in comments.
       - name: no self-test is left unrun
         run: python3 scripts/dev/a-selftest-nobody-runs.py
+      # A port given back is the next test's a moment later.
+      - name: no test calls a port dead that it let go
+        run: python3 scripts/dev/a-port-a-test-lets-go.py
+      - name: the gate for ports let go can still go red
+        run: python3 scripts/dev/a-port-a-test-lets-go.test.py
       # Each of today's gates, proved able to go red. They build their
       # own trees and need nothing from outside the checkout.
       - name: the pinning gate can still go red

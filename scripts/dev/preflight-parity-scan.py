@@ -80,6 +80,8 @@ LOCAL = {
     "the pinning gate can still go red": "actions-are-pinned.test",
     "the ceiling gate can still go red": "jobs-have-a-ceiling.test",
     "the orphan-self-test gate can still go red": "a-selftest-nobody-runs.test",
+    "no test calls a port dead that it let go": "a-port-a-test-lets-go",
+    "the gate for ports let go can still go red": "a-port-a-test-lets-go.test",
     "the publication verifier asks the right things": "verify-published-reads-registries.test",
     "the ordering gate can still go red": "cheap-gates-come-first.test",
     "a published crate can run its tests": "a-published-crate-can-run-its-tests",

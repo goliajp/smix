@@ -55,10 +55,7 @@ fn a_runner_that_answers_says_connected_or_not() {
 
 /// A runner that does not answer: nothing listens on the port asked.
 async fn unanswered() -> (u16, RunnerTransportError) {
-    let port = {
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
-        listener.local_addr().expect("addr").port()
-    };
+    let port = crate::runner_target::unanswered::a_closed_port();
     let e = HttpRunnerClient::with_base(format!("http://127.0.0.1:{port}"))
         .keyboard_state(Focus::Skip)
         .await

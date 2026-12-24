@@ -52,21 +52,27 @@ fn screen_not_given(e: &ScreenshotError) -> CliError {
     }
 }
 
+/// A port nobody listens on, held by a connected socket until this process
+/// ends: one only given back can be the next test's a moment later.
+#[cfg(test)]
+pub(crate) fn a_closed_port() -> u16 {
+    let peer = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let held = std::net::TcpStream::connect(peer.local_addr().unwrap()).unwrap();
+    let port = held.local_addr().unwrap().port();
+    Box::leak(Box::new((peer, held)));
+    port
+}
+
 #[cfg(test)]
 mod tests {
+    use super::a_closed_port;
     use smix_runner_client::RunnerTransportError;
-
-    /// A port nothing listens on: taken from the system, then given back.
-    fn free_port() -> u16 {
-        let l = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
-        l.local_addr().unwrap().port()
-    }
 
     /// Each way the real client and the SDK meet a port nothing listens on
     /// ends in the one type the exit code is read from.
     #[tokio::test]
     async fn every_way_the_client_says_no_runner_answered_is_the_one_type() {
-        let client = smix_runner_client::HttpRunnerClient::new(free_port());
+        let client = smix_runner_client::HttpRunnerClient::new(a_closed_port());
         let probed = client
             .ensure_reachable()
             .await
@@ -88,7 +94,7 @@ mod tests {
             );
             typed += 1;
         }
-        let connected = match smix_sdk::App::connect_to_runner(free_port(), None).await {
+        let connected = match smix_sdk::App::connect_to_runner(a_closed_port(), None).await {
             Ok(_) => panic!("nothing listens there"),
             Err(e) => e,
         };

@@ -1,6 +1,7 @@
 //! A client asks before every request whether its device may be reached,
 //! again before it sends one a second time.
 
+use crate::closed_port::a_closed_port;
 use crate::plain_runner::{Answer, runner};
 use smix_runner_client::{HttpRunnerClient, ReachCheck, RunnerTransportError};
 use std::sync::Arc;
@@ -43,9 +44,7 @@ async fn nothing_is_sent_once_it_may_not_be_reached() {
 /// would send again.
 #[tokio::test]
 async fn a_request_is_not_sent_a_second_time_once_it_may_not_be() {
-    let free = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a port");
-    let port = free.local_addr().expect("its number").port();
-    drop(free);
+    let (port, _held) = a_closed_port();
     let one = client(port, 1);
     refused(one.swipe_at_norm_coord((0.5, 0.7), (0.5, 0.3)).await);
 }

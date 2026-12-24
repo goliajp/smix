@@ -8,6 +8,7 @@ use smix_runner_wire::typed::TypedAsk;
 use smix_selector::{Selector, True};
 
 use super::a_connection_the_runner_closes_is_not_reused::read_one_request;
+use super::closed_port::keep_its_port;
 use super::plain_runner::{Answer, runner};
 
 const STATUS: &str = "500 Internal Server Error";
@@ -95,6 +96,7 @@ async fn only_secret_inputs_leave_no_runner_reply_in_the_liveness_history() {
 #[tokio::test]
 async fn a_runner_that_dies_after_secret_input_keeps_its_connection_error_only() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let _held = keep_its_port(&listener);
     let port = listener.local_addr().unwrap().port();
     let stopped = std::thread::spawn(move || {
         let (mut connection, _) = listener.accept().unwrap();
