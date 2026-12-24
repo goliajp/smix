@@ -86,10 +86,33 @@ pub(super) fn app_on_with<'a>(
     (asked, app)
 }
 
+/// An Android screen with one focused window: of the app, or of the `system`
+/// and then a look at it reads no app.
+pub(super) fn android_window(kind: &str, children: Vec<smix_sdk::A11yNode>) -> Answer {
+    let mut content = node("android.widget.FrameLayout", None, 0.0, children);
+    content.window = Some(
+        serde_json::from_value(
+            json!({"package": "jp.example.app", "kind": kind, "focused": true, "layer": 1}),
+        )
+        .expect("a window"),
+    );
+    let root = node("android.view.WindowRoot", None, 0.0, vec![content]);
+    Answer::new("200 OK", serde_json::to_string(&root).expect("json"))
+}
+
 /// [`app_on`], on an Android device.
 pub(super) fn android_app_on(trees: Vec<Answer>, touch: Answer) -> (Asked, App) {
+    android_app_on_with(trees, touch, [])
+}
+
+pub(super) fn android_app_on_with<'a>(
+    trees: Vec<Answer>,
+    touch: Answer,
+    other_paths: impl IntoIterator<Item = (&'a str, Answer)>,
+) -> (Asked, App) {
     let display = r#"{"width":390,"height":844,"pixelsPerPoint":1.0}"#;
-    let (asked, client) = client_on(trees, touch, [("/display", Answer::new("200 OK", display))]);
+    let display = [("/display", Answer::new("200 OK", display))];
+    let (asked, client) = client_on(trees, touch, display.into_iter().chain(other_paths));
     let device = Box::new(IosDeviceControl::new());
     (
         asked,

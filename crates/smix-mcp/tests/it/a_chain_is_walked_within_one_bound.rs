@@ -3,7 +3,8 @@
 //! layer hit, none did, or a layer's failure ended the walk.
 
 use crate::bound_runner::{
-    TOUCH, TREE, android_app_on, app_on, count, landed_on, node, screen, see_chain, tap_chain,
+    TOUCH, TREE, android_app_on, android_window, app_on, count, landed_on, node, screen, see_chain,
+    tap_chain,
 };
 use crate::plain_runner::Answer;
 use serde_json::json;
@@ -296,19 +297,8 @@ async fn a_chain_not_seen_says_the_miss_under_the_name() {
 /// the screen was not read, and not that every layer missed.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_pass_on_a_screen_without_the_app_is_walked_again() {
-    let window = |kind: &str, children: Vec<smix_sdk::A11yNode>| {
-        let mut content = node("android.widget.FrameLayout", None, 0.0, children);
-        content.window = Some(
-            serde_json::from_value(
-                json!({"package": "jp.example.app", "kind": kind, "focused": true, "layer": 1}),
-            )
-            .expect("a window"),
-        );
-        let root = node("android.view.WindowRoot", None, 0.0, vec![content]);
-        Answer::new("200 OK", serde_json::to_string(&root).expect("json"))
-    };
-    let without = || window("system", vec![]);
-    let with_b = window("application", vec![node("button", Some("b"), 20.0, vec![])]);
+    let without = || android_window("system", vec![]);
+    let with_b = android_window("application", vec![node("button", Some("b"), 20.0, vec![])]);
     let mut trees = vec![without(); 4];
     trees.push(with_b);
     let (asked, app) = android_app_on(trees, landed_on("b"));
