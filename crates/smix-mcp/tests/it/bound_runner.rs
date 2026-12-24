@@ -2,7 +2,10 @@ use crate::plain_runner::{Answer, Asked, runner};
 use serde_json::json;
 use smix_mcp::bounded::{self, ChainSeen, ChainTapped, Failed, Tapped};
 use smix_mcp::timeout::{ASSERT_VISIBLE, TAP};
-use smix_sdk::{App, HttpRunnerClient, Rect, Selector, SimctlClient, SimctlDriver};
+use smix_sdk::{
+    AndroidDriver, App, HttpRunnerClient, IosDeviceControl, Rect, Selector, SimctlClient,
+    SimctlDriver,
+};
 use std::time::Duration;
 
 pub(super) const TREE: &str = "GET /tree";
@@ -78,6 +81,27 @@ pub(super) fn app_on_with<'a>(
     touch: Answer,
     other_paths: impl IntoIterator<Item = (&'a str, Answer)>,
 ) -> (Asked, App) {
+    let (asked, client) = client_on(trees, touch, other_paths);
+    let app = App::new(SimctlDriver::new(client), SimctlClient::new());
+    (asked, app)
+}
+
+/// [`app_on`], on an Android device.
+pub(super) fn android_app_on(trees: Vec<Answer>, touch: Answer) -> (Asked, App) {
+    let display = r#"{"width":390,"height":844,"pixelsPerPoint":1.0}"#;
+    let (asked, client) = client_on(trees, touch, [("/display", Answer::new("200 OK", display))]);
+    let device = Box::new(IosDeviceControl::new(SimctlClient::new()));
+    (
+        asked,
+        App::new_with(Box::new(AndroidDriver::new(client)), device),
+    )
+}
+
+fn client_on<'a>(
+    trees: Vec<Answer>,
+    touch: Answer,
+    other_paths: impl IntoIterator<Item = (&'a str, Answer)>,
+) -> (Asked, HttpRunnerClient) {
     let mut paths: Vec<(&str, Answer)> = trees.into_iter().map(|t| ("/tree", t)).collect();
     paths.push(("/tap-at-norm-coord", touch));
     // a tree match is confirmed on screen by the live route
@@ -86,10 +110,7 @@ pub(super) fn app_on_with<'a>(
     let (port, asked) = runner(&paths, Answer::new("200 OK", r#"{"ok":true}"#));
     let mut client = HttpRunnerClient::with_base(format!("http://127.0.0.1:{port}"));
     client.set_session_id("test-session");
-    (
-        asked,
-        App::new(SimctlDriver::new(client), SimctlClient::new()),
-    )
+    (asked, client)
 }
 
 pub(super) fn count(asked: &Asked, what: &str) -> usize {

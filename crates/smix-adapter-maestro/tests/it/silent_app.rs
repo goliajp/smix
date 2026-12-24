@@ -57,6 +57,14 @@ pub(crate) struct SilentMockApp {
     pub(crate) missed: Vec<String>,
     /// What every touch on an element fails with, sent nothing.
     pub(crate) refuses: Option<ExpectationFailure>,
+    /// This many touches are let through before `refuses` holds.
+    pub(crate) refuses_after: usize,
+    /// A refused touch is refused only once it looked as long as it may.
+    pub(crate) looks_it_out: bool,
+    /// Whether the stand-in is an Android device; an iOS one by default.
+    pub(crate) android: bool,
+    /// How far what `screen` holds has moved at each read of it.
+    pub(crate) slides: f64,
     /// Every tap by selector and by id asked for, in order.
     pub(crate) taps: Mutex<Vec<Tapped>>,
     /// How long each gesture but a plain tap was told to look, in order.
@@ -99,7 +107,11 @@ impl AppLike for SilentMockApp {
     // The corpus is maestro's own iOS-first sample set; a `platform:`
     // condition in it is read against the platform it was written for.
     fn platform(&self) -> smix_driver::Platform {
-        smix_driver::Platform::Ios
+        if self.android {
+            smix_driver::Platform::Android
+        } else {
+            smix_driver::Platform::Ios
+        }
     }
     // iOS: the tree is in points already.
     async fn pixels_per_point(&self) -> Result<f64, ExpectationFailure> {
@@ -107,7 +119,7 @@ impl AppLike for SilentMockApp {
     }
     async fn tap(&self, selector: &Selector, look_for: Duration) -> Result<(), ExpectationFailure> {
         let said = smix_sdk::describe_selector(selector);
-        self.tapped(false, said.clone(), look_for)?;
+        self.tapped(false, said.clone(), look_for).await?;
         if self.missed.contains(&said) {
             return Err(missed(&said));
         }
@@ -115,7 +127,7 @@ impl AppLike for SilentMockApp {
         Ok(())
     }
     async fn tap_xcui(&self, id: &str, look_for: Duration) -> Result<(), ExpectationFailure> {
-        self.tapped(true, id.to_string(), look_for)?;
+        self.tapped(true, id.to_string(), look_for).await?;
         if self.by_id_absent.iter().any(|a| a == id) {
             return Err(not_found(id));
         }
@@ -143,7 +155,7 @@ impl AppLike for SilentMockApp {
         _: smix_sdk::TapMode,
         look_for: Duration,
     ) -> Result<(), ExpectationFailure> {
-        self.looked("tap_with_mode", look_for)?;
+        self.looked("tap_with_mode", look_for).await?;
         self.touched("tap_with_mode", selector);
         Ok(())
     }
@@ -297,7 +309,12 @@ impl AppLike for SilentMockApp {
                 .unwrap()
                 .push(tokio::time::Instant::now());
             tokio::time::sleep(self.tree_takes).await;
-            return Ok(screen.clone());
+            let read = self.tree_reads.lock().unwrap().len();
+            let mut screen = screen.clone();
+            for child in &mut screen.children {
+                child.bounds.y += self.slides * read as f64;
+            }
+            return Ok(screen);
         }
         if self.tree_unread {
             return Ok(status_bar_only());
@@ -416,7 +433,7 @@ impl AppLike for SilentMockApp {
         _hold_ms: Option<u32>,
         look_for: Duration,
     ) -> Result<(), ExpectationFailure> {
-        self.looked("tap_burst", look_for)?;
+        self.looked("tap_burst", look_for).await?;
         self.touched("tap_burst", selector);
         Ok(())
     }
@@ -426,7 +443,7 @@ impl AppLike for SilentMockApp {
         selector: &Selector,
         look_for: Duration,
     ) -> Result<(), ExpectationFailure> {
-        self.looked("double_tap", look_for)?;
+        self.looked("double_tap", look_for).await?;
         self.touched("double_tap", selector);
         Ok(())
     }
@@ -439,7 +456,7 @@ impl AppLike for SilentMockApp {
         _: Duration,
         look_for: Duration,
     ) -> Result<(), ExpectationFailure> {
-        self.looked("long_press", look_for)?;
+        self.looked("long_press", look_for).await?;
         self.touched("long_press", selector);
         Ok(())
     }
@@ -449,7 +466,7 @@ impl AppLike for SilentMockApp {
         duration: Duration,
         look_for: Duration,
     ) -> Result<smix_sdk::PressCapture, ExpectationFailure> {
-        self.looked("long_press_capturing", look_for)?;
+        self.looked("long_press_capturing", look_for).await?;
         self.touched("long_press_capturing", selector);
         Ok(touches::press_capture(duration))
     }

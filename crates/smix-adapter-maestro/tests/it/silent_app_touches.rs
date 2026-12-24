@@ -26,19 +26,32 @@ pub(crate) struct Touch {
 type Asked = Result<(), ExpectationFailure>;
 
 impl SilentMockApp {
-    pub(super) fn looked(&self, how: &'static str, look_for: Duration) -> Asked {
-        self.looks.lock().unwrap().push((how, look_for));
-        self.refuses.clone().map_or(Ok(()), Err)
+    async fn refused(&self, look_for: Duration) -> Asked {
+        let Some(refusal) = &self.refuses else {
+            return Ok(());
+        };
+        if self.touches.lock().unwrap().len() < self.refuses_after {
+            return Ok(());
+        }
+        if self.looks_it_out {
+            tokio::time::sleep(look_for).await;
+        }
+        Err(refusal.clone())
     }
 
-    pub(super) fn tapped(&self, by_id: bool, target: String, look_for: Duration) -> Asked {
+    pub(super) async fn looked(&self, how: &'static str, look_for: Duration) -> Asked {
+        self.looks.lock().unwrap().push((how, look_for));
+        self.refused(look_for).await
+    }
+
+    pub(super) async fn tapped(&self, by_id: bool, target: String, look_for: Duration) -> Asked {
         self.taps.lock().unwrap().push(Tapped {
             by_id,
             target,
             look_for,
             at: tokio::time::Instant::now(),
         });
-        self.refuses.clone().map_or(Ok(()), Err)
+        self.refused(look_for).await
     }
 
     /// `selector`'s node on `screen`.
@@ -78,6 +91,7 @@ pub(super) fn not_found(id: &str) -> ExpectationFailure {
         message: format!("tap_by_id: element not found — id=\"{id}\""),
         ..smix_sdk::FailureInit::caused_by(smix_sdk::FailureCode::ElementNotFound.usual_cause())
     })
+    .sent_no_touch(smix_sdk::WhyUntouched::NotThere)
 }
 
 /// A tap whose touch went to something else, as the driver says it.

@@ -194,6 +194,18 @@ async fn a_screen_without_the_app_is_looked_at_again() {
         again >= Duration::from_secs(3) && again < Duration::from_secs(4),
         "{again:?}"
     );
+    // one that looks its own bound out on such a screen is not doubled
+    let app = SilentMockApp {
+        looks_it_out: true,
+        ..refusing(a_screen_without_the_app())
+    };
+    for (bound, longest) in [(2000, 3000), (5000, 5000)] {
+        let began = tokio::time::Instant::now();
+        let step = TOUCHES[0].replace("timeout: 0", &format!("timeout: {bound}"));
+        let _ = run(&app, &step).await;
+        let took = began.elapsed().as_millis();
+        assert!((bound..=longest + 100).contains(&took), "{bound}: {took}");
+    }
     let at_once = took(failure(FailureCode::ScreenNotRead)).await;
     assert!(at_once < Duration::from_millis(200), "{at_once:?}");
 }
@@ -230,42 +242,6 @@ async fn a_chain_on_a_screen_without_the_app_is_not_skipped() {
     );
 }
 
-/// A runner that taps by id says only that no touch reaches the element;
-/// the tree says whether something lies over it, and what.
-#[tokio::test(start_paused = true)]
-async fn a_tap_by_id_that_reaches_nothing_is_said_by_the_tree() {
-    let node = |raw: &str, id: &str, y: i32, h: i32, children: Vec<Value>| {
-        json!({
-            "rawType": raw, "identifier": id, "enabled": true, "selected": false,
-            "hasFocus": false, "visible": true,
-            "bounds": {"x": 0, "y": y, "w": 390, "h": h}, "children": children
-        })
-    };
-    let screen = |button_at: i32| {
-        let mut go = node("button", "go", button_at, 40, vec![]);
-        go["hittable"] = json!(false);
-        let page = node("other", "page", 0, 844, vec![go]);
-        let sheet = node("other", "pay-sheet", 400, 444, vec![]);
-        let window = node("window", "", 0, 844, vec![page, sheet]);
-        serde_json::from_value::<A11yNode>(node("application", "", 0, 844, vec![window]))
-            .expect("a tree")
-    };
-    for (at, why, by) in [(600, "covered", "pay-sheet"), (900, "offScreen", "")] {
-        let app = SilentMockApp {
-            screen: Some(screen(at)),
-            ..refusing(failure(FailureCode::NotVisible).sent_no_touch(WhyUntouched::OutOfReach))
-        };
-        let step = "tapOn: { id: go, dispatch: xcui, timeout: 0, optional: true }";
-        let report = run(&app, step).await.expect("skipped");
-        let said = report.wire["untouched"][0].clone();
-        assert_eq!(said["why"], why, "{said}");
-        assert!(
-            said["by"].as_str().unwrap_or_default().contains(by),
-            "{said}"
-        );
-    }
-}
-
 #[tokio::test(start_paused = true)]
 async fn an_anchored_point_off_the_screen_is_skipped() {
     let anchor = json!({
@@ -294,4 +270,98 @@ async fn an_anchored_point_off_the_screen_is_skipped() {
         checked += 1;
     }
     assert_eq!(checked, 3);
+}
+
+/// The first tap went in and showed nothing, and a sheet keeps the second
+/// off: the step waited for something that never came, and says so.
+#[tokio::test(start_paused = true)]
+async fn an_effect_that_never_came_is_not_skipped_for_its_covered_retry() {
+    let covered = failure(FailureCode::NotVisible).sent_no_touch(Untouched::covered_by("a sheet"));
+    let step = "tapOn: { id: go, timeout: 0, optional: true, until: { visible: { id: menu } } }";
+    let app = SilentMockApp {
+        refuses_after: 1,
+        screen: Some(
+            serde_json::from_value(json!({
+                "rawType": "application", "enabled": true, "selected": false,
+                "hasFocus": false, "visible": true,
+                "bounds": {"x": 0, "y": 0, "w": 390, "h": 844},
+                "children": [{
+                    "rawType": "button", "identifier": "go", "enabled": true, "selected": false,
+                    "hasFocus": false, "visible": true,
+                    "bounds": {"x": 100, "y": 400, "w": 100, "h": 40}, "children": []
+                }]
+            }))
+            .expect("a tree"),
+        ),
+        ..refusing(covered.clone())
+    };
+    let ran = run(&app, step).await;
+    assert_eq!(app.touches.lock().unwrap().len(), 1);
+    assert!(app.taps.lock().unwrap().len() > 1, "it was not tried again");
+    assert!(ran.is_err(), "{:?}", ran.map(|r| r.steps));
+    // the very first tap kept off is still a step with nothing to do
+    let report = run(&refusing(covered), step).await.expect("skipped");
+    assert!(matches!(report.steps[0], RunStepReport::Skipped { .. }));
+}
+
+/// A double tap and a long press take the first layer that is there, as a
+/// tap does, and a last point when none is.
+#[tokio::test(start_paused = true)]
+async fn every_touch_walks_a_chain() {
+    let absent = failure(FailureCode::ElementNotFound).sent_no_touch(WhyUntouched::NotThere);
+    let mut checked = 0;
+    for (verb, layer, place) in [
+        ("tapOn", "tap", "tap_at_coord"),
+        ("doubleTapOn", "double_tap", "double_tap_at_coord"),
+        ("longPressOn", "long_press", "long_press_at_coord"),
+    ] {
+        let chain =
+            |last: &str| format!("{verb}: {{ fallback: [{{ id: a }}, {last}], timeout: 0 }}");
+        let app = SilentMockApp::default();
+        run(&app, &chain("{ id: b }")).await.expect(verb);
+        let touches = app.touches.lock().unwrap().clone();
+        assert_eq!(touches.len(), 1, "{verb}: {touches:?}");
+        assert_eq!(touches[0].target, "{ id=\"a\" }", "{verb}");
+        assert_eq!(touches[0].how, layer, "{verb}");
+
+        let app = refusing(absent.clone());
+        run(&app, &chain("{ point: '50%,50%' }")).await.expect(verb);
+        let touches = app.touches.lock().unwrap().clone();
+        assert_eq!(touches.len(), 1, "{verb}: {touches:?}");
+        assert_eq!(touches[0].how, place, "{verb}");
+
+        let missed = run(&refusing(absent.clone()), &chain("{ id: b }")).await;
+        assert!(
+            matches!(&missed, Err(RunError::Sdk(e)) if e.code == FailureCode::ElementNotFound
+                && e.message.starts_with(verb)),
+            "{verb}: {missed:?}"
+        );
+        checked += 1;
+    }
+    assert_eq!(checked, 3);
+}
+
+#[test]
+fn frames_of_a_press_need_an_element_of_the_tree() {
+    let press = |target: &str| {
+        parse_flow_yaml(&format!(
+            "appId: com.t.p\n---\n- longPressOn: {{ {target}, duration: 1200, captureDuring: true }}\n"
+        ))
+    };
+    press("fallback: [{ id: a }, { text: B }]").expect("both are in the tree");
+    for (target, named) in [
+        ("point: '50%,50%'", "a point"),
+        ("ocrText: Go", "ocrText"),
+        (
+            "anchored: { anchor: { id: a }, dx: 0, dy: 0.5 }",
+            "anchored",
+        ),
+        ("fallback: [{ id: a }, { ocrText: Go }]", "ocrText"),
+    ] {
+        let said = press(target).expect_err(target).to_string();
+        assert!(
+            said.contains(named) && said.contains("no element"),
+            "{said}"
+        );
+    }
 }

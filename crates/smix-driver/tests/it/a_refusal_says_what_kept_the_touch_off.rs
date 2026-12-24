@@ -215,3 +215,32 @@ async fn a_tap_by_id_says_what_its_runner_saw() {
         }
     }
 }
+
+/// A runner that could not look or could not press is a runner's failure,
+/// and one that failed after it pressed is not told as a touch unsent.
+#[tokio::test]
+async fn a_tap_by_id_its_runner_failed_is_not_an_absent_element() {
+    let mut checked = 0;
+    for platform in BOTH {
+        for failed in ["look", "place", "press", "a step named later"] {
+            let said = json!({"ok": false, "failed": failed}).to_string();
+            let (port, _asked) = runner_that(move |path, _, _| match path {
+                "/tap-by-id" => Answer::new("200 OK", said.clone()),
+                _ => Answer::new("404 Not Found", ""),
+            });
+            let runner = HttpRunnerClient::new(port);
+            let driver: Box<dyn Driver> = match platform {
+                Platform::Ios => Box::new(SimctlDriver::new(runner)),
+                Platform::Android => Box::new(AndroidDriver::new(runner)),
+            };
+            let e = driver
+                .tap_by_id("go", Duration::ZERO)
+                .await
+                .expect_err("not tapped");
+            assert_eq!(e.code, FailureCode::DriverError, "{platform:?} {failed}");
+            assert_eq!(e.untouched, None, "{platform:?} {failed}");
+            checked += 1;
+        }
+    }
+    assert_eq!(checked, 8);
+}

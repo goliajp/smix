@@ -62,7 +62,7 @@ pub mod bring_up;
 mod tap;
 pub use tap::{
     BroughtIntoView, DrawnElement, HitChainEntry, PressResult, TapAtCoordResult, TapByIdAnswer,
-    TapByIdSeen, TreeReader,
+    TapByIdFailed, TapByIdSeen, TreeReader,
 };
 mod diagnostic;
 mod popups;
