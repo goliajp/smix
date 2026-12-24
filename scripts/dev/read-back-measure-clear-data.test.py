@@ -7,6 +7,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 
@@ -62,6 +63,8 @@ verb = " ".join(args[:2])
 if verb == "sim terminate":
     st["runs"] = st["runs"] and fault == "keeps-running"
     end({"ok": True})
+if verb == "sim clear-data" and fault == "slow-clear":
+    time.sleep(120)
 if verb == "sim clear-data":
     if fault == "clear-fails":
         end({"ok": False}, 1)
@@ -94,7 +97,7 @@ end(rc=64, err="no such command")
 '''
 
 
-def drive(fault="", rounds=5, end_in=None):
+def drive(fault="", rounds=5, end_in=None, left=None):
     with tempfile.TemporaryDirectory(prefix="smix-clear-data-test-") as d:
         for name in ("smix", "xcrun"):
             with open(f"{d}/{name}", "w") as f:
@@ -104,6 +107,8 @@ def drive(fault="", rounds=5, end_in=None):
         env = {**os.environ, "PATH": f"{d}:{os.environ['PATH']}", "WORLD": d, "FAULT": fault, "SMIX": f"{d}/smix", "OUT": f"{d}/out", "UDID": "U",
                "PORT": "1", "APP": APP, "APP_PATH": "/x.app", "CLEAR_DATA_MOST_ROUNDS": str(rounds), "CLEAR_DATA_PREFS_S": "1",
                "CLEAR_DATA_LABEL_S": "2" if fault == "no-label" else "60", "CLEAR_DATA_LATE_S": "0"}
+        if left is not None:  # enough to begin a round, which then outlasts it
+            end_in = time.time() + left
         if end_in is not None:
             env["MEASURE_END_AT"] = str(end_in)
         p = subprocess.run([sys.executable, SCRIPT, "run"], env=env, capture_output=True, text=True, timeout=300, check=False)
@@ -111,13 +116,16 @@ def drive(fault="", rounds=5, end_in=None):
         if os.path.exists(f"{d}/asked"):
             with open(f"{d}/asked") as f:
                 asked = f.read()
+        # each command: its start and how long it took, from the end in ms
+        with open(f"{d}/out/commands.tsv") if os.path.exists(f"{d}/out/commands.tsv") else open(os.devnull) as f:
+            ENDS[fault] = [(int(a) - (end_in or 0) * 1000, int(b)) for a, b in (x.split("\t")[:2] for x in f)]
         return p.returncode, p.stdout, p.stderr, asked
 
 
 CASES = {"": {}, "never-written": {}, "late": {"rounds": 3}, "other-value": {}, "control-not-written": {}, "no-label": {}, "clear-fails": {}, "defaults-silent": {}, "defaults-old-words": {}, "defaults-no-key": {},
          "defaults-answers": {}, "old-value-kept": {"rounds": 9},
-         "keeps-running": {}, "launchd-silent": {}, "past": {"end_in": 1}}
-RAN = {}
+         "keeps-running": {}, "launchd-silent": {}, "past": {"end_in": 1}, "slow-clear": {"left": 45}}
+RAN, ENDS = {}, {}
 
 
 def good(n, kind, **more):
@@ -161,7 +169,7 @@ class ClearData(unittest.TestCase):
         self.assertGreaterEqual(out.count("kind=control"), 2)
 
     def test_what_defaults_says_judges_nothing(self):
-        for fault, said in (("", "absent"), ("defaults-old-words", "absent"), ("defaults-no-key", "no-key"), ("defaults-silent", "unread: exit 1")):
+        for fault, said in (("", "absent"), ("defaults-old-words", "no-key"), ("defaults-no-key", "no-key"), ("defaults-silent", "unread: exit 1")):
             out, _ = self.said(fault, 0, "verdict=not-reproduced control=yes rounds=4 unjudged=0")
             self.assertEqual(5, out.count(f" defaults={{'domain': '{said}', 'path': '{said}'}}"), out)
         out, _ = self.said("defaults-answers", 0, "verdict=not-reproduced")
@@ -196,6 +204,11 @@ class ClearData(unittest.TestCase):
     def test_no_round_is_begun_without_time_for_it(self):
         _, asked = self.said("past", 4, "stopped=time rounds_done=0", "no control round")
         self.assertNotIn("sim", asked)
+
+    def test_a_round_that_outlasts_the_end_is_cut_there(self):
+        out, asked = self.said("slow-clear", 4, "stopped=time in a round", "verdict=not-measured control=yes rounds=0")
+        self.assertIn("sim clear-data", asked)
+        self.assertEqual([], [x for x in ENDS["slow-clear"] if x[0] >= 0], out)
 
     def test_the_judge(self):
         self.assertEqual(4, judged([])[0])

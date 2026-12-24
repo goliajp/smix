@@ -72,8 +72,15 @@ sys.exit(p.returncode)
 '''
 
 
+class OutOfTime(Exception):
+    pass
+
+
 def bound(secs: float) -> float:
-    return max(1, min(secs, seconds_left()))
+    """no command goes past the end, and none is begun after it"""
+    if seconds_left() <= 0:
+        raise OutOfTime
+    return min(secs, seconds_left())
 
 
 def on_disk(container: str) -> str:
@@ -99,7 +106,7 @@ def by_defaults(tag: str, domain: str) -> str:
         return a.out.strip()
     if a.rc == "timeout" or not says_absent(a.err):
         return f"{UNREAD}: exit {a.rc}"
-    return NO_KEY if "Could not find key" in a.err else ABSENT
+    return NO_KEY if "Could not find key" in a.err or "domain/default pair" in a.err else ABSENT
 
 
 def both(tag: str, home: str) -> dict:
@@ -147,7 +154,7 @@ def labels(tag: str, since: str) -> tuple:
     """(what the app says it reads back, what it read before it wrote), once the first is another value than `since`; empty when it never was"""
     end = time.time() + min(LABEL_S, seconds_left())
     while time.time() < end:
-        a = smix(tag, min(20, end - time.time()), "tree", "--device", os.environ["UDID"], "--runner-port", os.environ["PORT"])
+        a = smix(tag, bound(min(20, max(end - time.time(), 1))), "tree", "--device", os.environ["UDID"], "--runner-port", os.environ["PORT"])
         said = words_of(node_of(a.said, LABEL))
         if said.startswith("written-") and said != since:
             return said, words_of(node_of(a.said, BEFORE)) or UNREAD
@@ -166,9 +173,10 @@ def launch_and_look(tag: str, row: dict, since: str, end_first: bool) -> None:
     row["container"] = home
     if not row["label"] or not home:
         return
-    began = now_ms()
+    row["look_ms"] = began = now_ms()
     while True:
         row["disk"] = on_disk(home)
+        row["looked_s"] = (now_ms() - began) / 1000
         if row["disk"] == row["label"]:
             row["disk_ms"] = now_ms() - began
             break
@@ -195,7 +203,7 @@ def one_round(n: int, kind: str, since: str, asked: bool) -> dict:
         if asked:
             row["defaults_after_clear"] = both(f"{tag}-after-clear", home)
         gap = GAPS[n % len(GAPS)]
-        time.sleep(gap)
+        time.sleep(bound(gap))
         row["gap_s"] = gap
     launch_and_look(tag, row, since, kind == "control")
     row["load1_end"] = load1()
@@ -244,7 +252,7 @@ def outcome(row: dict, late: dict, control) -> tuple:
     if not late or late["disk"].startswith(UNREAD):
         return "unjudged", "the plist was absent and not read again later"
     if late["disk"] != ABSENT:
-        return "late", f"the plist came between {PREFS_S:g} s and {late['after_s']:.0f} s"
+        return "late", f"the plist came between {row.get('looked_s', PREFS_S):.0f} s and {late['after_s']:.0f} s"
     if control is None or why_unjudged(control) or not written(control):
         return "unjudged", "the plist stayed absent and no control after it held"
     return "missing", ""
@@ -290,9 +298,8 @@ def say(row: dict) -> None:
 def evidence(row: dict) -> None:
     """the later look, then what the simulator and the disk show while the preferences are missing"""
     tag, udid, app = f"r{row['n']:02d}-missing", os.environ["UDID"], os.environ["APP"]
-    began = time.time()
     time.sleep(bound(LATE_S))
-    late = {"kind": "late", "n": row["n"], "disk": on_disk(row["container"]), "after_s": PREFS_S + time.time() - began}
+    late = {"kind": "late", "n": row["n"], "disk": on_disk(row["container"]), "after_s": (now_ms() - row["look_ms"]) / 1000}
     late["defaults"] = both(f"{tag}-late", row["container"])
     keep(ROUNDS, late)
     reading(f"clear-data-missing n={row['n']} after_s={late['after_s']:.0f} disk={late['disk']} defaults={late['defaults']!r}")
@@ -308,6 +315,16 @@ def evidence(row: dict) -> None:
 
 
 def run() -> int:
+    try:
+        rounds()
+    except OutOfTime:  # that round is no row: what was not finished says nothing
+        reading("clear-data stopped=time in a round")
+    rc, lines = judge(rows_of(out_path(ROUNDS)))
+    print("\n".join(lines), flush=True)
+    return rc
+
+
+def rounds() -> None:
     n, since, turn, longest = 0, "", 0, 0.0
     kind = "control"
     while n < MOST_ROUNDS:
@@ -336,9 +353,6 @@ def run() -> int:
             on_app(f"r{n:02d}-uninstall", 60, "uninstall")
             smix(f"r{n:02d}-install", bound(120), "sim", "install", "--device", os.environ["UDID"], os.environ["APP_PATH"])
             kind = "control"
-    rc, lines = judge(rows_of(out_path(ROUNDS)))
-    print("\n".join(lines), flush=True)
-    return rc
 
 
 if __name__ == "__main__":
