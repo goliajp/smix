@@ -6,14 +6,25 @@ use std::time::Duration;
 
 use crate::silent_app::SilentMockApp;
 use serde_json::{Value, json};
-use smix_adapter_maestro::{Adapter, RunError, RunReport, RunStepReport, parse_flow_yaml};
+use smix_adapter_maestro::{Adapter, RunError, RunStepReport, parse_flow_yaml};
 use smix_driver::absence::{Look, not_read_failure};
 use smix_sdk::{A11yNode, ExpectationFailure, FailureCode, FailureInit, Untouched, WhyUntouched};
 
-async fn run(app: &SilentMockApp, step: &str) -> Result<RunReport, RunError> {
+/// What a flow of one step came to, and that step in the JSON.
+struct Ran {
+    steps: Vec<RunStepReport>,
+    wire: Value,
+}
+
+async fn run(app: &SilentMockApp, step: &str) -> Result<Ran, RunError> {
     let flow = parse_flow_yaml(&format!("appId: com.t.p\n---\n- {step}\n")).expect("it parses");
     let base = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
-    Adapter::new(app, base).run(&flow).await
+    let mut adapter = Adapter::new(app, base);
+    let report = adapter.run(&flow).await?;
+    Ok(Ran {
+        steps: report.steps,
+        wire: adapter.step_timings()[0].to_json(),
+    })
 }
 
 fn failure(code: FailureCode) -> ExpectationFailure {
@@ -99,7 +110,7 @@ async fn a_touch_that_was_never_sent_is_skipped_and_says_why() {
             };
             assert!(reason.contains(words), "{step}: {reason}");
             assert_eq!(untouched.len(), 1, "{step}");
-            let mut said = report.timing.steps[0].to_json()["untouched"][0].clone();
+            let mut said = report.wire["untouched"][0].clone();
             let named = said.as_object_mut().expect("an entry").remove("selector");
             assert!(named.is_some_and(|n| n.is_string()), "{step}");
             assert_eq!(said, wire, "{step}");
@@ -193,7 +204,7 @@ async fn a_chain_says_what_kept_each_layer_untouched() {
     let app =
         refusing(failure(FailureCode::NotVisible).sent_no_touch(Untouched::covered_by("a sheet")));
     let report = run(&app, step).await.expect("skipped");
-    let said = report.timing.steps[0].to_json()["untouched"].clone();
+    let said = report.wire["untouched"].clone();
     let said = said.as_array().expect("a list");
     assert_eq!(said.len(), 2, "{said:?}");
     assert!(
@@ -246,7 +257,7 @@ async fn a_tap_by_id_that_reaches_nothing_is_said_by_the_tree() {
         };
         let step = "tapOn: { id: go, dispatch: xcui, timeout: 0, optional: true }";
         let report = run(&app, step).await.expect("skipped");
-        let said = report.timing.steps[0].to_json()["untouched"][0].clone();
+        let said = report.wire["untouched"][0].clone();
         assert_eq!(said["why"], why, "{said}");
         assert!(
             said["by"].as_str().unwrap_or_default().contains(by),
@@ -277,7 +288,7 @@ async fn an_anchored_point_off_the_screen_is_skipped() {
             "{verb}: {{ anchored: {{ anchor: {{ id: a }}, dx: 0, dy: 0.5 }}, timeout: 0, optional: true }}"
         );
         let report = run(&app, &step).await.expect(verb);
-        let said = report.timing.steps[0].to_json()["untouched"][0]["why"].clone();
+        let said = report.wire["untouched"][0]["why"].clone();
         assert_eq!(said, "offScreen", "{verb}");
         assert!(app.touches.lock().unwrap().is_empty(), "{verb}");
         checked += 1;
