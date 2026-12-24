@@ -4,7 +4,9 @@ import UIKit
 /// shows in the label `pref-read-back` what the app reads back for it. The
 /// value is new at every launch, so one found on disk or through `defaults`
 /// that equals the label was written by this launch and none before it.
-/// `-pref-value <value>` writes that value instead.
+/// `-pref-value <value>` writes that value instead. A second key,
+/// `fixture-second`, always gets the same word; `-pref-language <code>` makes
+/// that the app's own `AppleLanguages`.
 /// `pref-before-write` shows what the app read before it wrote: after its
 /// data was cleared, a value there is one that something still kept.
 ///
@@ -23,14 +25,21 @@ final class WritesAPrefController: UIViewController {
     let defaults = UserDefaults.standard
     let at = "\(Int(Date().timeIntervalSince1970 * 1000))"
     let before = defaults.string(forKey: key)
-    let words = CommandLine.arguments
-    let asked = words.firstIndex(of: "-pref-value").flatMap { words.indices.contains($0 + 1) ? words[$0 + 1] : nil }
-    defaults.set(asked ?? "written-\(at)", forKey: key)
+    let secondBefore = defaults.string(forKey: "fixture-second")
+    defaults.set(word(after: "-pref-value") ?? "written-\(at)", forKey: key)
+    defaults.set("second", forKey: "fixture-second")
+    if let code = word(after: "-pref-language") { defaults.set([code], forKey: "AppleLanguages") }
     defaults.synchronize()
     let readBack = defaults.string(forKey: key)
     show("pref-read-back", readBack ?? "nothing read back", below: 0)
     show("pref-before-write", before ?? "nothing read back", below: 40)
-    keep(["at": at, "before": before as Any, "readBack": readBack as Any].compactMapValues { $0 as? String })
+    keep(["at": at, "before": before, "readBack": readBack, "secondBefore": secondBefore].compactMapValues { $0 })
+  }
+
+  private func word(after name: String) -> String? {
+    let words = CommandLine.arguments
+    guard let i = words.firstIndex(of: name), words.indices.contains(i + 1) else { return nil }
+    return words[i + 1]
   }
 
   private func keep(_ seen: [String: String]) {

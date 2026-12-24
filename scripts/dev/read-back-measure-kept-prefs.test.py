@@ -36,7 +36,17 @@ def by_product():
 if me == "xcrun":
     if "get_app_container" in args:
         end(box)
+    if "read" in args:
+        what = args[args.index("read") + 1]
+        if args[-1] == "AppleLanguages":
+            if fault == "languages-silent":
+                end(rc=149, err="Invalid device state")
+            end("(\n    ja\n)") if what == prefs and st.get("ja") else end(rc=1, err="Domain '" + what + "' not found.")
+        assert what == prefs, args
+        st["cache"] = None if fault != "read-changes-nothing" else st["cache"]
+        end(rc=1, err="Domain '" + what + "' not found.")
     what = args[args.index("delete") + 1]
+    one_key = len(args) > args.index("delete") + 2
     if fault == "delete-fails" and (what != app or len(args) > args.index("delete") + 2):
         end(rc=149, err="Invalid device state")
     if what == app:
@@ -46,8 +56,11 @@ if me == "xcrun":
                 os.remove(prefs + ".plist")
         answer(fault == "healed", app)
     assert what == prefs, args
-    if fault != "path-refused":
+    if one_key and fault != "path-refused":
         st["cache"] = None
+        plistlib.dump({"fixture-second": "second"}, open(prefs + ".plist", "wb"))
+    elif fault != "path-refused":
+        st["cache"] = st["second"] = None
         if os.path.exists(prefs + ".plist"):
             os.remove(prefs + ".plist")
     answer(fault != "path-refused", what)
@@ -66,7 +79,8 @@ if verb == "sim clear-data":
     shutil.rmtree(box, ignore_errors=True)
 if verb == "sim launch":
     assert args[args.index("--"):][:3] == ["--", "-write-pref", "-pref-value"], args
-    value, st["launches"] = args[-1], st.get("launches", 0) + 1
+    value, st["launches"] = after("-pref-value"), st.get("launches", 0) + 1
+    second, st["ja"] = st.get("second"), after("-pref-language") == "ja"
     if fault == "never-seen":
         end({"ok": True})
     if fault == "control-loses":
@@ -75,9 +89,9 @@ if verb == "sim launch":
     os.makedirs(box + "/Documents", exist_ok=True)
     if before != value and fault != "prime-unwritten":
         os.makedirs(os.path.dirname(prefs), exist_ok=True)
-        plistlib.dump({"fixture-written": value}, open(prefs + ".plist", "wb"))
-    st["cache"] = value
-    said = {"at": str(int(time.time() * 1000)), "readBack": value, **({"before": before} if before else {})}
+        plistlib.dump({"fixture-written": value, "fixture-second": "second"}, open(prefs + ".plist", "wb"))
+    st["cache"], st["second"] = value, "second"
+    said = {"at": str(int(time.time() * 1000)), "readBack": value, **({"before": before} if before else {}), **({"secondBefore": second} if second else {})}
     json.dump(said, open(box + "/seen.new", "w"))
     os.replace(box + "/seen.new", box + "/Documents/pref-seen.json")
 end({"ok": True})
@@ -91,7 +105,7 @@ def run(fault="", **env):
                  **{"APP": "jp.example.fixture", "APP_PATH": "/x.app", "UDID": "U", "KEPT_PREFS_PREFS_S": "0.3", "KEPT_PREFS_MOST_CYCLES": "1", "KEPT_PREFS_SEEN_S": "2" if fault == "never-seen" else "30", **env})
 
 
-CASES = {f: {} for f in ("", "healed", "uninstall-keeps", "path-refused", "control-loses", "prime-unwritten", "clear-fails", "never-seen", "delete-fails", "slow-first")}
+CASES = {f: {} for f in ("", "healed", "uninstall-keeps", "path-refused", "control-loses", "prime-unwritten", "clear-fails", "never-seen", "delete-fails", "slow-first", "read-changes-nothing", "languages-silent")}
 RAN = {}
 
 
@@ -110,12 +124,15 @@ class Kept(unittest.TestCase):
 
     def test_an_old_value_that_stays_and_a_write_that_never_lands_are_told_apart(self):
         r = self.ended("", 0, "verdict=read control=yes", "reinstall_same=kept0/1,unwritten0/1", "clear_same=kept1/1,unwritten1/1", "clear_new=kept1/1,unwritten0/1",
-                       "path_same=kept0/1,unwritten0/1", "none_same=kept1/1,unwritten0/1", "key_new=kept1/1,unwritten0/1")
-        self.assertEqual(9, len(r.rows))
-        self.assertEqual(["reinstall", "key", "clear", "path", "none"], [x["way"] for x in r.rows[:5]])
-        # nothing is read through defaults, and every delete's answer is kept: smix's own and those of the ways path and key
-        self.assertNotIn("defaults read", r.asked)
-        self.assertEqual([1, 1, 1, 2, 0, 1, 1, 2, 0], [len(x["deletes"]) for x in r.rows])
+                       "path_same=kept0/1,unwritten0/1", "none_same=kept1/1,unwritten0/1", "key_new=kept1/1,unwritten0/1", "path-key_new=kept0/1", "clear-path_new=kept0/1", "clear-read_new=kept0/1")
+        self.assertEqual(13, len(r.rows))
+        self.assertIn("way=path-key write=new rounds=1 old_value kept=0 gone=1 other=0 plist written=1 absent=0 other=0 second_key_kept=1", r.out)
+        self.assertIn("way=path write=new rounds=1 old_value kept=0 gone=1 other=0 plist written=1 absent=0 other=0 second_key_kept=0", r.out)
+        self.assertIn("kept-prefs-languages set_by_the_app=yes by_name=absent by_path=value", r.out)
+        self.assertEqual(["reinstall", "key", "clear", "path", "path-key", "clear-path", "none"], [x["way"] for x in r.rows[:7]])
+        # read through defaults is only where that is the way, and every delete's answer is kept: smix's own and those of the ways path and key
+        self.assertEqual(3, r.asked.count("defaults read"))
+        self.assertEqual([1, 1, 1, 2, 1, 2, 0, 0, 1, 1, 2, 1], [len(x["deletes"]) for x in r.rows if "deletes" in x])
         self.assertIn("' not found.", r.rows[2]["deletes"][0]["words"])
 
     def test_the_other_answers_a_device_can_give(self):
@@ -123,12 +140,17 @@ class Kept(unittest.TestCase):
         self.ended("uninstall-keeps", 0, "reinstall_same=kept1/1,unwritten1/1", "reinstall_new=kept1/1,unwritten0/1")
         self.ended("path-refused", 0, "path_same=kept1/1,unwritten1/1", "path_new=kept1/1,unwritten0/1")
 
+        self.assertIn("path-key_new=kept1/1", RAN["path-refused"].last)
+        self.assertIn("clear-path_new=kept1/1", RAN["path-refused"].last)
+        self.ended("read-changes-nothing", 0, "clear-read_new=kept1/1")
+        self.assertIn("by_name=unread: 149", self.ended("languages-silent", 0).out)
+
     def test_what_proves_nothing_is_not_measured(self):
         for fault, why in (("control-loses", "way=none write=new rounds=1 old_value kept=0 gone=1"), ("prime-unwritten", "the old value was not on the disk before: absent"),
                            ("clear-fails", "a step ended [1]"), ("never-seen", "the old value was not on the disk before: the app was not seen"), ("delete-fails", "way=key write=new: a step ended [149]"), ("delete-fails", "way=path write=same: a step ended [149, 0]")):
             self.assertIn(why, self.ended(fault, 4, "verdict=not-measured").out)
         self.assertIn("control=no", RAN["control-loses"].last)
-        self.assertIn("without=clear-same,path-same,clear-new,path-new", RAN["clear-fails"].last)
+        self.assertIn("without=clear-same,path-same,clear-path-new,clear-new,path-new,clear-read-new", RAN["clear-fails"].last)
 
     def test_nothing_is_begun_after_the_end(self):
         self.assertEqual("", run("", MEASURE_END_AT="1").asked)

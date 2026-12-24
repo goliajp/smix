@@ -14,8 +14,13 @@ found before it wrote, and the plist in its container until it holds what was wr
   path        `defaults delete` of the plist's full path in the simulator, then `sim clear-data`
   none        nothing: the control. The old value must be found and what is written must be on the disk
   key         `defaults delete <bundle> <key>` in the simulator, the files left alone
+  path-key    `defaults delete` of the plist's full path and that key, the files left alone; the second key should stay
+  clear-path  `sim clear-data`, and once the plist is gone from the disk `defaults delete` of its path
+  clear-read  `sim clear-data`, then one `defaults read` of the path
 
-Nothing is read through `defaults`: a read of the path alone made an old value go, which is what is looked for.
+Only clear-read reads through `defaults`: a read of the path alone made an old value go, which is what is looked for.
+Once, after the first round of each: the app sets its own AppleLanguages, and `defaults` is asked for them by the
+bundle's name and by the path.
 The answers to every `defaults delete`, those smix sends too, are kept with the round.
 
 Exits: 0 read, whatever it shows; 4 not measured. Needs SMIX, OUT, UDID, APP and APP_PATH; no runner. The device is booted
@@ -25,6 +30,7 @@ and the app installed.
 import json
 import os
 import plistlib
+import re
 import sys
 import time
 
@@ -35,7 +41,9 @@ KEY, ROUNDS = "fixture-written", "rounds.jsonl"
 SEEN_S, PREFS_S = (float(os.environ.get(f"KEPT_PREFS_{n}", v)) for n, v in (("SEEN_S", 30), ("PREFS_S", 10)))
 MOST_CYCLES = int(os.environ.get("KEPT_PREFS_MOST_CYCLES", "20"))
 # one round of each and then again, so a short time costs rounds and not cells; what matters most stands first
-CELLS = [("reinstall", "same"), ("key", "new"), ("clear", "same"), ("path", "same"), ("none", "same")] + [(way, "new") for way in ("reinstall", "clear", "path", "none")]
+CELLS = [("reinstall", "same"), ("key", "new"), ("clear", "same"), ("path", "same"), ("path-key", "new"), ("clear-path", "new"), ("none", "same")]
+CELLS += [(way, "new") for way in ("none", "clear", "reinstall", "path", "clear-read")]
+FILES_STAY = ("none", "key", "path-key")
 
 
 class OutOfTime(Exception):
@@ -93,15 +101,15 @@ def seen_since(home: str, since_ms: int):
     return None
 
 
-def written(tag: str, value: str) -> dict:
+def written(tag: str, value: str, *more: str) -> dict:
     """one launch that writes `value`: what the app found, and what the disk holds afterwards"""
     since = now_ms()
-    a = on_app(f"{tag}-launch", 90, "launch", "--", "-write-pref", "-pref-value", value)
+    a = on_app(f"{tag}-launch", 90, "launch", "--", "-write-pref", "-pref-value", value, *more)
     row = {"launch": a.rc, "home": container(f"{tag}-home")}
     said = seen_since(row["home"], since) if a.rc == 0 and row["home"] else None
     if said is None:
         return {**row, "seen": False}
-    row.update(seen=True, before=said.get("before"), read_back=said.get("readBack"))
+    row.update(seen=True, before=said.get("before"), read_back=said.get("readBack"), second=said.get("secondBefore"))
     began = now_ms()
     while True:
         row.update(disk=on_disk(row["home"]), disk_ms=now_ms() - began)
@@ -112,10 +120,23 @@ def written(tag: str, value: str) -> dict:
         time.sleep(0.2)
 
 
-def defaults_delete(tag: str, *words: str):
-    """0 when `defaults` answered, that there is nothing to delete included: that word is a reading, kept with the round"""
-    a = ask(tag, bound(20), ["xcrun", "simctl", "spawn", os.environ["UDID"], "defaults", "delete", *words])
+def defaults(tag: str, *words: str):
+    return ask(tag, bound(20), ["xcrun", "simctl", "spawn", os.environ["UDID"], "defaults", *words])
+
+
+def answered(tag: str, *words: str):
+    """0 when `defaults` answered, that there is nothing there included: that word is a reading, kept with the round"""
+    a = defaults(tag, *words)
     return 0 if says_absent(a.err) else a.rc
+
+
+def gone_from_disk(home: str):
+    end = time.time() + bound(PREFS_S)
+    while on_disk(home) != "absent":
+        if time.time() >= end:
+            return "the plist is still there"
+        time.sleep(0.2)
+    return 0
 
 
 def taken(tag: str, way: str, home: str) -> list:
@@ -123,10 +144,18 @@ def taken(tag: str, way: str, home: str) -> list:
     if way == "reinstall":
         return [on_app(f"{tag}-uninstall", 60, "uninstall").rc, sim(f"{tag}-install", 120, "install", os.environ["APP_PATH"]).rc]
     if way == "key":
-        return [defaults_delete(f"{tag}-delete", os.environ["APP"], KEY)]
-    if way == "path":
-        return [defaults_delete(f"{tag}-delete", plist(home)), on_app(f"{tag}-clear", 90, "clear-data").rc]
-    return [on_app(f"{tag}-clear", 90, "clear-data").rc] if way != "none" else []
+        return [answered(f"{tag}-delete", "delete", os.environ["APP"], KEY)]
+    if way == "path-key":
+        return [answered(f"{tag}-delete", "delete", plist(home), KEY)]
+    if way == "none":
+        return []
+    steps = [answered(f"{tag}-delete", "delete", plist(home))] if way == "path" else []
+    steps.append(on_app(f"{tag}-clear", 90, "clear-data").rc)
+    if way == "clear-path":
+        steps += [gone_from_disk(home), answered(f"{tag}-delete", "delete", plist(home))]
+    if way == "clear-read":
+        steps.append(answered(f"{tag}-read", "read", plist(home)))
+    return steps
 
 
 def one_round(n: int, way: str, write: str) -> dict:
@@ -141,6 +170,18 @@ def one_round(n: int, way: str, write: str) -> dict:
     return row
 
 
+def languages(n: int) -> dict:
+    """what `defaults` says of the languages the app set for itself, asked by the bundle's name and by the path"""
+    tag = f"r{n:02d}-languages"
+    on_app(f"{tag}-end", 60, "terminate")
+    row = {"n": n, "way": "languages", **written(tag, f"old-{n}", "-pref-language", "ja")}
+    for by, where in (("by_name", os.environ["APP"]), ("by_path", plist(row["home"]))):
+        a = defaults(f"{tag}-{by}", "read", where, "AppleLanguages")
+        row[by] = "value" if a.rc == 0 and re.search(r"\bja\b", a.out) else "absent" if says_absent(a.err) else f"unread: {a.rc} {a.last_words}"
+    on_app(f"{tag}-clear", 90, "clear-data")
+    return row
+
+
 def flaw(row: dict) -> str:
     """why a round says nothing; empty when it does"""
     prime, then = row["prime"], row["then"]
@@ -150,7 +191,7 @@ def flaw(row: dict) -> str:
         return f"sim terminate ended {row['ended']}"
     if any(row["steps"]):
         return f"a step ended {row['steps']}"
-    if row["way"] not in ("none", "key") and row["after"] != "absent":
+    if row["way"] not in FILES_STAY and row["after"] != "absent":
         return f"the old plist was still there: {row['after']}"
     if not then["seen"]:
         return f"the app was not seen after its launch, which ended {then['launch']}"
@@ -173,6 +214,9 @@ def judge(rows: list) -> tuple:
     """(exit status, the lines that say it)"""
     lines, good, short = [], {c: [] for c in CELLS}, []
     for r in rows:
+        if r["way"] == "languages":
+            lines.append(f"MEASURE kept-prefs-languages set_by_the_app={'yes' if r['seen'] else 'no'} by_name={r['by_name']} by_path={r['by_path']}")
+            continue
         why = flaw(r)
         if why:
             lines.append(f"MEASURE-UNJUDGED kept-prefs round={r['n']} way={r['way']} write={r['write']}: {why}")
@@ -181,7 +225,8 @@ def judge(rows: list) -> tuple:
     for (way, write), mine in good.items():
         olds, disks = [found(r) for r in mine], [disk(r) for r in mine]
         lines.append(f"MEASURE kept-prefs way={way} write={write} rounds={len(mine)} old_value " + " ".join(f"{w}={olds.count(w)}" for w in ("kept", "gone", "other"))
-                     + " plist " + " ".join(f"{w}={disks.count(w)}" for w in ("written", "absent", "other")))
+                     + " plist " + " ".join(f"{w}={disks.count(w)}" for w in ("written", "absent", "other"))
+                     + f" second_key_kept={sum(1 for r in mine if r['then']['second'])}")
         short.append(f"{way}_{write}=kept{olds.count('kept')}/{len(mine)},unwritten{len(mine) - disks.count('written')}/{len(mine)}")
     controls = good["none", "same"] + good["none", "new"]
     held = all(good["none", w] for w in ("same", "new")) and all(found(r) == "kept" and disk(r) == "written" for r in controls)
@@ -193,7 +238,7 @@ def judge(rows: list) -> tuple:
 
 def cycles() -> None:
     n, longest = 0, 0.0
-    for _ in range(MOST_CYCLES):
+    for cycle in range(MOST_CYCLES):
         for way, write in CELLS:
             # a round that would not end in time is not begun
             if seconds_left() < max(longest * 1.25, 15):
@@ -207,6 +252,9 @@ def cycles() -> None:
             then = row["then"]
             reading(f"kept-prefs n={n} way={way} write={write} load1={row['load1']} old={row['old']} value={row['value']} after={row['after']} "
                     f"before={then.get('before')} read_back={then.get('read_back')} disk={then.get('disk')} disk_ms={then.get('disk_ms')} deletes={row['deletes']!r}")
+        if cycle == 0 and seconds_left() >= max(longest * 1.25, 15):
+            n += 1
+            keep(ROUNDS, languages(n))
 
 
 def run() -> int:
