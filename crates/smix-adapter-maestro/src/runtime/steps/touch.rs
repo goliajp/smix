@@ -68,7 +68,8 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 .app
                 .long_press_capturing(target, duration, look_for)
                 .await?;
-            return self.write_press_frames(&args.selector, &capture);
+            self.write_press_frames(&args.selector, &capture)?;
+            return Ok(());
         }
         if let Some((nx, ny)) = self.point_for_unreadable(target, look_for).await? {
             self.app
