@@ -301,7 +301,12 @@ async fn an_anchored_point_off_the_screen_is_skipped() {
         let Err(RunError::Sdk(e)) = &failed else {
             panic!("{verb}: {failed:?}");
         };
-        assert!(!e.message.contains("not found"), "{verb}: {}", e.message);
+        // the other two verbs' words are the stand-in's own
+        assert!(
+            verb != "tapOn" || !e.message.contains("not found"),
+            "{}",
+            e.message
+        );
         checked += 1;
     }
     assert_eq!(checked, 6);

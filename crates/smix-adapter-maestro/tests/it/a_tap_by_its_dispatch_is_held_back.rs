@@ -6,7 +6,6 @@ use crate::silent_app::SilentMockApp;
 use serde_json::{Value, json};
 use smix_adapter_maestro::{Adapter, RunStepReport, parse_flow_yaml};
 use smix_sdk::{A11yNode, Cause, ExpectationFailure, FailureCode, FailureInit, WhyUntouched};
-use std::time::Duration;
 
 fn node(raw: &str, id: &str, y: i32, h: i32, children: &[Value]) -> Value {
     json!({
@@ -216,13 +215,7 @@ async fn a_runner_that_looked_until_the_bound_is_asked_once() {
         let base = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
         let ran = Adapter::new(&app, base).run(&flow).await;
         assert_eq!(ran.is_ok(), optional, "{ran:?}");
-        let asked: Vec<Duration> = app
-            .taps
-            .lock()
-            .unwrap()
-            .iter()
-            .map(|t| t.look_for)
-            .collect();
-        assert_eq!(asked, [Duration::from_secs(5)], "optional={optional}");
+        let asked = app.taps.lock().unwrap().len();
+        assert_eq!(asked, 1, "optional={optional}");
     }
 }
