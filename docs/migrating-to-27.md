@@ -268,8 +268,8 @@ rule. In every form, a `fallback:` chain and `dispatch:` included:
 |---|---|---|
 | the element is not there | skipped | skipped |
 | it is off the screen | iOS: skipped. Android: failed `DRIVER_ERROR` | skipped |
-| something covers it | failed `NOT_VISIBLE`; skipped with `dispatch: xcui` on iOS | skipped |
-| it was still moving when the time ran out | failed `TIMEOUT` | skipped |
+| something covers it | failed `NOT_VISIBLE`. With `dispatch: xcui`, iOS: skipped, Android: tapped all the same | skipped |
+| it was still moving when the time ran out | failed `TIMEOUT`; tapped all the same with `dispatch: xcui` | skipped |
 | Android: the screen that was read did not hold the app | skipped as not there | fails `SCREEN_NOT_READ`, after 3 s of looking at least |
 | the runner or the device failed | failed | fails |
 | the touch went in and missed its element | failed `TAP_MISSED` | fails |
