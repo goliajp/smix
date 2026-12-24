@@ -43,11 +43,16 @@ WANTED_ROUNDS = 2
 
 def starting(state: dict) -> bool:
     """the serial is in adb and the guest was read as not up yet"""
-    return state["adb"] == "device" and not unread(state) and (state["user"] != UP or state["booted"] is not True)
+    return state["adb"] == "device" and (state["booted"] is False or state["user"] not in (None, UP))
 
 
 def unread(state: dict) -> bool:
-    return state["adb"] == "unread" or state["adb"] == "device" and state["user"] is None and state["booted"] is None
+    """neither that it is starting nor that it is up"""
+    return state["adb"] == "unread" or state["adb"] == "device" and not starting(state) and None in (state["user"], state["booted"])
+
+
+def states_of(row: dict) -> list:
+    return [row["state_before"], row["state_after"]]
 
 
 def undecided(row: dict) -> str:
@@ -59,11 +64,15 @@ def undecided(row: dict) -> str:
         return "whether the app is installed"
     if re.search(r"\bis locked\b", words) and row["credential"] is None:
         return "whether there is a credential"
-    states = [row["state_before"]["adb"], row["state_after"]["adb"]]
+    states = [s["adb"] for s in states_of(row)]
     if re.search(r"\bnot running\b", words) and not row["emulator"] and "device" not in states and (row["emulator"] is None or "unread" in states):
         return "whether the emulator runs"
     if row["cause"] in ("app", "unknown") and unread(row["state_before"]) and unread(row["state_after"]):
         return "how far the guest was"
+    # wrong in the state that was read: whether it was in the other one too is not known
+    for one, other in (states_of(row), states_of(row)[::-1]):
+        if unread(one) and not wrong_in(row, one) and wrong_in(row, other):
+            return "how far the guest was"
     return ""
 
 
@@ -163,7 +172,11 @@ def one_round(n: int) -> bool:
     r.read_the_device()
     for what in ("launch", "lock"):
         r.command("before", what)
-    first = guest_state(f"r{n}-first")["boot_id"]
+    # without it the old guest could not be told from the new one
+    first = next((s for s in (guest_state(f"r{n}-first")["boot_id"] for _ in range(5)) if s), None)
+    if not first:
+        unjudged(f"reboot-back round={n} the boot id was not read: not rebooted")
+        return False
     a = guest(f"r{n}-reboot", 30, "reboot")
     began, away, turn = time.time(), False, 0
     reading(f"reboot-back round={n} reboot exit={a.rc} boot_id={first}")
