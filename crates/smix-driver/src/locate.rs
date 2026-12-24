@@ -239,14 +239,17 @@ async fn one<P: Places + ?Sized>(
             Err(read) if last && matches!(Look::missing_from(read), Look::Unread(_)) => {
                 Pass::Missed(Box::new(crate::absence::missed(None, read, anchor)))
             }
-            Err(_) => missed(last, || {
+            Err(read) => missed(last, || {
                 ExpectationFailure::new(FailureInit {
                     code: Some(FailureCode::ElementNotFound),
                     message: format!("anchor not found ({})", describe_selector(anchor)),
                     selector: Some(target.clone()),
                     ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
                 })
-                .sent_no_touch(WhyUntouched::NotThere)
+                .sent_no_touch(
+                    crate::what_keeps_a_touch_off(read, anchor)
+                        .unwrap_or_else(|| WhyUntouched::NotThere.into()),
+                )
             }),
         },
         Selector::Text { .. }

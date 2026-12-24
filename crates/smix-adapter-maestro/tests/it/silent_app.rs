@@ -57,6 +57,8 @@ pub(crate) struct SilentMockApp {
     pub(crate) missed: Vec<String>,
     /// What every touch on an element fails with, sent nothing.
     pub(crate) refuses: Option<ExpectationFailure>,
+    /// What the first touch asked for fails with, sent nothing.
+    pub(crate) refuses_once: Mutex<Option<ExpectationFailure>>,
     /// This many touches are let through before `refuses` holds.
     pub(crate) refuses_after: usize,
     /// A refused touch is refused only once it looked as long as it may.

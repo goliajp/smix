@@ -5,7 +5,7 @@
 use crate::silent_app::SilentMockApp;
 use serde_json::{Value, json};
 use smix_adapter_maestro::{Adapter, RunStepReport, parse_flow_yaml};
-use smix_sdk::A11yNode;
+use smix_sdk::{A11yNode, Cause, ExpectationFailure, FailureCode, FailureInit, WhyUntouched};
 
 fn node(raw: &str, id: &str, y: i32, h: i32, children: &[Value]) -> Value {
     json!({
@@ -158,4 +158,37 @@ async fn an_optional_tap_is_not_handed_on_unjudged() {
         checked += 1;
     }
     assert_eq!(checked, 3);
+}
+
+/// The runner's one look raised, or saw the element go: nothing was sent, and
+/// the step has time left to look again.
+#[tokio::test(start_paused = true)]
+async fn an_optional_tap_the_runner_did_not_send_is_asked_for_again() {
+    let failed = |code| {
+        ExpectationFailure::new(FailureInit {
+            code: Some(code),
+            message: "nothing was sent".into(),
+            ..FailureInit::caused_by(Cause::Unknown)
+        })
+    };
+    let mut look_raised = failed(FailureCode::DriverError);
+    look_raised.unread_looks = Some(1);
+    let gone = failed(FailureCode::NotVisible).sent_no_touch(WhyUntouched::OutOfReach);
+    let device_error = failed(FailureCode::DriverError);
+    let mut checked = 0;
+    for (android, dispatch) in [(false, "xcui"), (false, "daemonProxy"), (true, "xcui")] {
+        for (refusal, touched) in [(&look_raised, 1), (&gone, 1), (&device_error, 0)] {
+            let app = app(android, Shows::Button);
+            *app.refuses_once.lock().unwrap() = Some(refusal.clone());
+            let step = format!("tapOn: {{ id: go, dispatch: {dispatch}, optional: true }}");
+            let flow =
+                parse_flow_yaml(&format!("appId: com.t.p\n---\n- {step}\n")).expect("it parses");
+            let base = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+            let ran = Adapter::new(&app, base).run(&flow).await;
+            assert_eq!(ran.is_ok(), touched == 1, "{android} {dispatch}: {ran:?}");
+            assert_eq!(app.touches.lock().unwrap().len(), touched, "{dispatch}");
+            checked += 1;
+        }
+    }
+    assert_eq!(checked, 9);
 }

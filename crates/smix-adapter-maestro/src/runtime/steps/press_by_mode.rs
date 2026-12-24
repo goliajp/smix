@@ -117,8 +117,11 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
                 }
             };
             match done {
+                // nothing was sent, and another look may find it
                 Err(e)
-                    if (e.code == FailureCode::ElementNotFound || e.read_no_app())
+                    if (e.code == FailureCode::ElementNotFound
+                        || e.untouched.is_some()
+                        || e.unread_looks.is_some())
                         && !budget.spent_by(look) =>
                 {
                     tokio::time::sleep(budget.pause_within()).await;

@@ -277,8 +277,14 @@ async fn an_anchored_point_off_the_screen_is_skipped() {
             "bounds": {"x": 100, "y": 780, "w": 100, "h": 40}, "children": []
         }]
     });
+    // the place beside it is off the screen, or the anchor itself is
+    let mut below = anchor.clone();
+    below["children"][0]["bounds"]["y"] = json!(900);
     let mut checked = 0;
-    for verb in ["tapOn", "doubleTapOn", "longPressOn"] {
+    for (verb, anchor) in ["tapOn", "doubleTapOn", "longPressOn"]
+        .into_iter()
+        .flat_map(|v| [(v, &anchor), (v, &below)])
+    {
         let app = SilentMockApp {
             screen: Some(serde_json::from_value(anchor.clone()).expect("a tree")),
             ..SilentMockApp::default()
@@ -292,7 +298,7 @@ async fn an_anchored_point_off_the_screen_is_skipped() {
         assert!(app.touches.lock().unwrap().is_empty(), "{verb}");
         checked += 1;
     }
-    assert_eq!(checked, 3);
+    assert_eq!(checked, 6);
 }
 
 /// The first tap went in and showed nothing, and a sheet keeps the second

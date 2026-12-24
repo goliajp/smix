@@ -27,6 +27,9 @@ type Asked = Result<(), ExpectationFailure>;
 
 impl SilentMockApp {
     async fn refused(&self, look_for: Duration) -> Asked {
+        if let Some(refusal) = self.refuses_once.lock().unwrap().take() {
+            return Err(refusal);
+        }
         let Some(refusal) = &self.refuses else {
             return Ok(());
         };

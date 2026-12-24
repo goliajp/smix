@@ -269,6 +269,7 @@ async fn a_tap_that_may_have_gone_in_is_sent_once() {
         let failure = tap(port, BOUND).await;
         assert_ne!(failure.code, FailureCode::ElementNotFound, "{what}");
         assert_eq!(failure.untouched, None, "{what}");
+        assert_eq!(failure.unread_looks.is_none(), once, "{what}");
         assert_eq!(bounds_sent(&asked).len() == 1, once, "{what}");
         checked += 1;
     }

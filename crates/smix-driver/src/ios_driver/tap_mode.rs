@@ -40,11 +40,19 @@ impl IosDriver {
             // only a runner that says it sent no touch is asked again: it
             // found nothing (404), or could not look (503). After any other
             // failure the touch may have gone in, or nothing would change
-            let untouched = crate::absent_route::route(&e).is_none()
-                && matches!(&e, RunnerTransportError::NonSuccessStatus { status, body, .. }
-                    if *status == 404 || (*status == 503 && body.contains("\"look_failed\"")));
+            let unread = matches!(&e, RunnerTransportError::NonSuccessStatus { status: 503, body, .. }
+                if body.contains("\"look_failed\""));
+            let untouched = unread
+                || (crate::absent_route::route(&e).is_none()
+                    && matches!(
+                        &e,
+                        RunnerTransportError::NonSuccessStatus { status: 404, .. }
+                    ));
             if !untouched || budget.spent_by(look) {
-                let failure = self.failed(e).await;
+                let mut failure = self.failed(e).await;
+                if unread {
+                    failure.unread_looks = Some(1);
+                }
                 return Err(match failure.code {
                     FailureCode::ElementNotFound => failure.sent_no_touch(WhyUntouched::NotThere),
                     _ => failure,

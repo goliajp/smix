@@ -117,12 +117,16 @@ fn runner_failed(id: &str, answer: &TapByIdAnswer) -> Option<ExpectationFailure>
             "the runner's log says what it met; `smix runner cycle` starts it anew",
         ),
     };
-    Some(ExpectationFailure::new(FailureInit {
+    let mut failure = ExpectationFailure::new(FailureInit {
         code: Some(FailureCode::DriverError),
         message: format!("tap_by_id: id=\"{id}\": {what}"),
         hint: Some(hint.into()),
         ..FailureInit::caused_by(smix_error::Cause::Unknown)
-    }))
+    });
+    if matches!(failed, TapByIdFailed::Look | TapByIdFailed::Place) {
+        failure.unread_looks = Some(1);
+    }
+    Some(failure)
 }
 
 /// The failure an `ok:false` answer is when it says what was seen, that

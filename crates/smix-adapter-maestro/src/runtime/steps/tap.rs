@@ -46,7 +46,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                     return Ok(RunStepReport::Ok);
                 }
                 Err(e) if e.code != FailureCode::ElementNotFound => e,
-                Err(_) => ExpectationFailure::new(FailureInit {
+                Err(absent) => ExpectationFailure::new(FailureInit {
                     code: Some(FailureCode::ElementNotFound),
                     message: format!(
                         "tapOn anchored: anchor not found ({})",
@@ -60,7 +60,11 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                     ),
                     ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
                 })
-                .sent_no_touch(WhyUntouched::NotThere),
+                .sent_no_touch(
+                    absent
+                        .untouched
+                        .unwrap_or_else(|| WhyUntouched::NotThere.into()),
+                ),
             };
             // absent, it is the anchor that was looked for
             let named = if done.code == FailureCode::ElementNotFound {

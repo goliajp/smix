@@ -9,6 +9,7 @@ use smix_driver::binding::BindingDriver;
 use smix_driver::{Driver, IosDriver};
 use smix_error::FailureCode;
 use smix_runner_client::HttpRunnerClient;
+use smix_selector_resolver::failure::WhyUntouched;
 
 use crate::plain_runner::{Answer, runner};
 
@@ -179,19 +180,36 @@ async fn an_android_tap_whose_limit_ran_out_says_it_saw_the_element_and_pressed_
          after 28075 ms"
     );
     let missed = r#"{"ok":false,"id":"arrive-press","path":"none","saw_node":false,"saw_action_click":false,"lookedMs":50}"#;
-    let screen = r#"{"rawType":"application","enabled":true,"selected":false,"hasFocus":false,"visible":true,"bounds":{"x":0,"y":0,"w":400,"h":800},"children":[]}"#;
-    let (port, _) = runner(
-        &[
-            ("/tap-by-id", Answer::new("200 OK", missed)),
-            ("/tree", Answer::new("200 OK", screen)),
-        ],
-        Answer::new("404 Not Found", ""),
-    );
-    let failure = smix_driver::AndroidDriver::new(HttpRunnerClient::new(port))
-        .tap_by_id("arrive-press", Duration::ZERO)
-        .await
-        .expect_err("not there");
-    assert_eq!(failure.code, FailureCode::ElementNotFound);
+    // the runner's look is over before the tree is read: by then it may be there
+    for (at, why) in [
+        (None, WhyUntouched::NotThere),
+        (Some(100), WhyUntouched::NotThere),
+        (Some(900), WhyUntouched::OffScreen),
+    ] {
+        let node = |raw: &str, y: i32, h: i32, children: Vec<serde_json::Value>| {
+            serde_json::json!({
+                "rawType": raw, "identifier": "arrive-press", "enabled": true, "selected": false,
+                "hasFocus": false, "visible": true,
+                "bounds": {"x": 0, "y": y, "w": 400, "h": h}, "children": children
+            })
+        };
+        let button = at.map(|y| node("button", y, 40, vec![]));
+        let mut screen = node("application", 0, 800, button.into_iter().collect());
+        screen["identifier"] = serde_json::Value::Null;
+        let (port, _) = runner(
+            &[
+                ("/tap-by-id", Answer::new("200 OK", missed)),
+                ("/tree", Answer::new("200 OK", screen.to_string())),
+            ],
+            Answer::new("404 Not Found", ""),
+        );
+        let failure = smix_driver::AndroidDriver::new(HttpRunnerClient::new(port))
+            .tap_by_id("arrive-press", Duration::ZERO)
+            .await
+            .expect_err("not pressed");
+        assert_eq!(failure.code, FailureCode::ElementNotFound, "{at:?}");
+        assert_eq!(failure.untouched.map(|u| u.why), Some(why), "{at:?}");
+    }
 }
 
 const STILL_MOVING: &str = r#"{"ok":false,"lookedMs":5012,"scroll":{"rounds":8,"swipes":8,"ms":4344},"settleMs":2000,"seen":"not-hittable","stillMoving":true}"#;
