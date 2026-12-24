@@ -30,6 +30,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
   answers a touch that failed `409 touch_failed` and a look that failed
   `503 look_failed`, and the host sends no second touch after an answer that
   leaves open whether the first went in.
+- **A double tap and a long press wait for their element to stop moving**, as
+  a tap does. The place was read once and no one looked whether the element
+  still stood there, so one sliding in could be touched beside; 26 did so too.
 - **`doubleTapOn` and `longPressOn` walk a `fallback:` chain layer by layer**,
   as `tapOn` does, a `point` or `ocrText` layer included.
 - **`captureDuring:` refuses `ocrText` and `anchored`**, on their own or as a
