@@ -12,8 +12,8 @@
 //!
 //! A plist that is gone already says nothing of what cfprefsd holds. Asking
 //! by its path is what makes cfprefsd let go of that too, so a delete is
-//! asked for whether the plist is there or not. A *read* by path has the
-//! same effect: it cannot be used to check that a delete worked.
+//! asked for whether the plist is there or not. A read by path has the same
+//! effect.
 
 use crate::{DeviceControlError, SimctlClient, bplist::Value, defaults_key_is_absent, simctl_run};
 use std::path::Path;
@@ -97,18 +97,20 @@ impl SimctlClient {
         }
     }
 
-    /// Whether the app's preferences plist holds anything on disk. Read as a
-    /// file, so what cfprefsd holds of the app stays as it is.
+    /// Whether the simulator still answers with preferences of the app,
+    /// asked by path once [`Self::clear_app_sandbox`] is done.
     ///
-    /// Asked before [`Self::clear_app_sandbox`], `true` is the ground for
-    /// saying that the clear took the preferences: `defaults` then had them
-    /// to delete, and finding none would have failed the clear. After
-    /// `false` nothing shows whether cfprefsd still held any.
+    /// This question is part of the clear and not only a check of it:
+    /// cfprefsd is what gives an app its values, and it lets go of a plist
+    /// that is gone when asked for it by path (no old value at the next
+    /// start in 19 of 19 rounds on iOS 27.0 and 3 of 3 on 26.5). So `false`
+    /// is true of the app when this returns, and says nothing of what
+    /// cfprefsd held before.
     ///
     /// # Errors
     ///
-    /// The container was not found, or the plist not read.
-    pub async fn app_prefs_on_disk(
+    /// `defaults` gave no answer, or the plist is on disk with values in it.
+    pub async fn app_prefs_remain(
         &self,
         udid: &str,
         bundle_id: &str,
@@ -116,13 +118,8 @@ impl SimctlClient {
         let Some(container) = self.data_container(udid, bundle_id).await? else {
             return Ok(false);
         };
-        let plist = format!("{}.plist", prefs_domain(&container, bundle_id));
-        crate::notifications::plist(Path::new(&plist))
-            .map(|kept| kept.is_some_and(|kept| holds(&kept, None)))
-            .map_err(|detail| DeviceControlError::Malformed {
-                subcommand: "app_prefs_on_disk".into(),
-                detail,
-            })
+        let said = self.ask_app_prefs(udid, &container, bundle_id, "read", None);
+        Ok(said.await?.is_some())
     }
 
     /// The app's Data container on this Mac, `None` when it is not
@@ -173,7 +170,7 @@ impl SimctlClient {
     }
 
     /// The languages `bundle` set for itself (its own `AppleLanguages`),
-    /// empty when it follows the device or is not installed.
+    /// empty when it follows the device.
     ///
     /// # Errors
     ///
@@ -183,12 +180,23 @@ impl SimctlClient {
         udid: &str,
         bundle: &str,
     ) -> Result<Vec<String>, DeviceControlError> {
-        let Some(container) = self.data_container(udid, bundle).await? else {
-            return Ok(Vec::new());
+        const KEY: &str = "AppleLanguages";
+        let said = match self.data_container(udid, bundle).await? {
+            Some(container) => {
+                self.ask_app_prefs(udid, &container, bundle, "read", Some(KEY))
+                    .await?
+            }
+            // an app with no container keeps its domain under its name
+            None => match self.spawn_defaults(udid, &["read", bundle, KEY]).await {
+                Ok(out) => Some(out),
+                Err(DeviceControlError::NonZeroExit { stderr, .. })
+                    if defaults_key_is_absent(&stderr) =>
+                {
+                    None
+                }
+                Err(e) => return Err(e),
+            },
         };
-        let said = self
-            .ask_app_prefs(udid, &container, bundle, "read", Some("AppleLanguages"))
-            .await?;
         Ok(said.map_or_else(Vec::new, |out| crate::settings::listed(&out)))
     }
 }

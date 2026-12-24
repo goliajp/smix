@@ -40,22 +40,26 @@ pub async fn uninstall(device: &str, app: &str) -> Result<(), crate::CliError> {
     Ok(())
 }
 
-const NO_PREFS_ON_DISK: &str = "the app had no preferences on disk before the clear, so whether \
-     the simulator still held any in memory was not read; smix asked it to delete them";
-
 /// The result of emptying an app's data: `left` is what remains of a
-/// simulator app's sandbox, `None` where nothing reads it, and `prefs` why
-/// nothing shows that its preferences went too.
+/// simulator app's sandbox, `None` where nothing reads it, and `prefs`
+/// whether the simulator still answers with preferences of the app.
 fn cleared(
     acted_on: Option<Device>,
     left: Option<Result<Vec<String>, String>>,
-    prefs: Result<(), String>,
+    prefs: Result<bool, String>,
 ) -> Outcome {
     let verified = match left {
         None => return changes::SIM_CLEAR_DATA.unread(acted_on),
         Some(Ok(left)) if left.is_empty() => match prefs {
-            Ok(()) => Verified::read_as_asked(&left),
-            Err(why) => Verified::unread(why),
+            Ok(false) => Verified::read_as_asked(&left),
+            Ok(true) => Verified::differs(
+                Cause::Device,
+                ReadValue::of(serde_json::json!({"preferences": true})),
+                "the simulator still answers with preferences of the app".to_string(),
+            ),
+            Err(e) => Verified::unread(format!(
+                "whether the simulator still holds preferences of the app was not read: {e}"
+            )),
         },
         Some(Ok(left)) => Verified::differs(
             Cause::Device,
@@ -73,8 +77,7 @@ pub async fn clear(args: ClearDataArgs) -> Result<(), crate::CliError> {
     let control = crate::device_control_for(kind, &udid);
     let app = args.app.as_str();
     let id = udid.as_str();
-    let had_prefs = crate::with_device_lease(control.as_ref(), id, |leased| async move {
-        let mut had_prefs = None;
+    crate::with_device_lease(control.as_ref(), id, |leased| async move {
         // a running app holds its defaults in memory and writes them back
         // into the emptied container; `pm clear` stops the app itself
         if kind == DeviceKind::Simulator {
@@ -82,27 +85,26 @@ pub async fn clear(args: ClearDataArgs) -> Result<(), crate::CliError> {
             if simctl.app_is_running(id, app).await? {
                 simctl.terminate(id, app).await?;
             }
-            had_prefs = Some(simctl.app_prefs_on_disk(id, app).await);
         }
         leased.clear_app_sandbox(app).await?;
-        Ok((had_prefs, leased))
+        Ok(((), leased))
     })
     .await?;
     println!("cleared: {app} on {udid}");
     let acted_on = sim_read_back::device(&args.device, &udid);
-    let left = match kind {
-        DeviceKind::Simulator => Some(
-            smix_simctl::SimctlClient::new()
-                .app_sandbox_remains(&udid, app)
-                .await
-                .map_err(|e| e.to_string()),
-        ),
-        DeviceKind::Emulator | DeviceKind::PhysicalAndroid | DeviceKind::PhysicalIos => None,
-    };
-    let prefs = match had_prefs {
-        Some(Ok(true)) | None => Ok(()),
-        Some(Ok(false)) => Err(NO_PREFS_ON_DISK.to_string()),
-        Some(Err(e)) => Err(format!("the app's preferences were not read: {e}")),
+    let (left, prefs) = match kind {
+        DeviceKind::Simulator => {
+            let simctl = smix_simctl::SimctlClient::new();
+            let left = simctl.app_sandbox_remains(&udid, app).await;
+            let prefs = simctl.app_prefs_remain(&udid, app).await;
+            (
+                Some(left.map_err(|e| e.to_string())),
+                prefs.map_err(|e| e.to_string()),
+            )
+        }
+        DeviceKind::Emulator | DeviceKind::PhysicalAndroid | DeviceKind::PhysicalIos => {
+            (None, Ok(false))
+        }
     };
     cleared(acted_on, left, prefs).print();
     Ok(())
@@ -132,12 +134,13 @@ mod tests {
                 let at = format!("{device:?} {left:?}");
                 let device = device.clone();
                 held("sim clear-data", yes, &at, || {
-                    cleared(device.clone(), left.clone(), Ok(()))
+                    cleared(device.clone(), left.clone(), Ok(false))
                 });
-                let unshown = || Err(NO_PREFS_ON_DISK.to_string());
-                held("sim clear-data", false, &at, || {
-                    cleared(device, left, unshown())
-                });
+                for prefs in [Ok(true), Err("no answer".to_string())] {
+                    held("sim clear-data", false, &at, || {
+                        cleared(device.clone(), left.clone(), prefs.clone())
+                    });
+                }
                 built += 1;
                 as_asked += usize::from(yes);
             }
@@ -151,8 +154,14 @@ mod tests {
         let result = cleared(
             None,
             Some(Ok(vec!["Library/Preferences/a.plist".into()])),
-            Ok(()),
+            Ok(false),
         );
+        crate::outcome::held::result_fails_on_what_it_read(result, "sim clear-data");
+    }
+
+    #[test]
+    fn preferences_the_simulator_still_answers_with_fail_the_clear() {
+        let result = cleared(None, Some(Ok(Vec::new())), Ok(true));
         crate::outcome::held::result_fails_on_what_it_read(result, "sim clear-data");
     }
 }

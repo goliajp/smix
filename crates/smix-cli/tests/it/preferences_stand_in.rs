@@ -28,6 +28,7 @@
 
 use super::a_device_change_is_read_back::{APP, Host};
 use super::a_simulator_change_is_read_back::{SIMULATOR, simulator};
+use super::every_command_answers_in_json::executable;
 use std::process::Output;
 
 /// `defaults` of the simulator, `$1` the verb, `$2` the domain, `$3` a key.
@@ -39,6 +40,8 @@ refuse() {
   exit 1
 }
 drop() { grep -v "^<key>$2</key>" "$1" >"$1.new"; mv "$1.new" "$1"; }
+if [ -e '@SAYS@' ]; then . '@SAYS@'; fi
+if [ "$1" = read ] && [ -e '@READ_SAYS@' ]; then . '@READ_SAYS@'; fi
 case "${2%.plist}" in
   @FINDS@) ;;
   @APP@) refuse "$1-domain" "$2" "$3" ;;
@@ -55,6 +58,24 @@ case "$1 $3" in
   "delete ") rm -f '@HELD@' '@PLIST@' ;;
   "delete "*) for at in '@HELD@' '@PLIST@'; do if [ -e "$at" ]; then drop "$at" "$3"; fi; done ;;
 esac
+"#;
+
+/// `plutil -convert binary1 -o - <plist>` of such a file, for a host that has
+/// no `plutil`. Fewer than 15 preferences, each name and value under 128 bytes.
+const PLUTIL: &str = r#"#!/usr/bin/env perl
+use strict;
+open(my $in, '<', $ARGV[-1]) or die "$ARGV[-1]: $!\n";
+my (@keys, @values);
+while (<$in>) {
+    if (m{^<key>(.*?)</key><string>(.*?)</string>$}) { push @keys, $1; push @values, $2; }
+}
+my $n = @keys;
+my @objects = (pack('C*', 0xd0 | $n, 1 .. 2 * $n));
+push @objects, pack('CCC', 0x5f, 0x10, length) . $_ for @keys, @values;
+my ($out, @offsets) = ('bplist00');
+for (@objects) { push @offsets, length $out; $out .= $_; }
+binmode STDOUT;
+print $out, pack('n*', @offsets), pack('x6CCQ>Q>Q>', 2, 1, scalar @objects, 0, length $out);
 "#;
 
 /// Whose `defaults` answers.
@@ -146,8 +167,12 @@ impl Simulator {
             .replace("@APP@", APP)
             .replace("@PLIST@", &sim.plist())
             .replace("@HELD@", &sim.held())
+            .replace("@SAYS@", &host.at("says"))
+            .replace("@READ_SAYS@", &host.at("read-says"))
             .replace("@WORDS@", &words);
         std::fs::write(host.at("defaults.sh"), script).expect("the temp dir is writable");
+        host.xcrun("");
+        executable(&host.dir.path().join("bin/plutil"), PLUTIL);
         host.xcrun(&format!(
             "simctl\\ spawn*defaults\\ read*|simctl\\ spawn*defaults\\ delete*)\n\
              shift 4; exec sh '{script}' \"$@\";;\n\
@@ -175,6 +200,17 @@ impl Simulator {
 
     fn held(&self) -> String {
         self.host.at("cfprefsd-holds")
+    }
+
+    /// `defaults` finds no domain, whatever it is asked by.
+    pub(super) fn finds_nothing(&self) {
+        let line = r#"refuse "$1-domain" "$2" "$3""#;
+        std::fs::write(self.host.at("says"), line).expect("the temp dir is writable");
+    }
+
+    /// Every `defaults read` ends as this shell line does.
+    pub(super) fn a_read_says(&self, line: &str) {
+        std::fs::write(self.host.at("read-says"), line).expect("the temp dir is writable");
     }
 
     /// `defaults` in the simulator, asked directly.

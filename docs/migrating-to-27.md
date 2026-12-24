@@ -1773,6 +1773,14 @@ or fails. A flow that counted on the stop, or on `!=` failing for a name nobody 
 has to look for that line. The guide says how each operator reads such a
 name, under `assertTrue`.
 
+### Clearing an iOS app's data takes its preferences too
+
+`smix sim clear-data`, `clearState`, `clearAppData` and `clearUserDefaults`
+left an app's old preferences in the simulator, and its next start read them
+again. Now they go. A flow that relied on one staying behind, for example a
+finished onboarding or a stored login after `clearState`, starts without it:
+set that state in the flow.
+
 ### An absence is judged only on a screen that holds the app
 
 On Android an absence check (`assertNotVisible`, `extendedWaitUntil: {
@@ -2483,6 +2491,11 @@ when the lock button could not be pressed; `source` is the
 recorder could not be written into the device's ledger, where 26 returned a
 `NonZeroExit`. Both print the words the `NonZeroExit` printed; code that
 matched `NonZeroExit` for these two failures matches the new variants.
+
+`SimctlClient::delete_app_defaults` is gone: it deleted the preferences under
+the bundle's name, where a simulator keeps none of an installed app's.
+`clear_app_sandbox` deletes them, and `app_prefs_remain` asks afterwards
+whether the simulator still has any.
 
 ## Rust errors that describe a screen
 

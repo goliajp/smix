@@ -157,7 +157,9 @@ fn a_simulator_s_cleared_data_is_read_back_from_the_app_s_container() {
         host.xcrun(&format!(
             "simctl\\ get_app_container*) \
              if [ -e '{seen}' ]; then {again}:; fi; touch '{seen}'; echo '{container}'; exit 0;;\n\
-             simctl\\ spawn*defaults\\ delete*) exit 0;;\n{}",
+             simctl\\ spawn*defaults\\ delete*) exit 0;;\n\
+             simctl\\ spawn*defaults\\ read*) \
+             echo \"Error: Domain 'a' not found.\" >&2; exit 1;;\n{}",
             simulator(&host),
             seen = host.at("container-asked"),
         ));

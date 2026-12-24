@@ -18,16 +18,8 @@ const OLD: &str = "written-1798073754178";
 const OTHER: &str = "fixture-other";
 const HAD: &[(&str, &str)] = &[(KEY, OLD), (OTHER, "kept")];
 
-/// What a clear says of an app with no preferences on disk before it.
-const UNSHOWN: Result<(), &str> = Err("had no preferences on disk before the clear");
-
 /// Run `sim <verb>` on the app and hold its result against its next start.
-fn starts_from_nothing_after(
-    verb: &str,
-    runtime: Runtime,
-    sim: &Simulator,
-    says: Result<(), &str>,
-) {
+fn starts_from_nothing_after(verb: &str, runtime: Runtime, sim: &Simulator) {
     let args = ["sim", verb, "--device", SIMULATOR, "--app", APP];
     let said = done(&sim.host, &args);
     assert_eq!(
@@ -38,7 +30,7 @@ fn starts_from_nothing_after(
         said["verified"],
         sim.host.asked_xcrun()
     );
-    read_back(&said, says);
+    read_back(&said, Ok(()));
 }
 
 /// An app that wrote preferences, whose next start reads them.
@@ -51,7 +43,7 @@ fn an_app_with_preferences(runtime: Runtime) -> Simulator {
 #[test]
 fn an_ios_27_app_whose_data_was_cleared_starts_without_its_old_preferences() {
     let sim = an_app_with_preferences(Runtime::Ios27);
-    starts_from_nothing_after("clear-data", Runtime::Ios27, &sim, Ok(()));
+    starts_from_nothing_after("clear-data", Runtime::Ios27, &sim);
 }
 
 /// The state an earlier clear left: no plist, and cfprefsd still holds what
@@ -61,33 +53,74 @@ fn an_ios_27_app_whose_plist_was_gone_already_starts_without_its_old_preferences
     let sim = an_app_with_preferences(Runtime::Ios27);
     std::fs::remove_file(sim.plist()).expect("it is there");
     assert_eq!(sim.next_start_reads(KEY).as_deref(), Some(OLD));
-    starts_from_nothing_after("clear-data", Runtime::Ios27, &sim, UNSHOWN);
+    starts_from_nothing_after("clear-data", Runtime::Ios27, &sim);
 }
 
 #[test]
 fn an_ios_27_app_that_was_uninstalled_starts_without_its_old_preferences() {
     let sim = an_app_with_preferences(Runtime::Ios27);
-    starts_from_nothing_after("uninstall", Runtime::Ios27, &sim, Ok(()));
+    starts_from_nothing_after("uninstall", Runtime::Ios27, &sim);
 }
 
 #[test]
 fn an_app_on_an_older_runtime_starts_without_its_old_preferences() {
     for verb in ["clear-data", "uninstall"] {
         let sim = an_app_with_preferences(Runtime::Older);
-        starts_from_nothing_after(verb, Runtime::Older, &sim, Ok(()));
+        starts_from_nothing_after(verb, Runtime::Older, &sim);
     }
 }
 
 /// An app that never wrote a preference is in the state asked for, and
-/// `defaults` finding no domain is no failure of the command. A clear says
-/// that nothing showed what cfprefsd held.
+/// `defaults` finding no domain is no failure of the command.
 #[test]
 fn an_app_that_never_had_preferences_is_cleared_and_uninstalled() {
     for runtime in [Runtime::Ios27, Runtime::Older] {
-        for (verb, says) in [("clear-data", UNSHOWN), ("uninstall", Ok(()))] {
-            starts_from_nothing_after(verb, runtime, &Simulator::new(runtime, &[]), says);
+        for verb in ["clear-data", "uninstall"] {
+            starts_from_nothing_after(verb, runtime, &Simulator::new(runtime, &[]));
         }
     }
+}
+
+#[test]
+fn an_app_cleared_twice_in_a_row_is_cleared_both_times() {
+    for runtime in [Runtime::Ios27, Runtime::Older] {
+        let sim = an_app_with_preferences(runtime);
+        starts_from_nothing_after("clear-data", runtime, &sim);
+        starts_from_nothing_after("clear-data", runtime, &sim);
+    }
+}
+
+/// Preferences the simulator still answers with fail the clear, and no
+/// answer is told as none.
+#[test]
+fn a_clear_goes_by_what_the_simulator_answers_afterwards() {
+    let args = ["sim", "clear-data", "--device", SIMULATOR, "--app", APP];
+    let sim = an_app_with_preferences(Runtime::Ios27);
+    sim.a_read_says("echo '{ a = b; }'; exit 0");
+    let out = sim.host.run(&args);
+    assert_eq!(out.status.code(), Some(1), "{}", text(&out));
+    assert!(text(&out).contains("still answers"), "{}", text(&out));
+
+    let sim = an_app_with_preferences(Runtime::Ios27);
+    sim.a_read_says("echo 'Process spawn via launchd failed.' >&2; exit 1");
+    let said = done(&sim.host, &args);
+    read_back(
+        &said,
+        Err("still holds preferences of the app was not read"),
+    );
+}
+
+/// `defaults` that finds nothing where the plist holds values did not
+/// delete them.
+#[test]
+fn preferences_that_defaults_did_not_find_fail_the_clear() {
+    let sim = an_app_with_preferences(Runtime::Ios27);
+    sim.finds_nothing();
+    let out = sim
+        .host
+        .run(&["sim", "clear-data", "--device", SIMULATOR, "--app", APP]);
+    assert_eq!(out.status.code(), Some(1), "{}", text(&out));
+    assert!(text(&out).contains("holds it"), "{}", text(&out));
 }
 
 /// Run a flow whose one step deletes the app's `KEY`: the step passes, and
@@ -186,6 +219,19 @@ fn an_older_app_s_own_language_is_read_and_none_is_none() {
         assert!(own_language(runtime, HAD).is_null());
         assert!(own_language(runtime, &[]).is_null());
     }
+}
+
+/// A language that could not be read is not told as none.
+#[test]
+fn an_app_s_language_that_was_not_read_fails_the_command() {
+    let sim = an_app_with_preferences(Runtime::Ios27);
+    sim.a_read_says("echo 'Process spawn via launchd failed.' >&2; exit 1");
+    let args = [
+        "sim", "settings", "--device", SIMULATOR, "--app", APP, "--json",
+    ];
+    let out = sim.host.run(&args);
+    assert_ne!(out.status.code(), Some(0), "{}", text(&out));
+    assert!(text(&out).contains("via launchd failed"), "{}", text(&out));
 }
 
 /// `defaults` refused with `words` and printed nothing.

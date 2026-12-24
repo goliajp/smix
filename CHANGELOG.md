@@ -45,6 +45,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
   step with `DRIVER_ERROR` and names the variable, and a step whose
   expression met such a name says so once: on stderr, and in the `warnings`
   of `--json`.
+- **`SimctlClient::delete_app_defaults` is gone.** It deleted the
+  preferences under the bundle's name, where a simulator keeps none of an
+  installed app's. `clear_app_sandbox` deletes them.
 - **`Availability::RefusedByName` has a third field, `rule`.** It is a
   `RefusalRule` (`owner-device-state`, `no-device-tool`, `not-wired-yet`
   and ten more), the kind of refusal the sentence is. A `match` that names
@@ -2468,10 +2471,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
   their path in the app's container, also when the file is gone already, so a
   simulator an older smix cleared is put right by the next clear. When the
   file still holds what `defaults` did not find, the command fails and says
-  so. `sim clear-data` says `verified: true` only when the app had
-  preferences on disk for the simulator to delete; without them it is
-  `false`, exit 0, and `why` says that nothing showed whether the simulator
-  still held any.
+  so. `sim clear-data` then asks the simulator for the app's preferences:
+  `verified: true` says that it answered with none, an answer with some fails
+  the command, and no answer is `false` with the reason. A flow that relied on
+  an old preference staying behind now starts without it.
 - **`smix sim settings --app` names the language an iOS app set for
   itself.** It asked by the bundle's name too, and said `ownLanguage: null`
   of an app that had one. A language that could not be read now fails the command
