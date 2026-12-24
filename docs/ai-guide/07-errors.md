@@ -87,7 +87,10 @@ also in `typed`). A flow treats the kinds differently:
 
 - **`optional: true`** tolerates only the first kind. A block that failed
   because the runner went away still fails the step, and so does one
-  whose change read back as another value.
+  whose change read back as another value. On a `tapOn`, `doubleTapOn` or
+  `longPressOn` it is narrower: only a touch that was never sent is
+  skipped, so `TAP_MISSED` fails it, and `AMBIGUOUS` and
+  `COORDINATE_SPACE_MISMATCH` do too.
 - **`when: { visible: … }` / `notVisible:`** — a look that failed on the
   second kind fails the step under its own code. It used to read as
   "not visible", so a runner answering garbage quietly skipped the block
@@ -359,7 +362,8 @@ answered, because the screen it read did not hold the app. It comes from
 `assertNotVisible`, `extendedWaitUntil: { notVisible }`, `neverVisible`,
 `stays` (`visible`, `notVisible` and `shown`), a `when:` or `while:`
 condition with `visible` or `notVisible`, an `until: { notVisible }` after
-an action, `smix wait-for --absent`, `smix find`, the MCP absence tools
+an action, a tap, double tap or long press whose last look did not find
+its element, `smix wait-for --absent`, `smix find`, the MCP absence tools
 and `smix_find`, `toHaveCount(0)` in the SDKs, and the Rust SDK's
 `App::find`, `find_one`, `find_all`, `find_norm_coord` and
 `assert_enabled`.

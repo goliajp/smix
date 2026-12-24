@@ -18,6 +18,7 @@ mod tree;
 use tree::{centre, tree_centre};
 pub use tree::{locate_pinch_for, locate_tree_centre_for};
 
+use crate::absence::Look;
 use crate::poll::Budget;
 use crate::{Driver, OCR_RECOGNITION_LEVEL, anchored, element_not_found, ocr_locales};
 
@@ -232,6 +233,17 @@ async fn one<P: Places + ?Sized>(
         Selector::Fallback { .. } => return Err(a_chain(target)),
         Selector::AnchorRelative { anchor, dx, dy } => match centre(p, anchor, tree).await? {
             Ok(at) => Pass::At(anchored::point(at, *dx, *dy, target)?),
+            // an anchor not found on a screen without the app is not known
+            // to be absent
+            Err(_)
+                if last
+                    && tree
+                        .as_ref()
+                        .is_some_and(|t| matches!(Look::missing_from(t), Look::Unread(_))) =>
+            {
+                let read = tree.as_ref().expect("just looked at");
+                Pass::Missed(Box::new(crate::absence::missed(read, anchor)))
+            }
             Err(_) => missed(last, || {
                 ExpectationFailure::new(FailureInit {
                     code: Some(FailureCode::ElementNotFound),

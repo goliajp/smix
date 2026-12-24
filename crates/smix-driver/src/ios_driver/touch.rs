@@ -4,6 +4,7 @@ use crate::container_inputs::ContainerInputs;
 use crate::shared_name::Count;
 use crate::*;
 use smix_runner_wire::typed::Tapped;
+use smix_selector_resolver::failure::WhyUntouched;
 
 /// What the reading an aim comes from says of the node aimed at.
 pub(crate) struct NamedAs {
@@ -153,6 +154,10 @@ impl IosDriver {
                                 ..FailureInit::caused_by(FailureCode::NotVisible.usual_cause())
                             }
                             .with_screen(screen_facts(&tree, 10)),
+                        )
+                        .sent_no_touch(
+                            out_of_reach::of_node(&tree, n)
+                                .unwrap_or_else(|| WhyUntouched::Covered.into()),
                         ));
                     }
                     // Where a touch reaches it, which is not its centre when
@@ -318,11 +323,12 @@ fn unplaced(selector: &Selector, e: &HostResolveError) -> ExpectationFailure {
             FailureCode::ElementNotFound.usual_cause(),
         ),
     };
-    ExpectationFailure::new(FailureInit {
+    let failure = ExpectationFailure::new(FailureInit {
         code: Some(code),
         message,
         selector: Some(selector.clone()),
         hint: Some(hint),
         ..FailureInit::caused_by(cause)
-    })
+    });
+    out_of_reach::unplaced(failure, e)
 }

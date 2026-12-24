@@ -1,0 +1,130 @@
+//! What an `optional` tap, double tap or long press does with a touch that
+//! was never sent: it is skipped, saying what kept the touch off. Anything
+//! else fails the step: a screen that was not read, a device or runner that
+//! failed, and a touch that went in.
+
+use serde_json::{Value, json};
+use smix_driver::poll::Budget;
+use smix_sdk::{
+    ExpectationFailure, FailureCode, Selector, Untouched, WhyUntouched, describe_selector,
+};
+
+use super::{Adapter, RunError, RunStepReport};
+use crate::AppLike;
+
+/// How long a step that read a screen without the app looks again, whatever
+/// its own bound: as long as a condition does.
+const READ_AGAIN_FOR: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// One element a skipped step did not touch, and why.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UntouchedTarget {
+    /// The selector, in a failure's words.
+    pub selector: String,
+    /// What kept the touch from being sent.
+    pub why: WhyUntouched,
+    /// What covers the element, when that is why and it is known.
+    pub by: Option<String>,
+}
+
+impl UntouchedTarget {
+    /// What kept the touch off, in words.
+    fn said(&self) -> String {
+        match (self.why, &self.by) {
+            (WhyUntouched::NotThere, _) => "element not found".into(),
+            (WhyUntouched::OffScreen, _) => "element off the screen".into(),
+            (WhyUntouched::Covered, Some(by)) => format!("element covered by {by}"),
+            (WhyUntouched::Covered, None) => "element covered".into(),
+            (WhyUntouched::StillMoving, _) => "element still moving when the time ran out".into(),
+            (WhyUntouched::OutOfReach, _) => "no touch reaches the element".into(),
+        }
+    }
+
+    /// The wire spelling. `by` is there only when something is named.
+    pub(crate) fn to_json(&self) -> Value {
+        let mut said = json!({ "selector": self.selector, "why": self.why.as_str() });
+        if let Some(by) = &self.by {
+            said["by"] = json!(by);
+        }
+        said
+    }
+}
+
+/// Why `failure` sent no touch, or `None` when it does not say so. The two
+/// codes are verdicts on a target before any touch, whoever gives them.
+fn why(failure: &ExpectationFailure) -> Option<Untouched> {
+    failure.untouched.clone().or(match failure.code {
+        FailureCode::ElementNotFound => Some(WhyUntouched::NotThere.into()),
+        FailureCode::NotVisible => Some(WhyUntouched::OutOfReach.into()),
+        _ => None,
+    })
+}
+
+/// Whether `done` ended on a screen that did not hold the app.
+fn read_no_app(done: &Result<RunStepReport, RunError>) -> bool {
+    matches!(done, Err(RunError::Sdk(e))
+        if e.code == FailureCode::ScreenNotRead && e.unread_looks.is_some())
+}
+
+impl<A: AppLike + ?Sized> Adapter<'_, A> {
+    /// What a touch on `selector` makes of its step, `verb` being how the
+    /// step names itself.
+    pub(crate) async fn touched_or_skipped(
+        &self,
+        verb: &str,
+        selector: &Selector,
+        optional: bool,
+        done: Result<(), RunError>,
+    ) -> Result<RunStepReport, RunError> {
+        let failure = match done {
+            Ok(()) => return Ok(RunStepReport::Ok),
+            Err(RunError::Sdk(failure)) => failure,
+            Err(other) => return Err(other),
+        };
+        let Some(mut found) = why(&failure).filter(|_| optional) else {
+            return Err(RunError::Sdk(failure));
+        };
+        // a runner that taps by id says only that no touch reaches it
+        if found.why == WhyUntouched::OutOfReach
+            && let Ok(tree) = self.app.tree().await
+            && let Some(known) = smix_driver::what_keeps_a_touch_off(&tree, selector)
+        {
+            found = known;
+        }
+        let target = UntouchedTarget {
+            selector: describe_selector(selector),
+            why: found.why,
+            by: found.by,
+        };
+        Ok(RunStepReport::Skipped {
+            reason: format!(
+                "optional {verb}: {} ({}); skipped",
+                target.said(),
+                target.selector
+            ),
+            typed: None,
+            untouched: vec![target],
+        })
+    }
+
+    /// Run a tap step, again for up to [`READ_AGAIN_FOR`] while the screen
+    /// it read did not hold the app: such a look says nothing of the
+    /// element, and nothing was touched.
+    pub(crate) async fn run_tap_step(
+        &mut self,
+        step: &crate::Step,
+        warnings: &mut Vec<String>,
+    ) -> Result<RunStepReport, RunError> {
+        let budget = Budget::new(READ_AGAIN_FOR);
+        let walked = self.chains_walked.len();
+        loop {
+            let look = budget.look();
+            let done = self.run_tap_step_once(step, warnings).await;
+            if !read_no_app(&done) || budget.spent_by(look) {
+                return done;
+            }
+            self.chains_walked.truncate(walked);
+            tokio::time::sleep(budget.pause()).await;
+        }
+    }
+}

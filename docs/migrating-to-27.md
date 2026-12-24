@@ -257,21 +257,46 @@ and polling cadence. Use `timeoutMs` to change the bound for a chain
 tap in MCP, `--timeout-ms` for a single-selector CLI tap, or `timeout:`
 in a flow.
 
-### An optional tap waits the whole bound
+### An optional tap skips whatever it could not touch
 
-26 skipped an `optional: true` tap with `dispatch: xcui` at once when the
-element was not there or was covered. 27 looks for it for 5 s first, so a flow with many optional back or menu buttons gets slower.
-Give those steps `timeout: 0` to look once, or a short time in
-milliseconds:
+`optional: true` on a `tapOn` now skips the step whenever the screen was
+read and no touch was sent. 26 did that only for an element that was not
+there. `doubleTapOn` and `longPressOn` take the key too, with the same
+rule. In every form, a `fallback:` chain and `dispatch:` included:
+
+| what kept the touch off | 26 | 27 |
+|---|---|---|
+| the element is not there | skipped | skipped |
+| it is off the screen | iOS: skipped. Android: failed `DRIVER_ERROR` | skipped |
+| something covers it | failed `NOT_VISIBLE`; skipped with `dispatch: xcui` on iOS | skipped |
+| it was still moving when the time ran out | failed `TIMEOUT` | skipped |
+| Android: the screen that was read did not hold the app | skipped as not there | fails `SCREEN_NOT_READ`, after 3 s of looking at least |
+| the runner or the device failed | failed | fails |
+| the touch went in and missed its element | failed `TAP_MISSED` | fails |
+
+A flow that relied on a covered or moving element failing an `optional`
+tap has to say so: leave `optional:` out, or assert what the tap should
+have changed. The step's `STEP n:` line says which reason it was and what
+covered the element, and so does `untouched` in `--json` and
+`run-summary.json` ([05-cli](ai-guide/05-cli.md#output-formats)).
+
+A tap that is not optional fails under the codes it had, with one
+difference: on Android a `tapOn`, `doubleTapOn` or `longPressOn` whose last
+look read a screen without the app fails `SCREEN_NOT_READ`, where it said
+`ELEMENT_NOT_FOUND`. In a `fallback:` chain, optional or not, a layer that
+is moving, or on Android off the screen, counts as not there in that pass,
+as a covered one does; it ended the chain before.
+
+An optional tap looks for its element for 5 s before it is skipped, so a
+flow with many optional back or menu buttons spends that on each one that
+is not there. Give those steps `timeout: 0` to look once, or a short time
+in milliseconds:
 
 ```yaml
 - tapOn: { id: "btn-back", dispatch: xcui, optional: true, timeout: 0 }
 ```
 
-`optional:` skips an element that is not there. One that is there but that
-no touch reaches fails the step with `NOT_VISIBLE`, at any `timeout:`.
-
-`doubleTapOn`, `repeatTap` and `longPressOn` take the key too.
+`doubleTapOn`, `repeatTap` and `longPressOn` take `timeout:` too.
 
 ### Scroll with a zero timeout
 
@@ -2818,7 +2843,7 @@ What was accepted and ignored, and is refused now:
 | any selector | `ocrText`, `localizedText`, `fallback` or `anchored` beside `id` / `label` / `text` / `role` or beside each other (the first was read, the rest dropped); a `role` beside `id` / `label` / `text` (dropped) | a way of finding stands alone — to try one and then another write `fallback: [ { id: … }, { ocrText: … } ]`; `role` beside a name is read now and narrows the match |
 | any selector | both spellings of one key (`nth` and `index`, `anchored` and `anchorRelative`, `localizedText` and `localized_text`); any key beside `fallback` or `anchored` | keep one spelling; put modifiers on the selectors inside |
 | any key | a value of the wrong type, which used to read as the default: `clearState: "yes"`, `nth: one`, `first: "1"`, `timeoutMs: soon`, `id: 5`, `order: sideways` | write the type the key takes; quote an id or text that is a number |
-| a verb's selector | another verb's option: `optional`, `dispatch`, `duration`, `captureDuring`, `times`, `intervalMs`, `holdMs`, `point` | keep it on the verb that reads it (`tapOn`, `longPressOn`, `repeatTap`); for `optional` elsewhere wrap the step in `runFlow: { optional: true, commands: [ … ] }` |
+| a verb's selector | another verb's option: `optional`, `dispatch`, `duration`, `captureDuring`, `times`, `intervalMs`, `holdMs`, `point` | keep it on the verb that reads it (`tapOn`, `doubleTapOn`, `longPressOn`, `repeatTap`); for `optional` elsewhere wrap the step in `runFlow: { optional: true, commands: [ … ] }` |
 | `scroll`, `hideKeyboard`, `clearKeychain`, `stopRecording`, `expectLogClean`, `clearLocation`, `hoverAway` | any value | these take none. `scroll: { direction: UP }` is `swipe: { direction: DOWN }` — a swipe's word is the finger's, the opposite of where a scroll looks; `scroll: { element: <selector> }` scrolls to an element |
 | a verb with no mapping form (those above, `eraseText`, `setClipboard`, `assertTrue`, `startRecording`, `addMedia`, `setOrientation`, `setPosture`) | `label`, `optional` | drop `label`; for `optional` wrap the step in `runFlow: { optional: true, commands: [ … ] }` |
 | any verb | a form it does not take — a bare verb that needs a value, a list or a scalar where it takes neither | the forms each verb takes are in the reference's verb table |

@@ -39,36 +39,36 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         // anchor's centre plus (dx, dy) — refused when that is off screen.
         if let Selector::AnchorRelative { anchor, .. } = selector {
             let target = crate::drag::Through(self.app);
-            return match smix_driver::locate_for(&target, selector, look_for).await {
+            let done = match smix_driver::locate_for(&target, selector, look_for).await {
                 Ok((nx, ny)) => {
                     self.app.tap_at_coord(nx, ny).await?;
-                    Ok(RunStepReport::Ok)
+                    return Ok(RunStepReport::Ok);
                 }
-                Err(e) if e.code != FailureCode::ElementNotFound => Err(RunError::Sdk(e)),
-                Err(_) => {
-                    if optional {
-                        Ok(RunStepReport::skipped(format!(
-                            "optional tapOn anchored: anchor not found ({})",
-                            smix_sdk::describe_selector(anchor)
-                        )))
-                    } else {
-                        Err(RunError::Sdk(ExpectationFailure::new(FailureInit {
-                            code: Some(FailureCode::ElementNotFound),
-                            message: format!(
-                                "tapOn anchored: anchor not found ({})",
-                                smix_sdk::describe_selector(anchor)
-                            ),
-                            selector: Some(selector.clone()),
-                            hint: Some(
-                                "anchored coord requires the anchor sub-selector to \
-                                 resolve to exactly one node; check anchor selector"
-                                    .into(),
-                            ),
-                            ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
-                        })))
-                    }
-                }
+                Err(e) if e.code != FailureCode::ElementNotFound => e,
+                Err(_) => ExpectationFailure::new(FailureInit {
+                    code: Some(FailureCode::ElementNotFound),
+                    message: format!(
+                        "tapOn anchored: anchor not found ({})",
+                        smix_sdk::describe_selector(anchor)
+                    ),
+                    selector: Some(selector.clone()),
+                    hint: Some(
+                        "anchored coord requires the anchor sub-selector to \
+                         resolve to exactly one node; check anchor selector"
+                            .into(),
+                    ),
+                    ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
+                }),
             };
+            // absent, it is the anchor that was looked for
+            let named = if done.code == FailureCode::ElementNotFound {
+                anchor
+            } else {
+                selector
+            };
+            return self
+                .touched_or_skipped("tapOn anchored", named, optional, Err(RunError::Sdk(done)))
+                .await;
         }
         // OcrText is read off the pixels and touched at the middle of the
         // frame it reads (IOHID synthesize, same as the
@@ -80,32 +80,27 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             ocr_text, locales, ..
         } = selector
         {
-            let effective_locales: Vec<String> = if locales.is_empty() {
-                vec![self.last_locale.clone()]
-            } else {
-                locales.clone()
-            };
             return match self.point_for_unreadable(selector, look_for).await? {
                 Some((nx, ny)) => {
                     self.app.tap_at_coord(nx, ny).await?;
                     Ok(RunStepReport::Ok)
                 }
                 None => {
-                    if optional {
-                        Ok(RunStepReport::skipped(format!(
-                            "optional tapOn ocrText: OCR found no match for \"{ocr_text}\" (locales={effective_locales:?})"
-                        )))
+                    let read_as = if locales.is_empty() {
+                        std::slice::from_ref(&self.last_locale)
                     } else {
-                        Err(RunError::Sdk(ExpectationFailure::new(FailureInit {
-                            code: Some(FailureCode::ElementNotFound),
-                            message: format!(
-                                "tapOn ocrText: OCR found no match for \"{ocr_text}\""
-                            ),
-                            selector: Some(selector.clone()),
-                            hint: Some(smix_driver::ocr_miss_hint(self.app.platform()).into()),
-                            ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
-                        })))
-                    }
+                        locales
+                    };
+                    let verb = format!("tapOn ocrText (locales={read_as:?})");
+                    let missed = ExpectationFailure::new(FailureInit {
+                        code: Some(FailureCode::ElementNotFound),
+                        message: format!("tapOn ocrText: OCR found no match for \"{ocr_text}\""),
+                        selector: Some(selector.clone()),
+                        hint: Some(smix_driver::ocr_miss_hint(self.app.platform()).into()),
+                        ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
+                    });
+                    self.touched_or_skipped(&verb, selector, optional, Err(RunError::Sdk(missed)))
+                        .await
                 }
             };
         }
@@ -127,16 +122,10 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             && modifiers == &smix_sdk::Modifiers::default()
             && is_swiftui_modal_dismiss_id(id)
         {
-            return match self.app.tap_xcui(id, look_for).await {
-                Ok(()) => Ok(RunStepReport::Ok),
-                Err(e) if optional && e.code == FailureCode::ElementNotFound => {
-                    Ok(RunStepReport::skipped(format!(
-                        "optional tapOn (modal-dismiss tap_xcui): element not found ({}); skipped",
-                        smix_sdk::describe_selector(selector)
-                    )))
-                }
-                Err(e) => Err(RunError::Sdk(e)),
-            };
+            let tapped = self.app.tap_xcui(id, look_for).await.map_err(RunError::Sdk);
+            return self
+                .touched_or_skipped("tapOn (modal-dismiss tap_xcui)", selector, optional, tapped)
+                .await;
         }
         // Auto-scroll on tab tap: SwiftUI tab-bar ids (`v2-tab-*`)
         // route via App::tap_xcui so the tap survives a fixture where
@@ -150,28 +139,18 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             && modifiers == &smix_sdk::Modifiers::default()
             && is_swiftui_navigation_or_tab_id(id)
         {
-            return match self.app.tap_xcui(id, look_for).await {
-                Ok(()) => Ok(RunStepReport::Ok),
-                Err(e) if optional && e.code == FailureCode::ElementNotFound => {
-                    Ok(RunStepReport::skipped(format!(
-                        "optional tapOn (nav-tab tap_xcui): element not found ({}); skipped",
-                        smix_sdk::describe_selector(selector)
-                    )))
-                }
-                Err(e) => Err(RunError::Sdk(e)),
-            };
+            let tapped = self.app.tap_xcui(id, look_for).await.map_err(RunError::Sdk);
+            return self
+                .touched_or_skipped("tapOn (nav-tab tap_xcui)", selector, optional, tapped)
+                .await;
         }
-        let result = self.app.tap(selector, look_for).await;
-        match result {
-            Ok(()) => Ok(RunStepReport::Ok),
-            Err(e) if optional && e.code == FailureCode::ElementNotFound => {
-                Ok(RunStepReport::skipped(format!(
-                    "optional tapOn: element not found ({}); skipped",
-                    smix_sdk::describe_selector(selector)
-                )))
-            }
-            Err(e) => Err(RunError::Sdk(e)),
-        }
+        let tapped = self
+            .app
+            .tap(selector, look_for)
+            .await
+            .map_err(RunError::Sdk);
+        self.touched_or_skipped("tapOn", selector, optional, tapped)
+            .await
     }
 
     pub(crate) async fn run_tap_fallback(
@@ -200,6 +179,8 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             runner: self,
             layers,
             trace: Vec::new(),
+            untouched: Vec::new(),
+            unread: None,
         };
         // a chain that is one point has nothing to look for: it is touched at once
         let walk = if layers.is_empty() {
@@ -211,7 +192,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         } else {
             chain::walked(bound, &mut pass).await
         };
-        let trace = pass.trace;
+        let (trace, untouched, unread) = (pass.trace, pass.untouched, pass.unread);
         let said = |i: usize| smix_sdk::describe_selector(&chain[i]);
         let (ended, outcome): (Ended, Result<RunStepReport, RunError>) = match walk {
             // a layer failed in a way that is not "not there": the chain ended on it
@@ -247,14 +228,18 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                     Ended::Missed {
                         passes: walked.passes,
                     },
-                    chain_missed(
-                        selector,
-                        chain.len(),
-                        optional,
-                        bound,
-                        (walked.passes, walked.spent),
-                        &trace,
-                    ),
+                    match unread {
+                        // not there in what was read, and not all was read
+                        Some(unread) => Err(RunError::Sdk(unread)),
+                        None => chain_missed(
+                            selector,
+                            optional,
+                            bound,
+                            (walked.passes, walked.spent),
+                            &trace,
+                            untouched,
+                        ),
+                    },
                 ),
             },
         };
@@ -270,6 +255,10 @@ struct TapPass<'r, 'a, A: AppLike + ?Sized> {
     runner: &'r mut Adapter<'a, A>,
     layers: &'r [Selector],
     trace: Vec<String>,
+    /// why each layer was not touched in this pass
+    untouched: Vec<crate::UntouchedTarget>,
+    /// a layer this pass looked for on a screen that did not hold the app
+    unread: Option<ExpectationFailure>,
 }
 
 #[async_trait]
@@ -282,6 +271,8 @@ impl<A: AppLike + ?Sized> chain::Pass for TapPass<'_, '_, A> {
         pass: u32,
     ) -> Result<Option<chain::Hit>, chain::LayerFailed<RunError>> {
         self.trace.clear();
+        self.untouched.clear();
+        self.unread = None;
         for (i, layer) in self.layers.iter().enumerate() {
             let said = smix_sdk::describe_selector(layer);
             match Box::pin(self.runner.run_tap(layer, true, Some(Duration::ZERO))).await {
@@ -292,16 +283,22 @@ impl<A: AppLike + ?Sized> chain::Pass for TapPass<'_, '_, A> {
                         pass,
                     }));
                 }
-                Ok(RunStepReport::Skipped { reason, .. }) => self.trace.push(format!(
-                    "fallback[{i}] {said} MISS: {}",
-                    fallback_report::layer_miss(&reason)
-                )),
-                // a layer under something is not there for this pass
-                Err(RunError::Sdk(e)) if e.code == FailureCode::NotVisible => {
+                Ok(RunStepReport::Skipped {
+                    reason, untouched, ..
+                }) => {
                     self.trace.push(format!(
-                        "fallback[{i}] {said} MISS: covered ({})",
-                        fallback_report::layer_miss(&e.message)
-                    ))
+                        "fallback[{i}] {said} MISS: {}",
+                        fallback_report::layer_miss(&reason)
+                    ));
+                    self.untouched.extend(untouched);
+                }
+                // nothing is known of this layer, and another may be there
+                Err(RunError::Sdk(e))
+                    if e.code == FailureCode::ScreenNotRead && e.unread_looks.is_some() =>
+                {
+                    self.trace
+                        .push(format!("fallback[{i}] {said} not read: {}", e.message));
+                    self.unread.get_or_insert(e);
                 }
                 Err(failure) => return Err(chain::LayerFailed { layer: i, failure }),
                 Ok(
@@ -322,22 +319,27 @@ impl<A: AppLike + ?Sized> chain::Pass for TapPass<'_, '_, A> {
 /// else not found, with the last pass's trace.
 fn chain_missed(
     selector: &Selector,
-    layers: usize,
     optional: bool,
     bound: Duration,
     (passes, spent): (u32, Duration),
     trace: &[String],
+    untouched: Vec<crate::UntouchedTarget>,
 ) -> Result<RunStepReport, RunError> {
+    let layers = trace.len();
     let took = format!(
         "{} ({})",
         fallback_report::chain_took(spent, passes),
         smix_sdk::target_looked::for_how_long(bound)
     );
     if optional {
-        return Ok(RunStepReport::skipped(format!(
-            "optional tapOn fallback chain: all {layers} layers missed in {took}; trace=[{}]",
-            trace.join("; ")
-        )));
+        return Ok(RunStepReport::Skipped {
+            reason: format!(
+                "optional tapOn fallback chain: all {layers} layers missed in {took}; trace=[{}]",
+                trace.join("; ")
+            ),
+            typed: None,
+            untouched,
+        });
     }
     Err(RunError::Sdk(ExpectationFailure::new(FailureInit {
         code: Some(FailureCode::ElementNotFound),

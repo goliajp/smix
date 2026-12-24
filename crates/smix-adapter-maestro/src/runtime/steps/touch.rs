@@ -43,7 +43,46 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         }
     }
 
-    pub(crate) async fn run_tap_step(
+    async fn double_tap(&mut self, target: &Selector, look_for: Duration) -> Result<(), RunError> {
+        if let Some((nx, ny)) = self.point_for_unreadable(target, look_for).await? {
+            self.app.double_tap_at_coord(nx, ny).await?;
+        } else {
+            self.app
+                .double_tap(target, left_for(target, look_for))
+                .await?;
+        }
+        Ok(())
+    }
+
+    /// A long press on `target`, the step's selector with its localized text
+    /// turned into text.
+    async fn long_press(
+        &mut self,
+        args: &crate::LongPressOnArgs,
+        target: &Selector,
+    ) -> Result<(), RunError> {
+        let look_for = looked_for(args.timeout_ms);
+        let duration = Duration::from_millis(args.duration_ms);
+        if args.capture_during {
+            let capture = self
+                .app
+                .long_press_capturing(target, duration, look_for)
+                .await?;
+            return self.write_press_frames(&args.selector, &capture);
+        }
+        if let Some((nx, ny)) = self.point_for_unreadable(target, look_for).await? {
+            self.app
+                .long_press_at_coord(nx, ny, args.duration_ms)
+                .await?;
+        } else {
+            self.app
+                .long_press(target, duration, left_for(target, look_for))
+                .await?;
+        }
+        Ok(())
+    }
+
+    pub(crate) async fn run_tap_step_once(
         &mut self,
         step: &Step,
         warnings: &mut Vec<String>,
@@ -107,19 +146,18 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                                 other => break other,
                             }
                         };
-                        match tapped {
-                            Ok(()) => Ok(RunStepReport::Ok),
-                            Err(e) if *optional && e.code == FailureCode::ElementNotFound => {
-                                Ok(RunStepReport::skipped(format!(
-                                    "optional tapOn (dispatch: xcui): element not found (id=\"{id}\"); skipped"
-                                )))
-                            }
-                            Err(e) => Err(RunError::Sdk(e)),
-                        }
+                        let tapped = tapped.map_err(RunError::Sdk);
+                        self.touched_or_skipped(
+                            "tapOn (dispatch: xcui)",
+                            &desugared,
+                            *optional,
+                            tapped,
+                        )
+                        .await
                     }
                     Some(crate::TapDispatch::DaemonProxy) => {
                         let desugared = self.desugar_localized_text(selector);
-                        match self
+                        let tapped = self
                             .app
                             .tap_with_mode(
                                 &desugared,
@@ -127,16 +165,14 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                                 looked_for(*timeout_ms),
                             )
                             .await
-                        {
-                            Ok(()) => Ok(RunStepReport::Ok),
-                            Err(e) if *optional && e.code == FailureCode::ElementNotFound => {
-                                Ok(RunStepReport::skipped(format!(
-                                    "optional tapOn (dispatch: daemonProxy): element not found ({}); skipped",
-                                    smix_sdk::describe_selector(selector)
-                                )))
-                            }
-                            Err(e) => Err(RunError::Sdk(e)),
-                        }
+                            .map_err(RunError::Sdk);
+                        self.touched_or_skipped(
+                            "tapOn (dispatch: daemonProxy)",
+                            &desugared,
+                            *optional,
+                            tapped,
+                        )
+                        .await
                     }
                     None => {
                         let asked = timeout_ms.map(Duration::from_millis);
@@ -154,18 +190,13 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             }
             Step::DoubleTapOn(crate::DoubleTapOnArgs {
                 selector,
+                optional,
                 timeout_ms,
             }) => {
-                let look_for = looked_for(*timeout_ms);
-                let desugared = self.desugar_localized_text(selector);
-                if let Some((nx, ny)) = self.point_for_unreadable(&desugared, look_for).await? {
-                    self.app.double_tap_at_coord(nx, ny).await?;
-                } else {
-                    self.app
-                        .double_tap(&desugared, left_for(&desugared, look_for))
-                        .await?;
-                }
-                Ok(RunStepReport::Ok)
+                let desugared = self.desugar_localized_text(selector).into_owned();
+                let done = self.double_tap(&desugared, looked_for(*timeout_ms)).await;
+                self.touched_or_skipped("doubleTapOn", &desugared, *optional, done)
+                    .await
             }
             Step::RepeatTap(crate::RepeatTapArgs {
                 selector,
@@ -185,37 +216,11 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                     .await?;
                 Ok(RunStepReport::Ok)
             }
-            Step::LongPressOn(crate::LongPressOnArgs {
-                selector,
-                duration_ms,
-                capture_during,
-                timeout_ms,
-            }) => {
-                let look_for = looked_for(*timeout_ms);
-                let duration = Duration::from_millis(*duration_ms);
-                if !*capture_during {
-                    let desugared = self.desugar_localized_text(selector);
-                    if let Some((nx, ny)) = self.point_for_unreadable(&desugared, look_for).await? {
-                        self.app
-                            .long_press_at_coord(nx, ny, duration.as_millis() as u64)
-                            .await?;
-                    } else {
-                        self.app
-                            .long_press(&desugared, duration, left_for(&desugared, look_for))
-                            .await?;
-                    }
-                    return Ok(RunStepReport::Ok);
-                }
-                let capture = self
-                    .app
-                    .long_press_capturing(
-                        &self.desugar_localized_text(selector),
-                        duration,
-                        look_for,
-                    )
-                    .await?;
-                self.write_press_frames(selector, &capture)?;
-                Ok(RunStepReport::Ok)
+            Step::LongPressOn(args) => {
+                let desugared = self.desugar_localized_text(&args.selector).into_owned();
+                let done = self.long_press(args, &desugared).await;
+                self.touched_or_skipped("longPressOn", &desugared, args.optional, done)
+                    .await
             }
             _ => unreachable!("run_step routes only tap steps here"),
         }

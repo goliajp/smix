@@ -2,7 +2,7 @@
 
 use smix_error::FailureCode;
 use smix_runner_wire::{TapByIdAnswer, TapByIdSeen};
-use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
+use smix_selector_resolver::failure::{ExpectationFailure, FailureInit, WhyUntouched};
 
 /// What to do about a tap whose time past the bound ran out.
 pub(crate) const RAN_OUT_HINT: &str = "the runner stops a set time after the tap's timeout and \
@@ -34,7 +34,8 @@ pub(crate) fn not_hittable(id: &str, answer: &TapByIdAnswer) -> Option<Expectati
             ),
             hint: Some(RAN_OUT_HINT.into()),
             ..FailureInit::caused_by(FailureCode::NotVisible.usual_cause())
-        }));
+        })
+        .sent_no_touch(WhyUntouched::OutOfReach));
     }
     if answer.still_moving {
         let swiped = match answer.scroll {
@@ -48,7 +49,8 @@ pub(crate) fn not_hittable(id: &str, answer: &TapByIdAnswer) -> Option<Expectati
             ),
             hint: Some(STILL_MOVING_HINT.into()),
             ..FailureInit::caused_by(FailureCode::NotVisible.usual_cause())
-        }));
+        })
+        .sent_no_touch(WhyUntouched::StillMoving));
     }
     let scrolled = match answer.scroll {
         Some(scroll) if scroll.rounds > 0 => format!(
@@ -57,17 +59,20 @@ pub(crate) fn not_hittable(id: &str, answer: &TapByIdAnswer) -> Option<Expectati
         ),
         _ => String::new(),
     };
-    Some(ExpectationFailure::new(FailureInit {
-        code: Some(FailureCode::NotVisible),
-        message: format!("tap_by_id: saw id=\"{id}\", not hittable{after}{scrolled}"),
-        hint: Some(
-            "the element is there and no touch reaches it: something covers it, it is still \
+    Some(
+        ExpectationFailure::new(FailureInit {
+            code: Some(FailureCode::NotVisible),
+            message: format!("tap_by_id: saw id=\"{id}\", not hittable{after}{scrolled}"),
+            hint: Some(
+                "the element is there and no touch reaches it: something covers it, it is still \
              moving in, or it is off the screen. Wait for it to come to rest or for what \
              covers it to go, or give the tap a longer timeout"
-                .into(),
-        ),
-        ..FailureInit::caused_by(FailureCode::NotVisible.usual_cause())
-    }))
+                    .into(),
+            ),
+            ..FailureInit::caused_by(FailureCode::NotVisible.usual_cause())
+        })
+        .sent_no_touch(WhyUntouched::OutOfReach),
+    )
 }
 
 /// The failure `answer` is when the time past the bound ran out before any

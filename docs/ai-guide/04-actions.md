@@ -214,7 +214,8 @@ before it acts.
 
 Each pass tries the layers in order and stops at its first hit, even
 when the chain has only tree selectors. The whole `tapOn` chain has
-one 5 s lookup bound, or the step's `timeout:`. A covered layer counts as absent. An OCR hit
+one 5 s lookup bound, or the step's `timeout:`. A layer that is covered, off the
+screen or still moving counts as absent in that pass. An OCR hit
 uses the centre of the recognized text's box. A layer that uses the
 iOS `tap_xcui` route can also wait inside the runner, up to about 7 s
 in a pass. Put a point last. It is used only when the lookup ends with

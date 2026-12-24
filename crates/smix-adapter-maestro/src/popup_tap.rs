@@ -133,8 +133,13 @@ pub(crate) async fn or_a_popup_button<A: AppLike + ?Sized>(
     warnings: &mut Vec<String>,
 ) -> Result<RunStepReport, RunError> {
     let missed = match &tapped {
-        Err(RunError::Sdk(e)) => e.code.may_be_outside_the_app(),
-        Ok(RunStepReport::Skipped { .. }) => true,
+        Err(RunError::Sdk(e)) => {
+            e.code.may_be_outside_the_app() || e.code == smix_sdk::FailureCode::ScreenNotRead
+        }
+        // one still moving is in the app's own tree
+        Ok(RunStepReport::Skipped { untouched, .. }) => !untouched
+            .iter()
+            .any(|t| t.why == smix_sdk::WhyUntouched::StillMoving),
         _ => false,
     };
     if !missed || !names_a_button(selector) {

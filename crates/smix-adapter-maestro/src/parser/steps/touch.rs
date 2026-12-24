@@ -111,20 +111,21 @@ pub(crate) const LONG_PRESS_DEFAULT_MS: u64 = 500;
 
 // DoubleTapOn has a single arm: a scalar string becomes a text
 // selector; a mapping accepts the full selector set
-// (id/text/label/...) and `timeout`. Sub-parameters maestro has not documented are
+// (id/text/label/...), `optional` and `timeout`. Sub-parameters maestro has not documented are
 // not accepted.
 pub(crate) fn parse_double_tap_on(v: &Value) -> Result<Step, ParseError> {
-    let (selector, timeout_ms) = match v {
+    let (selector, optional, timeout_ms) = match v {
         Value::String(s) => {
             let selector = Selector::Text {
                 text: text_to_pattern(s),
                 modifiers: Modifiers::default(),
             };
-            (selector, None)
+            (selector, false, None)
         }
         Value::Mapping(_) => {
             let (selector, map) = selector_beside_own(v, "doubleTapOn")?;
-            (selector, look_timeout(map, "doubleTapOn")?)
+            let optional = opt_bool(map, "doubleTapOn", "optional")?.unwrap_or(false);
+            (selector, optional, look_timeout(map, "doubleTapOn")?)
         }
         other => {
             return Err(ParseError::InvalidValue {
@@ -135,6 +136,7 @@ pub(crate) fn parse_double_tap_on(v: &Value) -> Result<Step, ParseError> {
     };
     Ok(Step::DoubleTapOn(crate::DoubleTapOnArgs {
         selector,
+        optional,
         timeout_ms,
     }))
 }
@@ -184,6 +186,7 @@ pub(crate) fn parse_long_press_on(v: &Value) -> Result<Step, ParseError> {
             },
             duration_ms: LONG_PRESS_DEFAULT_MS,
             capture_during: false,
+            optional: false,
             timeout_ms: None,
         })),
         Value::Mapping(m) => {
@@ -235,6 +238,7 @@ pub(crate) fn parse_long_press_on(v: &Value) -> Result<Step, ParseError> {
                 selector,
                 duration_ms,
                 capture_during,
+                optional: opt_bool(m, "longPressOn", "optional")?.unwrap_or(false),
                 timeout_ms: look_timeout(m, "longPressOn")?,
             }))
         }

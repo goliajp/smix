@@ -6,6 +6,19 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Breaking
 
+- **`optional: true` on a tap skips whatever could not be touched, and only
+  that.** 26 skipped an element that was not there and failed one that was
+  covered, still moving, or on Android off the screen. All are skipped now,
+  in every form of `tapOn`, a fallback chain and `dispatch:` included. On
+  Android a screen that did not hold the app is no longer taken for an
+  element that is not there: a `tapOn`, `doubleTapOn` or `longPressOn` that
+  ends on one fails `SCREEN_NOT_READ`, optional or not. A layer of a
+  fallback chain that is moving, or on Android off the screen, counts as not
+  there for that pass; it ended the chain. See
+  [the migration page](docs/migrating-to-27.md#an-optional-tap-skips-whatever-it-could-not-touch).
+- **`RunStepReport::Skipped` has a field more, `untouched`**, and
+  `ExpectationFailure` one of the same name; `DoubleTapOnArgs` and
+  `LongPressOnArgs` have `optional`. Code that builds these sets them.
 - **The methods of `AppLike` for a double tap, a repeated tap, a long press and
   a tap by mode take `look_for`**, how long the element is looked for, as `tap`
   does; and `TapOnArgs`, `DoubleTapOnArgs`, `RepeatTapArgs` and
@@ -2227,6 +2240,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `timeout: 0` looks once. On a `fallback:` chain it is the bound of the whole
   chain. An `optional: true` tap on a button that is often not there no longer
   has to cost 5 s.
+- **`doubleTapOn` and `longPressOn` take `optional: true`**, and a step an
+  optional tap skipped says why in `untouched` in `--json` and
+  `run-summary.json`: not there, off the screen, covered and by what, or
+  still moving.
 - **`smix runner cycle` works on Android**, on an emulator and on a registered
   phone. The instrumentation is stopped and started again on the same port, and
   the app it was brought up for comes to the front without being relaunched.

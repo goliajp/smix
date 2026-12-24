@@ -132,6 +132,8 @@ mod not_visible;
 mod refused;
 mod stays;
 mod typed_into_mask;
+mod untouched;
+pub use untouched::UntouchedTarget;
 mod video;
 
 mod adapter;
@@ -370,6 +372,7 @@ fn block_outcome(
                     f.message
                 ),
                 typed: f.typed,
+                untouched: Vec::new(),
             })
         }
         other => other,

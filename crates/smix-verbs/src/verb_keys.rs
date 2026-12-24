@@ -54,11 +54,11 @@ pub static VERB_KEYS: &[VerbKeys] = &[
         )],
         "",
     ),
-    selector("doubleTapOn", SCALAR, &["timeout"]),
+    selector("doubleTapOn", SCALAR, &["optional", "timeout"]),
     selector(
         "longPressOn",
         SCALAR,
-        &["point", "duration", "captureDuring", "timeout"],
+        &["point", "duration", "captureDuring", "optional", "timeout"],
     ),
     selector(
         "repeatTap",

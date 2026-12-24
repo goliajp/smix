@@ -111,6 +111,7 @@ pub(super) async fn resolve_rect_with_implicit_wait(
         look_for,
         fill_reaches,
         fill_geometry,
+        crate::element_not_found,
     )
     .await?;
     Ok(geometry.aim((nx, ny)))
@@ -202,7 +203,18 @@ pub(super) async fn resolve_aimed(
     look_for: Duration,
 ) -> Result<crate::Aimed, ExpectationFailure> {
     let ((nx, ny, aimed), (), read_by) =
-        resolve_with(driver, selector, include, look_for, touch_point, |_, _| ()).await?;
+        // an optional tap skips what is not there, so a screen that was not
+        // read must not say so
+        resolve_with(
+            driver,
+            selector,
+            include,
+            look_for,
+            touch_point,
+            |_, _| (),
+            crate::absence::missed,
+        )
+        .await?;
     Ok((nx, ny, aimed, read_by))
 }
 
@@ -232,6 +244,7 @@ async fn resolve_with<T>(
     look_for: Duration,
     reaches: Reaches,
     extras: impl Fn(&A11yNode, &A11yNode) -> T,
+    missed: fn(&A11yNode, &Selector) -> ExpectationFailure,
 ) -> Result<(crate::settle::Aim, T, smix_runner_wire::TreeReader), ExpectationFailure> {
     let budget = crate::poll::Budget::new(look_for);
     let began = std::time::Instant::now();
@@ -314,18 +327,19 @@ async fn resolve_with<T>(
                     return Err(e);
                 }
                 if budget.spent_by(look) {
-                    return Err(crate::element_not_found(&tree, selector));
+                    return Err(missed(&tree, selector));
                 }
                 tokio::time::sleep(budget.pause()).await;
                 continue;
             }
             Err(e) => {
-                return Err(ExpectationFailure::new(FailureInit {
+                let failure = ExpectationFailure::new(FailureInit {
                     code: Some(FailureCode::DriverError),
                     message: format!("AndroidDriver: resolve error: {e:?}"),
                     selector: Some(selector.clone()),
                     ..FailureInit::caused_by(unplaced_cause(&e))
-                }));
+                });
+                return Err(crate::out_of_reach::unplaced(failure, &e));
             }
         }
     }

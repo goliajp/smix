@@ -25,7 +25,7 @@ const SAMPLES: &[(&str, &[&str])] = &[
     (
         "longPressOn",
         &[
-            "{ id: a, duration: 900, captureDuring: true, timeout: 700 }",
+            "{ id: a, duration: 900, captureDuring: true, optional: true, timeout: 700 }",
             "{ point: \"50%,50%\" }",
         ],
     ),
@@ -33,7 +33,7 @@ const SAMPLES: &[(&str, &[&str])] = &[
         "repeatTap",
         &["{ id: a, times: 3, intervalMs: 70, holdMs: 30, timeout: 900 }"],
     ),
-    ("doubleTapOn", &["{ id: a, timeout: 900 }"]),
+    ("doubleTapOn", &["{ id: a, optional: true, timeout: 900 }"]),
     (
         "inputText",
         &[

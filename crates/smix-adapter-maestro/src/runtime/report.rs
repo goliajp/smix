@@ -19,6 +19,10 @@ pub enum RunStepReport {
         reason: String,
         /// The reading that caused an optional block to skip.
         typed: Option<smix_sdk::TypedRead>,
+        /// The elements an optional tap, double tap or long press did not
+        /// touch and why, one for each layer of a fallback chain; empty for
+        /// a step skipped for another reason.
+        untouched: Vec<super::UntouchedTarget>,
     },
     /// Step was a `runFlow` / `runFlowConditional` whose inner flow was
     /// expanded and run. The nested report holds the inner step outcomes.
@@ -35,6 +39,19 @@ impl RunStepReport {
         Self::Skipped {
             reason,
             typed: None,
+            untouched: Vec::new(),
+        }
+    }
+
+    /// The elements the step did not touch, and why.
+    pub(crate) fn untouched(&self) -> &[super::UntouchedTarget] {
+        match self {
+            Self::Skipped { untouched, .. } => untouched,
+            Self::Ok
+            | Self::Set(_)
+            | Self::Typed(_)
+            | Self::Read(_)
+            | Self::ExpandedSubflow { .. } => &[],
         }
     }
 
@@ -105,6 +122,7 @@ impl RunStepReport {
         if let Self::Set(read) = self {
             record["readBack"] = crate::timing::read_back_json(read);
         }
+        crate::timing::write_untouched(record, self.untouched());
         if let Some(read) = self.typed() {
             crate::timing::write_typing_read(record, read, matches!(self, Self::Skipped { .. }));
         }

@@ -34,6 +34,7 @@ mod a_landing_is_judged_by_the_reader_that_aimed;
 mod a_place_s_tree_read_is_asked_again;
 mod a_point_waits_for_the_screen;
 mod a_read_never_answered_says_what_to_look_at;
+mod a_refusal_says_what_kept_the_touch_off;
 mod a_route_the_runner_lacks_is_asked_once;
 mod a_route_the_runner_lacks_is_explained;
 mod a_runner_error_in_a_key_failure_is_read;

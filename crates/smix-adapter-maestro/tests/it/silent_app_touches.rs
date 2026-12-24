@@ -22,18 +22,23 @@ pub(crate) struct Touch {
     pub(crate) lands: Option<(f64, f64)>,
 }
 
+/// Whether a touch asked for is carried out.
+type Asked = Result<(), ExpectationFailure>;
+
 impl SilentMockApp {
-    pub(super) fn looked(&self, how: &'static str, look_for: Duration) {
+    pub(super) fn looked(&self, how: &'static str, look_for: Duration) -> Asked {
         self.looks.lock().unwrap().push((how, look_for));
+        self.refuses.clone().map_or(Ok(()), Err)
     }
 
-    pub(super) fn tapped(&self, by_id: bool, target: String, look_for: Duration) {
+    pub(super) fn tapped(&self, by_id: bool, target: String, look_for: Duration) -> Asked {
         self.taps.lock().unwrap().push(Tapped {
             by_id,
             target,
             look_for,
             at: tokio::time::Instant::now(),
         });
+        self.refuses.clone().map_or(Ok(()), Err)
     }
 
     /// `selector`'s node on `screen`.

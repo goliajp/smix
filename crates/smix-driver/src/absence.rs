@@ -304,6 +304,20 @@ fn still_there(selector: &Selector, bound: Duration, unread_looks: u32) -> Expec
     f
 }
 
+/// What a look that did not find `selector`'s element in `tree` fails as:
+/// `ELEMENT_NOT_FOUND`, or `SCREEN_NOT_READ` when `tree` does not hold the
+/// app, since then nothing is known of the element.
+pub(crate) fn missed(tree: &A11yNode, selector: &Selector) -> ExpectationFailure {
+    match Look::missing_from(tree) {
+        Look::Unread(u) => {
+            let mut f = not_read_failure(selector, &u, 1, 0);
+            f.unread_looks = Some(1);
+            f
+        }
+        Look::Seen | Look::NotSeen { .. } => crate::element_not_found(tree, selector),
+    }
+}
+
 /// The failure of an absence that ended on a screen without the app.
 #[must_use]
 pub fn not_read_failure(

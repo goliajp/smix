@@ -35,6 +35,8 @@ pub struct StepTiming {
     /// a step that failed on a read-back, the read that failed it.
     pub read: Option<StepRead>,
     typed_skip_reason: Option<String>,
+    /// What an optional touch was kept from, when that skipped the step.
+    untouched: Vec<crate::UntouchedTarget>,
     /// The code and cause of a failure that a read-back decided.
     failed_by: Option<(FailureCode, Cause)>,
 }
@@ -191,9 +193,13 @@ impl StepTiming {
             Ok(crate::RunStepReport::Skipped {
                 reason,
                 typed: Some(_),
+                ..
             }) => Some(reason.clone()),
             _ => None,
         };
+        let untouched = result
+            .as_ref()
+            .map_or_else(|_| Vec::new(), |report| report.untouched().to_vec());
         Self {
             index,
             summary,
@@ -205,6 +211,7 @@ impl StepTiming {
             typed,
             read,
             typed_skip_reason,
+            untouched,
             failed_by,
         }
     }
@@ -245,6 +252,7 @@ impl StepTiming {
         if let Some(reason) = &self.typed_skip_reason {
             entry["reason"] = json!(reason);
         }
+        write_untouched(&mut entry, &self.untouched);
         if let Some(read) = &self.read {
             read.write_into(&mut entry);
         }
@@ -268,6 +276,16 @@ impl StepTiming {
             })).collect::<Vec<_>>(),
             "steps": self.steps.iter().map(StepTiming::to_json).collect::<Vec<_>>(),
         })
+    }
+}
+
+/// `untouched`, there only for a step skipped because no touch was sent.
+pub(crate) fn write_untouched(entry: &mut Value, untouched: &[crate::UntouchedTarget]) {
+    if !untouched.is_empty() {
+        entry["untouched"] = untouched
+            .iter()
+            .map(crate::UntouchedTarget::to_json)
+            .collect();
     }
 }
 
@@ -380,6 +398,7 @@ mod tests {
             typed: None,
             read: None,
             typed_skip_reason: None,
+            untouched: Vec::new(),
             failed_by: None,
         }
     }

@@ -160,7 +160,9 @@ pub use smix_selector::{
     AnchorBox, IndexModifiers, Modifiers, Pattern, Selector, True, describe_selector, match_text,
     match_text_compiled,
 };
-pub use smix_selector_resolver::failure::{ExpectationFailure, FailureInit, build_suggestions};
+pub use smix_selector_resolver::failure::{
+    ExpectationFailure, FailureInit, Untouched, WhyUntouched, build_suggestions,
+};
 pub use smix_simctl::posture::Posture;
 pub use smix_simctl::surface_capture::CapturedFrame;
 pub use smix_simctl::{

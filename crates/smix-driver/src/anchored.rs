@@ -7,7 +7,7 @@
 
 use smix_error::{Cause, FailureCode};
 use smix_selector::Selector;
-use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
+use smix_selector_resolver::failure::{ExpectationFailure, FailureInit, WhyUntouched};
 
 /// The point `(dx, dy)` from the anchor's centre, or why there is none:
 /// a point off the screen is not touched at the edge instead.
@@ -44,6 +44,7 @@ pub fn point(
             selector: Some(target.clone()),
             ..FailureInit::caused_by(Cause::Flow)
         })
+        .sent_no_touch(WhyUntouched::OffScreen)
     })
 }
 

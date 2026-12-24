@@ -6,7 +6,7 @@ pub struct TapOnArgs {
     /// Resolved selector — parser converts the yaml short / full form
     /// to a [`smix_selector::Selector`].
     pub selector: Selector,
-    /// `optional: true` swallows the not-found error per maestro semantics.
+    /// Skipped, not failed, when the target can be read and not touched.
     #[serde(default)]
     pub optional: bool,
     /// Explicit dispatch-mechanism override
@@ -156,6 +156,9 @@ pub struct DragArgs {
 pub struct DoubleTapOnArgs {
     /// Selector picking the tap target.
     pub selector: Selector,
+    /// Skipped, not failed, when the target can be read and not touched.
+    #[serde(default)]
+    pub optional: bool,
     /// How long the target is looked for, in milliseconds; zero is one look,
     /// `None` the usual bound.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -188,6 +191,9 @@ pub struct LongPressOnArgs {
     pub duration_ms: u64,
     /// Capture frames of the held state while the touch is down.
     pub capture_during: bool,
+    /// Skipped, not failed, when the target can be read and not touched.
+    #[serde(default)]
+    pub optional: bool,
     /// How long the target is looked for, in milliseconds; zero is one look,
     /// `None` the usual bound.
     #[serde(default, skip_serializing_if = "Option::is_none")]

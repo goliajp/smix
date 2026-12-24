@@ -4,7 +4,7 @@ use smix_error::FailureCode;
 use smix_host_coord_resolver::{Cover, Covering, HostResolveError, Touchable, touch_point};
 use smix_screen::{A11yNode, WindowKind, screen_facts};
 use smix_selector::{Selector, describe_selector};
-use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
+use smix_selector_resolver::failure::{ExpectationFailure, FailureInit, Untouched, WhyUntouched};
 use smix_selector_resolver::resolve_selector;
 
 use crate::{HitElement, settle};
@@ -131,9 +131,10 @@ fn covered(tree: &A11yNode, selector: &Selector, covers: &[Cover<'_>]) -> Expect
         }
         .with_screen(screen_facts(tree, 10)),
     )
+    .sent_no_touch(Untouched::covered_by(names.join(" and ")))
 }
 
-fn describe_cover(c: &Cover<'_>) -> String {
+pub(crate) fn describe_cover(c: &Cover<'_>) -> String {
     let what = match &c.what {
         Covering::Keyboard => "the keyboard".to_owned(),
         Covering::StatusBar => "the status bar".to_owned(),
@@ -160,6 +161,11 @@ fn describe_cover(c: &Cover<'_>) -> String {
 pub(crate) fn element_not_found(tree: &A11yNode, selector: &Selector) -> ExpectationFailure {
     let screen = screen_facts(tree, 10);
     let suggestions = suggestions_for(tree, selector);
+    let why = if resolve_selector(tree, selector).is_some() {
+        WhyUntouched::OffScreen
+    } else {
+        WhyUntouched::NotThere
+    };
     ExpectationFailure::new(
         FailureInit {
             code: Some(FailureCode::ElementNotFound),
@@ -171,6 +177,7 @@ pub(crate) fn element_not_found(tree: &A11yNode, selector: &Selector) -> Expecta
         }
         .with_screen(screen),
     )
+    .sent_no_touch(why)
 }
 
 /// What to do about a miss: an element the tree holds off screen is
