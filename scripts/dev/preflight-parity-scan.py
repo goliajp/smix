@@ -245,6 +245,7 @@ LOCAL = {
     "the boot and reboot measurements read what they say": "read-back-measure-boot.test.py",
     "the made-device measurement reads the records come and go": "read-back-measure-made.test.py",
     "the cleared-preferences measurement tells a missing plist from one it did not read": "read-back-measure-clear-data.test.py",
+    "the kept-preferences measurement tells an old value that stays from a write that never lands": "read-back-measure-kept-prefs.test.py",
     "the verb table's measurement finds a cell that is not as the table says": "read-back-verb-cells.test.py",
     "the measurements of an emulator's guest tell a restart from a cold boot": "read-back-guest-measures.test.py",
     "the measurements of what a screen shows judge only what they read": "read-back-screen-measures.test.py",

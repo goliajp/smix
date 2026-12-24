@@ -98,7 +98,8 @@ def covered(fault="", **env):
     return drive("read-back-covered-sibling.py", COVERED, ("smix", "curl", "adb"), (), "steps.jsonl", fault, **ENV, COVERED_SEEN_S="1", **env)
 
 
-# the runner answers one request at a time; a tree is slow under `slow-tree`, and a launch's read-back gives up at 3 s
+# the runner answers one request at a time; under `slow-tree` a launch that finds it busy with a tree gives up its read-back.
+# By the order of the requests, not by a time
 LAUNCH = r'''
 import subprocess
 let_go()
@@ -116,16 +117,15 @@ if me == "curl":
     http({"root": node("app")})
 if fault == "launch-fails":
     end({"ok": False}, 1)
-if fault == "slow-tree" and os.path.exists(home + "/quiet"):  # the launch comes while a tree is being made, however slow this machine
+behind = fault == "slow-tree" and os.path.exists(home + "/quiet")
+if behind:  # the launch comes while a tree is being made, however slow this machine
     if os.path.exists(home + "/holding"):
         os.remove(home + "/holding")
     while not os.path.exists(home + "/holding"):
         time.sleep(0.02)
 open(home + "/quiet", "w").close()
-began = time.time()
 f = turn()
-waited = time.time() - began
-ok = waited < 3
+ok = not behind
 end({"ok": ok, "timing": {"steps": [{"summary": "launchApp x", "verified": ok, "readOutcome": "matched" if ok else "unread", "why": None if ok else "the runner did not answer"}]}}, 0 if ok else 1)
 '''
 RUNNER_LOG = """    t =     0.00s Start Test at 2026-12-23 23:14:08.856

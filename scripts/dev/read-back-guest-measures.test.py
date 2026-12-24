@@ -47,6 +47,8 @@ if me == "adb":
     if "boot_id" in said:
         if fault == "state-unread" and life() == "starting":
             end(rc=1)
+        if fault == "services-down" and life() == "starting":
+            end(boot_id() + "\n\n")
         up = life() == "up"
         end(boot_id() + "\n" + ("1" if up else "") + "\n  Started users state: {0=" + ("RUNNING_UNLOCKED" if up else "RUNNING_LOCKED") + "}")
     if "lock_settings" in said:
@@ -70,7 +72,7 @@ if fault == "never-answers":
 said = {"": "the guest is still starting", "says-locked": serial + " is locked - its PIN has not been entered since it booted",
         "has-a-pin": serial + " is locked - its PIN has not been entered since it booted", "credential-unread": serial + " is locked",
         "says-no-activity": app + " has no MAIN activity", "packages-unread": app + " has no MAIN activity", "says-not-running": serial + " is not running"}.get(fault, "the guest is still starting")
-end({"ok": False, "cause": "app" if fault in ("says-cause-app", "state-unread") else "device", "message": said}, 1)
+end({"ok": False, "cause": "app" if fault in ("says-cause-app", "state-unread", "services-down") else "device", "message": said}, 1)
 '''
 
 
@@ -148,7 +150,7 @@ def resumed(fault=""):
     return drive("read-back-measure-resumed.py", RESUMED, ("smix", "adb"), ("37",), "states.jsonl", fault, **ENV)
 
 
-CASES = {(reboot, f): {} for f in ("", "says-locked", "has-a-pin", "credential-unread", "packages-unread", "state-unread", "says-no-activity", "says-not-running", "says-cause-app", "control-fails", "never-back", "another-avd")}
+CASES = {(reboot, f): {} for f in ("", "says-locked", "has-a-pin", "credential-unread", "packages-unread", "state-unread", "says-no-activity", "says-not-running", "says-cause-app", "services-down", "control-fails", "never-back", "another-avd")}
 CASES.update({(restart, f): {} for f in ("", "restarts", "inside-the-boot", "no-snapshot", "boot-fails", "guest-silent", "falls-silent", "shutdown-fails")})
 CASES.update({(resumed, f): {} for f in ("", "another-level", "another-line", "no-line", "smix-another", "empty-dump", "stays-awake")})
 RAN = {}
@@ -182,7 +184,7 @@ class Measures(unittest.TestCase):
 
     def test_each_wrong_sentence_is_named_and_ends_3(self):
         for fault, what in (("says-locked", "locked-without-a-credential"), ("says-no-activity", "no-main-activity-while-installed"),
-                            ("says-not-running", "not-running-while-it-runs"), ("says-cause-app", "cause-app-while-starting")):
+                            ("says-not-running", "not-running-while-it-runs"), ("says-cause-app", "cause-app-while-starting"), ("services-down", "cause-app-while-starting")):
             r = self.ended(reboot, fault, 3, "verdict=sentences-wrong", "before_wrong=0/")
             self.assertIn(f"what={what}", r.out)
         self.assertNotIn("locked_said_without_credential=0", RAN[reboot, "says-locked"].last)
@@ -219,6 +221,18 @@ class Measures(unittest.TestCase):
                "installed": True, "credential": False, "emulator": True}
         self.assertIn("back_wrong=1/1", m.judge([row])[1][-1])
         self.assertIn("back_wrong=0/0", m.judge([{**row, "not_sent": True}])[1][-1])
+
+    def test_a_read_that_did_not_end_is_no_answer(self):
+        m = module("read-back-measure-reboot-back.py")
+        up = {"adb": "device", "user": "RUNNING_UNLOCKED", "booted": True}
+        silent = {"adb": "unread", "user": None, "booted": None}
+        row = {"round": 1, "when": "back", "command": "launch", "exit": 1, "words": "x is not running", "cause": "device", "installed": True, "credential": False}
+        gone = {**silent, "adb": "absent"}
+        for before, after, emulator, why in ((silent, silent, False, True), (gone, gone, None, True), (gone, gone, False, False), (silent, up, None, False), (silent, silent, True, False)):
+            self.assertEqual(why, bool(m.undecided({**row, "state_before": before, "state_after": after, "emulator": emulator})), (before, after, emulator))
+        app = {**row, "cause": "app", "words": "no", "emulator": True}
+        self.assertEqual(("", True), (m.wrong({**app, "state_before": silent, "state_after": silent}), bool(m.undecided({**app, "state_before": silent, "state_after": silent}))))
+        self.assertEqual("cause-app-while-starting", m.wrong({**app, "state_before": gone, "state_after": gone}))
 
     def test_a_restart_is_counted_for_the_way_of_booting_it_followed(self):
         self.ended(restart, "", 0, "verdict=counted", "snapshot_restarted=0/1", "cold_restarted=0/1", "snapshot_record_grew=0")

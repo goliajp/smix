@@ -19,9 +19,10 @@ it was not obtained. Needs SMIX, OUT, DEVICE and PORT (the runner).
 import json
 import os
 import sys
+import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from read_back_device import act, device, on, seconds_left, why_of  # noqa: E402
+from read_back_device import act, bound, device, on, seconds_left, why_of  # noqa: E402
 from read_back_rounds import ask, keep, out_path, reading, rows_of  # noqa: E402
 
 STEPS = "steps.jsonl"
@@ -37,7 +38,7 @@ PLAN = (("closed", ("sim", "posture", "closed"), "outer", None),
 def displays(tag: str) -> dict:
     """devicectl's own reading: which panel is lit and the way the device faces; {} when it was not read"""
     path = out_path(f"{tag}.json")
-    a = ask(tag, 40, ["xcrun", "devicectl", "device", "info", "displays", "--device", device(), "--json-output", path])
+    a = ask(tag, bound(40), ["xcrun", "devicectl", "device", "info", "displays", "--device", device(), "--json-output", path])
     try:
         with open(path) as f:
             said = json.load(f)["result"]
@@ -51,12 +52,16 @@ def displays(tag: str) -> dict:
 
 def run() -> int:
     keep(STEPS, {"step": "start", "read": displays("start-displays")})
+    longest = 0.0
     for name, words, _, _ in PLAN:
-        if seconds_left() < 20:
+        # time for the step and for devicectl's reading of it
+        if seconds_left() < max(longest * 1.25, 30):
             reading(f"fold-and-turn stopped=time before={name}")
             break
+        began = time.time()
         a = (act if words[1] == "orientation" else on)(name, 90, *words)
         row = {"step": name, "exit": a.rc, "took_ms": a.took_ms, "verified": a.said.get("verified"), **why_of(a), "read": displays(f"{name}-displays")}
+        longest = max(longest, time.time() - began)
         keep(STEPS, row)
         reading(f"fold-and-turn step={name} exit={a.rc} took_ms={a.took_ms} verified={row['verified']} panel={row['read'].get('panel')} "
                 f"facing={row['read'].get('facing')} said={(a.out + a.err)[:500]!r}")

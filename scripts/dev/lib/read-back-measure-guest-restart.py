@@ -27,11 +27,13 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from read_back_device import bound, guest, guest_state, seconds_left  # noqa: E402
+from read_back_device import guest, guest_state, seconds_left  # noqa: E402
 from read_back_rounds import keep, load1, out_path, reading, rows_of, smix, unjudged  # noqa: E402
 
 BOOTS = "boots.jsonl"
 WATCH_S = float(os.environ.get("GUEST_RESTART_WATCH_S", "25"))
+# kept free at the end of the time for the shutdown, which is sent whatever came before
+OFF_S = 60
 MOST_BOOTS = int(os.environ.get("GUEST_RESTART_MOST_BOOTS", "12"))
 
 
@@ -62,7 +64,7 @@ def console_boots(before: set) -> dict:
 
 def one_boot(n: int, how: str) -> dict:
     tag, before, row = f"b{n:02d}-{how}", consoles(), {"n": n, "how": how, "load1": load1()}
-    a = smix(f"{tag}-boot", bound(300), "sim", "boot", "--device", os.environ["AVD"], *(["--cold"] if how == "cold" else []))
+    a = smix(f"{tag}-boot", max(1, min(300, seconds_left(WATCH_S + OFF_S))), "sim", "boot", "--device", os.environ["AVD"], *(["--cold"] if how == "cold" else []))
     row.update(boot=a.rc, boot_ms=a.took_ms)
     serial = (a.said.get("device") or {}).get("id") or ""
     if a.rc == 0 and re.fullmatch(r"emulator-\d+", serial):
@@ -70,16 +72,18 @@ def one_boot(n: int, how: str) -> dict:
         first = guest_state(f"{tag}-first")["boot_id"]
         row.update(first=first, record_after_boot=record(f"{tag}-record-0"))
         began, looks, away, ids, read = time.time(), 0, None, [first] if first else [], False
-        while time.time() - began < WATCH_S:
+        while time.time() - began < WATCH_S and seconds_left(OFF_S) > 0:
             s = guest_state(f"{tag}-look")
             read = bool(s["boot_id"])
             looks += read
-            if s["adb"] != "device" and away is None:
+            if s["adb"] not in ("device", "unread") and away is None:
                 away = round(time.time() - began, 1)
             if s["boot_id"] and s["boot_id"] not in ids:
                 ids.append(s["boot_id"])
                 row["back_s"] = round(time.time() - began, 1)
             time.sleep(1)
+        # a watch cut short did not see that nothing happened
+        read = read and time.time() - began >= WATCH_S
         row.update(looks=looks, end_read=read, away_s=away, boot_ids=len(ids), record_at_end=record(f"{tag}-record-1"))
     row["off"] = smix(f"{tag}-shutdown", 120, "sim", "shutdown", "--device", os.environ["AVD"]).rc
     row.update(console_boots(before))
@@ -116,7 +120,7 @@ def judge(rows: list) -> tuple:
 
 def run() -> int:
     longest, n = 0.0, 0
-    while n < MOST_BOOTS and seconds_left() > max(longest * 1.2, WATCH_S + 60):
+    while n < MOST_BOOTS and seconds_left() > max(longest * 1.2, WATCH_S + 60 + OFF_S):
         began = time.time()
         row = one_boot(n + 1, ("snapshot", "cold")[n % 2])
         n += 1

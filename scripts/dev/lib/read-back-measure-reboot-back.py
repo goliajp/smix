@@ -31,7 +31,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from read_back_device import guest, guest_state, now_ms, on, seconds_left, why_of  # noqa: E402
+from read_back_device import bound, guest, guest_state, now_ms, on, seconds_left, why_of  # noqa: E402
 from read_back_rounds import ask, keep, out_path, reading, rows_of, unjudged  # noqa: E402
 
 ANSWERS = "answers.jsonl"
@@ -47,7 +47,7 @@ def starting(state: dict) -> bool:
 
 
 def unread(state: dict) -> bool:
-    return state["adb"] == "device" and state["user"] is None and state["booted"] is None
+    return state["adb"] == "unread" or state["adb"] == "device" and state["user"] is None and state["booted"] is None
 
 
 def undecided(row: dict) -> str:
@@ -59,6 +59,9 @@ def undecided(row: dict) -> str:
         return "whether the app is installed"
     if re.search(r"\bis locked\b", words) and row["credential"] is None:
         return "whether there is a credential"
+    states = [row["state_before"]["adb"], row["state_after"]["adb"]]
+    if re.search(r"\bnot running\b", words) and not row["emulator"] and "device" not in states and (row["emulator"] is None or "unread" in states):
+        return "whether the emulator runs"
     if row["cause"] in ("app", "unknown") and unread(row["state_before"]) and unread(row["state_after"]):
         return "how far the guest was"
     return ""
@@ -75,7 +78,7 @@ def wrong_in(row: dict, state: dict) -> str:
         return "locked-without-a-credential"
     if re.search(r"\bnot running\b", words) and (state["adb"] == "device" or row["emulator"]):
         return "not-running-while-it-runs"
-    if row["cause"] in ("app", "unknown") and (starting(state) or state["adb"] != "device"):
+    if row["cause"] in ("app", "unknown") and (starting(state) or state["adb"] not in ("device", "unread")):
         return f"cause-{row['cause']}-while-starting"
     return ""
 
@@ -146,8 +149,11 @@ class Round:
         return row
 
 
-def emulator_lives(tag: str) -> bool:
-    a = ask(f"{tag}-ps", 5, ["ps", "-axo", "command="])
+def emulator_lives(tag: str):
+    """None: not read"""
+    a = ask(f"{tag}-ps", bound(5), ["ps", "-axo", "command="])
+    if a.rc != 0:
+        return None
     return any("qemu-" "system" in line and f" -avd {os.environ['AVD']} " in f"{line} " for line in a.out.splitlines())
 
 
@@ -164,7 +170,7 @@ def one_round(n: int) -> bool:
     while time.time() - began < WATCH_S and seconds_left() > 30:
         # adb may still list the old guest for a moment
         state = guest_state(f"r{n}-wait")
-        if state["adb"] != "device" or (state["boot_id"] and state["boot_id"] != first):
+        if state["adb"] not in ("device", "unread") or (state["boot_id"] and state["boot_id"] != first):
             away = True
         if not away or state["adb"] != "device":
             time.sleep(0.2)

@@ -29,12 +29,13 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from read_back_rounds import ask, keep, load1, now_ms, out_path, reading, rows_of, seconds_left, smix, with_deletes_kept  # noqa: E402
+from read_back_rounds import ask, keep, load1, now_ms, out_path, reading, rows_of, says_absent, seconds_left, smix, with_deletes_kept  # noqa: E402
 
 KEY, ROUNDS = "fixture-written", "rounds.jsonl"
 SEEN_S, PREFS_S = (float(os.environ.get(f"KEPT_PREFS_{n}", v)) for n, v in (("SEEN_S", 30), ("PREFS_S", 10)))
 MOST_CYCLES = int(os.environ.get("KEPT_PREFS_MOST_CYCLES", "20"))
-CELLS = [(way, write) for way in ("reinstall", "clear", "path", "none") for write in ("same", "new")] + [("key", "new")]
+# one round of each and then again, so a short time costs rounds and not cells; what matters most stands first
+CELLS = [("reinstall", "same"), ("key", "new"), ("clear", "same"), ("path", "same"), ("none", "same")] + [(way, "new") for way in ("reinstall", "clear", "path", "none")]
 
 
 class OutOfTime(Exception):
@@ -104,24 +105,27 @@ def written(tag: str, value: str) -> dict:
     began = now_ms()
     while True:
         row.update(disk=on_disk(row["home"]), disk_ms=now_ms() - began)
-        if row["disk"] == value or now_ms() - began >= min(PREFS_S, max(seconds_left(), 0)) * 1000:
+        if row["disk"] == value or now_ms() - began >= PREFS_S * 1000:
             return row
+        if seconds_left() <= 0:  # a look cut short did not see that nothing was written
+            raise OutOfTime
         time.sleep(0.2)
 
 
 def defaults_delete(tag: str, *words: str):
-    return ask(tag, bound(20), ["xcrun", "simctl", "spawn", os.environ["UDID"], "defaults", "delete", *words])
+    """0 when `defaults` answered, that there is nothing to delete included: that word is a reading, kept with the round"""
+    a = ask(tag, bound(20), ["xcrun", "simctl", "spawn", os.environ["UDID"], "defaults", "delete", *words])
+    return 0 if says_absent(a.err) else a.rc
 
 
 def taken(tag: str, way: str, home: str) -> list:
     """the exits of the steps that take the data away"""
     if way == "reinstall":
         return [on_app(f"{tag}-uninstall", 60, "uninstall").rc, sim(f"{tag}-install", 120, "install", os.environ["APP_PATH"]).rc]
-    if way == "key":  # its exit is a reading and not a step: a refusal is what is looked for
-        defaults_delete(f"{tag}-delete", os.environ["APP"], KEY)
-        return []
+    if way == "key":
+        return [defaults_delete(f"{tag}-delete", os.environ["APP"], KEY)]
     if way == "path":
-        defaults_delete(f"{tag}-delete", plist(home))
+        return [defaults_delete(f"{tag}-delete", plist(home)), on_app(f"{tag}-clear", 90, "clear-data").rc]
     return [on_app(f"{tag}-clear", 90, "clear-data").rc] if way != "none" else []
 
 

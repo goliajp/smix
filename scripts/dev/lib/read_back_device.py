@@ -12,7 +12,7 @@ import os
 import re
 import time
 
-from read_back_rounds import Answer, ask, load1, node_of, now_ms, says_absent, seconds_left, smix, walk, words_of
+from read_back_rounds import TIMED_OUT, Answer, ask, load1, node_of, now_ms, says_absent, seconds_left, smix, walk, words_of
 
 
 def device() -> str:
@@ -42,7 +42,7 @@ def asked(tag: str, route: str, body=None, secs: float = 40) -> tuple:
     """(HTTP status or 0, the object the runner answered or {}); its raw words stay in <tag>.out"""
     secs = bound(secs)
     data = [] if body is None else ["-X", "POST", "-H", "Content-Type: application/json", "--data", json.dumps(body)]
-    a = ask(tag, secs + 2, ["curl", "-sS", "-m", str(secs), "-w", "\n%{http_code}", *data, f"http://127.0.0.1:{os.environ['PORT']}{route}"])
+    a = ask(tag, secs, ["curl", "-sS", "-m", str(secs - 0.5), "-w", "\n%{http_code}", *data, f"http://127.0.0.1:{os.environ['PORT']}{route}"])
     text, _, status = a.out.rpartition("\n")
     try:
         said = json.loads(text)
@@ -101,7 +101,7 @@ def guest(tag: str, secs: float, *words: str) -> Answer:
     """one adb call to the emulator, sent only while its console answers the job's AVD"""
     adb, serial = os.environ.get("ADB", "adb"), device()
     if words != ("get-state",):
-        named = ask(f"{tag}-avd", 6, [adb, "-s", serial, "emu", "avd", "name"])
+        named = ask(f"{tag}-avd", bound(6), [adb, "-s", serial, "emu", "avd", "name"])
         said = named.out.split()
         if named.rc != 0 or not said or said[0] != os.environ["AVD"]:
             at = now_ms()
@@ -110,11 +110,12 @@ def guest(tag: str, secs: float, *words: str) -> Answer:
 
 
 def guest_state(tag: str) -> dict:
-    """adb's word for the serial and, while it is `device`, how far the guest has come; None: not read"""
+    """adb's word for the serial (`absent`: it said there is none; `unread`: it did not answer in time) and, while it is
+    `device`, how far the guest has come; None: not read. A guest whose services are not up answers a part of it"""
     a = guest(f"{tag}-adb", 5, "get-state")
-    row = {"adb": a.out.strip() if a.rc == 0 else "absent", "user": None, "booted": None, "boot_id": None}
+    row = {"adb": "unread" if a.rc == TIMED_OUT else a.out.strip() if a.rc == 0 else "absent", "user": None, "booted": None, "boot_id": None}
     if row["adb"] == "device":
-        a = guest(f"{tag}-guest", 8, "shell", "cat /proc/sys/kernel/random/boot_id; getprop sys.boot_completed; dumpsys user | grep -m1 'Started users state'")
+        a = guest(f"{tag}-guest", 8, "shell", "cat /proc/sys/kernel/random/boot_id; getprop sys.boot_completed; dumpsys user | grep -m1 'Started users state'; true")
         lines = [x.strip() for x in a.out.splitlines()] if a.rc == 0 else []
         if lines and re.fullmatch(r"[0-9a-f-]{36}", lines[0]):
             row["boot_id"] = lines[0]
