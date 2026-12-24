@@ -126,3 +126,11 @@ pub(super) fn press_capture(duration: Duration) -> smix_sdk::PressCapture {
         capture_stopped: None,
     }
 }
+
+/// Everything below `node` further down by `by`.
+pub(super) fn slide(node: &mut smix_sdk::A11yNode, by: f64) {
+    for child in &mut node.children {
+        child.bounds.y += by;
+        slide(child, by);
+    }
+}

@@ -312,9 +312,7 @@ impl AppLike for SilentMockApp {
             tokio::time::sleep(self.tree_takes).await;
             let read = self.tree_reads.lock().unwrap().len();
             let mut screen = screen.clone();
-            for child in &mut screen.children {
-                child.bounds.y += self.slides * read as f64;
-            }
+            touches::slide(&mut screen, self.slides * read as f64);
             return Ok(screen);
         }
         if self.tree_unread {
