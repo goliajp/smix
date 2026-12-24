@@ -34,6 +34,15 @@ impl App {
             .try_for_each(|action| self.may(action))
     }
 
+    /// Whether the app's platform can be given `args`, asked before the app
+    /// is stopped or cleared for a launch that would then be refused.
+    pub(super) fn may_be_given(&self, args: &[String]) -> Result<(), ExpectationFailure> {
+        if self.device.platform() == smix_driver::Platform::Android {
+            crate::android_device::launch_extras(args).map_err(simctl_to_failure)?;
+        }
+        Ok(())
+    }
+
     /// The plan for this app. CLI-injected config decides a forced
     /// reinstall; a caller with none falls back to the environment.
     pub(super) fn planned_launch_fresh(

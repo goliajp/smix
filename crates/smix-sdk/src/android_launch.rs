@@ -31,6 +31,36 @@ impl AndroidDeviceControl {
     }
 }
 
+/// Launch arguments as the string extras of the intent that starts the
+/// activity: each two are a name and its value.
+///
+/// Since smix 27.0.0.
+///
+/// # Errors
+///
+/// [`DeviceControlError::NotForThisKind`] for an odd number of them. The
+/// one without a value need not be the last, so all the names are told.
+pub fn launch_extras(args: &[String]) -> Result<Vec<(&str, &str)>, DeviceControlError> {
+    let (pairs, left) = args.as_chunks::<2>();
+    if let [last] = left {
+        let names: Vec<String> = args.iter().step_by(2).map(|n| format!("`{n}`")).collect();
+        return Err(DeviceControlError::NotForThisKind {
+            why: format!(
+                "an Android app is given its launch arguments as string extras of the intent, \
+                 each a name and then its value, and {} is an odd number. Taken two by two, the \
+                 names are {}, and `{last}` is left without a value. Give the name that has no \
+                 value one, such as `true`",
+                args.len(),
+                names.join(", ")
+            ),
+        });
+    }
+    Ok(pairs
+        .iter()
+        .map(|[k, v]| (k.as_str(), v.as_str()))
+        .collect())
+}
+
 /// What the next step is told of a launch that was not seen to draw;
 /// `None` when it drew.
 pub(crate) fn not_drawn_note(bundle_id: &str, launched: &Launched) -> Option<String> {

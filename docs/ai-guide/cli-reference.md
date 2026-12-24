@@ -358,7 +358,7 @@ smix sim launch [OPTIONS] --device <DEVICE> --app <APP> [-- <LAUNCH_ARGS>...]
 | `--app <APP>` (required) | — | — | The app to launch |
 | `--front <APP>` | — | — | The app expected in front after the launch, when the launched one hands over to another. The read is then about this app alone: in front is verified whether or not the launched app still runs, and it does not say the launched app brought it there |
 | `--child-env <CHILD_ENV>` | — | — | `--child-env KEY=VAL` (repeatable). KEY is the bare name the app reads; the `SIMCTL_CHILD_` prefix is added automatically. Already-prefixed keys pass through unchanged |
-| `<LAUNCH_ARGS>` | — | — | Process-level launch arguments forwarded after a `--` separator to `xcrun simctl launch ... -- <args>`. Mirrors maestro yaml `launchApp.arguments`. Conventionally an alternating `-key value` shape, but treated as opaque argv |
+| `<LAUNCH_ARGS>` | — | — | Launch arguments, after a `--` separator, as `launchApp.arguments` in a flow. On iOS they are the process's own arguments. On Android each two are a string extra of the intent that starts the activity, a name and its value; an odd number is refused before the launch |
 | `--json` | — | — | Print one JSON object, `ok` among its fields, instead of text |
 
 Works on: simulator, emulator, physical-ios, physical-android

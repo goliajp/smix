@@ -16,7 +16,8 @@ pub struct LaunchAppOptions {
     pub bundle_id: String,
     pub clear_state: bool,
     pub clear_keychain: bool,
-    /// Process-level argv passed via `simctl launch -- <args>`.
+    /// Launch arguments: the process's own on iOS; on Android string
+    /// extras of the intent, a name and then its value, an even number.
     pub arguments: Vec<String>,
     /// Permission directives applied in declaration order BEFORE launch.
     ///

@@ -29,25 +29,12 @@ impl DeviceControl for AndroidDeviceControl {
         args: &[String],
         activity: Option<&str>,
     ) -> Result<u32, DeviceControlError> {
-        let extras: Vec<(String, String)> = args
-            .chunks(2)
-            .filter_map(|chunk| {
-                if chunk.len() == 2 {
-                    Some((chunk[0].clone(), chunk[1].clone()))
-                } else {
-                    None
-                }
-            })
-            .collect();
-        let extra_refs: Vec<(&str, &str)> = extras
-            .iter()
-            .map(|(k, v)| (k.as_str(), v.as_str()))
-            .collect();
+        let extras = launch_extras(args)?;
         let activity = match activity {
             Some(a) => a.to_string(),
             None => self.entry_point(serial, bundle_id).await?,
         };
-        self.launch_until_drawn(serial, bundle_id, &activity, &extra_refs)
+        self.launch_until_drawn(serial, bundle_id, &activity, &extras)
             .await
     }
 

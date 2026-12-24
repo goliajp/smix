@@ -36,17 +36,7 @@ pub fn start_launcher_activity(
 ) -> Result<(), crate::LaunchError> {
     let component = format!("{name}/{activity}");
     let mut cmd = crate::device_command(serial);
-    cmd.args([
-        "shell",
-        "am",
-        "start",
-        "-a",
-        "android.intent.action.MAIN",
-        "-c",
-        "android.intent.category.LAUNCHER",
-        "-n",
-        &component,
-    ]);
+    cmd.arg("shell").args(launcher_args(&component));
     let out = output_within(&mut cmd, DEVICE_BOUND).map_err(|why| match why {
         Unfinished::NotRun(error) => crate::LaunchError::NotRun {
             component: component.clone(),
@@ -66,6 +56,20 @@ pub fn start_launcher_activity(
         });
     }
     Ok(())
+}
+
+fn launcher_args(component: &str) -> [String; 8] {
+    [
+        "am",
+        "start",
+        "-a",
+        "android.intent.action.MAIN",
+        "-c",
+        "android.intent.category.LAUNCHER",
+        "-n",
+        &shell_word(component),
+    ]
+    .map(str::to_string)
 }
 
 fn launch_refusal<'a>(success: bool, stdout: &'a str, stderr: &'a str) -> Option<&'a str> {
@@ -133,13 +137,24 @@ fn start_args(wait: bool, package: &str, activity: &str, extras: &[(&str, &str)]
         args.push("-W".to_string());
     }
     args.push("-n".to_string());
-    args.push(format!("{package}/{activity}"));
+    args.push(shell_word(&format!("{package}/{activity}")));
     for (k, v) in extras {
         args.push("--es".to_string());
-        args.push((*k).to_string());
-        args.push((*v).to_string());
+        args.push(shell_word(k));
+        args.push(shell_word(v));
     }
     args
+}
+
+/// `s` as one word for the device's `sh`, which is given the whole command
+/// as one line; left as it is when nothing in it means anything to `sh`.
+fn shell_word(s: &str) -> String {
+    let plain = |c: char| c.is_ascii_alphanumeric() || "._/-=:,+@%".contains(c);
+    if !s.is_empty() && s.chars().all(plain) {
+        s.to_string()
+    } else {
+        crate::packages::shell_quoted(s)
+    }
 }
 
 /// Read `am start -W`'s report. Output without a `Status:` line (an older
@@ -175,6 +190,41 @@ mod tests {
         Status: ok\nLaunchState: UNKNOWN (0)\n\
         Activity: com.android.settings/.homepage.SettingsHomepageActivity\n\
         WaitTime: 19\nComplete\n";
+
+    /// What `sh` makes of the words adb joins with spaces.
+    #[cfg(unix)]
+    fn through_sh(words: &[String]) -> Vec<String> {
+        let line = format!("printf '%s\\0' {}", words.join(" "));
+        let out = std::process::Command::new("sh")
+            .args(["-c", &line])
+            .output()
+            .unwrap();
+        let said = String::from_utf8(out.stdout).unwrap();
+        said.strip_suffix('\0')
+            .unwrap()
+            .split('\0')
+            .map(str::to_string)
+            .collect()
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn both_ways_to_start_an_activity_keep_an_inner_class_and_every_extra() {
+        let (package, activity) = ("com.example.app", ".Main$Inner");
+        let component = format!("{package}/{activity}");
+        assert_eq!(
+            through_sh(&launcher_args(&component)).last(),
+            Some(&component)
+        );
+        let extras = [("a b", "it's"), ("empty", ""), ("home", "$HOME;`id`*~")];
+        let got = through_sh(&start_args(false, package, activity, &extras));
+        let mut want = vec!["am", "start", "-n", &component];
+        for (k, v) in extras {
+            want.extend(["--es", k, v]);
+        }
+        assert_eq!(got, want);
+        assert_eq!(shell_word("com.example.app/.Main"), "com.example.app/.Main");
+    }
 
     #[test]
     fn launcher_refusals_are_diagnostics_and_can_arrive_on_either_stream() {

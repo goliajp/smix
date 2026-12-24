@@ -841,7 +841,7 @@ with `from`, `to` and `holdMs` / `durationMs` / `releaseMs`.
     appId: com.example.app
     clearState: true
     clearKeychain: true
-    arguments: ["--debug-mode"]
+    arguments: { debugMode: "true" }
 
 - killApp                  # current
 - killApp: com.acme.other  # named
@@ -852,6 +852,7 @@ with `from`, `to` and `holdMs` / `durationMs` / `releaseMs`.
 - iOS: `simctl terminate / launch` with clearState wiping `~/Library/Caches` and defaults.
 - Physical iPhone or iPad: `killApp` and `stopApp` end the app the runner session was opened for, through the runner, which reads its state back. Read in any state other than not running, the step fails with `ASSERTION_FAILED`, its `read` naming the state; not read (the runner gave no state), the step passes with a warning that the stop was not read back. Another app is refused by name: devicectl cannot end an app by its bundle id. `launchApp` stops the app first the same way; with no session for the app it launches it as it is and warns.
 - Android: `am force-stop` + `pm clear` (clearState).
+- `arguments` is a list of strings, or a mapping whose names and values are written out in turn; in a mapping an unquoted `true` or `false` becomes `YES` or `NO`, so quote it to send the word. On iOS they are the process's arguments (`ProcessInfo.processInfo.arguments`; a `-name value` pair is also read by `UserDefaults`). On Android each two are a string extra of the intent that starts the activity, the first its name exactly as written: `["mode", "fast"]` is `intent.getStringExtra("mode")`. An odd number is refused by name on Android, before the app is stopped or cleared. A value may hold spaces, quotes and anything else a shell would read; the string arrives as it is.
 - `launchApp` (also with `clearState`, `clearKeychain` or an environment) reads back the stop it makes before the start. On a simulator, an emulator or an Android phone, an app that still has a process after the stop, such as one the system starts again, fails the step with `ASSERTION_FAILED` and `read: true`, the message naming the process, and the start is not made. A stop that could not be read goes on with a warning.
 - On a physical device every step that clears something needs
   `smix sim allow-destructive --device <device>` once. Without it the run is

@@ -2,7 +2,7 @@
     appId: com.example.app
     clearState: true
     clearKeychain: true
-    arguments: ["--debug-mode"]
+    arguments: { debugMode: "true" }
 
 - killApp                  # current
 - killApp: com.acme.other  # named

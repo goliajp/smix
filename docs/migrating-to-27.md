@@ -1550,6 +1550,23 @@ Run it with `--env VIRTUAL=yes` on simulators and emulators and without it on
 a phone: a variable nobody set does not meet the condition, and the run says
 so in a warning. In Rust, `App::set_orientation` returns the same failure.
 
+### An odd number of launch arguments is refused on Android
+
+`launchApp: { arguments: … }` and `smix sim launch … -- …` give an Android
+app its arguments as string extras of the intent, a name and then its value.
+An odd one at the end was dropped and the app started without it; now the
+step or command fails, naming it, before the app is stopped or cleared. Give
+it a value:
+
+```yaml
+- launchApp:
+    arguments: ["verbose", "true"]
+```
+
+A name or value with a space, a quote or a `$` was also split or expanded by
+the device's shell. The string arrives as it is now, so quotes added to get a space through become part of
+the value; take them out. iOS is unchanged.
+
 ### `sendPush` on a physical Android device is refused
 
 In 26 `smix sim push` refused a physical Android device and the flow step

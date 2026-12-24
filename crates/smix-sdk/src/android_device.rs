@@ -18,6 +18,7 @@ use crate::android_refusal::refused_here;
 mod control;
 #[path = "android_launch.rs"]
 mod launch;
+pub use launch::launch_extras;
 pub(crate) use launch::not_drawn_note;
 mod location;
 mod recording;

@@ -251,6 +251,39 @@ async fn launch_fresh_clearing_the_keychain_makes_no_launch_read_and_reads_its_s
     assert_eq!(launch_and_stop_reads(&reads), (0, 1));
 }
 
+/// Android takes arguments in pairs. A set that does not pair is refused
+/// while the app still runs with its data; iOS passes any argument on.
+#[tokio::test(start_paused = true)]
+async fn arguments_that_do_not_pair_leave_the_app_as_it_was() {
+    let odd = vec!["--debug".to_owned()];
+    for clear_state in [false, true] {
+        let (app, reads) = app_on(smix_driver::Platform::Android, StandIn::new());
+        let opts = LaunchAppOptions {
+            arguments: odd.clone(),
+            ..options(clear_state)
+        };
+        let refused = app.launch_and_read(&opts).await.expect_err("refused");
+        assert!(refused.to_string().contains("`--debug`"), "{refused}");
+        assert_eq!(refused.cause, smix_error::Cause::Flow, "{refused}");
+        assert_eq!(reads.names(), Vec::<String>::new());
+    }
+    let (app, reads) = app_on(smix_driver::Platform::Android, StandIn::new());
+    app.launch_fresh(APP, true, false, None, &odd)
+        .await
+        .expect_err("refused");
+    assert_eq!(reads.names(), Vec::<String>::new());
+
+    let stopped = StandIn {
+        process: Box::new(|_, _| Ok(false)),
+        ..StandIn::new()
+    };
+    let (app, reads) = app_on(smix_driver::Platform::Ios, stopped);
+    app.launch_fresh(APP, true, false, None, &odd)
+        .await
+        .expect("iOS takes one");
+    assert_eq!(reads.count(&format!("launch {APP}")), 1);
+}
+
 /// The app named in front is the one the read judges: another package
 /// resumed in front is that app, and without the name it is not told.
 #[tokio::test(start_paused = true)]

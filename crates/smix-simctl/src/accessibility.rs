@@ -101,12 +101,11 @@ impl SimctlClient {
     ///
     /// What stopped `defaults` or `simctl ui`.
     pub async fn accessibility(&self, udid: &str) -> Result<State, DeviceControlError> {
-        // a domain nothing has written yet reads as "does not exist": all off
-        let prefs = match self.spawn_defaults(udid, &["read", DOMAIN]).await {
-            Ok(out) => parse_domain(&out),
-            Err(DeviceControlError::NonZeroExit { .. }) => BTreeMap::new(),
-            Err(e) => return Err(e),
-        };
+        // a domain nothing has written yet is not there: all off
+        let prefs = self
+            .defaults_or_absent(udid, &["read", DOMAIN])
+            .await?
+            .map_or_else(BTreeMap::new, |out| parse_domain(&out));
         let contrast = simctl_run(&["ui", udid, "increase_contrast"]).await?;
         let text_size = simctl_run(&["ui", udid, "content_size"]).await?;
         let switches = [

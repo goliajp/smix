@@ -203,7 +203,7 @@ The `app:` form (cross-platform) needs `--apps-config <path>` flag. The `appId:`
     appId: com.acme.app                  # override yaml-level appId
     clearState: true                     # wipe NSUserDefaults / shared prefs
     clearKeychain: true                  # iOS keychain wipe
-    arguments: ["--debug", "--env=prod"]      # launch args
+    arguments: ["-env", "prod"]          # iOS: process arguments; Android: string extras, a name then its value, so an even number
     front: com.acme.home                 # the app expected in front after the launch, when the launched one hands over to it
 
 - killApp                                # force-quit current app
@@ -3235,7 +3235,7 @@ with `from`, `to` and `holdMs` / `durationMs` / `releaseMs`.
     appId: com.example.app
     clearState: true
     clearKeychain: true
-    arguments: ["--debug-mode"]
+    arguments: { debugMode: "true" }
 
 - killApp                  # current
 - killApp: com.acme.other  # named
@@ -3246,6 +3246,7 @@ with `from`, `to` and `holdMs` / `durationMs` / `releaseMs`.
 - iOS: `simctl terminate / launch` with clearState wiping `~/Library/Caches` and defaults.
 - Physical iPhone or iPad: `killApp` and `stopApp` end the app the runner session was opened for, through the runner, which reads its state back. Read in any state other than not running, the step fails with `ASSERTION_FAILED`, its `read` naming the state; not read (the runner gave no state), the step passes with a warning that the stop was not read back. Another app is refused by name: devicectl cannot end an app by its bundle id. `launchApp` stops the app first the same way; with no session for the app it launches it as it is and warns.
 - Android: `am force-stop` + `pm clear` (clearState).
+- `arguments` is a list of strings, or a mapping whose names and values are written out in turn; in a mapping an unquoted `true` or `false` becomes `YES` or `NO`, so quote it to send the word. On iOS they are the process's arguments (`ProcessInfo.processInfo.arguments`; a `-name value` pair is also read by `UserDefaults`). On Android each two are a string extra of the intent that starts the activity, the first its name exactly as written: `["mode", "fast"]` is `intent.getStringExtra("mode")`. An odd number is refused by name on Android, before the app is stopped or cleared. A value may hold spaces, quotes and anything else a shell would read; the string arrives as it is.
 - `launchApp` (also with `clearState`, `clearKeychain` or an environment) reads back the stop it makes before the start. On a simulator, an emulator or an Android phone, an app that still has a process after the stop, such as one the system starts again, fails the step with `ASSERTION_FAILED` and `read: true`, the message naming the process, and the start is not made. A stop that could not be read goes on with a warning.
 - On a physical device every step that clears something needs
   `smix sim allow-destructive --device <device>` once. Without it the run is
@@ -7707,7 +7708,7 @@ smix sim launch [OPTIONS] --device <DEVICE> --app <APP> [-- <LAUNCH_ARGS>...]
 | `--app <APP>` (required) | — | — | The app to launch |
 | `--front <APP>` | — | — | The app expected in front after the launch, when the launched one hands over to another. The read is then about this app alone: in front is verified whether or not the launched app still runs, and it does not say the launched app brought it there |
 | `--child-env <CHILD_ENV>` | — | — | `--child-env KEY=VAL` (repeatable). KEY is the bare name the app reads; the `SIMCTL_CHILD_` prefix is added automatically. Already-prefixed keys pass through unchanged |
-| `<LAUNCH_ARGS>` | — | — | Process-level launch arguments forwarded after a `--` separator to `xcrun simctl launch ... -- <args>`. Mirrors maestro yaml `launchApp.arguments`. Conventionally an alternating `-key value` shape, but treated as opaque argv |
+| `<LAUNCH_ARGS>` | — | — | Launch arguments, after a `--` separator, as `launchApp.arguments` in a flow. On iOS they are the process's own arguments. On Android each two are a string extra of the intent that starts the activity, a name and its value; an odd number is refused before the launch |
 | `--json` | — | — | Print one JSON object, `ok` among its fields, instead of text |
 
 Works on: simulator, emulator, physical-ios, physical-android
@@ -15316,6 +15317,23 @@ before the run:
 Run it with `--env VIRTUAL=yes` on simulators and emulators and without it on
 a phone: a variable nobody set does not meet the condition, and the run says
 so in a warning. In Rust, `App::set_orientation` returns the same failure.
+
+### An odd number of launch arguments is refused on Android
+
+`launchApp: { arguments: … }` and `smix sim launch … -- …` give an Android
+app its arguments as string extras of the intent, a name and then its value.
+An odd one at the end was dropped and the app started without it; now the
+step or command fails, naming it, before the app is stopped or cleared. Give
+it a value:
+
+```yaml
+- launchApp:
+    arguments: ["verbose", "true"]
+```
+
+A name or value with a space, a quote or a `$` was also split or expanded by
+the device's shell. The string arrives as it is now, so quotes added to get a space through become part of
+the value; take them out. iOS is unchanged.
 
 ### `sendPush` on a physical Android device is refused
 

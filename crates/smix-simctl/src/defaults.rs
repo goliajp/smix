@@ -1,7 +1,7 @@
 //! Reading and writing `defaults` inside a simulator: which spelling of the
 //! program starts, and what its answers mean.
 
-use crate::DeviceControlError;
+use crate::{DeviceControlError, SimctlClient};
 
 /// How `defaults` is named inside a simulator, in the order tried.
 ///
@@ -52,5 +52,25 @@ pub fn parse_defaults_bool(out: &str) -> Option<bool> {
         "1" => Some(true),
         "0" => Some(false),
         _ => None,
+    }
+}
+
+impl SimctlClient {
+    /// `defaults <args…>` on `udid`: what it printed, or `None` when it said
+    /// the key or its domain is not there. Any other failure is an error.
+    pub(crate) async fn defaults_or_absent(
+        &self,
+        udid: &str,
+        args: &[&str],
+    ) -> Result<Option<String>, DeviceControlError> {
+        match self.spawn_defaults(udid, args).await {
+            Ok(out) => Ok(Some(out)),
+            Err(DeviceControlError::NonZeroExit { ref stderr, .. })
+                if defaults_key_is_absent(stderr) =>
+            {
+                Ok(None)
+            }
+            Err(e) => Err(e),
+        }
     }
 }
