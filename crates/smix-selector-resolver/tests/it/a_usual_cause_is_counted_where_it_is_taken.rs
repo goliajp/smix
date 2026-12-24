@@ -38,7 +38,7 @@ const TAKEN: [(&str, usize); 53] = [
     ("smix-driver/src/android_input.rs", 2),
     ("smix-driver/src/android/control.rs", 1),
     ("smix-driver/src/android/wait.rs", 1),
-    ("smix-driver/src/by_id_refused.rs", 3),
+    ("smix-driver/src/by_id_refused.rs", 4),
     ("smix-driver/src/app_away.rs", 1),
     ("smix-driver/src/cleared_first.rs", 1),
     ("smix-driver/src/focus_not_taken.rs", 3),
