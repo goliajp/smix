@@ -12,7 +12,7 @@ use smix_error::FailureCode;
 use smix_runner_client::OcrFrame;
 use smix_screen::A11yNode;
 use smix_selector::{Selector, describe_selector};
-use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
+use smix_selector_resolver::failure::{ExpectationFailure, FailureInit, WhyUntouched};
 
 mod tree;
 use tree::{centre, tree_centre};
@@ -228,6 +228,7 @@ async fn one<P: Places + ?Sized>(
                     message: format!("OCR found no text matching \"{ocr_text}\" on screen"),
                     ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
                 })
+                .sent_no_touch(WhyUntouched::NotThere)
             }),
         },
         Selector::Fallback { .. } => return Err(a_chain(target)),
@@ -235,13 +236,7 @@ async fn one<P: Places + ?Sized>(
             Ok(at) => Pass::At(anchored::point(at, *dx, *dy, target)?),
             // an anchor not found on a screen without the app is not known
             // to be absent
-            Err(_)
-                if last
-                    && tree
-                        .as_ref()
-                        .is_some_and(|t| matches!(Look::missing_from(t), Look::Unread(_))) =>
-            {
-                let read = tree.as_ref().expect("just looked at");
+            Err(read) if last && matches!(Look::missing_from(read), Look::Unread(_)) => {
                 Pass::Missed(Box::new(crate::absence::missed(read, anchor)))
             }
             Err(_) => missed(last, || {
@@ -251,6 +246,7 @@ async fn one<P: Places + ?Sized>(
                     selector: Some(target.clone()),
                     ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
                 })
+                .sent_no_touch(WhyUntouched::NotThere)
             }),
         },
         Selector::Text { .. }
