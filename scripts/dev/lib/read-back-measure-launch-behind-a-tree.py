@@ -16,9 +16,21 @@ was in flight at some moment of it.
 From the runner's log the longest stay in each XCUITest step is taken, which
 names the step the queue stood behind.
 
-Exits: 0 measured, whichever way (`verdict=waited` when a launch beside
-trees was not read back or took over OVER_S longer than the slowest quiet
-one); 4 not measured. Needs SMIX, OUT, DEVICE, PORT, APP; RUNNER_LOG.
+The runner may also give up its read at its own bound (BOUND_S) and say so
+(BOUND_SAID): that launch ends well and unread. Each launch beside trees is
+one of these, held against the slowest quiet one:
+  waited             it took over BOUND_S + OVER_S longer, however it ended
+  cut-off            it was ended before that by this script's own time
+  failed             it ended otherwise than well
+  answered-at-bound  unread, in the runner's words for its bound
+  unread-otherwise   unread, in other words
+  read-late          read back over OVER_S later, which a runner with the
+                     bound and one without it both do
+  did-not-wait       read back within OVER_S
+The verdict is the first of them that any launch is, a cut-off one aside: it
+says nothing, and is only counted.
+
+Exits: 0 measured, whichever way; 4 not measured. Needs SMIX, OUT, DEVICE, PORT, APP; RUNNER_LOG.
 """
 
 import json
@@ -35,6 +47,11 @@ LAUNCHES = "launches.jsonl"
 MOST = int(os.environ.get("LAUNCH_TREE_ROUNDS", "12"))
 ASKERS = int(os.environ.get("LAUNCH_TREE_ASKERS", "2"))
 OVER_S = 5
+# the runner answers a launch read by then, whatever holds XCUITest (APP_LAUNCHED_MS of route_limits.rs)
+BOUND_S = 7
+BOUND_SAID = f"XCUITest did not say within the runner's {BOUND_S} s"
+WAITED, CUT_OFF, DID_NOT_WAIT = "waited", "cut-off", "did-not-wait"
+ENDS = (WAITED, CUT_OFF, "failed", "answered-at-bound", "unread-otherwise", "read-late", DID_NOT_WAIT)
 STEP = re.compile(r"^\s*t =\s+([0-9.]+)s\s+(.*)")
 
 
@@ -123,18 +140,34 @@ def stays(path) -> list:
     return sorted(gaps, reverse=True)[:5]
 
 
+def end_of(row: dict, slow: int) -> str:
+    """which of ENDS a launch beside trees is, `slow` being the slowest quiet one"""
+    over = row["took_ms"] - slow
+    if over > (BOUND_S + OVER_S) * 1000:
+        return WAITED
+    if row["exit"] == "timeout":
+        return CUT_OFF
+    if row["exit"] != 0:
+        return "failed"
+    if row["verified"] is not True:
+        return "answered-at-bound" if BOUND_SAID in row["why"] else "unread-otherwise"
+    return "read-late" if over > OVER_S * 1000 else DID_NOT_WAIT
+
+
 def judge(rows: list, log=None) -> tuple:
     lines = []
     for secs, step, at in stays(log) or []:
         lines.append(f"MEASURE launch-behind-a-tree stay_s={secs:.1f} at_t={at:.2f} step={step!r}")
     quiet = [r for r in rows if not r["beside"] and r["exit"] == 0 and r["verified"] is True]
-    beside = [r for r in rows if r["beside"] and r["trees"] and r["exit"] != "timeout"]
-    if not quiet or not beside:
-        return 4, [*lines, f"MEASURE-END kind=measure-launch-behind-a-tree verdict=not-measured quiet_read_back={len(quiet)} beside_trees={len(beside)}"]
-    slow = max(r["took_ms"] for r in quiet)
-    waited = [r for r in beside if r["verified"] is not True or r["took_ms"] > slow + OVER_S * 1000]
-    lines.append(f"MEASURE-END kind=measure-launch-behind-a-tree verdict={'waited' if waited else 'did-not-wait'} waited={len(waited)}/{len(beside)} not_read_back={sum(r['verified'] is not True for r in beside)} "
-                 f"slowest_quiet_ms={slow} slowest_beside_ms={max(r['took_ms'] for r in beside)} slowest_tree_ms={max(r['slowest_tree_ms'] for r in beside)} runner_log={'unread' if stays(log) is None else 'read'}")
+    beside = [r for r in rows if r["beside"] and r["trees"]]
+    slow = max((r["took_ms"] for r in quiet), default=0)
+    ends = [end_of(r, slow) for r in beside]
+    verdict = next((e for e in ENDS if e != CUT_OFF and e in ends), None)
+    if not quiet or verdict is None:
+        return 4, [*lines, f"MEASURE-END kind=measure-launch-behind-a-tree verdict=not-measured quiet_read_back={len(quiet)} beside_trees={len(beside)} cut_off={ends.count(CUT_OFF)}"]
+    lines.append(f"MEASURE-END kind=measure-launch-behind-a-tree verdict={verdict} beside={len(beside)} " + " ".join(f"{e.replace('-', '_')}={ends.count(e)}" for e in ENDS)
+                 + f" slowest_quiet_ms={slow} slowest_beside_ms={max(r['took_ms'] for r in beside)} slowest_tree_ms={max(r['slowest_tree_ms'] for r in beside)}"
+                 f" runner_log={'unread' if stays(log) is None else 'read'}")
     return 0, lines
 
 

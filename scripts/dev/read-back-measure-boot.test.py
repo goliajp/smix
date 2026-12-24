@@ -48,6 +48,7 @@ case "$*" in
   *"shell dumpsys user") echo "  UserInfo{0:Owner:c13} running"; echo "    State: RUNNING_UNLOCKED" ;;
   *"shell cmd package resolve-activity "*) echo 'No activity found' ;;
   *"shell getprop sys.boot_completed") echo 1 ;;
+  *"shell dumpsys lock_settings") echo '    CredentialType: NONE' ;;
   *"shell dumpsys package "*) echo 'Packages:'; echo "  Package [$6] (fb0956):"; echo "$DEAD_OBJECT" >&2 ;;
   # after a reboot get-state answers not found this many times: the round's own look, then one each
   # for the queries kept beside the launch, the launch's reading and the lock's
@@ -190,12 +191,13 @@ def lookup_queries() -> list[str]:
     assert body, "the lookup's query list is not where this test reads it"
     vecs = re.findall(r"vec!\[(.*?)\]", body[1], re.S)
     words = [[w if w else "dev.smix.fixture" for w in re.findall(r'"([^"]*)"|package', v)] for v in vecs]
-    assert len(words) == 4, words
+    # the package named in the two that take it, and no query twice
+    assert sum("dev.smix.fixture" in w for w in words) == 2 and len({tuple(w) for w in words}) == len(words), words
     return ["shell " + " ".join(w) for w in words]
 
 
 def launch_queries_kept(out: subprocess.CompletedProcess, first: int, last: int) -> None:
-    # beside every launch: before the reboot the four queries smix asks, each with its exit and both
+    # beside every launch: before the reboot the queries smix asks, each with its exit and both
     # streams; in the window, where adb does not list the serial, a file saying nothing was read
     kept = QUERIES[out.stdout]
     rounds = range(first, last + 1)
@@ -205,12 +207,13 @@ def launch_queries_kept(out: subprocess.CompletedProcess, first: int, last: int)
         text = kept[f"M7-{r}-before-launch.queries"]
         got = re.findall(rf"^== query: adb -s {SERIAL} (.*)$", text, re.M)
         assert got == asked, (got, asked)
-        assert re.findall(r"^== exit: (.*)$", text, re.M) == ["0"] * 4, text
+        assert re.findall(r"^== exit: (.*)$", text, re.M) == ["0"] * len(asked), text
+        assert "\n    CredentialType: NONE\n" in text, text
         assert "\n  Package [dev.smix.fixture] (fb0956):\n" in text and f"\n{DEAD_OBJECT}\n" in text, text
         assert re.match(r"# the package queries .*\n== not read: adb says absent:", kept[f"M7-{r}-absent-launch.queries"]), kept
     said = lines(out, "MEASURE M7-queries tag=")
     assert [l.split(" file=")[0] for l in said] == [x for r in rounds for x in (
-        f"MEASURE M7-queries tag=M7-{r}-before-launch exited_0=4 adb=device",
+        f"MEASURE M7-queries tag=M7-{r}-before-launch exited_0={len(asked)} adb=device",
         f"MEASURE M7-queries tag=M7-{r}-absent-launch exited_0=0 adb=absent:error:_device_'{SERIAL}'_not_found")], said
 
 
