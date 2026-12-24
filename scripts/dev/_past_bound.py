@@ -1,5 +1,6 @@
 """The iOS cut past a tap by id's bound, held to the runner's number and
-the host's wait. Part of `runner-waits-fit-the-host.py`."""
+the host's wait, and the iOS bound of a launch read. Part of
+`runner-waits-fit-the-host.py`."""
 
 from __future__ import annotations
 
@@ -9,6 +10,7 @@ import re
 from _kotlin_reading import code_only
 
 TABLE = "crates/smix-runner-client/src/route_limits.rs"
+LAUNCHED = "swift-bridge/Sources/SmixRunnerCore/AppLaunchedRoute.swift"
 PAST_BOUND = "swift-bridge/Sources/SmixRunnerCore/PastBound.swift"
 WAITS = "crates/smix-runner-client/src/route_limits/waits.rs"
 MARGIN = "crates/smix-runner-client/src/input_text/timed.rs"
@@ -51,4 +53,24 @@ def past_bound(root: str, host: dict[str, int]) -> list[str]:
             f"tap parts: the host waits {past} ms past a tap by id's bound and the iOS runner may go on "
             f"for IOS_TAP_BY_ID_PAST_BOUND_MS = {limit} and its press for IOS_TAP_BY_ID_PRESS_ROOM_MS = {room}"
         ]
+    return []
+
+
+def launch_read(root: str, host: dict[str, int]) -> list[str]:
+    """When the iOS runner answers a launch read at the latest, against the table,
+    and the whole look inside it."""
+    names = ("answerWithinMs", "lookForMs", "promptMs")
+    if not os.path.isfile(os.path.join(root, LAUNCHED)):
+        return [f"launch read: {LAUNCHED} missing"]
+    said = [swift_number(root, LAUNCHED, n) for n in names]
+    for n, v in zip(names, said):
+        if v is None or v == "nil":
+            return [f"launch read: {n} of {LAUNCHED} could not be read"]
+    within, look, prompt = said
+    if "APP_LAUNCHED_MS" not in host:
+        return [f"launch read: APP_LAUNCHED_MS could not be read from {TABLE}"]
+    if within != host["APP_LAUNCHED_MS"]:
+        return [f"launch read: {LAUNCHED} has answerWithinMs = {within} and {TABLE} has APP_LAUNCHED_MS = {host['APP_LAUNCHED_MS']}"]
+    if look + prompt >= within:
+        return [f"launch read: a whole look may end {look + prompt} ms after the request and {LAUNCHED} answers at {within}"]
     return []

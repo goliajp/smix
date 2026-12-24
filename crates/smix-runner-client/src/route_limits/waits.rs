@@ -158,6 +158,15 @@ mod tests {
     }
 
     #[test]
+    fn a_launch_read_back_is_waited_for_by_the_runners_bound_and_no_stall() {
+        // the runner answers at its bound whatever holds XCUITest
+        assert_eq!(
+            super::route_wait("/app/launched", false),
+            Some(Duration::from_millis(7_000) + ANSWER_MARGIN)
+        );
+    }
+
+    #[test]
     fn the_ios_cut_and_the_room_for_its_press_are_inside_the_wait() {
         let wait = wait_for_request("/tap-by-id", tap_by_id_longest(LOOK), false).expect("fits");
         let ios = LOOK

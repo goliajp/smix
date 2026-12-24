@@ -22,7 +22,7 @@ extension SmixRunnerServer {
     // XCUITest sees it in front, and forgets anything recorded about it
     // not running.
     // OK MEANS: reading — says which state XCUITest sees `front` in (`bundleId` when no `front` is sent), naming it in `of`, after waiting for it to be in front; nothing on the device was touched.
-    // LONGEST WAIT /app/launched: 5000 ms — XCUIApplication.wait(for: .runningForeground)
+    // LONGEST WAIT /app/launched: 7000 ms — the look for the app and the read after it, its time in line for XCUITest included
     await server.appendRoute("POST /app/launched") { request in
       let body: Data
       do { body = try await request.bodyData }

@@ -4,6 +4,7 @@
 use async_trait::async_trait;
 use smix_adb::AdbClient;
 use smix_runner_client::HttpRunnerClient;
+use smix_runner_client::route_limits::APP_LAUNCHED_MS;
 use smix_runner_wire::Windows;
 use smix_selector_resolver::failure::ExpectationFailure;
 use smix_simctl::SimctlClient;
@@ -76,6 +77,12 @@ impl LifecycleReads for DeviceReads {
             Ok(said) if said.seen == "not-asked" => {
                 Seen::NotAsked("the runner cannot wait for an app to come in front".into())
             }
+            Ok(said) if said.seen == "not-answered" => Seen::NotAsked(format!(
+                "XCUITest did not say within the runner's {} s whether the app is in front: \
+                 another request, or a call that did not come back, held it for some or all of \
+                 that time",
+                APP_LAUNCHED_MS / 1000
+            )),
             Ok(said) => Seen::Said(said),
             Err(e) => Seen::NotAsked(
                 not_reached(runner, &e, "whether XCUITest sees the app in front")

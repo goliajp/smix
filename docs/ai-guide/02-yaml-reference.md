@@ -61,7 +61,11 @@ a stop, `app` for an app with no process after a launch), and `read`, the value 
 does not take it out of front: on iOS the app under it still reads as in
 front, and on Android a permission dialog in the app's own task is the app
 in front. On iOS an app XCUITest sees in the background differs, with
-`read: "running-background"`. A step that could not be read
+`read: "running-background"`. The runner answers this read within 7 s.
+Another client's request, a `smix tree` for one, that holds XCUITest for more
+than 0.5 s after the launch is asked about takes its time from the look for the
+app: an app seen in front is still read as in front, and any other answer
+leaves the front unread. An app with no process on a simulator still fails. A step that could not be read
 passes with `verified: false`, `readOutcome: "unread"` and `why` in its
 entry of `timing.steps[]`, and a `<step> <app>: not verified: …` warning. A
 step that read back as asked has `verified: true` and `readOutcome:

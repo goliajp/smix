@@ -36,16 +36,20 @@ extension RunnerActions {
   }
 
   var appRunningWaiter: SmixRunnerServer.AppRunningWaiter {
-    { bundleId, timeout in
+    { bundleId, until in
       await SmixRunnerServer.onMain {
         let app = XCUIApplication(bundleIdentifier: bundleId)
-        _ = app.wait(for: .runningForeground, timeout: timeout)
-        switch app.state {
-        case .runningForeground: return "running-foreground"
-        case .runningBackground, .runningBackgroundSuspended: return "running-background"
-        case .notRunning: return "not-running"
-        default: return "unknown"
-        }
+        return AppLaunchedRoute.look(
+          until: until,
+          wait: { _ = app.wait(for: .runningForeground, timeout: $0) },
+          state: {
+            switch app.state {
+            case .runningForeground: return "running-foreground"
+            case .runningBackground, .runningBackgroundSuspended: return "running-background"
+            case .notRunning: return "not-running"
+            default: return "unknown"
+            }
+          })
       }
     }
   }

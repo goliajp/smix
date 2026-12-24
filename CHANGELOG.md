@@ -2458,6 +2458,18 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Fixed
 
+- **On iOS a launch is read back in its own time while another client asks
+  for the tree.** The runner asks XCUITest one thing at a time, and a tree
+  read made while the app was being started held it for 64 s; the launch
+  waited behind it for 56 s. The runner now answers `/app/launched` within
+  7 s of its arrival, the time in line included, with `seen:
+  "not-answered"` when XCUITest gave no word by then, and the launch is
+  `verified: false`, `readOutcome: "unread"`. A look that lost some of its
+  5 s in line says `running-foreground` when it sees the app in front and
+  `not-answered` for any other state, which a slow start would also read. With an older runner, or one
+  that does not answer at all, the host gives up after 22 s. In
+  `SmixRunnerCore`, `AppRunningWaiter` takes the moment to stop looking (a
+  `Date`) where it took a number of seconds; only a runner implements it.
 - **A `--host` command stopped with Ctrl-C exits 130.** It exited 143, the code
   of SIGTERM, whichever signal had stopped it, or 255 when the ssh at the
   same terminal ended first.

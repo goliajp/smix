@@ -15,8 +15,11 @@ impl HttpRunnerClient {
     /// `bundle_id` itself, and wait (up to 5 s) for XCUITest to see `front`
     /// in front, or `bundle_id` when `front` is `None`. Answers the state
     /// XCUITest saw: `running-foreground`, `running-background`,
-    /// `not-running`, `unknown`, or `not-asked` from a runner that cannot
-    /// wait; with the bundle the word is about, which an older runner does
+    /// `not-running`, `unknown`, `not-asked` from a runner that cannot
+    /// wait, or `not-answered` when another request held XCUITest until the
+    /// runner's bound ([`crate::route_limits::APP_LAUNCHED_MS`]), or for so
+    /// much of it that a look not seeing the app in front says nothing; with
+    /// the bundle the word is about, which an older runner does
     /// not say.
     pub async fn app_launched(
         &self,

@@ -23,6 +23,9 @@ fn on_a_simulator(host: &Host, launchctl: &str) {
     ));
 }
 
+const UNREAD_IN_TIME: &str =
+    "XCUITest did not say within the runner's 7 s whether the app is in front";
+
 const STARTED: &str = "*resolve-activity*) echo 'com.example.app/.Main'; exit 0;;\n\
      *am\\ start*) echo 'Status: ok'; echo 'Activity: com.example.app/.Main'; \
      echo 'TotalTime: 100'; echo 'Complete'; exit 0;;";
@@ -87,6 +90,7 @@ fn front_names_the_app_the_launch_is_read_for() {
         ("running-foreground", Some(front), Ok(())),
         ("running-foreground", None, Err("an older runner")),
         ("running-background", Some(front), Err("in the background")),
+        ("not-answered", Some(front), Err(UNREAD_IN_TIME)),
     ] {
         let host = Host::new("launch-front");
         // the launched app hands over and leaves
@@ -128,5 +132,58 @@ fn front_names_the_app_the_launch_is_read_for() {
         );
         checked += 1;
     }
-    assert_eq!(checked, 3);
+    assert_eq!(checked, 4);
+}
+
+/// The runner says `not-answered` when XCUITest was held for its bound, or for so
+/// much of it that the look was cut short: the
+/// launch passes unverified, and nothing claims XCUITest was read.
+#[test]
+fn a_launch_whose_runner_got_no_word_in_its_bound_is_unread() {
+    let host = Host::new("launch-not-answered");
+    on_a_simulator(&host, &job("4242"));
+    let answer = json!({ "ok": true, "seen": "not-answered", "of": APP });
+    let (port, _) = runner(&[("/app/launched", json(answer))], ok());
+    recorded_on(&host, SIMULATOR, "runner", port);
+    let said = done(
+        &host,
+        &["sim", "launch", "--device", SIMULATOR, "--app", APP],
+    );
+    read_back(&said, Err(UNREAD_IN_TIME));
+    assert_eq!(said["readOutcome"], "unread", "{said}");
+    assert_eq!(
+        said["after"]["readThrough"], "the simulator's launchd",
+        "{said}"
+    );
+}
+
+/// A very slow launch that succeeds in the end: the runner's look came late,
+/// behind another client's tree, with the app still in the background, and
+/// the next read finds it in front. The word for that look passes unread; the
+/// word of a whole look, `running-background`, fails.
+#[test]
+fn a_slow_launch_whose_look_came_late_is_unread_and_then_in_front() {
+    for (front, asks) in [
+        (None, APP),
+        (Some("com.apple.Preferences"), "com.apple.Preferences"),
+    ] {
+        let host = Host::new("launch-slow");
+        on_a_simulator(&host, &job("4242"));
+        let launch = |seen: &str| {
+            let answer = json!({ "ok": true, "seen": seen, "of": asks });
+            let (port, _) = runner(&[("/app/launched", json(answer))], ok());
+            recorded_on(&host, SIMULATOR, "runner", port);
+            let mut args = vec!["sim", "launch", "--device", SIMULATOR, "--app", APP];
+            if let Some(front) = front {
+                args.extend(["--front", front]);
+            }
+            done(&host, &args)
+        };
+        let late = launch("not-answered");
+        assert_eq!(late["ok"], true, "{late}");
+        assert_eq!(late["readOutcome"], "unread", "{late}");
+        read_back(&late, Err(UNREAD_IN_TIME));
+        read_back(&launch("running-foreground"), Ok(()));
+        fails_on_what_it_read(&launch("running-background"), "sim launch");
+    }
 }

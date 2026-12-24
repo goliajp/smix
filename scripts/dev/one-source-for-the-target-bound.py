@@ -49,7 +49,7 @@ PROSE = re.compile(r"(?<![\w.])5 ?s(?:ec(?:ond)?s?)?\b")
 RETRY = "TRANSPORT_RETRY_FOR"
 
 # (file, text on the line, why that number is not the target bound)
-COUNT = 53
+COUNT = 52
 
 PLACES = [
     ("crates/smix-driver/src/target_look.rs", "pub const USUAL_MS: u64 = 5000;",
@@ -141,8 +141,6 @@ PLACES = [
      "how old a health reading may be before it is called stale"),
     ("crates/smix-simctl/src/posture/turn.rs", 'r.note(Duration::from_millis(5000), Some("portrait"));',
      "a test: a reading taken at 5.0 s"),
-    ("crates/smix-runner-client/src/route_limits.rs", 'r("/app/launched", ms(5_000)',
-     "the runner's own wait for an app to run in the foreground"),
     ("crates/smix-sdk/src/lib.rs", 'app.wait_for(&text("Login"), Duration::from_secs(5))',
      "an example in the crate docs, with a bound the caller chose"),
     ("crates/smix-server/src/capture/hls.rs", "tokio::time::timeout(Duration::from_secs(5)",

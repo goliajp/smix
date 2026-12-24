@@ -48,6 +48,9 @@ This gate holds the three against each other:
   Android's, plus the stall and `ANSWER_MARGIN` the host adds) holds it
   and the room kept for the press, `IOS_TAP_BY_ID_PRESS_ROOM_MS`: the
   press has no limit the runner can read, and once sent it is not cut;
+- the iOS runner answers a launch read at the latest at the table's
+  `APP_LAUNCHED_MS` (`AppLaunchedRoute.answerWithinMs`), and a whole look
+  ends before that;
 - the parts `/clear-text`'s wait is built from are named on both sides
   and equal pair by pair, so a part changed on one side is named as the
   part, not only as a total that moved.
@@ -68,7 +71,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _android_routes import android_dispatch
 from _kotlin_reading import code_only, kotlin_consts, kotlin_functions, polls_in, resolve, route_limits
-from _past_bound import MARGIN, PAST_BOUND, WAITS, past_bound, swift_number
+from _past_bound import MARGIN, PAST_BOUND, WAITS, launch_read, past_bound, swift_number
 from _runner_sources import source_texts
 from _rust_production import without_test_items  # noqa: E402
 
@@ -405,6 +408,7 @@ def judge(root: str) -> list[str]:
     limits = route_limits(limits_text)
     problems += parts(read(root, TABLE), limits_text)[1]
     problems += tap_parts(root)
+    problems += launch_read(root, table_consts(read(root, TABLE)))
     if not clocked:
         problems.append("android: no route keeps a clock (routeClock) — the reading broke")
     for p in sorted(clocked - set(limits)):

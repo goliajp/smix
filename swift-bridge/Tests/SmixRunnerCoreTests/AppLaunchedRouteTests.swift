@@ -3,10 +3,14 @@ import XCTest
 
 @testable import SmixRunnerCore
 
-/// Records which bundle the route waited for.
+/// Records which bundle the route waited for, and until when.
 private actor Asked {
   var bundles: [String] = []
-  func add(_ bundle: String) { bundles.append(bundle) }
+  var untils: [Date] = []
+  func add(_ bundle: String, _ until: Date) {
+    bundles.append(bundle)
+    untils.append(until)
+  }
 }
 
 final class AppLaunchedRouteTests: XCTestCase {
@@ -17,17 +21,23 @@ final class AppLaunchedRouteTests: XCTestCase {
   }
 
   private func waiter(_ asked: Asked, says word: String) -> SmixRunnerServer.AppRunningWaiter {
-    { bundle, _ in
-      await asked.add(bundle)
+    { bundle, until in
+      await asked.add(bundle, until)
       return word
     }
   }
 
   func test_aLaunchWithNoFrontWaitsForTheLaunchedAppAndNamesIt() async throws {
     let asked = Asked()
+    let sent = Date()
     let resp = await AppLaunchedRoute.answer(
       Data(#"{"bundleId":"com.example.app"}"#.utf8), alive: nil,
       waiter: waiter(asked, says: "running-foreground"))
+    let answered = Date()
+    let untils = await asked.untils
+    let until = try XCTUnwrap(untils.first)
+    XCTAssertGreaterThanOrEqual(until, sent.addingTimeInterval(5))
+    XCTAssertLessThanOrEqual(until, answered.addingTimeInterval(5))
     XCTAssertEqual(resp.statusCode, .ok)
     let said = try await json(resp)
     XCTAssertEqual(said["seen"] as? String, "running-foreground")

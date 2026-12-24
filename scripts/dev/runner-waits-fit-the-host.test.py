@@ -37,6 +37,7 @@ TAP_BY_ID = ANDROID_MAIN + "/TapById.kt"
 SCROLL = IOS_DIR + "/ScrollIntoView.swift"
 LOOK = IOS_DIR + "/TargetLook.swift"
 PAST_BOUND = IOS_DIR + "/PastBound.swift"
+LAUNCHED = IOS_DIR + "/AppLaunchedRoute.swift"
 WAITS = HOST_DIR + "/route_limits/waits.rs"
 
 SWIPES = "public static let limitMs: Int = "
@@ -58,6 +59,15 @@ RED = [
     ("a route the table does not have",
      TABLE, '    r("/windows", NONE, ms(0), false),\n', "",
      "/windows is registered and missing"),
+    ("the runner answers a launch read later than the table says",
+     LAUNCHED, "answerWithinMs: Int = 7000", "answerWithinMs: Int = 40000",
+     "has answerWithinMs = 40000 and " + TABLE + " has APP_LAUNCHED_MS = 7000"),
+    ("the runner's bound of a launch read is not a number",
+     LAUNCHED, "answerWithinMs: Int = 7000", "answerWithinMs: Int = 7 * 1000",
+     "launch read: answerWithinMs of " + LAUNCHED + " could not be read"),
+    ("a whole look for a launched app ends past the answer",
+     LAUNCHED, "lookForMs: Int = 5000", "lookForMs: Int = 6500",
+     "a whole look may end 7000 ms after the request"),
     ("a table row for a route the runner does not register",
      TABLE, 'r("/display", NONE, ms(0), false)', 'r("/display", ms(0), ms(0), false)',
      "/display is listed for ios"),

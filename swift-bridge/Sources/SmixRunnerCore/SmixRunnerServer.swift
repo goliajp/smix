@@ -72,10 +72,11 @@ public actor SmixRunnerServer {
   /// get the `.unknown` fallback.
   @TaskLocal public static var currentUnavailableReasonInferer: UnavailableReasonInferer? = nil
 
-  /// Waits up to the given seconds for XCUITest to see the named app
-  /// running in front, and answers the state it saw. The UITest target
-  /// implements it; `nil` opts out and `/app/launched` does not wait.
-  public typealias AppRunningWaiter = @Sendable (String, Double) async -> String
+  /// Has XCUITest look for the named app in front until the given moment, and
+  /// answers `AppLaunchedRoute.look`'s word. It is cancelled once nobody waits
+  /// for its answer. The UITest target implements it; `nil` opts out and
+  /// `/app/launched` does not wait.
+  public typealias AppRunningWaiter = @Sendable (String, Date) async -> String
 
   @TaskLocal public static var currentAppRunningWaiter: AppRunningWaiter? = nil
 

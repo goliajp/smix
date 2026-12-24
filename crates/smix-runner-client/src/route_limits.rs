@@ -154,6 +154,11 @@ pub const TAP_BY_ID_LOOK_WITHOUT_A_BOUND: Duration = Duration::from_secs(2 + 3);
 /// as a generated constant.
 pub const TAP_BY_ID_LOOK_BOUND_MAX_MS: u64 = 494_924;
 
+/// How long after a launch read reaches the iOS runner it is answered at the
+/// latest, whatever other clients ask of XCUITest
+/// (`AppLaunchedRoute.answerWithinMs`).
+pub const APP_LAUNCHED_MS: u64 = 7_000;
+
 /// How a route's longest wait is known.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
@@ -178,8 +183,8 @@ pub struct Route {
     /// The iOS handler resolves the target app first, which under
     /// `App-Activate: true` may call `activate()` (at most once per 5 s).
     pub ios_resolves_app: bool,
-    /// The iOS handler queries XCUITest, so one stall ([`XCUI_STALL_MS`])
-    /// is added to it.
+    /// The iOS handler queries XCUITest and waits for the answer, so one
+    /// stall ([`XCUI_STALL_MS`]) is added to it.
     pub ios_queries_xcui: bool,
     /// How many polls the Android handler can reach; each adds one
     /// [`ANDROID_LOOK_MS`] to its waits.
@@ -199,7 +204,9 @@ const fn r(
         ios,
         android,
         ios_resolves_app,
-        ios_queries_xcui: ios.is_some() && !BOOKKEEPING.contains_path(path),
+        ios_queries_xcui: ios.is_some()
+            && !BOOKKEEPING.contains_path(path)
+            && !ANSWERS_THROUGH_A_STALL.contains_path(path),
         android_looks: 0,
     }
 }
@@ -255,6 +262,10 @@ const BOOKKEEPING: Paths = Paths(&[
     "/session/close-all",
     "/session/list",
 ]);
+
+/// iOS routes that query XCUITest and answer at their own bound whatever
+/// holds it, so a stall adds nothing to them.
+const ANSWERS_THROUGH_A_STALL: Paths = Paths(&["/app/launched"]);
 
 const NONE: Option<Longest> = None;
 const fn ms(n: u64) -> Option<Longest> {
@@ -343,8 +354,9 @@ pub const ROUTES: &[Route] = &[
     // iOS: terminate() then launch().
     r("/soft-cycle", ms(2 * XCUI_APP_CALL_MS), NONE, false),
     r("/session/open", ms(XCUI_APP_CALL_MS), ms(500), false),
-    // iOS: XCUIApplication.wait(for: .runningForeground), 5 s.
-    r("/app/launched", ms(5_000), NONE, false),
+    // iOS: 5 s for the app to be in front and 2 s for the state read after
+    // it, the time in line behind another client's request included.
+    r("/app/launched", ms(APP_LAUNCHED_MS), NONE, false),
     r("/session/close", ms(0), ms(0), false),
     r("/session/close-all", ms(0), ms(0), false),
     r("/session/list", ms(0), ms(0), false),
