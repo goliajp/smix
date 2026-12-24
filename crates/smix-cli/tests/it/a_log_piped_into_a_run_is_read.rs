@@ -294,17 +294,18 @@ fn a_device_command_leaves_the_caller_s_input_alone() {
     }
 }
 
-/// `command` with a line on its input that is not its own.
+/// `command` with a line on its input that is not its own, there before it
+/// starts: one that reads nothing may be over before a line is written.
 fn with_input(mut command: Command) -> Output {
-    let mut run = command
-        .stdin(Stdio::piped())
+    let (theirs, mut ours) = std::io::pipe().expect("a pipe");
+    ours.write_all(b"the next device\n").expect("write");
+    drop(ours);
+    let run = command
+        .stdin(theirs)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .expect("smix starts");
-    let mut pipe = run.stdin.take().expect("the pipe");
-    pipe.write_all(b"the next device\n").expect("write");
-    drop(pipe);
     ended(run)
 }
 
