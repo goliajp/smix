@@ -103,18 +103,26 @@ pub(crate) fn not_read(id: &str, answer: &TapByIdAnswer) -> Option<ExpectationFa
 /// the element, or a touch was sent and may have gone in.
 fn runner_failed(id: &str, answer: &TapByIdAnswer) -> Option<ExpectationFailure> {
     let failed = answer.failed.filter(|_| !answer.ok)?;
-    let (what, hint) = match failed {
+    let (what, hint, unread) = match failed {
         TapByIdFailed::Press => (
             "the press was sent and did not end well, so it may have gone in",
             "look at the screen before pressing again; the runner's log says what it met",
+            None,
         ),
         TapByIdFailed::Place => (
             "the element was found and where it stands was not read, nothing pressed",
             "the runner's log says what it met; the element may have gone at that moment",
+            Some(1),
         ),
-        _ => (
+        TapByIdFailed::Look => (
             "the runner's look for the element failed, nothing pressed",
             "the runner's log says what it met; `smix runner cycle` starts it anew",
+            Some(1),
+        ),
+        _ => (
+            "the runner failed in a way this smix does not know, so a press may have gone in",
+            "look at the screen before pressing again; the runner may be newer than this smix",
+            None,
         ),
     };
     let mut failure = ExpectationFailure::new(FailureInit {
@@ -123,9 +131,7 @@ fn runner_failed(id: &str, answer: &TapByIdAnswer) -> Option<ExpectationFailure>
         hint: Some(hint.into()),
         ..FailureInit::caused_by(smix_error::Cause::Unknown)
     });
-    if matches!(failed, TapByIdFailed::Look | TapByIdFailed::Place) {
-        failure.unread_looks = Some(1);
-    }
+    failure.unread_looks = unread;
     Some(failure)
 }
 
@@ -228,7 +234,7 @@ mod tests {
             ("press", "may have gone in", None),
             ("place", "nothing pressed", Some(1)),
             ("look", "nothing pressed", Some(1)),
-            ("later-word", "nothing pressed", None),
+            ("later-word", "may have gone in", None),
         ] {
             let body = format!(r#"{{"ok":false,"failed":"{word}"}}"#);
             let failure = refused("pay", &answer(&body)).expect("a failure");
