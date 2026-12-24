@@ -18,7 +18,8 @@ found before it wrote, and the plist in its container until it holds what was wr
   clear-path  `sim clear-data`, and once the plist is gone from the disk `defaults delete` of its path
   clear-read  `sim clear-data`, then one `defaults read` of the path
 
-Only clear-read reads through `defaults`: a read of the path alone made an old value go, which is what is looked for.
+A read of the path alone made an old value go, which is what is looked for. clear-read was the one way that reads through
+`defaults`; a smix that ends its own clear with such a read makes clear, path, clear-path and clear-read alike.
 Once, after the first round of each: the app sets its own AppleLanguages, and `defaults` is asked for them by the
 bundle's name and by the path.
 The answers to every `defaults delete`, those smix sends too, are kept with the round.

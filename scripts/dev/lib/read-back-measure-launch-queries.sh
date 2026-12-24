@@ -3,8 +3,8 @@
 # right after a launch returned and kept raw, so a launch that answered
 # "has no MAIN activity" can be judged: a package manager that had not
 # answered yet, or answered DEAD_OBJECT, from an app that has no launcher.
-# smix asks them in this order and stops at a verdict; here all four are
-# asked every time.
+# smix asks them in this order, the lock settings only of a user that is
+# locked, and stops at a verdict; here all are asked every time.
 #
 # Sourced by read-back-measure-boot.sh, which sets SERIAL, OUT and
 # FIXTURE_PKG and sources read-back-measure-adb.sh and
@@ -18,12 +18,13 @@ launch_queries_of() {
     "shell cmd package resolve-activity --brief -c android.intent.category.LAUNCHER $1" \
     "shell dumpsys user" \
     "shell getprop sys.boot_completed" \
+    "shell dumpsys lock_settings" \
     "shell dumpsys package $1"
 }
 
 # launch_queries <tag>: the answers into $OUT/<tag>.queries, one section per
 # query: the command, its exit, its stdout and its stderr, each with its line
-# count. Prints one reading naming the file and how many of the four exited 0
+# count. Prints one reading naming the file and how many exited 0
 launch_queries() {
   local tag="$1" file="$OUT/$1.queries" q rc state exited_0=0
   local o="$OUT/$1.query-out" e="$OUT/$1.query-err"

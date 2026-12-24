@@ -35,7 +35,7 @@ impl SimctlClient {
     /// way, so it is the runtime's contents and not this call's shape.)
     ///
     /// The app's preferences go too, through the simulator's cfprefsd; see
-    /// [`crate::app_prefs`]. Stop the app first: a running one holds its
+    /// `app_prefs`. Stop the app first: a running one holds its
     /// own copy and writes it back.
     pub async fn clear_app_sandbox(
         &self,

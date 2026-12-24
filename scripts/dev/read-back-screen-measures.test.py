@@ -99,8 +99,8 @@ def covered(fault="", **env):
     return drive("read-back-covered-sibling.py", COVERED, ("smix", "curl", "adb"), (), "steps.jsonl", fault, **ENV, COVERED_SEEN_S="1", **env)
 
 
-# the runner answers one request at a time; under `slow-tree` a launch that finds it busy with a tree gives up its read-back.
-# By the order of the requests, not by a time
+# the runner answers one request at a time. A launch that finds it busy with a tree ends well and unread, in the product's words:
+# under `at-bound` the runner's own at its bound, under `not-reached` the host's. By the order of the requests, not by a time
 LAUNCH = r'''
 import subprocess
 let_go()
@@ -114,11 +114,12 @@ if me == "curl":
         sys.exit(7)
     f = turn()
     open(home + "/holding", "w").close()
-    time.sleep(4 if fault == "slow-tree" else 0.2)
+    time.sleep(0.2)
     http({"root": node("app")})
 if fault == "launch-fails":
     end({"ok": False}, 1)
-behind = fault == "slow-tree" and os.path.exists(home + "/quiet")
+unread = {"at-bound": "XCUITest did not say within the runner's 7 s whether the app is in front: another request held it", "not-reached": "the runner was not answered: timed out"}.get(fault)
+behind = unread and os.path.exists(home + "/quiet")
 if behind:  # the launch comes while a tree is being made, however slow this machine
     if os.path.exists(home + "/holding"):
         os.remove(home + "/holding")
@@ -126,8 +127,7 @@ if behind:  # the launch comes while a tree is being made, however slow this mac
         time.sleep(0.02)
 open(home + "/quiet", "w").close()
 f = turn()
-ok = not behind
-end({"ok": ok, "timing": {"steps": [{"summary": "launchApp x", "verified": ok, "readOutcome": "matched" if ok else "unread", "why": None if ok else "the runner did not answer"}]}}, 0 if ok else 1)
+end({"ok": True, "timing": {"steps": [{"summary": "launchApp x", "verified": not behind, "readOutcome": "unread" if behind else "matched", "why": unread if behind else None}]}})
 '''
 RUNNER_LOG = """    t =     0.00s Start Test at 2026-12-23 23:14:08.856
     t =     1.00s Find the Application 'x'
@@ -138,7 +138,7 @@ RUNNER_LOG = """    t =     0.00s Start Test at 2026-12-23 23:14:08.856
 
 
 def launch(fault="", rounds=0):
-    rounds = rounds or (2 if fault == "slow-tree" else 4)
+    rounds = rounds or (2 if fault in ("at-bound", "not-reached") else 4)
     with tempfile.TemporaryDirectory() as d:
         with open(f"{d}/runner.log", "w") as f:
             f.write(RUNNER_LOG)
@@ -178,7 +178,7 @@ def fold(fault="", **env):
 
 CASES = {(hide, f): {} for f in ("", "drag-failed", "nothing-found", "goes-away", "minimized", "focus-unread", "another-focus", "no-focus-named", "differs", "tree-gone")}
 CASES.update({(covered, f): {} for f in ("", *STEPS, "refused-counts", "refused-otherwise", "silent")})
-CASES.update({(launch, f): {} for f in ("", "slow-tree", "no-trees", "launch-fails")})
+CASES.update({(launch, f): {} for f in ("", "at-bound", "not-reached", "no-trees", "launch-fails")})
 CASES.update({(fold, f): {} for f in ("", "wrong-panel", "does-not-turn", "turns-left", "left-moves", "left-otherwise", "unverified", "devicectl-silent")})
 RAN = {}
 
@@ -239,11 +239,48 @@ class Measures(unittest.TestCase):
         self.assertEqual(4, module("read-back-covered-sibling.py").judge([])[0])
 
     def test_a_launch_that_waits_behind_a_tree_is_told_from_one_that_does_not(self):
-        r = self.ended(launch, "", 0, "verdict=did-not-wait", "waited=0/2", "runner_log=read")
+        r = self.ended(launch, "", 0, "verdict=did-not-wait", "beside=2", " did_not_wait=2 ", "runner_log=read")
         self.assertIn("stay_s=64.2 at_t=1.00 step=\"Find the Application 'x'\"", r.out)
         self.assertTrue(all(x["trees"] > 0 for x in r.rows if x["beside"]) and not any(x["trees"] for x in r.rows if not x["beside"]), r.rows)
-        r = self.ended(launch, "slow-tree", 0, "verdict=waited")
-        self.assertNotIn("not_read_back=0 ", r.last)
+
+    def test_an_unread_launch_is_told_by_the_words_it_was_unread_with(self):
+        self.ended(launch, "at-bound", 0, "verdict=answered-at-bound", "beside=1", " answered_at_bound=1 ")
+        self.ended(launch, "not-reached", 0, "verdict=unread-otherwise", " unread_otherwise=1 ")
+
+    def test_each_end_of_a_launch_beside_trees_has_its_own_name(self):
+        m = module("read-back-measure-launch-behind-a-tree.py")
+        quiet, beside = RAN[launch, "at-bound"].rows
+        slow, words = quiet["took_ms"], beside["why"]
+        late, limit = slow + m.OVER_S * 1000, slow + (m.BOUND_S + m.OVER_S) * 1000
+        for took, status, verified, why, verdict in (
+                (limit, 0, False, words, "answered-at-bound"), (slow, 0, False, words, "answered-at-bound"), (limit + 1, 0, False, words, "waited"),
+                (limit, 0, False, "launchctl list was not read", "unread-otherwise"), (limit + 1, 0, False, "the runner was not answered", "waited"),
+                (late, 0, True, "", "did-not-wait"), (late + 1, 0, True, "", "read-late"), (limit, 0, True, "", "read-late"), (limit + 1, 0, True, "", "waited"),
+                (slow, 1, None, "", "failed"), (limit + 1, 1, None, "", "waited"), (limit + 1, "timeout", None, "", "waited"), (limit, "timeout", None, "", "not-measured")):
+            row = {**beside, "took_ms": took, "exit": status, "verified": verified, "why": why}
+            self.assertIn(f"verdict={verdict} ", m.judge([quiet, row])[1][-1], (took - slow, status, verified, why))
+        cut = {**beside, "exit": "timeout"}
+        self.assertIn("beside_trees=1 cut_off=1", m.judge([quiet, cut])[1][-1])
+        self.assertIn("verdict=answered-at-bound beside=2 waited=0 cut_off=1 ", m.judge([quiet, beside, cut])[1][-1])
+
+    def test_of_several_ends_the_verdict_is_the_worst(self):
+        m = module("read-back-measure-launch-behind-a-tree.py")
+        quiet, beside = RAN[launch, "at-bound"].rows
+        slow = quiet["took_ms"]
+        read = {**beside, "took_ms": slow, "verified": True, "why": ""}
+        left = [("did-not-wait", read), ("read-late", {**read, "took_ms": slow + m.OVER_S * 1000 + 1}), ("unread-otherwise", {**read, "verified": False}),
+                ("answered-at-bound", {**beside, "took_ms": slow}), ("failed", {**read, "exit": 1}), ("waited", {**read, "took_ms": slow + (m.BOUND_S + m.OVER_S) * 1000 + 1})]
+        while left:
+            self.assertIn(f"verdict={left[-1][0]} beside={len(left)} ", m.judge([quiet, *(r for _, r in left)])[1][-1])
+            left.pop()
+
+    def test_the_runners_bound_and_its_words_are_the_products(self):
+        m = module("read-back-measure-launch-behind-a-tree.py")
+        crates = os.path.join(HERE, "../../crates")
+        with open(f"{crates}/smix-runner-client/src/route_limits.rs") as f:
+            self.assertIn(f"pub const APP_LAUNCHED_MS: u64 = {m.BOUND_S}_000;", f.read())
+        with open(f"{crates}/smix-sdk/src/app/lifecycle_read/device.rs") as f:
+            self.assertIn(m.BOUND_SAID.replace(f" {m.BOUND_S} s", " {} s"), f.read())
 
     def test_launches_without_a_tree_or_a_control_are_not_measured(self):
         m = module("read-back-measure-launch-behind-a-tree.py")
