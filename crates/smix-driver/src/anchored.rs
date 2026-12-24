@@ -54,14 +54,13 @@ pub fn point(
 pub(crate) fn missing(read: &A11yNode, target: &Selector, anchor: &Selector) -> ExpectationFailure {
     let why = crate::what_keeps_a_touch_off(read, anchor)
         .unwrap_or_else(|| WhyUntouched::NotThere.into());
-    let sizeless = |n: &&A11yNode| n.bounds.w <= 0.0 || n.bounds.h <= 0.0;
     let (how, hint) = if why.why != WhyUntouched::OffScreen {
         ("not found", None)
     } else if resolve_selector(read, anchor).is_some() {
         let further = "the place is measured from the anchor's centre, and that is off the \
                        screen: scroll the anchor further in first";
         ("with its centre off the screen", Some(further.into()))
-    } else if matched_off_screen(read, anchor).iter().all(sizeless) {
+    } else if !drawn_off_screen(read, anchor) {
         let other = "the anchor is in the tree with no size, so nothing is placed from it: name \
                      an element that is drawn";
         ("without a size", Some(other.into()))
@@ -79,9 +78,32 @@ pub(crate) fn missing(read: &A11yNode, target: &Selector, anchor: &Selector) -> 
     .sent_no_touch(why)
 }
 
+/// Whether an element `anchor` names has a size and is off the screen: in any
+/// layer of a `fallback:`, since scrolling any of them in gives a place.
+fn drawn_off_screen(read: &A11yNode, anchor: &Selector) -> bool {
+    if let Selector::Fallback { fallback } = anchor {
+        return fallback.iter().any(|layer| drawn_off_screen(read, layer));
+    }
+    matched_off_screen(read, anchor)
+        .iter()
+        .any(|n| n.bounds.w > 0.0 && n.bounds.h > 0.0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn node(
+        id: &str,
+        [x, y, w, h]: [i32; 4],
+        children: Vec<serde_json::Value>,
+    ) -> serde_json::Value {
+        serde_json::json!({
+            "rawType": "other", "identifier": id, "enabled": true, "selected": false,
+            "hasFocus": false, "visible": true,
+            "bounds": {"x": x, "y": y, "w": w, "h": h}, "children": children,
+        })
+    }
 
     #[test]
     fn an_offset_is_a_fraction_of_the_screen() {
@@ -138,18 +160,28 @@ mod tests {
                 "further in",
             ),
         ] {
-            let node = |id: &str, [x, y, w, h]: [i32; 4], children: Vec<serde_json::Value>| {
-                serde_json::json!({
-                    "rawType": "other", "identifier": id, "enabled": true, "selected": false,
-                    "hasFocus": false, "visible": true,
-                    "bounds": {"x": x, "y": y, "w": w, "h": h}, "children": children,
-                })
-            };
             let held = at.into_iter().map(|at| node("a", at, vec![])).collect();
             let tree = serde_json::from_value(node("", [0, 0, 400, 800], held)).unwrap();
             let failure = missing(&tree, &anchor, &anchor);
             assert!(failure.message.starts_with(said), "{}", failure.message);
             assert!(failure.hint.unwrap_or_default().contains(advice), "{said}");
+        }
+    }
+
+    #[test]
+    fn a_fallback_anchor_is_without_a_size_only_when_no_layer_has_one() {
+        let anchor: Selector = serde_json::from_value(
+            serde_json::json!({ "fallback": [{ "id": "a" }, { "id": "b" }] }),
+        )
+        .unwrap();
+        for (b, said) in [
+            ([100, 900, 200, 40], "anchor off the screen ("),
+            ([100, 900, 0, 40], "anchor without a size ("),
+        ] {
+            let held = vec![node("a", [100, 300, 200, 0], vec![]), node("b", b, vec![])];
+            let tree = serde_json::from_value(node("", [0, 0, 400, 800], held)).unwrap();
+            let failure = missing(&tree, &anchor, &anchor);
+            assert!(failure.message.starts_with(said), "{}", failure.message);
         }
     }
 }
