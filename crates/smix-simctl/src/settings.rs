@@ -178,6 +178,17 @@ pub fn snapshot_of(out: &str) -> Snapshot {
     }
 }
 
+/// The items of an array as `defaults read` prints one.
+pub(crate) fn listed(out: &str) -> Vec<String> {
+    out.trim()
+        .trim_start_matches('(')
+        .trim_end_matches(')')
+        .split(',')
+        .map(unquote)
+        .filter(|s| !s.is_empty())
+        .collect()
+}
+
 impl SimctlClient {
     /// Every setting on `udid` kept in its preferences.
     ///
@@ -301,34 +312,6 @@ impl SimctlClient {
                 self.forget_global(udid, "AppleMetricUnits").await?;
                 self.forget_global(udid, "AppleMeasurementUnits").await
             }
-        }
-    }
-
-    /// The languages `bundle` set for itself (its own `AppleLanguages`),
-    /// empty when it follows the device.
-    ///
-    /// # Errors
-    ///
-    /// What stopped `defaults`, other than the app having none.
-    pub async fn app_languages(
-        &self,
-        udid: &str,
-        bundle: &str,
-    ) -> Result<Vec<String>, DeviceControlError> {
-        match self
-            .spawn_defaults(udid, &["read", bundle, "AppleLanguages"])
-            .await
-        {
-            Ok(out) => Ok(out
-                .trim()
-                .trim_start_matches('(')
-                .trim_end_matches(')')
-                .split(',')
-                .map(unquote)
-                .filter(|s| !s.is_empty())
-                .collect()),
-            Err(DeviceControlError::NonZeroExit { .. }) => Ok(Vec::new()),
-            Err(e) => Err(e),
         }
     }
 

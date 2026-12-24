@@ -14,24 +14,31 @@
 //!   reads by path takes away what it looks for: ask
 //!   [`Simulator::next_start_reads`] instead.
 //!
-//! Not recorded, and assumed here: that of those two reads the one after the
-//! clear is what made cfprefsd let go; that a delete by path finds what a
-//! read by path finds, a single key too; that cfprefsd started again holds
-//! nothing; and that what it holds of an app outlives an uninstall. Whoever
-//! measures one of these changes it here.
+//! Recorded the same day on iOS 26.5 over 42 rounds, and assumed here to hold
+//! on 27.0 too:
+//!
+//! - a delete by path took the old values, before the plist was gone (7 of
+//!   7) and after it (4 of 4), and of a single key took that key alone (4
+//!   of 4); one read by path after a clear made them go (3 of 3);
+//! - an app installed again read none of its old values (7 of 7).
+//!
+//! On 26.5 too `defaults` found no domain by the bundle's name. The runtime
+//! called older here, which finds it by either, is one nobody recorded.
+//! Assumed throughout: that cfprefsd started again holds nothing.
 
 use super::a_device_change_is_read_back::{APP, Host};
 use super::a_simulator_change_is_read_back::{SIMULATOR, simulator};
 use std::process::Output;
 
 /// `defaults` of the simulator, `$1` the verb, `$2` the domain, `$3` a key.
-/// The plist and what cfprefsd holds are files of `key=value` lines.
+/// The plist and what cfprefsd holds are XML property lists, a preference to a
+/// line.
 const DEFAULTS: &str = r#"
 refuse() {
   sed -e "s|@DOMAIN@|$2|g" -e "s|@KEY@|$3|g" "@WORDS@/$1" >&2
   exit 1
 }
-drop() { grep -v "^$2=" "$1" >"$1.new"; mv "$1.new" "$1"; }
+drop() { grep -v "^<key>$2</key>" "$1" >"$1.new"; mv "$1.new" "$1"; }
 case "${2%.plist}" in
   @FINDS@) ;;
   @APP@) refuse "$1-domain" "$2" "$3" ;;
@@ -41,10 +48,10 @@ kept='@PLIST@'
 if [ "$2" = '@APP@' ] && [ -e '@HELD@' ]; then kept='@HELD@'; fi
 # asked by its path, a plist that is gone takes what cfprefsd held with it
 if [ ! -e "$kept" ]; then rm -f '@HELD@'; refuse "$1-domain" "$2" "$3"; fi
-if [ -n "$3" ] && ! grep -q "^$3=" "$kept"; then refuse "$1-key" "$2" "$3"; fi
+if [ -n "$3" ] && ! grep -q "^<key>$3</key>" "$kept"; then refuse "$1-key" "$2" "$3"; fi
 case "$1 $3" in
   "read ") cat "$kept" ;;
-  "read "*) sed -n "s/^$3=//p" "$kept" ;;
+  "read "*) sed -n "s|^<key>$3</key><string>\(.*\)</string>\$|\1|p" "$kept" ;;
   "delete ") rm -f '@HELD@' '@PLIST@' ;;
   "delete "*) for at in '@HELD@' '@PLIST@'; do if [ -e "$at" ]; then drop "$at" "$3"; fi; done ;;
 esac
@@ -55,7 +62,7 @@ esac
 pub(super) enum Runtime {
     /// iOS 27.0: an app's domain is found by its plist's path only.
     Ios27,
-    /// A runtime before it, whose `defaults` finds the domain by its name.
+    /// A runtime whose `defaults` finds the domain by its name.
     Older,
 }
 
@@ -125,7 +132,11 @@ impl Simulator {
             }
         }
         if !had.is_empty() {
-            let lines: String = had.iter().map(|(k, v)| format!("{k}={v}\n")).collect();
+            let lines: String = had
+                .iter()
+                .map(|(k, v)| format!("<key>{k}</key><string>{v}</string>\n"))
+                .collect();
+            let lines = format!("<plist version=\"1.0\"><dict>\n{lines}</dict></plist>\n");
             for at in [sim.plist(), sim.held()] {
                 std::fs::write(at, &lines).expect("the temp dir is writable");
             }
@@ -141,7 +152,7 @@ impl Simulator {
             "simctl\\ spawn*defaults\\ read*|simctl\\ spawn*defaults\\ delete*)\n\
              shift 4; exec sh '{script}' \"$@\";;\n\
              simctl\\ spawn*launchctl*cfprefsd*) rm -f '{held}'; exit 0;;\n\
-             simctl\\ uninstall*) rm -rf '{container}'; exit 0;;\n\
+             simctl\\ uninstall*) rm -rf '{container}' '{held}'; exit 0;;\n\
              simctl\\ get_app_container*)\n\
              if [ -d '{container}' ]; then echo '{container}'; exit 0; fi\n\
              echo 'No such file or directory' >&2; exit 2;;\n{simulator}",
@@ -189,7 +200,10 @@ impl Simulator {
                 }
             })?;
         kept.lines()
-            .find_map(|l| l.strip_prefix(key)?.strip_prefix('='))
+            .find_map(|l| {
+                l.strip_prefix(&format!("<key>{key}</key><string>"))?
+                    .strip_suffix("</string>")
+            })
             .map(str::to_string)
     }
 }
