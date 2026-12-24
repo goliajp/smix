@@ -194,28 +194,36 @@ async fn an_optional_tap_the_runner_did_not_send_is_asked_for_again() {
 }
 
 /// The iOS runner was given the whole bound and looked until its end: it is
-/// not asked to look, and to swipe, all over again.
+/// not asked to look, and to swipe, all over again. One that failed at the
+/// end of it has not looked after the bound, and is.
 #[tokio::test(start_paused = true)]
 async fn a_runner_that_looked_until_the_bound_is_asked_once() {
-    let covered = ExpectationFailure::new(FailureInit {
-        code: Some(FailureCode::NotVisible),
-        message: "not hittable".into(),
-        ..FailureInit::caused_by(Cause::Unknown)
-    })
-    .sent_no_touch(WhyUntouched::OutOfReach);
-    for optional in [false, true] {
-        let app = SilentMockApp {
-            refuses: Some(covered.clone()),
-            looks_it_out: true,
-            ..app(false, Shows::Button)
-        };
-        let step =
-            format!("tapOn: {{ id: go, dispatch: xcui, timeout: 5000, optional: {optional} }}");
-        let flow = parse_flow_yaml(&format!("appId: com.t.p\n---\n- {step}\n")).expect("it parses");
-        let base = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
-        let ran = Adapter::new(&app, base).run(&flow).await;
-        assert_eq!(ran.is_ok(), optional, "{ran:?}");
-        let asked = app.taps.lock().unwrap().len();
-        assert_eq!(asked, 1, "optional={optional}");
+    let failed = |code| {
+        ExpectationFailure::new(FailureInit {
+            code: Some(code),
+            message: "nothing pressed".into(),
+            ..FailureInit::caused_by(Cause::Unknown)
+        })
+    };
+    let covered = failed(FailureCode::NotVisible).sent_no_touch(WhyUntouched::OutOfReach);
+    let mut not_placed = failed(FailureCode::DriverError);
+    not_placed.unread_looks = Some(1);
+    for (refusal, times) in [(&covered, 1), (&not_placed, 2)] {
+        for optional in [false, true] {
+            let app = SilentMockApp {
+                refuses: Some(refusal.clone()),
+                looks_it_out: true,
+                ..app(false, Shows::Button)
+            };
+            let step =
+                format!("tapOn: {{ id: go, dispatch: xcui, timeout: 5000, optional: {optional} }}");
+            let flow =
+                parse_flow_yaml(&format!("appId: com.t.p\n---\n- {step}\n")).expect("it parses");
+            let base = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+            let ran = Adapter::new(&app, base).run(&flow).await;
+            assert_eq!(ran.is_ok(), optional && times == 1, "{ran:?}");
+            let asked = app.taps.lock().unwrap().len();
+            assert_eq!(asked, times, "optional={optional} {refusal:?}");
+        }
     }
 }

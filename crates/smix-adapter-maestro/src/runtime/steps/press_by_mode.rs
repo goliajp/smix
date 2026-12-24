@@ -117,8 +117,10 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
                     self.app.tap_with_mode(selector, mode, left).await
                 }
             };
-            // given what was left, the tap has looked until the bound itself
-            let spent = if one_look {
+            // given what was left, the tap has looked until the bound itself,
+            // but for one whose look failed before that
+            let failed_early = matches!(&done, Err(e) if e.unread_looks.is_some());
+            let spent = if one_look || failed_early {
                 budget.spent_by(look)
             } else {
                 budget.left().is_zero()
