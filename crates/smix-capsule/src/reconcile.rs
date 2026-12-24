@@ -235,6 +235,36 @@ fn forget_the_settings(device_id: &str) -> Result<(), String> {
     smix_lease::environment::forget(&leases, device_id).map_err(|e| e.to_string())
 }
 
+/// The [`smix_lease::CleanupExecutor`] this crate provides.
+///
+/// Exists so a caller that must gate device access — the SDK — can be
+/// handed the ability to settle an abandoned session without taking on a
+/// dependency on runner lifecycles it has no other use for.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Reconciler;
+
+impl Reconciler {
+    fn report(self, outcomes: Vec<Outcome>) -> Vec<smix_lease::CleanupReport> {
+        outcomes
+            .into_iter()
+            .map(|o| smix_lease::CleanupReport {
+                line: o.line().to_string(),
+                clean: o.is_clean(),
+            })
+            .collect()
+    }
+}
+
+impl smix_lease::CleanupExecutor for Reconciler {
+    fn execute(
+        &self,
+        device_id: &str,
+        actions: &[CleanupAction],
+    ) -> Vec<smix_lease::CleanupReport> {
+        self.report(execute(device_id, actions))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -366,35 +396,5 @@ mod tests {
         assert_eq!(outcomes.len(), 2);
         assert!(matches!(outcomes[0], Outcome::AlreadyGone(_)));
         assert!(matches!(outcomes[1], Outcome::Skipped(_)));
-    }
-}
-
-/// The [`smix_lease::CleanupExecutor`] this crate provides.
-///
-/// Exists so a caller that must gate device access — the SDK — can be
-/// handed the ability to settle an abandoned session without taking on a
-/// dependency on runner lifecycles it has no other use for.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct Reconciler;
-
-impl Reconciler {
-    fn report(self, outcomes: Vec<Outcome>) -> Vec<smix_lease::CleanupReport> {
-        outcomes
-            .into_iter()
-            .map(|o| smix_lease::CleanupReport {
-                line: o.line().to_string(),
-                clean: o.is_clean(),
-            })
-            .collect()
-    }
-}
-
-impl smix_lease::CleanupExecutor for Reconciler {
-    fn execute(
-        &self,
-        device_id: &str,
-        actions: &[CleanupAction],
-    ) -> Vec<smix_lease::CleanupReport> {
-        self.report(execute(device_id, actions))
     }
 }
