@@ -305,8 +305,8 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
         let once = Duration::ZERO;
         let done = match act {
             LayerAct::Tap => return self.run_tap(layer, true, Some(once)).await,
-            LayerAct::DoubleTap => self.double_tap(layer, once).await,
-            LayerAct::LongPress(args) => self.long_press(args, layer, once).await,
+            LayerAct::DoubleTap => self.double_tap_on(layer, once).await,
+            LayerAct::LongPress(args) => self.long_press_on(args, layer, once).await,
         };
         self.touched_or_skipped(act.verb(), layer, true, done).await
     }

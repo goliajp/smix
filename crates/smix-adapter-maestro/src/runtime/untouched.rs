@@ -53,17 +53,18 @@ fn read_no_app(done: &Result<RunStepReport, RunError>) -> bool {
     matches!(done, Err(RunError::Sdk(e)) if e.read_no_app())
 }
 
-/// `step` looking for its element for `ms`.
-fn looking_for(step: &crate::Step, ms: u64) -> crate::Step {
+/// `step` looking for its element for `ms`; `None` for one that touches no
+/// element it looked for.
+fn looking_for(step: &crate::Step, ms: u64) -> Option<crate::Step> {
     let mut step = step.clone();
     match &mut step {
         crate::Step::TapOn(a) => a.timeout_ms = Some(ms),
         crate::Step::DoubleTapOn(a) => a.timeout_ms = Some(ms),
         crate::Step::RepeatTap(a) => a.timeout_ms = Some(ms),
         crate::Step::LongPressOn(a) => a.timeout_ms = Some(ms),
-        _ => {}
+        _ => return None,
     }
-    step
+    Some(step)
 }
 
 impl<A: AppLike + ?Sized> Adapter<'_, A> {
@@ -107,25 +108,26 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
         })
     }
 
-    /// Run a tap step, and while the screen it read did not hold the app
-    /// again until [`READ_AGAIN_FOR`] since it began: such a look says
-    /// nothing of the element, and nothing was touched. A step that looked
-    /// that long already is not run again.
-    pub(crate) async fn run_tap_step(
+    /// Run a step; and a tap, double tap, long press or burst again while the
+    /// screen it read did not hold the app, until [`READ_AGAIN_FOR`] since it
+    /// began: such a look says nothing of the element, and nothing was
+    /// touched. A step that looked that long already is not run again.
+    pub(crate) async fn do_step(
         &mut self,
         step: &crate::Step,
         warnings: &mut Vec<String>,
     ) -> Result<RunStepReport, RunError> {
         let budget = Budget::new(READ_AGAIN_FOR);
         let walked = self.chains_walked.len();
-        let mut done = self.run_tap_step_once(step, warnings).await;
-        while read_no_app(&done) && !budget.left().is_zero() {
+        let mut done = self.run_step(step, warnings).await;
+        while read_no_app(&done) && !budget.left().is_zero() && looking_for(step, 0).is_some() {
             self.chains_walked.truncate(walked);
             tokio::time::sleep(budget.pause_within()).await;
             let left = u64::try_from(budget.left().as_millis()).unwrap_or(u64::MAX);
-            done = self
-                .run_tap_step_once(&looking_for(step, left), warnings)
-                .await;
+            let Some(again) = looking_for(step, left) else {
+                break;
+            };
+            done = self.run_step(&again, warnings).await;
         }
         done
     }

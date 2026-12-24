@@ -44,7 +44,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         }
     }
 
-    pub(crate) async fn double_tap(
+    pub(crate) async fn double_tap_on(
         &mut self,
         target: &Selector,
         look_for: Duration,
@@ -61,7 +61,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
 
     /// A long press on `target`, the step's selector with its localized text
     /// turned into text.
-    pub(crate) async fn long_press(
+    pub(crate) async fn long_press_on(
         &mut self,
         args: &crate::LongPressOnArgs,
         target: &Selector,
@@ -88,7 +88,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         Ok(())
     }
 
-    pub(crate) async fn run_tap_step_once(
+    pub(crate) async fn run_tap_step(
         &mut self,
         step: &Step,
         warnings: &mut Vec<String>,
@@ -186,7 +186,9 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                         .run_chain(act, &desugared, fallback, *optional, bound)
                         .await;
                 }
-                let done = self.double_tap(&desugared, looked_for(*timeout_ms)).await;
+                let done = self
+                    .double_tap_on(&desugared, looked_for(*timeout_ms))
+                    .await;
                 self.touched_or_skipped("doubleTapOn", &desugared, *optional, done)
                     .await
             }
@@ -218,7 +220,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                         .await;
                 }
                 let look_for = looked_for(args.timeout_ms);
-                let done = self.long_press(args, &desugared, look_for).await;
+                let done = self.long_press_on(args, &desugared, look_for).await;
                 self.touched_or_skipped("longPressOn", &desugared, args.optional, done)
                     .await
             }

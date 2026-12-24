@@ -66,11 +66,7 @@ impl ExpectationFailure {
     /// of the element, nothing was touched, and a later look may read it.
     #[must_use]
     pub fn read_no_app(&self) -> bool {
-        self.unread_looks.is_some()
-            && matches!(
-                self.code,
-                FailureCode::ScreenNotRead | FailureCode::AppNotInForeground
-            )
+        self.unread_looks.is_some() && self.code.read_no_app()
     }
 
     /// This failure, saying that no touch was sent and why.

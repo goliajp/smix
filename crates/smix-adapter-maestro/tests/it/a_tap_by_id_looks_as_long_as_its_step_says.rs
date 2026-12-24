@@ -6,7 +6,7 @@
 
 use std::time::Duration;
 
-use crate::silent_app::{SilentMockApp, Tapped, Touch, a_screen_of};
+use crate::silent_app::{SilentMockApp, Tapped, Touch};
 use smix_adapter_maestro::{Adapter, RunError, RunReport, RunStepReport, parse_flow_yaml};
 use smix_driver::TargetLook;
 
@@ -60,7 +60,7 @@ async fn a_tap_by_id_in_a_fallback_chain_looks_once_and_the_next_layer_is_tapped
     for id in BY_ID_KINDS {
         let steps = format!("- tapOn:\n    fallback:\n      - id: \"{id}\"\n      - id: present\n");
         let app = SilentMockApp {
-            screen: Some(a_screen_of(&["present"])),
+            screen: Some(crate::screens::a_screen_of(&["present"])),
             ..SilentMockApp::default()
         };
         let began = tokio::time::Instant::now();
@@ -76,7 +76,7 @@ async fn a_tap_by_id_in_a_fallback_chain_looks_once_and_the_next_layer_is_tapped
         assert_eq!(taps[0].at, began, "{id}: the chain waited before its hit");
 
         let app = SilentMockApp {
-            screen: Some(a_screen_of(&[id, "present"])),
+            screen: Some(crate::screens::a_screen_of(&[id, "present"])),
             ..SilentMockApp::default()
         };
         let step = run(&app, &steps).await;

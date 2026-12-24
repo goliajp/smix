@@ -55,7 +55,7 @@ EXEMPT_ARMS = {
     "RunFlowInline": "            Step::RunFlowInline { when } => self.evaluate_optional_condition(when).await,\n",
     "RunFlowConditional": "            Step::RunFlowConditional { when } => self.evaluate_optional_condition(when).await,\n",
     "RunScript": "            Step::RunScript { when } => self.evaluate_condition(when).await,\n",
-    "Optional": "            Step::Optional(inner) => Box::pin(self.run_step(inner, warnings)).await,\n",
+    "Optional": "            Step::Optional(inner) => Box::pin(self.do_step(inner, warnings)).await,\n",
 }
 CONDITION = ("    async fn run_repeat(&mut self, c: &FlowCondition) -> bool {\n        self.evaluate_condition(c).await\n    }\n"
              "    async fn evaluate_optional_condition(&mut self, c: &FlowCondition) -> bool {\n"
@@ -65,6 +65,8 @@ CONDITION = ("    async fn run_repeat(&mut self, c: &FlowCondition) -> bool {\n 
 ABSENT_NOW = ("    pub(crate) async fn absent_now(&self, sel: &Selector) -> Result<bool, RunError> {\n"
               "        let sel = self.with_session_locale(&self.desugar_localized_text(sel));\n"
               "        absence::now(self.app, &sel).await\n    }\n")
+DO_STEP = ("    pub(crate) async fn do_step(&mut self, step: &Step, warnings: &mut Vec<String>)"
+           " -> Result<RunStepReport, RunError> {\n        self.run_step(step, warnings).await\n    }\n")
 
 
 def method(name, arms, tail=""):
@@ -98,6 +100,7 @@ def tree(visible=VISIBLE_OK, exempt=EXEMPT_ARMS, inputs=INPUTS, plain_input=PLAI
         f"{SRC}/runtime/typed_into_mask.rs": impl(typed_input),
         f"{SRC}/runtime/steps/control.rs": impl(condition),
         f"{SRC}/runtime/absent.rs": impl(absent_now),
+        f"{SRC}/runtime/untouched.rs": impl(DO_STEP),
     }
     d = tempfile.mkdtemp(dir=SCRATCH.name)
     for rel, body in files.items():
@@ -150,7 +153,7 @@ def main():
                ["evaluate_condition passes a selector to `App::find`"])
     for name, way in (("Repeat", "self.run_repeat("), ("RunFlowInline", "self.evaluate_optional_condition("),
                       ("RunFlowConditional", "self.evaluate_optional_condition("),
-                      ("RunScript", "self.evaluate_condition("), ("Optional", "self.run_step(")):
+                      ("RunScript", "self.evaluate_condition("), ("Optional", "self.do_step(")):
         arms = EXEMPT_ARMS | {name: EXEMPT_ARMS[name].replace(way, "nothing(")}
         ok &= case(f"{name} leaving the way its exemption names is named",
                    tree(exempt=arms), 1, [f"{name} is exempt on the grounds that", "and the arm does not call"])

@@ -55,8 +55,8 @@ READS = {
 # A helper counts only when the arm's calls arrive at it.
 SLOT_HELPERS = {
     "TapOnTarget": ("run_tap", "point_for_unreadable"),
-    "DoubleTapTarget": ("point_for_unreadable",),
-    "LongPressTarget": ("point_for_unreadable",),
+    "DoubleTapTarget": ("double_tap_on", "point_for_unreadable"),
+    "LongPressTarget": ("long_press_on", "point_for_unreadable"),
     "FillTarget": ("run_plain_input", "input_text", "place_then_target", "point_for_unreadable"),
     "AssertVisibleTarget": ("point_for_unreadable",),
     "DragEnd": ("ends_at",),

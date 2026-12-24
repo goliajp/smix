@@ -45,6 +45,7 @@ mod press_capture_during;
 mod real_sim_device_detail;
 mod recursive;
 mod scaffolding;
+mod screens;
 mod selector_modifiers;
 mod silent_app;
 mod smix_maestro_names_what_replaced_it;

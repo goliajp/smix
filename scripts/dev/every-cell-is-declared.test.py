@@ -110,7 +110,7 @@ BROKEN = [
      {(s, "AnchorRelative") for s in ANCHOR_USERS - {"DragEnd", "TapOnTarget"}}),
     ("the tap's ocr branch", f"{SRC}/runtime/steps/tap.rs", "return match self.point_for_unreadable(selector, look_for).await? {",
      "return match None {", {("TapOnTarget", "OcrText")}),
-    ("the tap's anchor branch", f"{SRC}/runtime/steps/tap.rs", "return match smix_driver::locate_for(&target, selector, look_for).await {",
+    ("the tap's anchor branch", f"{SRC}/runtime/steps/tap.rs", "let done = match smix_driver::locate_for(&target, selector, look_for).await {",
      "return match nothing() {", {("TapOnTarget", "AnchorRelative")}),
     ("the named input arm's way to its helper", INPUT, "Step::InputTextInto(args) => {\n                self.run_plain_input(",
      "Step::InputTextInto(args) => {\n                nothing(", FILL_LOOKUP | FILL_LOCALE),

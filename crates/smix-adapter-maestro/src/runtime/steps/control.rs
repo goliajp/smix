@@ -273,7 +273,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         match step {
             Step::Optional(inner) => {
                 // the skip names what was checked, which the failure may not carry
-                let ran = Box::pin(self.run_step(inner, warnings))
+                let ran = Box::pin(self.do_step(inner, warnings))
                     .await
                     .map_err(|e| match e {
                         RunError::Sdk(mut f) if f.selector.is_none() => {

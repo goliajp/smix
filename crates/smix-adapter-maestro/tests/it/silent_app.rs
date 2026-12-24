@@ -13,7 +13,7 @@ use std::time::Duration;
 
 #[path = "silent_app_touches.rs"]
 mod touches;
-pub(crate) use touches::{Tapped, Touch, a_screen_of};
+pub(crate) use touches::{Tapped, Touch};
 use touches::{missed, not_found};
 
 #[derive(Default)]

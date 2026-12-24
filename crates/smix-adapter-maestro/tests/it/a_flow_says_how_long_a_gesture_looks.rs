@@ -4,7 +4,7 @@
 
 use std::time::Duration;
 
-use crate::silent_app::{SilentMockApp, a_screen_of};
+use crate::silent_app::SilentMockApp;
 use smix_adapter_maestro::{Adapter, RunError, RunStepReport, parse_flow_yaml};
 use smix_driver::TargetLook;
 use smix_sdk::FailureCode;
@@ -85,7 +85,7 @@ async fn a_press_with_frames_looks_as_long_as_its_step_says() {
 /// How long a chain none of whose layers is there is walked.
 async fn chain_took(key: &str) -> Duration {
     let app = SilentMockApp {
-        screen: Some(a_screen_of(&["other"])),
+        screen: Some(crate::screens::a_screen_of(&["other"])),
         ..SilentMockApp::default()
     };
     let began = tokio::time::Instant::now();
@@ -117,7 +117,7 @@ async fn a_fallback_chain_is_walked_for_as_long_as_its_step_says() {
 async fn an_optional_tap_by_id_with_no_wait_is_skipped_at_once() {
     let app = SilentMockApp {
         by_id_absent: vec!["back".into()],
-        screen: Some(a_screen_of(&["other"])),
+        screen: Some(crate::screens::a_screen_of(&["other"])),
         ..SilentMockApp::default()
     };
     let began = tokio::time::Instant::now();

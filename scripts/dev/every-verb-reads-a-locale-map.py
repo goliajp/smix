@@ -47,7 +47,7 @@ EXEMPT_WAYS = {
     "RunFlowInline": ("evaluate_optional_condition", "evaluate_condition", "absent_now"),
     "RunFlowConditional": ("evaluate_optional_condition", "evaluate_condition", "absent_now"),
     "RunScript": ("evaluate_condition", "absent_now"),
-    "Optional": ("run_step",),
+    "Optional": ("do_step", "run_step"),
 }
 
 # What reads a condition's selectors: an arm that calls one of these has

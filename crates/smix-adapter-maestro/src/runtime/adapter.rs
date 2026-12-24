@@ -132,7 +132,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         self.timing.push(Vec::new());
         self.read_failed = None;
         let started = std::time::Instant::now();
-        let (result, phases) = smix_driver::phases::record(self.run_step(step, warnings)).await;
+        let (result, phases) = smix_driver::phases::record(self.do_step(step, warnings)).await;
         if result.is_err() {
             // a failed step is looked at on the device, unless it is a phone
             // that was taken away
@@ -304,7 +304,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         let mut before = self.anchor_of(&target).await;
         loop {
             if !moved {
-                let report = Box::pin(self.run_step(action, warnings)).await?;
+                let report = Box::pin(self.do_step(action, warnings)).await?;
                 match report {
                     RunStepReport::Ok => times += 1,
                     // an optional action that found nothing to act on
