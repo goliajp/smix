@@ -156,8 +156,8 @@ fn text_size_of(category: &str) -> Option<&'static str> {
     Some(name)
 }
 
-/// The four reads' output, part by part. A part that is missing or reads
-/// as an error is the device's default: large text, light, every switch off.
+/// The four reads' output, part by part. A part that is empty, its key or
+/// domain never written, is the device's default: large text, light, every switch off.
 #[must_use]
 pub fn snapshot_of(out: &str) -> Snapshot {
     let parts: Vec<&str> = out.split(PART).collect();
@@ -183,16 +183,14 @@ impl SimctlClient {
     ///
     /// # Errors
     ///
-    /// What stopped `simctl spawn`.
+    /// What stopped one of the reads. A key or domain that is not there is
+    /// its default, not an error.
     pub async fn settings_snapshot(&self, udid: &str) -> Result<Snapshot, DeviceControlError> {
         let mut parts = Vec::with_capacity(READS.len());
         for args in READS {
             // a domain or key never written is the default it stands for
-            parts.push(match self.spawn_defaults(udid, args).await {
-                Ok(out) => out,
-                Err(DeviceControlError::NonZeroExit { .. }) => String::new(),
-                Err(e) => return Err(e),
-            });
+            let out = self.defaults_or_absent(udid, args).await?;
+            parts.push(out.unwrap_or_default());
         }
         Ok(snapshot_of(&parts.join(PART)))
     }
@@ -216,10 +214,9 @@ impl SimctlClient {
 
     async fn forget_global(&self, udid: &str, key: &str) -> Result<(), DeviceControlError> {
         // a key that was never set is already forgotten
-        match self.spawn_defaults(udid, &["delete", "-g", key]).await {
-            Ok(_) | Err(DeviceControlError::NonZeroExit { .. }) => Ok(()),
-            Err(e) => Err(e),
-        }
+        self.defaults_or_absent(udid, &["delete", "-g", key])
+            .await
+            .map(drop)
     }
 
     /// 12- or 24-hour time forced, or the locale's own with `None`.
@@ -398,9 +395,7 @@ mod tests {
 
     #[test]
     fn a_device_never_changed_reads_as_ios_defaults() {
-        let s = snapshot_of(
-            "Domain does not exist\n--smix-part--\nDomain com.apple.Accessibility does not exist\n--smix-part--\nThe domain/default pair does not exist\n--smix-part--\n",
-        );
+        let s = snapshot_of("--smix-part----smix-part----smix-part--");
         assert_eq!(s.text_size, "large");
         assert_eq!(s.appearance, "light");
         assert!(s.accessibility.iter().all(|(_, on)| !on));

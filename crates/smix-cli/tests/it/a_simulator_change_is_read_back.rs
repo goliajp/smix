@@ -28,7 +28,7 @@ pub(super) fn simulator(host: &Host) -> String {
          \"udid\":\"{SIMULATOR}\",\"name\":\"stand-in phone\",\"state\":\"'\"$state\"'\",\
          \"isAvailable\":true}}]}}}}'; exit 0;;\n\
          simctl\\ bootstatus*) touch '{on}'; exit 0;;\n\
-         simctl\\ spawn*defaults*) exit 1;;",
+         simctl\\ spawn*defaults*) echo \"Domain 'D' not found.\" >&2; exit 1;;",
         fails = host.at("list-fails"),
         unlisted = host.at("unlisted"),
         on = host.at("on"),

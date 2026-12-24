@@ -119,6 +119,7 @@ mod a_setting_sent_is_not_a_setting_read;
 mod a_simulator_change_is_read_back;
 mod a_simulator_list_not_read_is_not_an_empty_one;
 mod a_simulator_list_that_was_not_read_is_said;
+mod a_simulator_setting_not_read_is_not_off;
 mod a_simulator_whose_registry_tore_between_two_flows;
 mod a_stand_in_host_hears_no_adb_server_of_the_machine;
 mod a_stand_in_leaves_with_its_test;

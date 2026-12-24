@@ -2458,6 +2458,14 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Fixed
 
+- **`sim settings` says when a simulator's setting could not be read.** Any
+  failure of `defaults` was taken for a key nobody had written: with
+  CoreSimulator not answering, the listing said every switch was off, the
+  text size large and the hour cycle the region's, and exited 0. A setting
+  put back to `auto` passed though the old value had not been deleted. Now
+  only `defaults` saying that the key or its domain is not there means the
+  default; any other failure fails the command with the simulator's words.
+  `SimctlClient::accessibility` and `settings_snapshot` return that error.
 - **On iOS a launch is read back in its own time while another client asks
   for the tree.** The runner asks XCUITest one thing at a time, and a tree
   read made while the app was being started held it for 64 s; the launch

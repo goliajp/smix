@@ -1,6 +1,7 @@
 mod a_device_list_simctl_refused_says_it_exited;
 mod a_keyboard_setting_is_read;
 mod a_recording_needs_a_device_that_is_on;
+mod an_accessibility_domain_not_read_is_not_all_off;
 mod app_is_installed;
 mod blocking_lifecycle;
 mod consent_beside_other_writers;
