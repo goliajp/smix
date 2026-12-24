@@ -223,17 +223,19 @@ mod tests {
 
     #[test]
     fn what_the_runner_failed_at_is_no_word_on_the_element() {
-        for (word, said) in [
-            ("press", "may have gone in"),
-            ("place", "nothing pressed"),
-            ("look", "nothing pressed"),
-            ("later-word", "nothing pressed"),
+        // only where no touch was sent may the tap be asked for again
+        for (word, said, again) in [
+            ("press", "may have gone in", None),
+            ("place", "nothing pressed", Some(1)),
+            ("look", "nothing pressed", Some(1)),
+            ("later-word", "nothing pressed", None),
         ] {
             let body = format!(r#"{{"ok":false,"failed":"{word}"}}"#);
             let failure = refused("pay", &answer(&body)).expect("a failure");
             assert_eq!(failure.code, FailureCode::DriverError, "{word}");
             assert!(failure.message.contains(said), "{}", failure.message);
             assert!(failure.untouched.is_none(), "{word}");
+            assert_eq!(failure.unread_looks, again, "{word}");
         }
         assert!(refused("pay", &answer(r#"{"ok":true,"failed":"press"}"#)).is_none());
     }

@@ -6,6 +6,7 @@ use crate::silent_app::SilentMockApp;
 use serde_json::{Value, json};
 use smix_adapter_maestro::{Adapter, RunStepReport, parse_flow_yaml};
 use smix_sdk::{A11yNode, Cause, ExpectationFailure, FailureCode, FailureInit, WhyUntouched};
+use std::time::Duration;
 
 fn node(raw: &str, id: &str, y: i32, h: i32, children: &[Value]) -> Value {
     json!({
@@ -191,4 +192,37 @@ async fn an_optional_tap_the_runner_did_not_send_is_asked_for_again() {
         }
     }
     assert_eq!(checked, 9);
+}
+
+/// The iOS runner was given the whole bound and looked until its end: it is
+/// not asked to look, and to swipe, all over again.
+#[tokio::test(start_paused = true)]
+async fn a_runner_that_looked_until_the_bound_is_asked_once() {
+    let covered = ExpectationFailure::new(FailureInit {
+        code: Some(FailureCode::NotVisible),
+        message: "not hittable".into(),
+        ..FailureInit::caused_by(Cause::Unknown)
+    })
+    .sent_no_touch(WhyUntouched::OutOfReach);
+    for optional in [false, true] {
+        let app = SilentMockApp {
+            refuses: Some(covered.clone()),
+            looks_it_out: true,
+            ..app(false, Shows::Button)
+        };
+        let step =
+            format!("tapOn: {{ id: go, dispatch: xcui, timeout: 5000, optional: {optional} }}");
+        let flow = parse_flow_yaml(&format!("appId: com.t.p\n---\n- {step}\n")).expect("it parses");
+        let base = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+        let ran = Adapter::new(&app, base).run(&flow).await;
+        assert_eq!(ran.is_ok(), optional, "{ran:?}");
+        let asked: Vec<Duration> = app
+            .taps
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|t| t.look_for)
+            .collect();
+        assert_eq!(asked, [Duration::from_secs(5)], "optional={optional}");
+    }
 }

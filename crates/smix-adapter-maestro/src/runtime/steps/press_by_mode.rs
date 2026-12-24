@@ -104,7 +104,8 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
                 return Err(held);
             }
             // what the runner would find later has not been judged
-            let left = if optional && !runner_judges {
+            let one_look = optional && !runner_judges;
+            let left = if one_look {
                 Duration::ZERO
             } else {
                 budget.left()
@@ -116,13 +117,19 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
                     self.app.tap_with_mode(selector, mode, left).await
                 }
             };
+            // given what was left, the tap has looked until the bound itself
+            let spent = if one_look {
+                budget.spent_by(look)
+            } else {
+                budget.left().is_zero()
+            };
             match done {
                 // nothing was sent, and another look may find it
                 Err(e)
                     if (e.code == FailureCode::ElementNotFound
                         || e.untouched.is_some()
                         || e.unread_looks.is_some())
-                        && !budget.spent_by(look) =>
+                        && !spent =>
                 {
                     tokio::time::sleep(budget.pause_within()).await;
                 }
