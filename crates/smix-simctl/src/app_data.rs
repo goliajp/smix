@@ -1,22 +1,19 @@
 //! Taking an app's data off a simulator: the app itself, the files in its
-//! container, and the defaults domain the simulator's cfprefsd keeps for it.
+//! container, and the preferences the simulator's cfprefsd holds of it.
 
-use crate::{DeviceControlError, SimctlClient, defaults_key_is_absent, simctl_run};
+use crate::{DeviceControlError, SimctlClient, simctl_run};
 
 impl SimctlClient {
     /// `xcrun simctl uninstall <udid> <bundle-id>`, and the app's defaults
     /// domain with it.
     ///
-    /// simctl takes the container away but not what cfprefsd holds for the
-    /// domain: `defaults read <bundle>` still answered with the old values
-    /// after the uninstall, and the next install of the same bundle wrote
-    /// them into its fresh container the first time it set a preference, so
-    /// a reinstalled app started where the last one left off (iOS 27.0,
-    /// 2026-11-30).
+    /// An app installed again finds none of its old preferences: 7 of 7
+    /// reinstalls on iOS 26.5, 2026-12-24. The domain under the bundle's
+    /// name is deleted beside it, because on iOS 27.0 it was once seen to
+    /// answer with the old values after an uninstall (2026-11-30).
     pub async fn uninstall(&self, udid: &str, bundle_id: &str) -> Result<(), DeviceControlError> {
         simctl_run(&["uninstall", udid, bundle_id]).await?;
-        self.delete_app_defaults(udid, bundle_id).await?;
-        Ok(())
+        self.delete_named_domain(udid, bundle_id).await
     }
 
     /// Wipe the app's sandbox on the sim: locate the Data container via
@@ -37,8 +34,9 @@ impl SimctlClient {
     /// 2026-09-23 against iOS 27.0 and 26.5; `/bin/echo` fails the same
     /// way, so it is the runtime's contents and not this call's shape.)
     ///
-    /// The app's defaults domain goes too, through the simulator's
-    /// cfprefsd; see [`Self::delete_app_defaults`].
+    /// The app's preferences go too, through the simulator's cfprefsd; see
+    /// [`crate::app_prefs`]. Stop the app first: a running one holds its
+    /// own copy and writes it back.
     pub async fn clear_app_sandbox(
         &self,
         udid: &str,
@@ -58,16 +56,17 @@ impl SimctlClient {
                 other => other,
             })?;
         let container = raw.trim();
-        // Before the files: `Library/Preferences` is only cfprefsd's copy,
-        // and a domain it still holds would be written back into the
-        // emptied container the next time the app sets anything.
-        self.delete_app_defaults(udid, bundle_id).await?;
         if container.is_empty() {
             return Err(DeviceControlError::Malformed {
                 subcommand: "clear_app_sandbox".into(),
                 detail: format!("empty Data container path for bundle {bundle_id}"),
             });
         }
+        // before the files: the plist is only cfprefsd's copy, and without
+        // it the app's next start still reads what cfprefsd holds
+        self.delete_app_prefs(udid, container, bundle_id, None)
+            .await?;
+        self.delete_named_domain(udid, bundle_id).await?;
         for path in sandbox_paths(container) {
             // A directory that was never written to is not there, and
             // that is the state this call exists to produce. `rm -rf`
@@ -111,29 +110,6 @@ impl SimctlClient {
     ) -> Result<bool, DeviceControlError> {
         let list = simctl_run(&["spawn", udid, "launchctl", "list"]).await?;
         Ok(app_has_a_pid(&list, bundle_id))
-    }
-
-    /// Delete the app's whole defaults domain through the simulator's
-    /// cfprefsd. `Ok(false)` when there was none, which is the state asked
-    /// for.
-    ///
-    /// Through cfprefsd rather than by removing the plist: it serves the
-    /// domain from memory and writes it back, so a file deleted under it
-    /// returns. A running app holds its own copy as well, so stop it first.
-    pub async fn delete_app_defaults(
-        &self,
-        udid: &str,
-        bundle_id: &str,
-    ) -> Result<bool, DeviceControlError> {
-        match self.spawn_defaults(udid, &["delete", bundle_id]).await {
-            Ok(_) => Ok(true),
-            Err(DeviceControlError::NonZeroExit { stderr, .. })
-                if defaults_key_is_absent(&stderr) =>
-            {
-                Ok(false)
-            }
-            Err(e) => Err(e),
-        }
     }
 }
 

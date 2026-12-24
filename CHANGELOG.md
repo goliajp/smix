@@ -45,6 +45,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
   step with `DRIVER_ERROR` and names the variable, and a step whose
   expression met such a name says so once: on stderr, and in the `warnings`
   of `--json`.
+- **`SimctlClient::delete_app_defaults` is gone.** It deleted the
+  preferences under the bundle's name, where a simulator keeps none of an
+  installed app's. `clear_app_sandbox` deletes them.
 - **`Availability::RefusedByName` has a third field, `rule`.** It is a
   `RefusalRule` (`owner-device-state`, `no-device-tool`, `not-wired-yet`
   and ten more), the kind of refusal the sentence is. A `match` that names
@@ -2458,6 +2461,24 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Fixed
 
+- **`smix sim clear-data`, `clearState`, `clearAppData` and
+  `clearUserDefaults` take an iOS app's old preferences away.** They asked
+  the simulator to delete the preferences under the bundle's name, and it
+  finds no installed app's there: it answered "not found", smix took that for
+  done, and the app's next start read its old values again (20 of 20 clears
+  on iOS 27.0, 5 of 6 on 26.5). A value the app then set unchanged was not
+  written to its new container at all. smix now names the preferences by
+  their path in the app's container, also when the file is gone already, so a
+  simulator an older smix cleared is put right by the next clear. When the
+  file still holds what `defaults` did not find, the command fails and says
+  so. `sim clear-data` then asks the simulator for the app's preferences:
+  `verified: true` says that it answered with none, an answer with some fails
+  the command, and no answer is `false` with the reason. A flow that relied on
+  an old preference staying behind now starts without it.
+- **`smix sim settings --app` names the language an iOS app set for
+  itself.** It asked by the bundle's name too, and said `ownLanguage: null`
+  of an app that had one. A language that could not be read now fails the command
+  instead of reading as none.
 - **On iOS a launch is read back in its own time while another client asks
   for the tree.** The runner asks XCUITest one thing at a time, and a tree
   read made while the app was being started held it for 64 s; the launch

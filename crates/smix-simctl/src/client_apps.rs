@@ -155,34 +155,6 @@ impl SimctlClient {
         }
     }
 
-    /// Delete a single key from an app's NSUserDefaults domain with
-    /// `defaults delete` run inside the sim, through its cfprefsd (a
-    /// host-side plist edit would race that cache). `Ok(false)` when the
-    /// key or domain was already absent: the contract is "key absent".
-    /// (expo-dev-launcher replays its last deep link from such a key.)
-    ///
-    /// **Terminate the app first** — a running process has its
-    /// defaults cached in-memory and may rewrite the key at exit.
-    pub async fn user_defaults_delete(
-        &self,
-        udid: &str,
-        bundle_id: &str,
-        key: &str,
-    ) -> Result<bool, DeviceControlError> {
-        match self.spawn_defaults(udid, &["delete", bundle_id, key]).await {
-            Ok(_) => Ok(true),
-            // `defaults delete` exits non-zero and says so on stderr for
-            // both a missing key and a missing domain. Both are the
-            // target state.
-            Err(DeviceControlError::NonZeroExit { stderr, .. })
-                if defaults_key_is_absent(&stderr) =>
-            {
-                Ok(false)
-            }
-            Err(e) => Err(e),
-        }
-    }
-
     /// `xcrun simctl erase <udid>` — wipe device contents.
     pub async fn erase(&self, udid: &str) -> Result<(), DeviceControlError> {
         simctl_run(&["erase", udid]).await.map(drop)

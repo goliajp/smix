@@ -41,11 +41,26 @@ pub async fn uninstall(device: &str, app: &str) -> Result<(), crate::CliError> {
 }
 
 /// The result of emptying an app's data: `left` is what remains of a
-/// simulator app's sandbox, `None` where nothing reads it.
-fn cleared(acted_on: Option<Device>, left: Option<Result<Vec<String>, String>>) -> Outcome {
+/// simulator app's sandbox, `None` where nothing reads it, and `prefs`
+/// whether the simulator still answers with preferences of the app.
+fn cleared(
+    acted_on: Option<Device>,
+    left: Option<Result<Vec<String>, String>>,
+    prefs: Result<bool, String>,
+) -> Outcome {
     let verified = match left {
         None => return changes::SIM_CLEAR_DATA.unread(acted_on),
-        Some(Ok(left)) if left.is_empty() => Verified::read_as_asked(&left),
+        Some(Ok(left)) if left.is_empty() => match prefs {
+            Ok(false) => Verified::read_as_asked(&left),
+            Ok(true) => Verified::differs(
+                Cause::Device,
+                ReadValue::of(serde_json::json!({"preferences": true})),
+                "the simulator still answers with preferences of the app".to_string(),
+            ),
+            Err(e) => Verified::unread(format!(
+                "whether the simulator still holds preferences of the app was not read: {e}"
+            )),
+        },
         Some(Ok(left)) => Verified::differs(
             Cause::Device,
             ReadValue::of(serde_json::json!({"paths": left})),
@@ -77,16 +92,21 @@ pub async fn clear(args: ClearDataArgs) -> Result<(), crate::CliError> {
     .await?;
     println!("cleared: {app} on {udid}");
     let acted_on = sim_read_back::device(&args.device, &udid);
-    let left = match kind {
-        DeviceKind::Simulator => Some(
-            smix_simctl::SimctlClient::new()
-                .app_sandbox_remains(&udid, app)
-                .await
-                .map_err(|e| e.to_string()),
-        ),
-        DeviceKind::Emulator | DeviceKind::PhysicalAndroid | DeviceKind::PhysicalIos => None,
+    let (left, prefs) = match kind {
+        DeviceKind::Simulator => {
+            let simctl = smix_simctl::SimctlClient::new();
+            let left = simctl.app_sandbox_remains(&udid, app).await;
+            let prefs = simctl.app_prefs_remain(&udid, app).await;
+            (
+                Some(left.map_err(|e| e.to_string())),
+                prefs.map_err(|e| e.to_string()),
+            )
+        }
+        DeviceKind::Emulator | DeviceKind::PhysicalAndroid | DeviceKind::PhysicalIos => {
+            (None, Ok(false))
+        }
     };
-    cleared(acted_on, left).print();
+    cleared(acted_on, left, prefs).print();
     Ok(())
 }
 
@@ -113,7 +133,14 @@ mod tests {
                 let yes = matches!(&left, Some(Ok(left)) if left.is_empty());
                 let at = format!("{device:?} {left:?}");
                 let device = device.clone();
-                held("sim clear-data", yes, &at, || cleared(device, left));
+                held("sim clear-data", yes, &at, || {
+                    cleared(device.clone(), left.clone(), Ok(false))
+                });
+                for prefs in [Ok(true), Err("no answer".to_string())] {
+                    held("sim clear-data", false, &at, || {
+                        cleared(device.clone(), left.clone(), prefs.clone())
+                    });
+                }
                 built += 1;
                 as_asked += usize::from(yes);
             }
@@ -124,7 +151,17 @@ mod tests {
 
     #[test]
     fn a_sandbox_still_holding_paths_fails_the_clear() {
-        let result = cleared(None, Some(Ok(vec!["Library/Preferences/a.plist".into()])));
+        let result = cleared(
+            None,
+            Some(Ok(vec!["Library/Preferences/a.plist".into()])),
+            Ok(false),
+        );
+        crate::outcome::held::result_fails_on_what_it_read(result, "sim clear-data");
+    }
+
+    #[test]
+    fn preferences_the_simulator_still_answers_with_fail_the_clear() {
+        let result = cleared(None, Some(Ok(Vec::new())), Ok(true));
         crate::outcome::held::result_fails_on_what_it_read(result, "sim clear-data");
     }
 }

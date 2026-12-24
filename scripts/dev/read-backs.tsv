@@ -24,6 +24,8 @@ crates/smix-cli/src/act/read_back.rs	as-ended	by-ending	device	ReadValue::flag(*
 crates/smix-cli/src/act/tap_look.rs	unread	by-design	-	-	.done(super::acted_on(), super::Verified::unread(unresolved))	-	An OCR text frame supplies a point without a resolved element.
 crates/smix-cli/src/app_data_cmd.rs	differs	D	device	ReadValue::of(serde_json::json!({"paths": left}))	Some(Ok(left)) => Verified::differs(	one-look	The sandbox still contains paths after the clear.
 crates/smix-cli/src/app_data_cmd.rs	unread	R	-	-	Some(Err(e)) => Verified::unread(format!("the read back failed: {e}")),	-	the read back failed: {e}
+crates/smix-cli/src/app_data_cmd.rs	differs	D	device	ReadValue::of(serde_json::json!({"preferences": true}))	Ok(true) => Verified::differs(	one-look	The simulator still answers with preferences of the app after the clear.
+crates/smix-cli/src/app_data_cmd.rs	unread	R	-	-	Err(e) => Verified::unread(format!(	-	whether the simulator still holds preferences of the app was not read: {e}
 crates/smix-cli/src/boot_said.rs	unread	R	-	-	Verified::unread(format!(	-	a held boot's system service did not answer before the boot's time ran out: {}
 crates/smix-cli/src/boot_said.rs	unread	failed	-	-	.done(device, Verified::unread(why.clone()))	-	The boot failed before a successful read-back could be reported.
 crates/smix-cli/src/cmd/host_read_back.rs	unread	by-design	-	-	Verified::unread("--dry-run changes nothing, so there is nothing to read back")	-	A dry run changes nothing. The false result may be reconsidered separately.

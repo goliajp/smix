@@ -3940,7 +3940,7 @@ installed, removed, launched or stopped there is `verified: false` with
 | `sim uninstall` | the simulator has no app container for the bundle id; `pm list packages` on Android no longer lists the package | — |
 | `sim launch` | **iOS simulator with a runner up for the device**: XCUITest sees the app in front, and the simulator's launchd lists its process at a look made after XCUITest answered (the process is first looked at until it has stayed 0.5 s). The runner answers within 7 s; when another client's request held XCUITest for more than 0.5 s of that time and the app was not seen in front, the front is unread, and `why` says so; an app with no process still fails. **iOS simulator without a runner**: whether the app is in front is not read: `verified: false`, `readOutcome: "unread"`, exit 0, and `after.running` says the process was listed. **Android with a runner up for the device**: the runner's window list has a window of the app and `adb dumpsys activity` names it resumed, waited for up to 20 s; the wait ends early, false, once another app has stayed resumed for 2 s after the launch drew. **Android without a runner**: `adb dumpsys activity` names the app as resumed at every look for 0.5 s. `--front <app>` names the app expected in front when the launched one hands over to it; the read is then of that app. A system alert over the app does not take it out of front: on iOS XCUITest still sees the app under it in front, and on Android a permission dialog in the app's own task is the app in front, with `after.over` naming the dialog's package. A read that failed is false and says which read. A reading that differs (no process of the app, another app's task resumed, or XCUITest seeing the app in the background, `read: "running-background"`; both of the last carry the cause of `APP_NOT_IN_FOREGROUND`, `device`) fails the command with what it read | `after.running` (the launched app, when a read found its process), `after.front` (the app read in front), `after.readThrough`: the reads made, joined with `, ` (`the simulator's launchd`, `XCUITest`, `adb dumpsys activity`, `the runner's window list`), `after.over` (the package of an activity over the app in front) |
 | `sim terminate` | the app has no process: the simulator's launchd, `pidof` on Android, read for up to 3 s after the stop. With `--reclaim` on an emulator the process list is what the command waits on, so its result is true. **`--signal KILL`**: each pid the signal was sent to is gone and the system's exit record of it says reason 2 with status 9, read for up to 15 s; anything else fails the command (exit 1) | `--signal KILL`: `after.exits`, one `{ "pid", "reason", "reasonName", "status", "importance", "inFront" }` for each pid, and `signalled` beside the result's own fields: the pids the signal was sent to |
-| `sim clear-data` | **iOS simulator**: nothing is left on disk in the app's sandbox; what is left is named. On Android it is not read (below) | — |
+| `sim clear-data` | **iOS simulator**: nothing is left on disk in the app's sandbox, and the simulator, asked for the app's preferences afterwards, has none; what is left is named and fails the command. No answer to that question is false, exit 0, with the reason. On Android it is not read (below) | — |
 | `sim notification tap` | **Android**: `adb dumpsys activity`, read after the notification left the shade, names the app as resumed at every look for 0.5 s. Another app resumed, none resumed, or a read that failed is false. **iOS**: the notification is no longer among the app's delivered notifications; which app is in front is not read. The command waits up to `--timeout-ms` (5 s by default) for the specified app's delivery. A same-title banner alone fails without a touch at the deadline, even if the banner disappears | Android: `after.opened` (the title), `after.front`, `after.readThrough`: `adb dumpsys activity`. iOS: `after.opened`, `after.readThrough`: `the app's delivered notifications` |
 | `sim repair` | the store PosterBoard could not load was rebuilt and PosterBoard can load all of it: a running simulator was shut down and booted again, or the store was whole already. On a simulator that is off the broken store is removed and nothing is there to read until the next boot: `verified: false`, exit 0 | on a simulator that is off: `after.storeRemoved`: `true` |
 | `sim register` | the registry, read again from disk, has the alias for the device given | `after.alias`, `after.destructiveAllowed`; `after.runnerBundlePrefix` when the device has one |
@@ -15540,6 +15540,14 @@ or fails. A flow that counted on the stop, or on `!=` failing for a name nobody 
 has to look for that line. The guide says how each operator reads such a
 name, under `assertTrue`.
 
+### Clearing an iOS app's data takes its preferences too
+
+`smix sim clear-data`, `clearState`, `clearAppData` and `clearUserDefaults`
+left an app's old preferences in the simulator, and its next start read them
+again. Now they go. A flow that relied on one staying behind, for example a
+finished onboarding or a stored login after `clearState`, starts without it:
+set that state in the flow.
+
 ### An absence is judged only on a screen that holds the app
 
 On Android an absence check (`assertNotVisible`, `extendedWaitUntil: {
@@ -16250,6 +16258,11 @@ when the lock button could not be pressed; `source` is the
 recorder could not be written into the device's ledger, where 26 returned a
 `NonZeroExit`. Both print the words the `NonZeroExit` printed; code that
 matched `NonZeroExit` for these two failures matches the new variants.
+
+`SimctlClient::delete_app_defaults` is gone: it deleted the preferences under
+the bundle's name, where a simulator keeps none of an installed app's.
+`clear_app_sandbox` deletes them, and `app_prefs_remain` asks afterwards
+whether the simulator still has any.
 
 ## Rust errors that describe a screen
 

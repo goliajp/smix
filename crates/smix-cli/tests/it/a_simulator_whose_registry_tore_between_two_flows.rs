@@ -41,7 +41,7 @@ fn the_first_time(host: &Host, call: &str, then: &str) -> String {
 }
 
 /// A runner that answers whatever a run asks.
-fn a_runner() -> u16 {
+pub(super) fn a_runner() -> u16 {
     let health = json(value!({ "ok": true, "runnerVersion": env!("CARGO_PKG_VERSION") }));
     let session = json(value!({ "sessionId": "S1", "activatedOnce": true }));
     let (port, _asked) = runner(&[("/health", health), ("/session/open", session)], ok());
@@ -49,7 +49,7 @@ fn a_runner() -> u16 {
 }
 
 /// Every JSON object on stdout, one for each flow.
-fn answers(out: &Output) -> Vec<Value> {
+pub(super) fn answers(out: &Output) -> Vec<Value> {
     serde_json::Deserializer::from_slice(&out.stdout)
         .into_iter()
         .collect::<Result<_, _>>()
@@ -100,8 +100,23 @@ fn calls(asked: &[String], device: &str, part: &str) -> usize {
         .count()
 }
 
-/// The first call a wipe on a simulator makes.
+/// The first call of a wipe on a simulator that takes something away.
 const WIPE: &str = "simctl\\ spawn*defaults\\ delete*";
+
+/// A simulator with the app installed.
+fn with_the_app(host: &Host) -> String {
+    let container = host.at("container");
+    format!(
+        "simctl\\ get_app_container*) echo '{container}'; exit 0;;\n{}",
+        simulator(host)
+    )
+}
+
+/// How many wipes of the app the simulator was asked for.
+fn wipes(host: &Host) -> usize {
+    let delete = format!("defaults delete {APP}");
+    calls(&host.asked_xcrun(), SIMULATOR, &delete)
+}
 
 #[test]
 fn a_simulator_simctl_lists_is_cleared_while_the_registry_does_not_open() {
@@ -109,13 +124,13 @@ fn a_simulator_simctl_lists_is_cleared_while_the_registry_does_not_open() {
     let arms = format!(
         "{}\n{}",
         the_first_time(&host, WIPE, &tear(&host)),
-        simulator(&host)
+        with_the_app(&host)
     );
     host.xcrun(&arms);
     register(&host, SIMULATOR, "simulator");
     let (said, out) = two_wipes(&host, SIMULATOR, "ios");
     still_torn(&host, &out);
-    let wiped = calls(&host.asked_xcrun(), SIMULATOR, "defaults delete");
+    let wiped = wipes(&host);
     assert_eq!(wiped, 2, "{said}: {}", text(&out));
     let classes = recorded(&host);
     assert_eq!(classes.len(), 2, "{classes:?}");
@@ -151,7 +166,7 @@ fn stopped_asking_simctl(host: &Host, said: &Value, out: &Output) {
     assert!(words.contains("simctl"), "{said}");
     assert!(words.contains(LIST_FAILS), "{said}");
     assert!(!words.contains("sim register"), "{said}");
-    let wiped = calls(&host.asked_xcrun(), SIMULATOR, "defaults delete");
+    let wiped = wipes(host);
     assert_eq!(wiped, 1, "{said}: {}", text(out));
     let classes = recorded(host);
     assert_eq!(classes.len(), 2, "{classes:?}");
@@ -166,7 +181,7 @@ fn a_device_simctl_does_not_answer_for_is_not_cleared() {
     let arms = format!(
         "{}\n{}",
         the_first_time(&host, WIPE, &fail),
-        simulator(&host)
+        with_the_app(&host)
     );
     host.xcrun(&arms);
     let (said, out) = two_wipes(&host, SIMULATOR, "ios");
@@ -180,7 +195,7 @@ fn a_torn_registry_and_simctl_unanswering_are_both_said() {
     let arms = format!(
         "{}\n{}",
         the_first_time(&host, WIPE, &both),
-        simulator(&host)
+        with_the_app(&host)
     );
     host.xcrun(&arms);
     register(&host, SIMULATOR, "simulator");

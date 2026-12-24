@@ -51,7 +51,7 @@ fn refuse(what: &str, why: String) -> DeviceControlError {
 
 /// A property list file, `None` when there is none. SpringBoard writes
 /// some as XML and some as binary; `plutil` reads either.
-fn plist(path: &Path) -> Result<Option<Value>, String> {
+pub(crate) fn plist(path: &Path) -> Result<Option<Value>, String> {
     let failed = |e: &dyn std::fmt::Display| format!("{}: {e}", path.display());
     let bytes = match std::fs::read(path) {
         Ok(b) => b,

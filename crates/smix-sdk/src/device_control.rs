@@ -187,7 +187,8 @@ pub trait DeviceControl: Send + Sync {
 
     /// Delete a single key from the target app's persisted
     /// user-defaults / preferences store. iOS: `simctl spawn defaults
-    /// delete <bundle> <key>` (NSUserDefaults via the sim's cfprefsd).
+    /// delete <plist path> <key>`, the path of the app's preferences plist
+    /// in its container (NSUserDefaults via the sim's cfprefsd).
     /// Returns `Ok(true)` when the key existed, `Ok(false)` when
     /// already absent (both are the "ensure absent" target state).
     ///
