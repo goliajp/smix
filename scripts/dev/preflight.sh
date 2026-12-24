@@ -430,29 +430,20 @@ bash scripts/dev/plugin-monitor.test.sh
 # What every e2e answers with its exit code and what the tier makes of it, device-free.
 python3 scripts/dev/an-e2e-says-whether-it-judged.py
 python3 scripts/dev/an-e2e-says-whether-it-judged.test.py
-# A serial adb no longer has reads as not there, not as a failed job.
+# The device measurements against stand-ins: each says what it reads, says so when it
+# cannot, touches only smix's own devices and stops cleanly. CI's step names say which is which.
 python3 scripts/dev/read-back-adb-state.test.py
-# The measurements' raw adb calls go out only to smix's own AVD.
 python3 scripts/dev/read-back-measure-adb.test.py
-# The runner-death measurement reads the fixture's count only with no runner up.
 python3 scripts/dev/read-back-measure-android.test.py
-# The stay-awake check changes the setting only on the AVD it booted.
 python3 scripts/dev/read-back-android-awake.test.py
-# Every read of an emulator's AVD name is timed and written down.
 python3 scripts/dev/avd-name-reads.test.py
-# The route measurements see a value turn back, and say when they cannot.
 python3 scripts/dev/read-back-measure-routes.test.py
-# The iOS measurements print their readings, and unjudged when a control cannot read.
 python3 scripts/dev/read-back-measure-ios.test.py
-# The read-once measurements read what a stand-in device is scripted to do.
 python3 scripts/dev/read-back-measure-once.test.py
-# The boot, reboot, made-device and turn measurements read what they say, and their controls bite.
 python3 scripts/dev/read-back-measure-boot.test.py
 python3 scripts/dev/read-back-measure-made.test.py
 python3 scripts/dev/read-back-measure-turn.test.py
-# The cleared-preferences measurement tells a missing plist from one it did not read, and counts nothing without its control.
 python3 scripts/dev/read-back-measure-clear-data.test.py
-# A turn series stops cleanly on load, time or an unanswered runner or console.
 python3 scripts/dev/read-back-measure-turn-stop.test.py
 # The device check's capitals field passes only on the settled answer, the checks that accept an unverified answer say which kind, and the smoke chain keeps each link's answer.
 python3 scripts/dev/read-back-rewrites.test.py
