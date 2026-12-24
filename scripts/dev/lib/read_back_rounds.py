@@ -9,6 +9,7 @@ Needs SMIX (the binary) and OUT (the directory the readings go to).
 
 import json
 import os
+import re
 import signal
 import subprocess
 import time
@@ -139,6 +140,11 @@ def node_of(tree: dict, ident: str):
 
 def words_of(node) -> str:
     return next((node[k] for k in ("label", "title", "text", "value") if (node or {}).get(k)), "")
+
+
+def says_absent(err: str) -> bool:
+    """`defaults` says itself that the key or its domain is not there; the second wording is that of iOS 27"""
+    return "does not exist" in err or any(re.search(p, err) for p in (r"Could not find key '.*' in domain '", r"Domain ['(].*[')] not found\."))
 
 
 def seconds_left(reserve: float = 0) -> float:
