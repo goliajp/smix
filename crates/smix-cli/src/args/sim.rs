@@ -179,10 +179,10 @@ pub(crate) enum SimAction {
         /// Already-prefixed keys pass through unchanged.
         #[arg(long = "child-env", value_parser = parse_kv_pair, action = clap::ArgAction::Append)]
         child_env: Vec<(String, Unsaid)>,
-        /// Process-level launch arguments forwarded after a `--`
-        /// separator to `xcrun simctl launch ... -- <args>`. Mirrors
-        /// maestro yaml `launchApp.arguments`. Conventionally an
-        /// alternating `-key value` shape, but treated as opaque argv.
+        /// Launch arguments, after a `--` separator, as `launchApp.arguments`
+        /// in a flow. On iOS they are the process's own arguments. On Android
+        /// each two are a string extra of the intent that starts the activity,
+        /// a name and its value; an odd number is refused before the launch.
         #[arg(last = true)]
         launch_args: Vec<String>,
     },

@@ -1305,6 +1305,14 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `App.fill` in the three SDKs pass what is left of their timeout, at most
   that longest bound, and need no change.
 
+- **An odd number of launch arguments is refused on Android.** The arguments
+  of `launchApp` and `smix sim launch` are string extras there, a name and
+  then its value, and one left without a value was dropped without a word:
+  `["--debug"]` started the app with nothing. The set is refused before
+  the app is stopped or cleared. A name or value with a space, a quote or a
+  `$` now arrives as it is, where the device's shell used to split or
+  expand it, and so does an activity whose class name has a `$`.
+
 ### Changed
 
 - **An `optional: true` block does not skip a launch, a stop or a turn that

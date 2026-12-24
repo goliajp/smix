@@ -121,6 +121,9 @@ async fn start(
             ),
         ));
     }
+    if matches!(kind, DeviceKind::Emulator | DeviceKind::PhysicalAndroid) {
+        smix_sdk::android_device::launch_extras(launch_args)?;
+    }
     let udid = resolve_device(device)?;
     let (pid, drew) = if kind == DeviceKind::Simulator {
         let LaunchResult { pid } = simctl

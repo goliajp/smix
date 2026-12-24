@@ -151,6 +151,7 @@ impl App {
         let app_path = opts.app_path.as_deref();
         let (ops, _) = self.planned_launch_fresh(opts.clear_state, opts.clear_keychain, app_path);
         self.may_run(&ops)?;
+        self.may_be_given(&opts.arguments)?;
         let began = std::time::Instant::now();
         for (perm, action) in &opts.permissions {
             self.set_permission(&opts.bundle_id, *perm, *action).await?;

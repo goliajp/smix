@@ -194,7 +194,9 @@ impl App {
     /// The caller should append these warnings to its own collector
     /// (e.g. `RunReport::warnings` in the maestro adapter).
     /// `launch_arguments` is process-level argv (`simctl launch --
-    /// <args>`). Empty `&[]` skips argv injection.
+    /// <args>`). Empty `&[]` skips argv injection. On Android each two
+    /// are a string extra of the intent, a name and its value; an odd
+    /// number is refused before the app is touched.
     pub async fn launch_fresh(
         &self,
         bundle_id: &str,
@@ -206,6 +208,7 @@ impl App {
         let udid = self.require_udid()?;
         let (ops, mut warnings) = self.planned_launch_fresh(clear_state, clear_keychain, app_path);
         self.may_run(&ops)?;
+        self.may_be_given(launch_arguments)?;
         for op in &ops {
             match op {
                 LaunchFreshOp::Terminate => {

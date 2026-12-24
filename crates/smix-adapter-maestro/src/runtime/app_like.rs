@@ -139,8 +139,8 @@ pub trait AppLike: Send + Sync {
     /// [`App::launch_fresh`](smix_sdk::App::launch_fresh). Returns the
     /// warnings the planner emitted (e.g. graceful fallback when
     /// `app_path` is `None` but `clear_state=true`).
-    /// `launch_arguments` is process-level argv; an empty `&[]` means
-    /// no arguments are passed.
+    /// `launch_arguments` are the process's arguments on iOS and string
+    /// extras of the intent, in pairs, on Android; `&[]` passes none.
     async fn launch_fresh(
         &self,
         bundle_id: &str,

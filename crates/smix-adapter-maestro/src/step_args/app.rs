@@ -18,7 +18,8 @@ pub struct LaunchAppArgs {
     /// before launch.
     #[serde(default)]
     pub permissions: Vec<(String, MaestroPermissionAction)>,
-    /// maestro yaml `arguments: [...]` — process-level argv.
+    /// maestro yaml `arguments: [...]`: the process's arguments on iOS, on
+    /// Android string extras of the intent, a name and then its value.
     #[serde(default)]
     pub arguments: Vec<String>,
     /// maestro yaml `stopApp: bool` (default true).

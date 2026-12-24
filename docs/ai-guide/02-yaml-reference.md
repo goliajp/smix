@@ -29,7 +29,7 @@ The `app:` form (cross-platform) needs `--apps-config <path>` flag. The `appId:`
     appId: com.acme.app                  # override yaml-level appId
     clearState: true                     # wipe NSUserDefaults / shared prefs
     clearKeychain: true                  # iOS keychain wipe
-    arguments: ["--debug", "--env=prod"]      # launch args
+    arguments: ["-env", "prod"]          # iOS: process arguments; Android: string extras, a name then its value, so an even number
     front: com.acme.home                 # the app expected in front after the launch, when the launched one hands over to it
 
 - killApp                                # force-quit current app

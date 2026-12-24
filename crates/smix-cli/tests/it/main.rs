@@ -201,6 +201,7 @@ mod no_test_reaches_the_machine_s_xcrun;
 mod nobody_listens;
 mod ocr_dispatch;
 mod one_alias_one_answer;
+mod odd_launch_arguments_are_refused_on_android;
 mod one_launch_read;
 mod one_name_per_meaning;
 mod only_a_runner_that_never_answered_is_exit_6;
