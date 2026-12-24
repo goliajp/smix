@@ -332,7 +332,7 @@ fn every_init_literal_states_a_cause_or_spreads_one_that_was_given() {
         // device's, not an assertion that failed
         // 178: a change an app method read back otherwise is the cause the
         // read carried
-        // 179: a flow app step read otherwise fails with the cause its read
+        // 178: a flow app step read otherwise fails with the cause its read
         // carried, and a launch read otherwise in the MCP server is the
         // device's, while the moved report tests are counted where they are
         // 182: a tap by id seen and not hittable, or whose time past its bound
@@ -345,9 +345,9 @@ fn every_init_literal_states_a_cause_or_spreads_one_that_was_given() {
         // caller's
         // 177: a run ended by something other than its steps fails in one place,
         // with the cause it is given
-        // 179: an optional tap held back from an element that is covered or
+        // 178: an optional tap held back from an element that is covered or
         // moving is the app's; a click the device refused is nobody's known
-        (1, 179),
+        (1, 178),
         "literals that name the cause, and that spread it"
     );
     assert!(

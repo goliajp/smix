@@ -27,7 +27,7 @@ const TAKEN: [(&str, usize); 54] = [
     ("smix-adapter-maestro/src/runtime/steps/assert.rs", 5),
     ("smix-adapter-maestro/src/runtime/steps/press_by_mode.rs", 1),
     ("smix-adapter-maestro/src/runtime/steps/signals.rs", 3),
-    ("smix-adapter-maestro/src/runtime/steps/tap.rs", 3),
+    ("smix-adapter-maestro/src/runtime/steps/tap.rs", 2),
     ("smix-adapter-maestro/src/runtime/typed_into_mask.rs", 1),
     ("smix-adapter-maestro/src/runtime/video.rs", 1),
     ("smix-adapter-maestro/src/until_effect.rs", 2),
