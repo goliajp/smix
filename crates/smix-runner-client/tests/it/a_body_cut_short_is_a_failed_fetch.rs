@@ -1,5 +1,5 @@
 //! An answer whose body stops before the length it declared was not read:
-//! every call that reads a body to say what a status means fails as a
+//! every read that needs a body to say what a status means fails as a
 //! fetch, and none reports the status with an empty body.
 
 use std::io::{BufRead, BufReader, Read, Write};
@@ -58,17 +58,6 @@ async fn a_status_whose_body_was_cut_short_is_a_failed_fetch() {
     let mut checked = 0;
     let not_found = || cutting("404 Not Found", NOT_FOUND);
     let failed = || cutting("500 Internal Server Error", NOT_FOUND);
-    checked += failed_fetch(
-        not_found()
-            .tap_within(
-                &email(),
-                TapMode::DaemonProxySynthesize,
-                None,
-                Duration::ZERO,
-            )
-            .await,
-        "/tap",
-    );
     checked += failed_fetch(not_found().display().await, "/display");
     checked += failed_fetch(
         failed().coordinate_space(0.5, 0.5).await,
@@ -86,5 +75,25 @@ async fn a_status_whose_body_was_cut_short_is_a_failed_fetch() {
             .await,
         "/health",
     );
-    assert_eq!(checked, 7);
+    assert_eq!(checked, 6);
+}
+
+/// An act refused is refused whatever became of the words after the status:
+/// the caller may send it again. The body is not empty, which would be read
+/// as a runner without the route.
+#[tokio::test]
+async fn an_act_whose_refusal_was_cut_short_keeps_its_status() {
+    let read = cutting("404 Not Found", NOT_FOUND)
+        .tap_within(
+            &email(),
+            TapMode::DaemonProxySynthesize,
+            None,
+            Duration::ZERO,
+        )
+        .await;
+    assert!(
+        matches!(&read, Err(RunnerTransportError::NonSuccessStatus { status: 404, body, .. })
+            if body.contains("cut short")),
+        "{read:?}"
+    );
 }
