@@ -74,8 +74,8 @@ async fn run(app: &SilentMockApp, dispatch: &str, optional: bool) -> Option<Valu
 #[tokio::test(start_paused = true)]
 async fn an_optional_tap_is_not_pressed_where_none_would_reach() {
     let mut checked = 0;
-    for android in [false, true] {
-        for dispatch in ["xcui", "daemonProxy"] {
+    for (android, dispatch) in [(false, "xcui"), (false, "daemonProxy"), (true, "xcui")] {
+        {
             for (shows, why) in [
                 (Shows::UnderASheet, "covered"),
                 (Shows::BelowTheScreen, "offScreen"),
@@ -96,7 +96,7 @@ async fn an_optional_tap_is_not_pressed_where_none_would_reach() {
             }
         }
     }
-    assert_eq!(checked, 12);
+    assert_eq!(checked, 9);
 }
 
 #[tokio::test(start_paused = true)]

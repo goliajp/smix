@@ -141,7 +141,9 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                     Some(crate::TapDispatch::DaemonProxy) => {
                         let desugared = self.desugar_localized_text(selector);
                         let look_for = looked_for(*timeout_ms);
-                        let tapped = if *optional {
+                        // Android has no such mode, and the driver says so
+                        let ios = matches!(self.app.platform(), smix_driver::Platform::Ios);
+                        let tapped = if *optional && ios {
                             self.press_by(press_by_mode::By::Daemon, &desugared, true, look_for)
                                 .await
                         } else {

@@ -309,7 +309,9 @@ and `longPressOn`, in every form that names an element, with `dispatch:`
 and `optional:` too. On a `fallback:` chain it is the bound of the whole
 chain. `timeout: 0` looks once. It covers finding the element only: the
 wait for it to stop moving and the touch itself come after. A `point` has
-nothing to look for and refuses the key. After a tap, `within:` says how
+nothing to look for and refuses the key. When the screen did not hold the
+app, which happens on Android while it opens, the step looks again until 3 s
+have gone by, `timeout: 0` too, for such a look says nothing of the element. After a tap, `within:` says how
 long its effect may take.
 
 ```yaml
@@ -375,9 +377,12 @@ long its effect may take.
 step when the screen was read and no touch was sent: the element is not
 there, is off the screen, is covered, or was still moving when the time ran
 out. The skip says which, and what covered it when that is known. The step
-still fails when nothing is known of the element (`SCREEN_NOT_READ`), when
+still fails when nothing is known of the element (`SCREEN_NOT_READ`, or
+`APP_NOT_IN_FOREGROUND` when another app was on the screen), when
 the runner or the device failed, and when the touch went in and missed
-(`TAP_MISSED`). On a `fallback:` chain it is skipped when no layer could be
+(`TAP_MISSED`). With `dispatch:` a tap that is not optional presses the
+element at the end of its time even if it is covered or moving; an optional
+one does not. On a `fallback:` chain it is skipped when no layer could be
 touched, with a reason for each.
 
 ### A tap or key with the effect it should have
