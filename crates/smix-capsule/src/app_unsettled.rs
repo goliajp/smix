@@ -29,6 +29,9 @@ pub enum AppUnsettled {
         /// The app.
         name: String,
     },
+    /// The device's user is not unlocked yet, and whether a credential is
+    /// set was not read.
+    LockUnread(DeviceControlError),
     /// The app is installed and has no launcher activity.
     NoLauncher {
         /// The app.
@@ -50,7 +53,7 @@ pub enum AppUnsettled {
         /// Which query got which answer, with its exit.
         readings: String,
     },
-    /// The device's package manager has not started yet.
+    /// The device has not finished starting.
     Starting(DeviceControlError),
     /// The app's running instance was not stopped before the relaunch.
     NotStopped(NoAnswer),
@@ -124,7 +127,7 @@ impl std::fmt::Display for AppUnsettled {
                  dump with no `Activity Resolver Table:` section, so whether it has a launcher \
                  activity to start was not read. What was read: {readings}"
             ),
-            AppUnsettled::Starting(e) => write!(f, "{e}"),
+            AppUnsettled::Starting(e) | AppUnsettled::LockUnread(e) => write!(f, "{e}"),
             AppUnsettled::WindowStayed { name, secs } => write!(
                 f,
                 "{name} was stopped and its window was still listed {secs}s later"

@@ -222,8 +222,9 @@ fn not_in_front(e: AppUnsettled, said: String) -> CliError {
         }
         // the caller named an app the device does not have
         A::NotInstalled { .. } => Cause::Flow,
-        // the device is locked since it booted, or still starting
-        A::UserLocked { .. } | A::Starting(_) => Cause::Device,
+        // the device is locked since it booted, still starting, or one of the
+        // two without saying which
+        A::UserLocked { .. } | A::LockUnread(_) | A::Starting(_) => Cause::Device,
         // the app has no launcher activity, or it did not stay in front once
         // started
         A::NoLauncher { .. } | A::OtherInFront { .. } | A::NotInFront { .. } => Cause::App,

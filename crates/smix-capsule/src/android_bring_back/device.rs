@@ -155,6 +155,13 @@ pub(super) fn launcher(serial: &str, name: &str) -> Result<String, Unsettled> {
             serial: serial.to_string(),
             name: name.to_string(),
         })),
+        smix_adb::Launcher::LockUnread(readings) => Err(Unsettled::App(AppUnsettled::LockUnread(
+            smix_simctl::DeviceControlError::LockUnread {
+                bundle_id: name.to_string(),
+                udid: serial.to_string(),
+                readings: smix_adb::Reading::said(&readings),
+            },
+        ))),
         smix_adb::Launcher::Missing(readings) => Err(Unsettled::App(AppUnsettled::NoLauncher {
             name: name.to_string(),
             serial: serial.to_string(),

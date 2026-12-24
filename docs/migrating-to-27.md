@@ -2409,6 +2409,13 @@ gives the same setting. A script that read `"host"` there reads
 
 ## Rust: what the Android launcher lookup read
 
+`smix_adb::Launcher`, `smix_adb::UnlockError` and
+`smix_capsule::AppUnsettled` have new variants, so a `match` that names every
+one needs an arm for `Launcher::LockUnread`, `UnlockError::CredentialUnread`,
+`UnlockError::StillUnlocking` and `AppUnsettled::LockUnread`: the device's
+user is not unlocked yet, and the device did not say whether a credential is
+set or was still unlocking the user when the wait ended.
+
 `smix_adb::Launcher::Missing` and `Launcher::NotInstalled` now carry the
 readings of the package queries (`Vec<Reading>`); a match on them binds or
 ignores the value (`Launcher::Missing(_)`). `DeviceControlError::NoLauncher`

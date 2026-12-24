@@ -27,8 +27,9 @@ pub fn simctl_to_failure(e: DeviceControlError) -> ExpectationFailure {
                     .into(),
             ),
         ),
-        // the device has not finished starting: its own state, not the app's
-        DeviceControlError::DeviceStarting { .. } => {
+        // the device has not finished starting, or is not unlocked: its own
+        // state, not the app's
+        DeviceControlError::DeviceStarting { .. } | DeviceControlError::LockUnread { .. } => {
             (FailureCode::AppNotRunning, Cause::Device, None)
         }
         DeviceControlError::NoLauncher { .. } => (

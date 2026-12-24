@@ -210,6 +210,18 @@ fn cases() -> Vec<(&'static str, AndroidUpError, bool, Cause)> {
             Cause::Device,
         ),
         (
+            "lock unread",
+            app(AppUnsettled::LockUnread(
+                smix_simctl::DeviceControlError::LockUnread {
+                    bundle_id: name(),
+                    udid: serial(),
+                    readings: "lock_settings: nothing".into(),
+                },
+            )),
+            true,
+            Cause::Device,
+        ),
+        (
             "no launcher",
             app(AppUnsettled::NoLauncher {
                 name: name(),
@@ -319,5 +331,5 @@ fn every_failed_android_bring_up_is_judged() {
         judged += 1;
     }
     assert_eq!(wrong, Vec::<String>::new(), "{}", wrong.join("\n"));
-    assert_eq!(judged, 61);
+    assert_eq!(judged, 62);
 }

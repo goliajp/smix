@@ -291,7 +291,13 @@ accents together.
   pattern or password is set and has not been entered since the device
   booted: until it is, no app that is not direct-boot aware can start.
   Unlock the device and run again. It is said only of a device that has
-  booted (`sys.boot_completed` is 1) and whose user is `RUNNING_LOCKED`.
+  booted (`sys.boot_completed` is 1), whose user is `RUNNING_LOCKED` and
+  whose `dumpsys lock_settings` names a credential. A user without one is
+  `RUNNING_LOCKED` too for a while on every boot. When `dumpsys
+  lock_settings` does not say (Android 10 has no `CredentialType:` line,
+  and a system still starting may not answer), the message says that the
+  user is not unlocked yet and that whether a credential is set was not
+  read: run the command again, and if it stays so, look at the screen.
   A message that the package declares no
   launcher means the app has neither a `LAUNCHER` nor a `LEANBACK_LAUNCHER`
   entry; name one with `activity:` in the apps config. It is said only
@@ -312,7 +318,7 @@ accents together.
   package service is not registered yet (`Can't find service: package`),
   the answers were empty, or the user is still `BOOTING`,
   `RUNNING_UNLOCKING`, or `RUNNING_LOCKED` before `sys.boot_completed` is
-  1. The message lists each query with what it answered. These answers
+  1 or with no credential to enter. The message lists each query with what it answered. These answers
   come from a device still booting or from one whose system is restarting
   after it had booted; which of the two was not read. Run the command
   again once it is up. `smix sim boot --device <device>` waits for

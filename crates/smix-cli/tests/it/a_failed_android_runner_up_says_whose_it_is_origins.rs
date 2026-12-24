@@ -75,6 +75,7 @@ smix-capsule android_bring_back.rs:start_app (not installed) | flow | driven
 smix-capsule android_bring_back.rs:start_app (launcher lookup, adb not run) | host | unit
 smix-capsule android_bring_back.rs:start_app (launcher lookup, adb exited) | unknown | driven
 smix-capsule android_bring_back.rs:start_app (user locked) | device | driven
+smix-capsule android_bring_back.rs:start_app (lock unread) | device | driven
 smix-capsule android_bring_back.rs:start_app (no launcher activity) | app | driven
 smix-capsule android_bring_back.rs:start_app (no activity table) | unknown | driven
 smix-capsule android_bring_back.rs:start_app (uninstalled after the check) | flow | driven
@@ -154,7 +155,7 @@ fn every_place_a_failed_android_runner_up_is_built_is_listed_and_each_driven_one
         listed, sorted_rows,
         "the driven places, or their causes, and the rows differ"
     );
-    assert_eq!(driven.len(), 36);
+    assert_eq!(driven.len(), 37);
     let mut in_process: Vec<&str> = origins
         .iter()
         .filter(|(_, _, how)| *how == PROCESS)
@@ -174,5 +175,5 @@ fn every_place_a_failed_android_runner_up_is_built_is_listed_and_each_driven_one
         judged_elsewhere + driven.len() + in_process.len(),
         origins.len()
     );
-    assert_eq!(origins.len(), 74);
+    assert_eq!(origins.len(), 75);
 }

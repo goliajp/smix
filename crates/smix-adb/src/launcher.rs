@@ -70,7 +70,8 @@ pub enum UserState {
     Booting,
     /// `RUNNING_LOCKED`: started, its storage still locked. Every boot
     /// passes through this; a device with a credential stays here until
-    /// it is entered.
+    /// it is entered. Which of the two it is, `dumpsys lock_settings`
+    /// says ([`crate::credential_is_set`]).
     Locked,
     /// `RUNNING_UNLOCKING`: the storage is being unlocked, which no
     /// credential is waited for.
@@ -107,7 +108,9 @@ pub fn user_state(dumpsys_user: &str) -> Option<UserState> {
 
 /// Whether the current user is still locked, from `dumpsys user`'s
 /// `Started users state: [0=RUNNING_LOCKED]`. `None` when the line is
-/// not there to read, and for a user still being started.
+/// not there to read, and for a user still being started. A user without
+/// a credential is locked too for a while on every boot, so `true` does
+/// not say that a credential is set or waited for.
 #[must_use]
 pub fn user_is_locked(dumpsys_user: &str) -> Option<bool> {
     match user_state(dumpsys_user)? {

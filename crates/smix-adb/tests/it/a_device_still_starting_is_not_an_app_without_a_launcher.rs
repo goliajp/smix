@@ -9,6 +9,7 @@ const RESOLVE: &str =
     "cmd package resolve-activity --brief -c android.intent.category.LAUNCHER example.app";
 const USER: &str = "dumpsys user";
 const BOOTED: &str = "getprop sys.boot_completed";
+const LOCK_SETTINGS: &str = "dumpsys lock_settings";
 const PACKAGE: &str = "dumpsys package example.app";
 
 /// What `lookup_launcher` concludes from a device whose shell answers each
@@ -139,7 +140,7 @@ async fn a_user_still_being_started_is_a_device_still_starting() {
 }
 
 #[tokio::test]
-async fn a_locked_user_is_a_credential_only_once_the_device_has_booted() {
+async fn a_locked_user_is_a_credential_only_where_a_booted_device_names_one() {
     let booting = lookup(&[(RESOLVE, NO_ACTIVITY), (USER, LOCKED), (BOOTED, "echo")]).await;
     assert_eq!(
         booting.unwrap(),
@@ -149,8 +150,35 @@ async fn a_locked_user_is_a_credential_only_once_the_device_has_booted() {
             reading(BOOTED, "nothing"),
         ])
     );
-    let booted = lookup(&[(RESOLVE, NO_ACTIVITY), (USER, LOCKED), (BOOTED, "echo 1")]).await;
-    assert_eq!(booted.unwrap(), Launcher::UserLocked);
+    let locked_with = |lock_settings: &'static str| {
+        let answers = [
+            (RESOLVE, NO_ACTIVITY),
+            (USER, LOCKED),
+            (BOOTED, "echo 1"),
+            (LOCK_SETTINGS, lock_settings),
+        ];
+        async move { lookup(&answers).await.unwrap() }
+    };
+    let said = |lock_settings| {
+        vec![
+            reading(RESOLVE, "\"No activity found\""),
+            reading(USER, "\"Started users state: [0=RUNNING_LOCKED]\""),
+            reading(BOOTED, "\"1\""),
+            reading(LOCK_SETTINGS, lock_settings),
+        ]
+    };
+    assert_eq!(
+        locked_with("echo '    CredentialType: PIN'").await,
+        Launcher::UserLocked
+    );
+    assert_eq!(
+        locked_with("echo '    CredentialType: NONE'").await,
+        Launcher::NotStarted(said("\"CredentialType: NONE\""))
+    );
+    assert_eq!(
+        locked_with("echo 'User State:'").await,
+        Launcher::LockUnread(said("\"User State:\""))
+    );
 }
 
 #[tokio::test]

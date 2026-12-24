@@ -50,9 +50,29 @@ pub enum DeviceControlError {
         /// The locked device.
         udid: String,
     },
+    /// An Android device that has booted, whose user is not unlocked yet and
+    /// that did not say whether a PIN, pattern or password is set: one still
+    /// starting without a credential and one waiting for its credential
+    /// answer alike.
+    #[error(
+        "how {bundle_id} is started on {udid} could not be read, because the device's user \
+         is not unlocked yet. A device without a PIN, pattern or password unlocks its user \
+         by itself while it finishes starting, and one with a credential waits for it; \
+         whether one is set was not read: {readings}. Run the command again; if it stays \
+         so, look at the screen for a lock screen"
+    )]
+    LockUnread {
+        /// The app that was to start.
+        bundle_id: String,
+        /// The device.
+        udid: String,
+        /// Which query got which answer.
+        readings: String,
+    },
     /// An Android device whose system has not finished starting: the
     /// services that say how an app is started did not answer about it,
-    /// or the user is still being unlocked. Not a locked device and not an
+    /// the user is still being unlocked, or is locked with no credential
+    /// to enter. Not a locked device and not an
     /// app without a launcher, which is what the same answers used to be
     /// read as.
     #[error(

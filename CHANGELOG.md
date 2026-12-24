@@ -3289,6 +3289,26 @@ All notable changes to the `smix` workspace are documented here. The format foll
   In Rust, `EmulatorAddress` gains the variant `NotAnswering`, and
   `smix_target::Sources` the methods `listed_emulators` and
   `emulator_processes`.
+- Android: a device without a PIN, pattern or password is no longer said to
+  be locked while it starts. Its user is `RUNNING_LOCKED` for a while on
+  every boot, also after `sys.boot_completed` is 1, and `smix sim launch`,
+  `smix runner up --app` and `launchApp` said `is locked — its PIN, pattern
+  or password has not been entered since it booted`. They now ask `dumpsys
+  lock_settings` whether a credential is set: without one the device `has
+  not finished starting`, with one the sentence is the same as before, and
+  when the device does not say, the failure says that its user is not
+  unlocked yet and that whether a credential is set was not read. `smix sim
+  boot` asked for a PIN on an Android 11 to 13 emulator that has none, whose
+  dump writes `None` where later versions write `NONE`, on a device that did
+  not name its credential, and for one that had just been entered while the
+  user was still being unlocked or its lock screen still leaving; it does
+  none of the three now. With `SMIX_UNLOCK_PIN` set, a device that did not
+  name its credential and has none was said to be locked with no bouncer
+  coming up; it now passes once it opens. In Rust,
+  `smix_adb` gains `credential_is_set`, `Launcher::LockUnread`,
+  `UnlockError::CredentialUnread` and `UnlockError::StillUnlocking`,
+  `DeviceControlError` gains `LockUnread`, and
+  `smix_capsule::AppUnsettled` gains `LockUnread`.
 - Android: starting an app on a device whose system has not finished
   starting says so, with each query asked and what it answered. The
   package service not being registered yet, or answering nothing, was

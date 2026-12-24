@@ -87,7 +87,7 @@ pub use one_shot::{ForwardError, InstallError, LaunchError};
 pub use split_screen::{
     Bounds, StackTask, Stacks, divider_takes_touch, parse_density, parse_stack_list, split_pair,
 };
-pub use unlock::{Unlock, UnlockError, credential_type, typeable_credential};
+pub use unlock::{Unlock, UnlockError, credential_is_set, credential_type, typeable_credential};
 
 use std::path::Path;
 use thiserror::Error;

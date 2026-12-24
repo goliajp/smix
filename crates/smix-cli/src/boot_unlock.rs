@@ -85,6 +85,8 @@ pub(crate) fn still_locked(e: &smix_adb::UnlockError, said: String) -> CliError 
         | E::Pattern { .. }
         | E::NoBouncer { .. }
         | E::StillLocked { .. }
+        | E::CredentialUnread { .. }
+        | E::StillUnlocking { .. }
         | E::DidNotUnlockItself { .. }
         | E::LockScreenStayed { .. } => CliError::said(smix_error::Cause::Device, said),
         E::Typing { .. } => CliError::unjudged(

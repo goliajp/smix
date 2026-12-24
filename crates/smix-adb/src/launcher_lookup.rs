@@ -11,6 +11,7 @@ use std::ops::ControlFlow;
 
 use crate::launcher::{UserState, started_users_line, user_state};
 use crate::package_answer::{package_answer, resolver_table};
+use crate::unlock::{credential_is_set, credential_line};
 use crate::{AdbClient, AdbError, launcher_from_dumpsys, parse_resolved_activity};
 
 /// What Android reported for the package's launch activity.
@@ -18,9 +19,14 @@ use crate::{AdbClient, AdbError, launcher_from_dumpsys, parse_resolved_activity}
 pub enum Launcher {
     /// Activity name suitable for constructing an explicit component.
     Activity(String),
-    /// The device has booted and its user is still locked: a credential is
-    /// set and has not been entered since the boot.
+    /// The device has booted, its user is still locked and
+    /// `dumpsys lock_settings` names a credential: it has not been entered
+    /// since the boot.
     UserLocked,
+    /// The device has booted, its user is still locked, and whether a
+    /// credential is set was not read: a device without one is locked for a
+    /// while on every boot too. Each query asked, with what it answered.
+    LockUnread(Vec<Reading>),
     /// The package manager described the package, and no launcher appears
     /// in its activity resolver table. Each query asked, with its exit and
     /// what it answered.
@@ -34,8 +40,8 @@ pub enum Launcher {
     /// query asked, with its exit and what it answered.
     NotInstalled(Vec<Reading>),
     /// Nothing answered about the package, or the user is still being
-    /// unlocked: the system has not finished starting. Each query asked,
-    /// with what it answered.
+    /// unlocked, or is locked with no credential to enter: the system has
+    /// not finished starting. Each query asked, with what it answered.
     NotStarted(Vec<Reading>),
 }
 
@@ -66,6 +72,7 @@ enum Query {
     Resolve,
     User,
     BootCompleted,
+    LockSettings,
     Package,
 }
 
@@ -83,6 +90,7 @@ impl Query {
             ],
             Self::User => vec!["dumpsys", "user"],
             Self::BootCompleted => vec!["getprop", "sys.boot_completed"],
+            Self::LockSettings => vec!["dumpsys", "lock_settings"],
             Self::Package => vec!["dumpsys", "package", package],
         }
     }
@@ -119,11 +127,13 @@ impl Lookup<'_> {
         self.readings.push((Reading { query, answer }, exit_unsaid));
     }
 
-    fn not_started(&mut self) -> ControlFlow<Launcher, Query> {
+    fn unsettled(&mut self, verdict: fn(Vec<Reading>) -> Launcher) -> ControlFlow<Launcher, Query> {
         let readings = std::mem::take(&mut self.readings);
-        ControlFlow::Break(Launcher::NotStarted(
-            readings.into_iter().map(|(r, _)| r).collect(),
-        ))
+        ControlFlow::Break(verdict(readings.into_iter().map(|(r, _)| r).collect()))
+    }
+
+    fn not_started(&mut self) -> ControlFlow<Launcher, Query> {
+        self.unsettled(Launcher::NotStarted)
     }
 
     /// The package table's answer, and a verdict read from it with every
@@ -156,7 +166,8 @@ impl Lookup<'_> {
     /// Take one query's answer: the verdict, or the next query.
     ///
     /// A non-zero exit is an answer for the resolver and the user service
-    /// (the package table can still say), and for the package table when
+    /// (the package table can still say), for the lock settings (whether a
+    /// credential is set was then not read), and for the package table when
     /// it is the service saying it is not there. Any other failure of the
     /// last query, and every failure to run adb at all, is the caller's.
     fn take(
@@ -166,16 +177,20 @@ impl Lookup<'_> {
     ) -> Result<ControlFlow<Launcher, Query>, AdbError> {
         use ControlFlow::{Break, Continue};
         let (stdout, stderr) = match (query, answer) {
-            (Query::Resolve | Query::User, Err(AdbError::NonZeroExit { code, stderr, .. })) => {
+            (
+                Query::Resolve | Query::User | Query::LockSettings,
+                Err(AdbError::NonZeroExit { code, stderr, .. }),
+            ) => {
                 self.noted(
                     query,
                     format!("exit {code} with {}", first_line("", &stderr)),
                     false,
                 );
-                return Ok(Continue(match query {
-                    Query::Resolve => Query::User,
-                    Query::User | Query::BootCompleted | Query::Package => Query::Package,
-                }));
+                return Ok(match query {
+                    Query::Resolve => Continue(Query::User),
+                    Query::LockSettings => self.unsettled(Launcher::LockUnread),
+                    Query::User | Query::BootCompleted | Query::Package => Continue(Query::Package),
+                });
             }
             (Query::Package, Err(AdbError::NonZeroExit { code, stderr, .. }))
                 if stderr.contains(NO_SERVICE) =>
@@ -187,9 +202,14 @@ impl Lookup<'_> {
                 );
                 return Ok(self.not_started());
             }
-            (Query::Resolve | Query::User | Query::BootCompleted | Query::Package, answer) => {
-                answer?
-            }
+            (
+                Query::Resolve
+                | Query::User
+                | Query::BootCompleted
+                | Query::LockSettings
+                | Query::Package,
+                answer,
+            ) => answer?,
         };
         Ok(match query {
             Query::Resolve => match parse_resolved_activity(&stdout, self.package) {
@@ -209,10 +229,23 @@ impl Lookup<'_> {
                     Some(UserState::Unlocked) | None => Continue(Query::Package),
                 }
             }
-            Query::BootCompleted if stdout.trim() == "1" => Break(Launcher::UserLocked),
             Query::BootCompleted => {
                 self.note(query, first_line(&stdout, &stderr));
-                self.not_started()
+                if stdout.trim() == "1" {
+                    Continue(Query::LockSettings)
+                } else {
+                    self.not_started()
+                }
+            }
+            Query::LockSettings => {
+                let line = credential_line(&stdout)
+                    .map_or_else(|| first_line(&stdout, &stderr), |line| format!("{line:?}"));
+                self.note(query, line);
+                match credential_is_set(&stdout) {
+                    Some(true) => Break(Launcher::UserLocked),
+                    Some(false) => self.not_started(),
+                    None => self.unsettled(Launcher::LockUnread),
+                }
             }
             Query::Package => {
                 if let Some(activity) = launcher_from_dumpsys(&stdout, self.package) {

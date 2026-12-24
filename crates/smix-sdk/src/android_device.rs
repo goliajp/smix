@@ -98,6 +98,11 @@ impl AndroidDeviceControl {
                 bundle_id: bundle_id.into(),
                 udid: serial.into(),
             }),
+            smix_adb::Launcher::LockUnread(readings) => Err(DeviceControlError::LockUnread {
+                bundle_id: bundle_id.into(),
+                udid: serial.into(),
+                readings: smix_adb::Reading::said(&readings),
+            }),
             smix_adb::Launcher::Missing(readings) => Err(DeviceControlError::NoLauncher {
                 bundle_id: bundle_id.into(),
                 udid: serial.into(),

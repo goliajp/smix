@@ -114,6 +114,7 @@ async fn the_verdicts_that_were_true_before_are_still_said() {
             "echo '  Started users state: [0=RUNNING_LOCKED]'",
         ),
         ("getprop sys.boot_completed", "echo 1"),
+        ("dumpsys lock_settings", "echo '    CredentialType: PIN'"),
     ])
     .await;
     assert!(locked.to_string().contains(NOT_A_CREDENTIAL), "{locked}");
@@ -134,4 +135,71 @@ async fn the_verdicts_that_were_true_before_are_still_said() {
         no_launcher.to_string().contains(NOT_A_LAUNCHER),
         "{no_launcher}"
     );
+}
+
+/// `launch` on a booted device whose user is `RUNNING_LOCKED` and whose
+/// `dumpsys lock_settings` runs `lock_settings`.
+async fn booted_and_locked(lock_settings: &str) -> DeviceControlError {
+    launch(&[
+        (RESOLVE, "echo 'No activity found'"),
+        (
+            "dumpsys user",
+            "echo '  Started users state: [0=RUNNING_LOCKED]'",
+        ),
+        ("getprop sys.boot_completed", "echo 1"),
+        ("dumpsys lock_settings", lock_settings),
+    ])
+    .await
+}
+
+#[tokio::test]
+async fn a_locked_user_without_a_credential_is_a_device_still_starting() {
+    // Android 14 and later print `NONE`, 11 to 13 `None`
+    for none in ["NONE", "None"] {
+        let error = booted_and_locked(&format!("echo '    CredentialType: {none}'")).await;
+        let said = error.to_string();
+        assert!(!said.contains(NOT_A_CREDENTIAL), "{said}");
+        assert!(
+            said.starts_with("emulator-6554 has not finished starting")
+                && said.contains("`getprop sys.boot_completed` answered \"1\"")
+                && said.contains(&format!(
+                    "`dumpsys lock_settings` answered \"CredentialType: {none}\""
+                )),
+            "{said}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_locked_user_whose_credential_was_not_read_is_neither_locked_nor_starting() {
+    for (unread, answered) in [
+        ("true", "nothing"),
+        (
+            "echo '    CredentialType: UNKNOWN_7'",
+            "\"CredentialType: UNKNOWN_7\"",
+        ),
+        (
+            "echo \"Can't find service: lock_settings\" >&2; exit 20",
+            "exit 20 with \"Can't find service: lock_settings\"",
+        ),
+    ] {
+        let error = booted_and_locked(unread).await;
+        let said = error.to_string();
+        assert!(!said.contains(NOT_A_CREDENTIAL), "{said}");
+        assert!(!said.contains("has not finished starting"), "{said}");
+        assert!(
+            said.contains("whether one is set was not read")
+                && said.contains("[0=RUNNING_LOCKED]")
+                && said.contains(&format!("`dumpsys lock_settings` answered {answered}")),
+            "{said}"
+        );
+        let failure = crate::simctl_to_failure(error);
+        assert_eq!(
+            (failure.code, failure.cause),
+            (
+                smix_error::FailureCode::AppNotRunning,
+                smix_error::Cause::Device
+            )
+        );
+    }
 }

@@ -90,12 +90,34 @@ fn the_user_is_locked() -> Said {
         NO_RESOLVED,
         "*dumpsys\\ user*) echo 'Started users state: [0=RUNNING_LOCKED]';;",
         "*getprop\\ sys.boot_completed*) echo 1;;",
+        "*dumpsys\\ lock_settings*) echo 'CredentialType: PIN';;",
     ];
     let says = format!(
         "{EMULATOR} is locked — its PIN has not been entered since it booted, and \
          com.example.app cannot start until it is"
     );
     bring_forward("up-app-user-locked", &arms, says)
+}
+
+fn whether_the_locked_user_has_a_credential_is_not_read() -> Said {
+    let arms = [
+        INSTALLED,
+        NO_RESOLVED,
+        "*dumpsys\\ user*) echo 'Started users state: [0=RUNNING_LOCKED]';;",
+        "*getprop\\ sys.boot_completed*) echo 1;;",
+        "*dumpsys\\ lock_settings*) ;;",
+    ];
+    let says = format!(
+        "how com.example.app is started on {EMULATOR} could not be read, because the device's \
+         user is not unlocked yet. A device without a PIN, pattern or password unlocks its \
+         user by itself while it finishes starting, and one with a credential waits for it; \
+         whether one is set was not read: `cmd package resolve-activity --brief -c \
+         android.intent.category.LAUNCHER com.example.app` answered \"No activity found\"; \
+         `dumpsys user` answered \"Started users state: [0=RUNNING_LOCKED]\"; `getprop \
+         sys.boot_completed` answered \"1\"; `dumpsys lock_settings` answered nothing. Run the \
+         command again; if it stays so, look at the screen for a lock screen"
+    );
+    bring_forward("up-app-lock-unread", &arms, says)
 }
 
 fn the_app_has_no_launcher() -> Said {
@@ -185,7 +207,7 @@ fn am_start_refuses() -> Said {
     bring_forward("up-app-start-refused", &arms, says.to_string())
 }
 
-const ROWS: [Row; 9] = [
+const ROWS: [Row; 10] = [
     Row {
         origin: "smix-capsule android_bring_back.rs:start_app (installed, adb exited)",
         fails: "pm list packages ends in failure",
@@ -203,6 +225,12 @@ const ROWS: [Row; 9] = [
         fails: "the device's user is locked since it booted",
         cause: "device",
         drive: the_user_is_locked,
+    },
+    Row {
+        origin: "smix-capsule android_bring_back.rs:start_app (lock unread)",
+        fails: "the device's user is locked and whether a credential is set is not read",
+        cause: "device",
+        drive: whether_the_locked_user_has_a_credential_is_not_read,
     },
     Row {
         origin: "smix-capsule android_bring_back.rs:start_app (no launcher activity)",
@@ -246,7 +274,7 @@ const ROWS: [Row; 9] = [
 fn a_failed_android_runner_up_says_whose_failure_it_is_where_the_app_named_is_not_brought_in_front()
 {
     assert_eq!(driven(&ROWS), ROWS.len());
-    assert_eq!(ROWS.len(), 9);
+    assert_eq!(ROWS.len(), 10);
 }
 
 /// The place and cause of each row, for the list of every place.

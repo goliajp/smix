@@ -150,6 +150,7 @@ pub(crate) fn simctl_cause(e: &DeviceControlError) -> Cause {
         E::OptInUnread { .. } => Cause::Host,
         E::DeviceLocked { .. }
         | E::DeviceStarting { .. }
+        | E::LockUnread { .. }
         | E::NotApplied { .. }
         | E::Posture { .. } => Cause::Device,
         E::NoLauncher { .. } => Cause::App,
