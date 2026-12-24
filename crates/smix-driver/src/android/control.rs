@@ -232,12 +232,16 @@ impl Driver for AndroidDriver {
                 message: format!("AndroidDriver::tap_by_id: no element with resource-id '{id}'"),
                 ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
             })
-            // it may be there by the time the tree is read
-            .sent_no_touch(if crate::out_of_reach::is_off_screen(&screen, &by_id) {
-                WhyUntouched::OffScreen
-            } else {
-                WhyUntouched::NotThere
-            }));
+            // one may be on the screen by the time the tree is read
+            .sent_no_touch(
+                if resolve_selector(&screen, &by_id).is_none()
+                    && crate::out_of_reach::is_off_screen(&screen, &by_id)
+                {
+                    WhyUntouched::OffScreen
+                } else {
+                    WhyUntouched::NotThere
+                },
+            ));
         }
         Ok(())
     }

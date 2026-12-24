@@ -46,25 +46,15 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                     return Ok(RunStepReport::Ok);
                 }
                 Err(e) if e.code != FailureCode::ElementNotFound => e,
-                Err(absent) => ExpectationFailure::new(FailureInit {
-                    code: Some(FailureCode::ElementNotFound),
-                    message: format!(
-                        "tapOn anchored: anchor not found ({})",
-                        smix_sdk::describe_selector(anchor)
-                    ),
-                    selector: Some(selector.clone()),
-                    hint: Some(
+                Err(mut absent) => {
+                    absent.message = format!("tapOn anchored: {}", absent.message);
+                    absent.hint.get_or_insert_with(|| {
                         "anchored coord requires the anchor sub-selector to \
                          resolve to exactly one node; check anchor selector"
-                            .into(),
-                    ),
-                    ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
-                })
-                .sent_no_touch(
+                            .into()
+                    });
                     absent
-                        .untouched
-                        .unwrap_or_else(|| WhyUntouched::NotThere.into()),
-                ),
+                }
             };
             // absent, it is the anchor that was looked for
             let named = if done.code == FailureCode::ElementNotFound {

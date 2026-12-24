@@ -182,9 +182,11 @@ async fn an_android_tap_whose_limit_ran_out_says_it_saw_the_element_and_pressed_
     let missed = r#"{"ok":false,"id":"arrive-press","path":"none","saw_node":false,"saw_action_click":false,"lookedMs":50}"#;
     // the runner's look is over before the tree is read: by then it may be there
     for (at, why) in [
-        (None, WhyUntouched::NotThere),
-        (Some(100), WhyUntouched::NotThere),
-        (Some(900), WhyUntouched::OffScreen),
+        (vec![], WhyUntouched::NotThere),
+        (vec![100], WhyUntouched::NotThere),
+        (vec![900], WhyUntouched::OffScreen),
+        // of two with the id, one is on the screen
+        (vec![100, 900], WhyUntouched::NotThere),
     ] {
         let node = |raw: &str, y: i32, h: i32, children: Vec<serde_json::Value>| {
             serde_json::json!({
@@ -193,8 +195,8 @@ async fn an_android_tap_whose_limit_ran_out_says_it_saw_the_element_and_pressed_
                 "bounds": {"x": 0, "y": y, "w": 400, "h": h}, "children": children
             })
         };
-        let button = at.map(|y| node("button", y, 40, vec![]));
-        let mut screen = node("application", 0, 800, button.into_iter().collect());
+        let buttons = at.iter().map(|y| node("button", *y, 40, vec![])).collect();
+        let mut screen = node("application", 0, 800, buttons);
         screen["identifier"] = serde_json::Value::Null;
         let (port, _) = runner(
             &[

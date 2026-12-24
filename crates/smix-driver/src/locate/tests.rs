@@ -250,3 +250,17 @@ async fn an_anchor_never_there_names_the_anchor() {
     assert_eq!(e.code, FailureCode::ElementNotFound);
     assert_eq!(e.message, "anchor not found ({ id=\"a\" })");
 }
+
+/// `a` moves 100 to the right at every read, so by the eleventh it is off a
+/// screen 1000 wide.
+#[tokio::test(start_paused = true)]
+async fn an_anchor_off_the_screen_is_not_said_to_be_missing() {
+    let s = Screen::new(11, NEVER, NEVER);
+    let e = locate_for(&s, &anchored(0.0, 0.1), ms(1000))
+        .await
+        .unwrap_err();
+    assert_eq!(e.code, FailureCode::ElementNotFound);
+    assert_eq!(e.message, "anchor off the screen ({ id=\"a\" })");
+    assert_eq!(e.untouched.map(|u| u.why), Some(WhyUntouched::OffScreen));
+    assert!(e.hint.unwrap_or_default().contains("scroll"));
+}
