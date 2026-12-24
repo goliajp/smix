@@ -227,3 +227,50 @@ async fn a_bound_longer_than_the_runner_runs_a_request_sends_nothing() {
     }
     assert!(at_once, "refused late in each of {TRIES} taps");
 }
+
+/// Only an answer that says no touch was sent is followed by another try,
+/// and only a target that was looked for is said not to be there.
+#[tokio::test]
+async fn a_tap_that_may_have_gone_in_is_sent_once() {
+    let failed =
+        |status, error: &str| Answer::new(status, format!(r#"{{"ok":false,"error":"{error}"}}"#));
+    let table = [
+        (
+            "a touch that failed",
+            failed("409 Conflict", "touch_failed"),
+            true,
+        ),
+        (
+            "a handler cut off",
+            failed("500 Internal Server Error", "timeout"),
+            true,
+        ),
+        (
+            "an answer that never came",
+            failed("200 OK", "").hangs_up(),
+            true,
+        ),
+        (
+            "a look that failed",
+            failed("503 Service Unavailable", "look_failed"),
+            false,
+        ),
+    ];
+    let mut checked = 0;
+    for (what, answer, once) in table {
+        // the element is gone by the time it is asked for again
+        let (port, asked, _) = runner(move |earlier| {
+            if earlier == 0 || !once {
+                answer.clone()
+            } else {
+                not_found()
+            }
+        });
+        let failure = tap(port, BOUND).await;
+        assert_ne!(failure.code, FailureCode::ElementNotFound, "{what}");
+        assert_eq!(failure.untouched, None, "{what}");
+        assert_eq!(bounds_sent(&asked).len() == 1, once, "{what}");
+        checked += 1;
+    }
+    assert_eq!(checked, 4);
+}

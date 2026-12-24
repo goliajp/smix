@@ -381,8 +381,9 @@ still fails when nothing is known of the element (`SCREEN_NOT_READ`, or
 `APP_NOT_IN_FOREGROUND` when another app was on the screen), when
 the runner or the device failed, and when the touch went in and missed
 (`TAP_MISSED`). With `dispatch:` a tap that is not optional presses the
-element at the end of its time even if it is covered or moving; an optional
-one does not. On a `fallback:` chain it is skipped when no layer could be
+element at the end of its time even if it is moving, and even if it is
+covered, except with `xcui` on iOS, where it fails `NOT_VISIBLE`; an
+optional one does not. On a `fallback:` chain it is skipped when no layer could be
 touched, with a reason for each.
 
 ### A tap or key with the effect it should have

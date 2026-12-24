@@ -555,8 +555,9 @@ still fails when nothing is known of the element (`SCREEN_NOT_READ`, or
 `APP_NOT_IN_FOREGROUND` when another app was on the screen), when
 the runner or the device failed, and when the touch went in and missed
 (`TAP_MISSED`). With `dispatch:` a tap that is not optional presses the
-element at the end of its time even if it is covered or moving; an optional
-one does not. On a `fallback:` chain it is skipped when no layer could be
+element at the end of its time even if it is moving, and even if it is
+covered, except with `xcui` on iOS, where it fails `NOT_VISIBLE`; an
+optional one does not. On a `fallback:` chain it is skipped when no layer could be
 touched, with a reason for each.
 
 ### A tap or key with the effect it should have
@@ -12717,6 +12718,12 @@ Response on success (`TapResult` in `smix-runner-wire`; all fields beyond `ok` o
 `frame`/`appFrame` are returned by `mode: "resolve"` so the caller can
 inject the tap at the resolved coordinate; `resolveAndTap` performs the
 tap in-process and omits them. Miss → `404 { ok: false, error: "not_found", selector, visible: [] }`.
+From 27 a runner that failed says so: `503 { ok: false, error:
+"look_failed", selector }` when XCUITest raised or the touch could not be
+made, and none was sent, and `409 { ok: false, error: "touch_failed",
+selector }` when the touch was handed over and failed. The host asks again
+after a 404 or that 503 until the bound, and after nothing else: the touch
+may have gone in.
 
 ### `GET /tree?include=<scope>&hollow=<package>`
 
@@ -13460,19 +13467,29 @@ the runner can read: the host's wait keeps one stall of the automation,
 36 s, for it beyond the 14098 ms, and its usual 15 s margin on top.
 
 Response (`TapByIdAnswer` in `smix-runner-wire`): `{ ok, lookedMs?, scroll?,
-settleMs?, seen?, stillMoving?, timeRanOut? }` with status 200. `ok` says the element was touched.
+settleMs?, seen?, failed?, stillMoving?, timeRanOut? }` with status 200. `ok` says the element was touched.
 `lookedMs` is how long the runner looked, to the end of its last try.
 `scroll: { rounds, swipes, ms }` is present when the runner had to try
 bringing the element onto the screen, and `settleMs` is how long it waited
 for the screen to come to rest after the swipes, over all its tries. `seen` comes with
 `ok: false` from an iOS runner of 27 or later, and from the Android runner
-of 27 or later with `timeRanOut`, and says what the last look saw:
+of 27 or later with `timeRanOut`, or when the element has no click action
+and nothing to touch, and says what the last look saw:
 
 | `seen` | the last look |
 |---|---|
 | `nothing` | was read and found no element of the id |
 | `not-hittable` | found the element and no touch reached it, also after the swipes, or it was still moving from them |
-| absent | the runner did not say what the last look saw: XCUITest raised out of it, a request without `lookBoundMs` whose look found nothing, or the element was reached and the touch failed after that; with `timeRanOut`, no look was read |
+| absent | the runner did not say what the last look saw: it failed, which `failed` then says, or a request without `lookBoundMs` found nothing; with `timeRanOut`, no look was read |
+
+`failed`, from 27, comes with `ok: false` when the runner itself failed, and
+the host reads it as `DRIVER_ERROR`:
+
+| `failed` | what failed |
+|---|---|
+| `look` | XCUITest raised out of the last look, so nothing is known of the element |
+| `place` | the element was found and where to press it could not be worked out; nothing was pressed |
+| `press` | the press was sent and failed, or on Android the view refused its click and nothing else was pressed: it may have gone in |
 
 `stillMoving: true` stands beside `not-hittable` when the last two reads of
 the element's place found it moving from the runner's swipes as the looks
@@ -13495,8 +13512,7 @@ bindings fail with it too. The CLI and the Rust drivers read every other
 (`BindingDriver::tap_by_id`, the Swift and Kotlin `tapById`, the Node
 `SmixNodeDriver.tapById`) answer `false` for it: the last look found
 nothing, or the answer says neither `seen` nor `timeRanOut`. A runner
-older than 27 answers that way whatever it saw, and the host cannot tell
-it from a 27 runner whose look raised, so both keep the reading they had.
+older than 27 answers that way whatever it saw, so it keeps the reading it had.
 
 The Android runner reads the time left against its own limit for the
 route directly before its accessibility click and before its touch. Past
@@ -14459,8 +14475,8 @@ covered the element, and so does `untouched` in `--json` and
 `run-summary.json` ([05-cli](ai-guide/05-cli.md#output-formats)).
 
 A tap that is not optional is sent, or fails, as before, with `dispatch:`
-too: that one still presses an element that is covered or moving once its
-time is up. Two failure codes changed, for whatever sends the touch —
+too: that one still presses a moving element once its time is up, and a
+covered one except with `xcui` on iOS. These failure codes changed, for whatever sends the touch —
 `tapOn`, `doubleTapOn`, `longPressOn` and `repeatTap` in a flow, `smix tap`,
 the MCP tools that tap, and the SDKs' `tap`, `double_tap`, `long_press` and
 `tap_burst`:
@@ -14469,7 +14485,8 @@ the MCP tools that tap, and the SDKs' `tap`, `double_tap`, `long_press` and
 |---|---|---|
 | Android: the last look read a screen without the app | `ELEMENT_NOT_FOUND` | `SCREEN_NOT_READ` |
 | Android: the last look read a screen that held another app | `ELEMENT_NOT_FOUND` | `APP_NOT_IN_FOREGROUND` |
-| a tap by id whose runner could not look or press | `ELEMENT_NOT_FOUND` | `DRIVER_ERROR` |
+| a tap by id, or with `dispatch: daemonProxy`, whose runner could not look or whose press failed | `ELEMENT_NOT_FOUND` | `DRIVER_ERROR` |
+| Android: a tap by id found the element, which has no click and nothing to touch | `ELEMENT_NOT_FOUND` | `NOT_VISIBLE` |
 
 A caller that retries on `ELEMENT_NOT_FOUND` should retry on the first two
 as well.

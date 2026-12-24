@@ -15,53 +15,55 @@ pub(crate) enum By<'s> {
     Daemon,
 }
 
-/// How an element stands before a touch.
+/// How an element that is there stands before a touch.
 struct Stands {
-    there: bool,
-    /// it takes touches and is where it was a moment ago; so too when that
-    /// was not read, for the tap that follows answers for it
+    /// it takes touches and is where it was a moment ago
     ready: bool,
     /// what would keep a touch off
     kept_off: Option<Untouched>,
 }
 
 impl<A: AppLike + ?Sized> Adapter<'_, A> {
-    /// One look at `selector`'s element. A sheet sliding in moves its
-    /// buttons, and a tap computed from one frame lands where the button
-    /// was, so its place is read twice.
-    async fn stands(&self, selector: &Selector) -> Stands {
+    /// One look at `selector`'s element; an error when it was not there, or
+    /// the look was not read. A sheet sliding in moves its buttons, and a tap
+    /// computed from one frame lands where the button was, so its place is
+    /// read twice.
+    async fn stands(&self, selector: &Selector) -> Result<Stands, ExpectationFailure> {
+        let app = match self.app.platform() {
+            smix_driver::Platform::Android => self.last_bundle.as_deref(),
+            smix_driver::Platform::Ios => None,
+        };
         let read = |tree: smix_sdk::A11yNode| {
-            smix_selector_resolver::resolve_selector(&tree, selector).map(|n| {
-                let over = smix_driver::what_keeps_a_touch_off(&tree, selector);
-                (n.hittable != Some(false), n.bounds, over)
-            })
+            let node = smix_selector_resolver::resolve_selector(&tree, selector)
+                .ok_or_else(|| smix_driver::absence::missed(app, &tree, selector))?;
+            let over = smix_driver::what_keeps_a_touch_off(&tree, selector);
+            Ok((node.hittable != Some(false), node.bounds, over))
         };
-        let stands = |there, ready, kept_off| Stands {
-            there,
-            ready,
-            kept_off,
-        };
-        let (reachable, at, over) = match self.app.tree().await.map(read) {
-            Err(_) => return stands(true, true, None),
-            Ok(None) => return stands(false, true, None),
-            Ok(Some(first)) => first,
-        };
+        let (reachable, at, over) = self.app.tree().await.and_then(read)?;
         if !reachable {
-            return stands(true, false, over);
+            return Ok(Stands {
+                ready: false,
+                kept_off: over,
+            });
         }
         tokio::time::sleep(Duration::from_millis(80)).await;
-        match self.app.tree().await.map(read) {
-            Ok(Some((true, again, over))) if again == at => stands(true, true, over),
-            Ok(Some((true, _, _))) => stands(true, false, Some(WhyUntouched::StillMoving.into())),
-            Ok(Some((false, _, over))) => stands(true, false, over),
-            _ => stands(true, true, over),
-        }
+        let (reachable, again, over) = self.app.tree().await.and_then(read)?;
+        let moved = reachable && again != at;
+        Ok(Stands {
+            ready: reachable && !moved,
+            kept_off: if moved {
+                Some(WhyUntouched::StillMoving.into())
+            } else {
+                over
+            },
+        })
     }
 
     /// Tap `selector`'s element by `by`, looked for for `look_for`. It waits
     /// while something covers the element or it moves: a tap sent through a
     /// transition was answered ok and the app saw nothing. At the bound's end
-    /// an `optional` tap is refused then, and another is sent all the same.
+    /// a tap is sent all the same, but for an `optional` one, which is only
+    /// ever sent at an element just seen where a touch reaches it.
     pub(crate) async fn press_by(
         &self,
         by: By<'_>,
@@ -69,27 +71,31 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
         optional: bool,
         look_for: Duration,
     ) -> Result<(), ExpectationFailure> {
-        let ios = !matches!(self.app.platform(), smix_driver::Platform::Android);
+        // the iOS runner brings an element onto the screen itself and asks
+        // XCUITest whether a touch reaches it, and the host only sees it move
+        let runner_judges =
+            matches!(by, By::Id(_)) && matches!(self.app.platform(), smix_driver::Platform::Ios);
         let budget = Budget::new(look_for);
         loop {
             let look = budget.look();
             let stands = self.stands(selector).await;
-            // the iOS runner brings an element onto the screen itself and
-            // asks XCUITest whether a touch reaches it
-            let kept_off = stands.kept_off.filter(|u| {
-                optional && !(ios && matches!(by, By::Id(_)) && u.why != WhyUntouched::StillMoving)
-            });
-            if (!stands.ready || kept_off.is_some()) && !budget.spent_by(look) {
+            let ready = !matches!(&stands, Ok(Stands { ready: false, .. }));
+            let held = match stands {
+                _ if !optional => None,
+                Err(unseen) => Some(unseen),
+                Ok(Stands { kept_off, .. }) => kept_off
+                    .filter(|u| !runner_judges || u.why == WhyUntouched::StillMoving)
+                    .map(|why| not_sent(selector, why)),
+            };
+            if (!ready || held.is_some()) && !budget.spent_by(look) {
                 tokio::time::sleep(budget.pause_within()).await;
                 continue;
             }
-            if let Some(why) = kept_off {
-                return Err(not_sent(selector, why));
+            if let Some(held) = held {
+                return Err(held);
             }
-            // the runner looks for what is left of the bound, except where
-            // it would press an element that came meanwhile unjudged
-            let judged_here = optional && !(ios && matches!(by, By::Id(_)));
-            let left = if judged_here && !stands.there {
+            // what the runner would find later has not been judged
+            let left = if optional && !runner_judges {
                 Duration::ZERO
             } else {
                 budget.left()

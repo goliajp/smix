@@ -33,17 +33,18 @@ extension SmixRunnerUITests {
     let query = app.descendants(matching: .any).matching(predicate)
     let element0: XCUIElement? = seeThrough ? nil : query.firstMatch
     let tBeforeWait = Date()
-    if let element0,
-       !smixAppears(element0, name: req.selector.raw, lookBoundMs: req.lookBoundMs) {
-      return .notFound
+    if let element0 {
+      let appears = smixAppears(element0, name: req.selector.raw, lookBoundMs: req.lookBoundMs)
+      guard let appears else { return .lookFailed }
+      guard appears else { return .notFound }
     }
     // Every XCUITest access is wrapped in the ObjC trampoline span
     // (`smixGuarded`). Any state transition — an overlay rendering or
     // dismissing, a reload, an animation settling — can make an
     // already-resolved element vanish mid-flight, at which point
     // XCUITest throws an NSException from inside `.tap()` / `.frame` /
-    // `.isHittable`. The trampoline maps that throw to `.notFound`,
-    // the existing not-found wire shape, so the runner survives.
+    // `.isHittable`. The trampoline catches that throw, so the runner
+    // survives, and it is answered as a look that failed.
     var handedOver = false
     let outcome: SmixRunnerServer.TapOutcome? = smixGuarded("tap") {
       let element: XCUIElement
@@ -102,14 +103,15 @@ extension SmixRunnerUITests {
         // between resolve and tap, off-main). It is removed: the
         // entire `smixGuarded` body now runs ON the main thread (see
         // SmixExceptionTrampoline) and the ObjC trampoline already
-        // catches the vanished-element NSException, mapping it to
-        // `.notFound` — the recheck added no coverage the trampoline
+        // catches the vanished-element NSException, which is answered
+        // as a look that failed — the recheck added no coverage the trampoline
         // does not already provide, and was the regression's trigger.
         #if os(tvOS)
         // a television has no touch: focus the element, then select
         _ = seeThrough
         smixActivate(element)
         #else
+        handedOver = true
         if seeThrough {
           // Occlusion-tolerant: tap the resolved element's AX center
           // coordinate (not hittability-gated). nil scope is
@@ -141,7 +143,7 @@ extension SmixRunnerUITests {
         let rnDelivery = smixDelivery(of: center, layout: smixLayout(of: app))
         guard let record = SmixEventRecord(orientation: rnDelivery.orientation, displayID: rnDelivery.displayID),
               record.addPointerTouchEvent(at: rnDelivery.point) else {
-          return SmixRunnerServer.TapOutcome.notFound
+          return SmixRunnerServer.TapOutcome.lookFailed
         }
         // smixGuarded body is sync (ObjC trampoline contract);
         // daemonProxy.synthesize is async. Bridge with a sema, same
@@ -179,7 +181,7 @@ extension SmixRunnerUITests {
         appFrame: smixShaped(cachedAppFrame, landscape: smixInterfaceIsLandscape(app))
       )
     }
-    return outcome ?? (handedOver ? .touchFailed : .notFound)
+    return outcome ?? (handedOver ? .touchFailed : .lookFailed)
   }
 
   static func snapshot(

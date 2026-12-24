@@ -149,11 +149,22 @@ public enum TapRoute {
     return envelope(.notFound, body)
   }
 
-  /// 409, which the host does not ask again.
+  /// A touch was sent and failed: 409, which the host does not ask again.
   public static func touchFailed(selector: RouteSelector) -> HTTPResponse {
+    failed("touch_failed", selector, .conflict)
+  }
+
+  /// The runner failed before any touch: 503, which the host asks again.
+  public static func lookFailed(selector: RouteSelector) -> HTTPResponse {
+    failed("look_failed", selector, .serviceUnavailable)
+  }
+
+  private static func failed(
+    _ error: String, _ selector: RouteSelector, _ status: HTTPStatusCode
+  ) -> HTTPResponse {
     let raw = jsonEscape(selector.raw)
-    let body = Data(#"{"ok":false,"error":"touch_failed","selector":{"\#(selector.wireKey)":"\#(raw)"}}"#.utf8)
-    return envelope(.conflict, body)
+    let body = Data(#"{"ok":false,"error":"\#(error)","selector":{"\#(selector.wireKey)":"\#(raw)"}}"#.utf8)
+    return envelope(status, body)
   }
 
   public static func badRequest(reason: String) -> HTTPResponse {

@@ -125,3 +125,37 @@ async fn without_optional_it_is_pressed_as_the_author_wrote_it() {
         assert_eq!(app.touches.lock().unwrap().len(), 1, "{dispatch} {shows:?}");
     }
 }
+
+/// The element comes, or the screen is read, only after the host's look: the
+/// runner is not sent at something nobody has judged.
+#[tokio::test(start_paused = true)]
+async fn an_optional_tap_is_not_handed_on_unjudged() {
+    let mut checked = 0;
+    for (android, dispatch) in [(false, "xcui"), (false, "daemonProxy"), (true, "xcui")] {
+        let at = format!("android={android} {dispatch}");
+        // not there yet
+        let mut absent = app(android, Shows::Button);
+        let screen = absent.screen.as_mut().expect("a screen");
+        let holder = if android {
+            &mut screen.children[0]
+        } else {
+            screen
+        };
+        holder.children.clear();
+        let said = run(&absent, dispatch, true).await.expect(&at);
+        assert_eq!(said["why"], "notThere", "{at}");
+        // not read at all: the step fails, and nothing is pressed
+        let unread = SilentMockApp {
+            screen: None,
+            ..app(android, Shows::Button)
+        };
+        assert_eq!(run(&unread, dispatch, true).await, None, "{at}");
+        for app in [absent, unread] {
+            assert!(app.taps.lock().unwrap().is_empty(), "{at}");
+            assert!(app.looks.lock().unwrap().is_empty(), "{at}");
+            assert!(app.touches.lock().unwrap().is_empty(), "{at}");
+        }
+        checked += 1;
+    }
+    assert_eq!(checked, 3);
+}

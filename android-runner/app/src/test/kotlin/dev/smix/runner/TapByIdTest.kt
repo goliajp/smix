@@ -99,6 +99,9 @@ class TapByIdTest {
     fun a_node_nothing_pressed_says_whether_it_refused_the_click_or_took_none() {
         val refused = answered(ask(atOnce) { button(runs = false) })
         assertEquals(listOf(false, "press", false), listOf(refused.get("ok"), refused.get("failed"), refused.has("seen")))
+        // also when the time is up after it: the click may have gone in
+        val late = answered(ask(atOnce, touchable = true, lookupMs = 28_075) { button(runs = false) })
+        assertEquals(listOf(false, "press", false), listOf(late.get("ok"), late.get("failed"), late.has("timeRanOut")))
         val noWay = answered(ask(atOnce) { TapById.Node(null, null) })
         assertEquals(listOf(false, "not-hittable", false), listOf(noWay.get("ok"), noWay.get("seen"), noWay.has("failed")))
         val absent = answered(ask(atOnce))

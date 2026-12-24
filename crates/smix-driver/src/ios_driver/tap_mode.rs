@@ -37,18 +37,13 @@ impl IosDriver {
                 Ok(_result) => return Ok(()),
                 Err(e) => e,
             };
-            // a 4xx refuses the request's shape, a runner without the route
-            // has none, and a bound too long for the runner was never sent:
-            // none answers otherwise next time. A touch that failed on its
-            // way is a 409, for another would be a second touch
-            let permanent = crate::absent_route::route(&e).is_some()
-                || matches!(&e, RunnerTransportError::OutlastsTheRunner { .. })
-                || matches!(
-                    &e,
-                    RunnerTransportError::NonSuccessStatus { status, .. }
-                        if (400..500).contains(status) && *status != 404
-                );
-            if permanent || budget.spent_by(look) {
+            // only a runner that says it sent no touch is asked again: it
+            // found nothing (404), or could not look (503). After any other
+            // failure the touch may have gone in, or nothing would change
+            let untouched = crate::absent_route::route(&e).is_none()
+                && matches!(&e, RunnerTransportError::NonSuccessStatus { status, body, .. }
+                    if *status == 404 || (*status == 503 && body.contains("\"look_failed\"")));
+            if !untouched || budget.spent_by(look) {
                 let failure = self.failed(e).await;
                 return Err(match failure.code {
                     FailureCode::ElementNotFound => failure.sent_no_touch(WhyUntouched::NotThere),

@@ -309,11 +309,8 @@ fn still_there(selector: &Selector, bound: Duration, unread_looks: u32) -> Expec
 /// nothing is known of the element, `SCREEN_NOT_READ`, and
 /// `APP_NOT_IN_FOREGROUND` when another app's window is there in place of
 /// `app`'s.
-pub(crate) fn missed(
-    app: Option<&str>,
-    tree: &A11yNode,
-    selector: &Selector,
-) -> ExpectationFailure {
+#[must_use]
+pub fn missed(app: Option<&str>, tree: &A11yNode, selector: &Selector) -> ExpectationFailure {
     if let Some(app) = app
         && let Some(instead) = crate::app_away::app_windows_instead(tree, app)
         && !instead.is_empty()

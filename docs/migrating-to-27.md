@@ -282,8 +282,8 @@ covered the element, and so does `untouched` in `--json` and
 `run-summary.json` ([05-cli](ai-guide/05-cli.md#output-formats)).
 
 A tap that is not optional is sent, or fails, as before, with `dispatch:`
-too: that one still presses an element that is covered or moving once its
-time is up. Two failure codes changed, for whatever sends the touch —
+too: that one still presses a moving element once its time is up, and a
+covered one except with `xcui` on iOS. These failure codes changed, for whatever sends the touch —
 `tapOn`, `doubleTapOn`, `longPressOn` and `repeatTap` in a flow, `smix tap`,
 the MCP tools that tap, and the SDKs' `tap`, `double_tap`, `long_press` and
 `tap_burst`:
@@ -292,7 +292,8 @@ the MCP tools that tap, and the SDKs' `tap`, `double_tap`, `long_press` and
 |---|---|---|
 | Android: the last look read a screen without the app | `ELEMENT_NOT_FOUND` | `SCREEN_NOT_READ` |
 | Android: the last look read a screen that held another app | `ELEMENT_NOT_FOUND` | `APP_NOT_IN_FOREGROUND` |
-| a tap by id whose runner could not look or press | `ELEMENT_NOT_FOUND` | `DRIVER_ERROR` |
+| a tap by id, or with `dispatch: daemonProxy`, whose runner could not look or whose press failed | `ELEMENT_NOT_FOUND` | `DRIVER_ERROR` |
+| Android: a tap by id found the element, which has no click and nothing to touch | `ELEMENT_NOT_FOUND` | `NOT_VISIBLE` |
 
 A caller that retries on `ELEMENT_NOT_FOUND` should retry on the first two
 as well.

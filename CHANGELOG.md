@@ -10,8 +10,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
   that.** 26 skipped an element that was not there and failed one that was
   covered, still moving, or on Android off the screen. All are skipped now,
   in every form of `tapOn`, a fallback chain and `dispatch:` included; a tap
-  with `dispatch:` that is not optional still presses an element that is
-  covered or moving once its time is up. A layer of a
+  with `dispatch:` that is not optional still presses a moving element once
+  its time is up, and a covered one except with `xcui` on iOS. A layer of a
   fallback chain that is moving, or on Android off the screen, counts as not
   there for that pass; it ended the chain. See
   [the migration page](docs/migrating-to-27.md#an-optional-tap-skips-whatever-it-could-not-touch).
@@ -26,7 +26,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
   the runner could not look, could not work out where to press, or its press
   failed. It said `ELEMENT_NOT_FOUND`, so an `optional` tap that had perhaps
   been pressed was skipped. The `/tap-by-id` answer says which in a new
-  optional field, `failed`.
+  optional field, `failed`. `POST /tap`, which `dispatch: daemonProxy` uses,
+  answers a touch that failed `409 touch_failed` and a look that failed
+  `503 look_failed`, and the host sends no second touch after an answer that
+  leaves open whether the first went in.
 - **`doubleTapOn` and `longPressOn` walk a `fallback:` chain layer by layer**,
   as `tapOn` does, a `point` or `ocrText` layer included.
 - **`captureDuring:` refuses `ocrText` and `anchored`**, on their own or as a

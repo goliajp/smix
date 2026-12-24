@@ -36,8 +36,30 @@ fn failure(code: FailureCode) -> ExpectationFailure {
     })
 }
 
+/// A screen with every element [`TOUCHES`] names, at rest and in reach.
+fn buttons() -> A11yNode {
+    let ids = ["go", "v2-tab-home", "v2-modal-sheet-a-dismiss-btn"];
+    let children: Vec<Value> = (0..)
+        .zip(ids)
+        .map(|(i, id)| {
+            json!({
+                "rawType": "button", "identifier": id, "enabled": true, "selected": false,
+                "hasFocus": false, "visible": true,
+                "bounds": {"x": 100, "y": 100 + 100 * i, "w": 100, "h": 40}, "children": []
+            })
+        })
+        .collect();
+    serde_json::from_value(json!({
+        "rawType": "application", "enabled": true, "selected": false,
+        "hasFocus": false, "visible": true,
+        "bounds": {"x": 0, "y": 0, "w": 390, "h": 844}, "children": children
+    }))
+    .expect("a tree")
+}
+
 fn refusing(failure: ExpectationFailure) -> SilentMockApp {
     SilentMockApp {
+        screen: Some(buttons()),
         refuses: Some(failure),
         ..SilentMockApp::default()
     }
@@ -281,19 +303,6 @@ async fn an_effect_that_never_came_is_not_skipped_for_its_covered_retry() {
     let step = "tapOn: { id: go, timeout: 0, optional: true, until: { visible: { id: menu } } }";
     let app = SilentMockApp {
         refuses_after: 1,
-        screen: Some(
-            serde_json::from_value(json!({
-                "rawType": "application", "enabled": true, "selected": false,
-                "hasFocus": false, "visible": true,
-                "bounds": {"x": 0, "y": 0, "w": 390, "h": 844},
-                "children": [{
-                    "rawType": "button", "identifier": "go", "enabled": true, "selected": false,
-                    "hasFocus": false, "visible": true,
-                    "bounds": {"x": 100, "y": 400, "w": 100, "h": 40}, "children": []
-                }]
-            }))
-            .expect("a tree"),
-        ),
         ..refusing(covered.clone())
     };
     let ran = run(&app, step).await;
