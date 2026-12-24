@@ -102,6 +102,10 @@ fn a_clear_goes_by_what_the_simulator_answers_afterwards() {
     assert!(text(&out).contains("still answers"), "{}", text(&out));
 
     let sim = an_app_with_preferences(Runtime::Ios27);
+    sim.a_read_says("printf '{\\n}\\n'; exit 0");
+    read_back(&done(&sim.host, &args), Ok(()));
+
+    let sim = an_app_with_preferences(Runtime::Ios27);
     sim.a_read_says("echo 'Process spawn via launchd failed.' >&2; exit 1");
     let said = done(&sim.host, &args);
     read_back(
@@ -218,6 +222,21 @@ fn an_older_app_s_own_language_is_read_and_none_is_none() {
     for runtime in [Runtime::Ios27, Runtime::Older] {
         assert!(own_language(runtime, HAD).is_null());
         assert!(own_language(runtime, &[]).is_null());
+    }
+}
+
+/// An app with no container has its preferences under its name.
+#[test]
+fn an_app_without_a_container_has_its_language_read_by_name() {
+    for simctl_says in ["echo 'No such file or directory' >&2; exit 2", "exit 0"] {
+        let sim = Simulator::new(Runtime::Older, &[("AppleLanguages", "(fr)")]);
+        sim.has_no_container(simctl_says);
+        let args = [
+            "sim", "settings", "--device", SIMULATOR, "--app", APP, "--json",
+        ];
+        let out = sim.host.run(&args);
+        assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+        assert_eq!(answers(&out)[0]["app"]["ownLanguage"], "fr");
     }
 }
 

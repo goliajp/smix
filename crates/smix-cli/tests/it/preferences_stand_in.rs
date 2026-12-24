@@ -180,7 +180,9 @@ impl Simulator {
              simctl\\ uninstall*) rm -rf '{container}' '{held}'; exit 0;;\n\
              simctl\\ get_app_container*)\n\
              if [ -d '{container}' ]; then echo '{container}'; exit 0; fi\n\
+             if [ -e '{gone}' ]; then . '{gone}'; fi\n\
              echo 'No such file or directory' >&2; exit 2;;\n{simulator}",
+            gone = host.at("no-container"),
             script = host.at("defaults.sh"),
             held = sim.held(),
             container = host.at("container"),
@@ -200,6 +202,14 @@ impl Simulator {
 
     fn held(&self) -> String {
         self.host.at("cfprefsd-holds")
+    }
+
+    /// The app's container is gone, which simctl tells as this shell line
+    /// does; what cfprefsd holds stays.
+    pub(super) fn has_no_container(&self, simctl_says: &str) {
+        std::fs::write(self.host.at("no-container"), simctl_says)
+            .expect("the temp dir is writable");
+        std::fs::remove_dir_all(self.host.at("container")).expect("it is there");
     }
 
     /// `defaults` finds no domain, whatever it is asked by.

@@ -119,21 +119,21 @@ impl SimctlClient {
             return Ok(false);
         };
         let said = self.ask_app_prefs(udid, &container, bundle_id, "read", None);
-        Ok(said.await?.is_some())
+        // a domain with nothing in it is printed as an empty dictionary
+        Ok(said
+            .await?
+            .is_some_and(|out| !out.split_whitespace().eq(["{", "}"])))
     }
 
-    /// The app's Data container on this Mac, `None` when it is not
-    /// installed.
+    /// The app's Data container on this Mac, `None` when it has none or is
+    /// not installed.
     async fn data_container(
         &self,
         udid: &str,
         bundle_id: &str,
     ) -> Result<Option<String>, DeviceControlError> {
         match simctl_run(&["get_app_container", udid, bundle_id, "data"]).await {
-            Ok(out) if out.trim().is_empty() => Err(DeviceControlError::Malformed {
-                subcommand: "get_app_container".into(),
-                detail: format!("empty Data container path for bundle {bundle_id}"),
-            }),
+            Ok(out) if out.trim().is_empty() => Ok(None),
             Ok(out) => Ok(Some(out.trim().to_owned())),
             Err(DeviceControlError::NonZeroExit { stderr, .. })
                 if stderr.contains("No such file or directory") =>
