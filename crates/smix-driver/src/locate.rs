@@ -239,7 +239,7 @@ async fn one<P: Places + ?Sized>(
             Err(read) if last && matches!(Look::missing_from(read), Look::Unread(_)) => {
                 Pass::Missed(Box::new(crate::absence::missed(None, read, anchor)))
             }
-            Err(read) => missed(last, || no_anchor(read, target, anchor)),
+            Err(read) => missed(last, || anchored::missing(read, target, anchor)),
         },
         Selector::Text { .. }
         | Selector::Id { .. }
@@ -252,26 +252,6 @@ async fn one<P: Places + ?Sized>(
             Err(read) => missed(last, || element_not_found(read, target)),
         },
     })
-}
-
-/// `read` gave no centre of `anchor`, the one `target` is placed from.
-fn no_anchor(read: &A11yNode, target: &Selector, anchor: &Selector) -> ExpectationFailure {
-    let why = crate::what_keeps_a_touch_off(read, anchor)
-        .unwrap_or_else(|| WhyUntouched::NotThere.into());
-    let (how, hint) = if why.why == WhyUntouched::OffScreen {
-        let scroll = "the anchor is in the tree and off the screen: scroll it into view first";
-        ("off the screen", Some(scroll.into()))
-    } else {
-        ("not found", None)
-    };
-    ExpectationFailure::new(FailureInit {
-        code: Some(FailureCode::ElementNotFound),
-        message: format!("anchor {how} ({})", describe_selector(anchor)),
-        selector: Some(target.clone()),
-        hint,
-        ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
-    })
-    .sent_no_touch(why)
 }
 
 fn a_chain(target: &Selector) -> ExpectationFailure {

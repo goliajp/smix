@@ -210,6 +210,8 @@ async fn an_android_tap_whose_limit_ran_out_says_it_saw_the_element_and_pressed_
             .await
             .expect_err("not pressed");
         assert_eq!(failure.code, FailureCode::ElementNotFound, "{at:?}");
+        let off = failure.message.contains("off the screen");
+        assert_eq!(off, why == WhyUntouched::OffScreen, "{}", failure.message);
         assert_eq!(failure.untouched.map(|u| u.why), Some(why), "{at:?}");
     }
 }

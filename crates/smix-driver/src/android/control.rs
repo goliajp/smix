@@ -227,21 +227,20 @@ impl Driver for AndroidDriver {
             if read.code != FailureCode::ElementNotFound {
                 return Err(read);
             }
+            // one may be on the screen by the time the tree is read
+            let off_screen = resolve_selector(&screen, &by_id).is_none()
+                && crate::out_of_reach::is_off_screen(&screen, &by_id);
+            let (missed, why) = if off_screen {
+                ("off the screen: the element", WhyUntouched::OffScreen)
+            } else {
+                ("no element", WhyUntouched::NotThere)
+            };
             return Err(ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::ElementNotFound),
-                message: format!("AndroidDriver::tap_by_id: no element with resource-id '{id}'"),
+                message: format!("AndroidDriver::tap_by_id: {missed} with resource-id '{id}'"),
                 ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
             })
-            // one may be on the screen by the time the tree is read
-            .sent_no_touch(
-                if resolve_selector(&screen, &by_id).is_none()
-                    && crate::out_of_reach::is_off_screen(&screen, &by_id)
-                {
-                    WhyUntouched::OffScreen
-                } else {
-                    WhyUntouched::NotThere
-                },
-            ));
+            .sent_no_touch(why));
         }
         Ok(())
     }
