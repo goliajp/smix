@@ -1,7 +1,6 @@
 //! Why a touch was not sent, on a screen that was read.
 
 use super::ExpectationFailure;
-use smix_error::FailureCode;
 
 /// What kept a touch from being sent. Only ever said of a screen that was
 /// read: what could not be seen is not known to be any of these.
