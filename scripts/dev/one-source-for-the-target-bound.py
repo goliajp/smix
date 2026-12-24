@@ -49,7 +49,7 @@ PROSE = re.compile(r"(?<![\w.])5 ?s(?:ec(?:ond)?s?)?\b")
 RETRY = "TRANSPORT_RETRY_FOR"
 
 # (file, text on the line, why that number is not the target bound)
-COUNT = 53
+COUNT = 52
 
 PLACES = [
     ("crates/smix-driver/src/target_look.rs", "pub const USUAL_MS: u64 = 5000;",
@@ -157,8 +157,6 @@ PLACES = [
      "a socket read timeout on a forwarded connection (second of three)"),
     ("crates/smix-usbmux/src/forward/tests.rs", "s.set_read_timeout(Some(std::time::Duration::from_secs(5)))",
      "a socket read timeout on a forwarded connection (third of three)"),
-    ("crates/smix-metro-log/src/process/tests.rs", "const HUNG_AFTER: Duration = Duration::from_secs(5);",
-     "a test: how long a program or a stop may take before it counts as hung"),
     ("crates/smix-adapter-maestro/src/entry/run/sources.rs", "const HUNG_AFTER: Duration = Duration::from_secs(5);",
      "a test: how long a stop of the log sources may take before it counts as hung"),
     ("crates/smix-sdk/src/app/lifecycle_read/tests/ios.rs",
