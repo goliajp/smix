@@ -90,7 +90,7 @@ pub(super) fn app_on_with<'a>(
 pub(super) fn android_app_on(trees: Vec<Answer>, touch: Answer) -> (Asked, App) {
     let display = r#"{"width":390,"height":844,"pixelsPerPoint":1.0}"#;
     let (asked, client) = client_on(trees, touch, [("/display", Answer::new("200 OK", display))]);
-    let device = Box::new(IosDeviceControl::new(SimctlClient::new()));
+    let device = Box::new(IosDeviceControl::new());
     (
         asked,
         App::new_with(Box::new(AndroidDriver::new(client)), device),
