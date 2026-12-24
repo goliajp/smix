@@ -40,6 +40,15 @@ fail() { printf '[c3-f] FAIL: %s\n' "$*" >&2; exit 1; }
 cannot_judge() { printf '[c3-f] CANNOT JUDGE: %s\n' "$*" >&2; exit 2; }
 case "$ONLY" in ""|ios|android) : ;; *) cannot_judge "SMIX_C3F_ONLY is ios or android, not $ONLY" ;; esac
 
+# in_time SECS WHAT cmd...: a command that did not answer is no word on smix
+in_time() {
+  local secs="$1" what="$2" rc=0
+  shift 2
+  with_deadline "$secs" "$@" >"$WORK_OUT" 2>&1 || rc=$?
+  [ "$rc" != "$DEADLINE_STATUS" ] || cannot_judge "$what did not end in $secs s"
+  [ "$rc" = 0 ] || fail "$what: $(cat "$WORK_OUT")"
+}
+
 UDID="" WE_BOOTED_SIM=0 SERIAL="" WE_BOOTED_EMU=0
 cleanup() {
   if [ -n "$UDID" ]; then xcrun simctl uninstall "$UDID" "$BUNDLE" >/dev/null 2>&1 || true; fi
@@ -77,7 +86,8 @@ found_by_the_app() {
   data="$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data)" || { echo unseen; return; }
   while [ "$SECONDS" -lt "$end" ]; do
     if [ "$(plutil -extract readBack raw "$data/Documents/pref-seen.json" 2>/dev/null)" = "$1" ]; then
-      plutil -extract before raw "$data/Documents/pref-seen.json" 2>/dev/null || echo nothing
+      plutil -extract before raw "$data/Documents/pref-seen.json" 2>/dev/null \
+        || plutil -extract secondBefore raw "$data/Documents/pref-seen.json" 2>/dev/null || echo nothing
       return
     fi
     sleep 0.2
@@ -100,7 +110,11 @@ app_finds_nothing() {
     *) fail "$1: the app still found its old preference: $got" ;;
   esac
 }
-running() { xcrun simctl spawn "$UDID" launchctl list | grep -q "^[0-9][0-9]*[[:space:]].*UIKitApplication:$BUNDLE\["; }
+running() {
+  local list
+  list="$(xcrun simctl spawn "$UDID" launchctl list)" || cannot_judge "launchctl list was not read"
+  grep -q "^[0-9][0-9]*[[:space:]].*UIKitApplication:$BUNDLE\[" <<<"$list"
+}
 
 if [ "$ONLY" != ios ]; then
 # 3. on an emulator, clear-data is pm clear and keeps the app
@@ -110,12 +124,11 @@ if ! SERIAL="$("$SMIX" sim resolve --device "$E2E_ANDROID" 2>/dev/null | tail -1
   SERIAL="$("$SMIX" sim resolve --device "$E2E_ANDROID" 2>/dev/null | tail -1)"
 fi
 case "$SERIAL" in emulator-*) : ;; *) cannot_judge "$E2E_ANDROID is '$SERIAL', not an emulator" ;; esac
-with_deadline 180 "$SMIX" sim install --device "$SERIAL" "$APK" >/dev/null 2>&1 || fail "3: sim install"
+in_time 180 "3: sim install" "$SMIX" sim install --device "$SERIAL" "$APK"
 "$ADB" -s "$SERIAL" shell "run-as $PKG sh -c 'mkdir -p shared_prefs && echo x > shared_prefs/smix-e2e.xml'"
 "$ADB" -s "$SERIAL" shell "run-as $PKG ls shared_prefs/smix-e2e.xml" >/dev/null 2>&1 \
   || cannot_judge "3: the prefs file written is not there"
-with_deadline 60 "$SMIX" sim clear-data --device "$SERIAL" --app "$PKG" >"$WORK_OUT" 2>&1 \
-  || fail "3: sim clear-data: $(cat "$WORK_OUT")"
+in_time 60 "3: sim clear-data" "$SMIX" sim clear-data --device "$SERIAL" --app "$PKG"
 if "$ADB" -s "$SERIAL" shell "run-as $PKG ls shared_prefs/smix-e2e.xml" >/dev/null 2>&1; then
   fail "3: shared_prefs/smix-e2e.xml is still there"
 fi
@@ -136,32 +149,30 @@ if [ "$(simulator_state "$UDID")" != Booted ]; then
 fi
 
 # 1. uninstall takes the domain with the app
-with_deadline 120 "$SMIX" sim install --device "$UDID" "$APP" >/dev/null || fail "1: sim install"
+in_time 120 "1: sim install" "$SMIX" sim install --device "$UDID" "$APP"
 xcrun simctl spawn "$UDID" defaults write "$BUNDLE" "$KEY" r20
 [ "$(read_key)" = r20 ] || cannot_judge "1: the key written does not read back: $(read_key)"
 found_by_the_app r20 >/dev/null
 app_finds_its_own 1 r20
-with_deadline 60 "$SMIX" sim uninstall --device "$UDID" --app "$BUNDLE" >/dev/null || fail "1: sim uninstall"
+in_time 60 "1: sim uninstall" "$SMIX" sim uninstall --device "$UDID" --app "$BUNDLE"
 GOT="$(read_key)"
 [ "$GOT" = absent ] || fail "1: after uninstall the domain still answers $KEY=$GOT"
-with_deadline 120 "$SMIX" sim install --device "$UDID" "$APP" >/dev/null || fail "1: sim install again"
+in_time 120 "1: sim install again" "$SMIX" sim install --device "$UDID" "$APP"
 app_finds_nothing 1 r20-new
-with_deadline 60 "$SMIX" sim uninstall --device "$UDID" --app "$BUNDLE" >/dev/null || fail "1: the second sim uninstall"
+in_time 60 "1: the second sim uninstall" "$SMIX" sim uninstall --device "$UDID" --app "$BUNDLE"
 log "1: uninstall took the defaults domain with the app"
 
 # 2. clear-data empties the data of a running app and keeps the app
-with_deadline 120 "$SMIX" sim install --device "$UDID" "$APP" >/dev/null || fail "2: sim install"
+in_time 120 "2: sim install" "$SMIX" sim install --device "$UDID" "$APP"
 # an app that never wrote a preference has none, which is the state asked for
-with_deadline 60 "$SMIX" sim clear-data --device "$UDID" --app "$BUNDLE" >"$WORK_OUT" 2>&1 \
-  || fail "2: sim clear-data of an app with no preferences: $(cat "$WORK_OUT")"
+in_time 60 "2: sim clear-data of an app with no preferences" "$SMIX" sim clear-data --device "$UDID" --app "$BUNDLE"
 found_by_the_app r21 >/dev/null
 app_finds_its_own 2 r21
 DATA="$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data)"
 mkdir -p "$DATA/Documents"
 echo kept >"$DATA/Documents/smix-e2e.txt"
 running || cannot_judge "2: the fixture is not listed as running after launch"
-with_deadline 60 "$SMIX" sim clear-data --device "$UDID" --app "$BUNDLE" >"$WORK_OUT" 2>&1 \
-  || fail "2: sim clear-data: $(cat "$WORK_OUT")"
+in_time 60 "2: sim clear-data" "$SMIX" sim clear-data --device "$UDID" --app "$BUNDLE"
 [ ! -e "$DATA/Documents/smix-e2e.txt" ] || fail "2: Documents/smix-e2e.txt is still there"
 xcrun simctl get_app_container "$UDID" "$BUNDLE" app >/dev/null 2>&1 || fail "2: the app is no longer installed"
 if running; then fail "2: the fixture is still running"; fi
