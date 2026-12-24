@@ -244,7 +244,10 @@ fn an_app_without_a_container_has_its_language_read_by_name() {
 #[test]
 fn an_app_s_language_that_was_not_read_fails_the_command() {
     let sim = an_app_with_preferences(Runtime::Ios27);
-    sim.a_read_says("echo 'Process spawn via launchd failed.' >&2; exit 1");
+    // the device's own settings are read first, and those reads go well
+    sim.a_read_says(&format!(
+        "case \"$2\" in *{APP}*) echo 'Process spawn via launchd failed.' >&2; exit 1;; esac"
+    ));
     let args = [
         "sim", "settings", "--device", SIMULATOR, "--app", APP, "--json",
     ];

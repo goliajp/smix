@@ -45,7 +45,8 @@ if [ "$1" = read ] && [ -e '@READ_SAYS@' ]; then . '@READ_SAYS@'; fi
 case "${2%.plist}" in
   @FINDS@) ;;
   @APP@) refuse "$1-domain" "$2" "$3" ;;
-  *) exit 1 ;;
+  # the simulator's own settings: none was ever changed
+  *) refuse "$1-domain" "$2" "$3" ;;
 esac
 kept='@PLIST@'
 if [ "$2" = '@APP@' ] && [ -e '@HELD@' ]; then kept='@HELD@'; fi
