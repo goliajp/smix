@@ -36,8 +36,9 @@ pub enum ReadOnceAt {
     /// `sim launch` with a runner up: on Android the app's window read and
     /// the app resumed, on iOS XCUITest's word for the app in front.
     SimLaunchWithRunner,
-    /// MCP `smix_launch_app`: XCUITest's word for the app in front and its
-    /// process listed, read before the session opens.
+    /// MCP `smix_launch_app`: on iOS XCUITest's word for the app in front
+    /// and its process listed, read before the session opens; on Android the
+    /// read of [`Self::SimLaunchWithRunner`].
     McpLaunchApp,
     /// `system-popup-action`: the pressed popup read gone from the list.
     SystemPopupAction,
@@ -81,8 +82,9 @@ impl ReadOnceAt {
             // first read after the answer; the cause is not known
             (Self::HideKeyboard, Android) => Some(ReadRule::Once),
             // in every round read, the app had handed over to another activity
-            // before the answer, which was not verified
-            (Self::SimLaunchWithRunner, Android) => Some(ReadRule::Once),
+            // before the answer, which was not verified; the MCP launch makes
+            // the same read
+            (Self::SimLaunchWithRunner | Self::McpLaunchApp, Android) => Some(ReadRule::Once),
             // XCUITest seeing the app in front is asked once: a second ask waits
             // up to 5 s more, and an app handing over after it is not looked for
             (Self::SimLaunchWithRunner, Ios) => Some(ReadRule::Once),
@@ -99,7 +101,7 @@ impl ReadOnceAt {
             // held in 3; an Android screen was never read locked
             (Self::WakeLock, Ios | Android) => Some(ReadRule::Once),
             // the focus is read only through an iOS runner's keyboard state
-            (Self::WindowSize, Ios) | (Self::McpLaunchApp | Self::PressKeyFocus, Android) => None,
+            (Self::WindowSize, Ios) | (Self::PressKeyFocus, Android) => None,
         }
     }
 
@@ -171,8 +173,8 @@ mod tests {
             .flat_map(|at| [(*at, Platform::Ios), (*at, Platform::Android)])
             .filter(|(at, on)| at.says_read_once(*on))
             .collect();
-        // twenty cells: three no such read, one stays
-        assert_eq!(saying.len(), 16, "{saying:?}");
+        // twenty cells: two no such read, one stays
+        assert_eq!(saying.len(), 17, "{saying:?}");
         assert!(ReadOnceAt::SimLaunchWithRunner.says_read_once(Platform::Ios));
         assert!(!ReadOnceAt::SystemPopupAction.says_read_once(Platform::Android));
         assert!(ReadOnceAt::SystemPopupAction.says_read_once(Platform::Ios));

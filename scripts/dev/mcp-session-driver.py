@@ -8,10 +8,17 @@ concurrently. Written to the pipe all at once, `smix_release` answered
 closing the pipe on that answer killed the call that mattered. A real
 client waits for the reply it is about to act on, so this does too.
 
-Writes every message it sees to <workdir>/out.jsonl, so a failure can be
-read afterwards rather than re-run to be seen.
+Writes every message it sees to <workdir>/out.jsonl, and what the device
+said for itself around a step to <workdir>/looks.jsonl, so a failure can be
+read afterwards rather than re-run to be seen. It judges nothing: a step
+that answers an error is followed by the next one, and
+mcp-session-judge.py says what each came to.
 
-Usage: mcp-session-driver.py <mcp-binary> <udid> <port> <bundle-id> <workdir>
+Usage: mcp-session-driver.py <mcp-binary> <device> <port> <bundle-id> <workdir> <session> [name=value ...]
+
+<device> is a simulator's UDID or an emulator's serial; <session> one of the
+sessions of _mcp_sessions.py; a name=value fills in a name of its table. The
+command line some looks are made with is $SMIX_BIN.
 """
 
 import json
@@ -19,14 +26,22 @@ import os
 import subprocess
 import sys
 
+from _mcp_looks import Looks
+from _mcp_sessions import INITIALIZE, SESSIONS, TOOLS_LIST, filled, id_of
+
 
 def main() -> int:
-    if len(sys.argv) != 6:
+    if len(sys.argv) < 7 or sys.argv[6] not in SESSIONS:
         print(__doc__, file=sys.stderr)
         return 2
-    mcp, udid, port, bundle, work = sys.argv[1:6]
+    mcp, device, port, bundle, work, session = sys.argv[1:7]
+    ctx = {"device": device, "port": int(port), "bundle": bundle, "work": work}
+    for pair in sys.argv[7:]:
+        name, _, value = pair.partition("=")
+        ctx[name] = int(value) if value.isdigit() else value
 
-    err = open(os.path.join(work, "err.log"), "wb")
+    err_log = os.path.join(work, "err.log")
+    err = open(err_log, "wb")
     proc = subprocess.Popen(
         [mcp],
         stdin=subprocess.PIPE,
@@ -37,6 +52,8 @@ def main() -> int:
         bufsize=1,
     )
     transcript = open(os.path.join(work, "out.jsonl"), "w")
+    seen = open(os.path.join(work, "looks.jsonl"), "w")
+    looks = Looks(ctx, os.environ.get("SMIX_BIN", "smix"), err_log)
 
     def send(msg: dict) -> None:
         assert proc.stdin is not None
@@ -58,45 +75,47 @@ def main() -> int:
             if msg.get("id") == msg_id:
                 return msg
 
-    def call(msg_id: int, name: str, args: dict) -> dict:
+    def look(msg_id: int, names: tuple, when: str) -> None:
+        for name in filled(names, ctx):
+            seen.write(json.dumps({"id": msg_id, "look": name, "when": when, "read": looks.take(name)}) + "\n")
+            seen.flush()
+
+    send(
+        {
+            "jsonrpc": "2.0",
+            "id": INITIALIZE,
+            "method": "initialize",
+            "params": {
+                "protocolVersion": "2024-11-05",
+                "capabilities": {},
+                "clientInfo": {"name": "e2e", "version": "0"},
+            },
+        }
+    )
+    read_until(INITIALIZE, "initialize")
+    send({"jsonrpc": "2.0", "method": "notifications/initialized"})
+
+    send({"jsonrpc": "2.0", "id": TOOLS_LIST, "method": "tools/list"})
+    read_until(TOOLS_LIST, "tools/list")
+
+    for index, step in enumerate(SESSIONS[session]):
+        msg_id = id_of(index)
+        for name in filled(step.arrange, ctx):
+            looks.arrange(name)
+        look(msg_id, step.looks, "before")
         send(
             {
                 "jsonrpc": "2.0",
                 "id": msg_id,
                 "method": "tools/call",
-                "params": {"name": name, "arguments": args},
+                "params": {"name": step.tool, "arguments": filled(step.args, ctx)},
             }
         )
-        return read_until(msg_id, name)
-
-    send(
-        {
-            "jsonrpc": "2.0",
-            "id": 1,
-            "method": "initialize",
-            "params": {
-                "protocolVersion": "2024-11-05",
-                "capabilities": {},
-                "clientInfo": {"name": "c4", "version": "0"},
-            },
-        }
-    )
-    read_until(1, "initialize")
-    send({"jsonrpc": "2.0", "method": "notifications/initialized"})
-
-    send({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
-    read_until(2, "tools/list")
-
-    # Unbound: this must be refused by naming the tool that binds one.
-    call(3, "smix_tree", {})
-    call(4, "smix_devices", {})
-    # The long one: boots the device if needed, then xcodebuild until
-    # /health answers.
-    call(5, "smix_use", {"udid": udid, "port": int(port), "bundleId": bundle})
-    call(6, "smix_find", {"id": "fixture-submit"})
-    call(7, "smix_release", {})
+        read_until(msg_id, step.tool)
+        look(msg_id, step.looks, "after")
 
     transcript.close()
+    seen.close()
     assert proc.stdin is not None
     proc.stdin.close()
     try:

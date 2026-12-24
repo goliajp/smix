@@ -9,12 +9,13 @@ use smix_host_coord_resolver::{
 };
 use smix_runner_client::IncludeScope;
 use smix_runner_wire::typed::{Tapped, words_of};
-use smix_screen::{A11yNode, Rect, Role};
+use smix_screen::{A11yNode, Rect, field_value};
 use smix_selector::Selector;
 use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
 use smix_selector_resolver::resolve_selector;
 
 use super::AndroidDriver;
+use crate::container_inputs::{ContainerInputs, counts_as_field};
 use crate::shared_name::{Count, NameWithheld};
 
 pub(crate) type FocusRect = (f64, f64, f64, f64);
@@ -32,6 +33,7 @@ pub(crate) struct FieldAim {
     pub(crate) shared: bool,
     /// it names no field either, so `identity` and `rect` are not sent
     pub(crate) withheld: Option<NameWithheld>,
+    pub(crate) inputs: ContainerInputs,
 }
 
 struct FieldGeometry {
@@ -41,6 +43,7 @@ struct FieldGeometry {
     root: Option<Rect>,
     identity: Option<Tapped>,
     count: Count,
+    inputs: ContainerInputs,
 }
 
 impl FieldGeometry {
@@ -59,6 +62,7 @@ impl FieldGeometry {
             identity: self.identity,
             shared: self.count.name_is_shared(),
             withheld: self.count.names_no_field(),
+            inputs: self.inputs.tapped_at(point),
         }
     }
 }
@@ -119,7 +123,7 @@ fn fill_geometry(tree: &A11yNode, named: &A11yNode) -> FieldGeometry {
     let words = words_of(
         named.text.as_deref(),
         named.role,
-        named.value.as_deref(),
+        field_value(named),
         named.placeholder_value.as_deref(),
     );
     let identity = Tapped::of(
@@ -133,6 +137,7 @@ fn fill_geometry(tree: &A11yNode, named: &A11yNode) -> FieldGeometry {
         child,
         root: crate::android_note_root::window_root(tree, named),
         count: Count::of(tree, named, identity.as_ref()),
+        inputs: ContainerInputs::of(tree, named),
         identity,
     }
 }
@@ -159,7 +164,7 @@ fn fill_reaches<'a>(
 /// where that field has no part on the screen, as a hidden one does that the
 /// app focuses from the row around it.
 fn field_to_tap<'t>(tree: &A11yNode, named: &'t A11yNode) -> &'t A11yNode {
-    if named.role == Some(Role::TextField) {
+    if counts_as_field(named) {
         return named;
     }
     sole_text_field(named)
@@ -176,7 +181,7 @@ fn sole_text_field(node: &A11yNode) -> Option<&A11yNode> {
     let mut found: Option<&A11yNode> = None;
     let mut stack: Vec<&A11yNode> = node.children.iter().collect();
     while let Some(n) = stack.pop() {
-        if n.role == Some(Role::TextField) {
+        if counts_as_field(n) {
             if found.is_some() {
                 return None;
             }
@@ -356,5 +361,86 @@ mod unplaced_tests {
             unplaced_cause(&HostResolveError::UnknownAppFrame),
             Cause::Unknown
         );
+    }
+}
+
+#[cfg(test)]
+mod words_tests {
+    use super::fill_geometry;
+    use crate::shared_name::tests::{el, field};
+    use smix_screen::A11yNode;
+
+    /// The words a fill names the first of `children` by.
+    fn words(first: serde_json::Value) -> Option<String> {
+        let tree: A11yNode = serde_json::from_value(el("cell", "", "", vec![first])).unwrap();
+        fill_geometry(&tree, &tree.children[0])
+            .identity
+            .and_then(|named| named.text)
+    }
+
+    #[test]
+    fn a_row_with_a_state_is_still_named_by_its_words() {
+        let mut row = el("other", "", "", vec![]);
+        row["role"] = serde_json::Value::Null;
+        row["text"] = "Wi-Fi".into();
+        row["value"] = "On".into();
+        assert_eq!(words(row).as_deref(), Some("Wi-Fi"));
+        let mut typed = field("", "");
+        typed["text"] = "Wi-Fi".into();
+        typed["value"] = "Wi-Fi".into();
+        assert_eq!(words(typed), None);
+    }
+
+    /// Which of the probe's nodes in one container, given as their fields,
+    /// the container's name leads a fill to.
+    fn field_chosen(fields: &[&str]) -> Option<usize> {
+        let nodes: Vec<String> = fields
+            .iter()
+            .enumerate()
+            .map(|(i, said)| {
+                let (top, bottom) = (100 * i, 100 * i + 40);
+                format!(r#"{{"id":{i},"bounds":[0,{top},100,{bottom}],"children":[],{said}}}"#)
+            })
+            .collect();
+        let tree = smix_screen::probe_tree_to_a11y(&format!(
+            r#"{{"screen":[400,800],"roots":[{{"id":9,"bounds":[0,0,400,800],"children":[
+                {{"id":8,"testTag":"login","bounds":[0,0,400,600],"children":[{}]}}]}}]}}"#,
+            nodes.join(",")
+        ))
+        .unwrap();
+        let geometry = fill_geometry(&tree, &tree.children[0].children[0]);
+        geometry.child.map(|child| child.y as usize / 100)
+    }
+
+    #[test]
+    fn a_container_leads_to_its_field_only_when_it_holds_one_of_any_kind() {
+        const PLAIN: &str = r#""editableText":"","inputText":"""#;
+        const PASSWORD: &str = r#""editableText":"\u2022\u2022","inputText":"ab""#;
+        const PICKER: &str = r#""role":"picker","editableText":"Japan","inputText":"Japan""#;
+        const READ_ONLY_PICKER: &str = r#""role":"picker","editableText":"","inputText":"""#;
+        const EDIT_TEXT: &str = r#""className":"android.widget.EditText","role":"textField""#;
+        const LIST_ONLY: &str = r#""className":"com.google.android.material.textfield.MaterialAutoCompleteTextView","role":"staticText","text":"Japan""#;
+        const COMPLETING: &str =
+            r#""className":"android.widget.AutoCompleteTextView","role":"staticText""#;
+        const CAPTION: &str = r#""text":"Email","stateDescription":"half""#;
+        let rows: [(&[&str], Option<usize>); 11] = [
+            (&[PLAIN, PASSWORD], None),
+            (&[PLAIN, PICKER], None),
+            (&[CAPTION, PASSWORD], Some(1)),
+            (&[CAPTION, PICKER], Some(1)),
+            (&[CAPTION, PLAIN], Some(1)),
+            (&[CAPTION], None),
+            (&[LIST_ONLY, EDIT_TEXT], Some(1)),
+            (&[COMPLETING, EDIT_TEXT], Some(1)),
+            (&[COMPLETING, CAPTION], None),
+            (&[READ_ONLY_PICKER, PLAIN], None),
+            (&[EDIT_TEXT, EDIT_TEXT], None),
+        ];
+        let chosen: Vec<_> = rows
+            .iter()
+            .map(|(fields, _)| field_chosen(fields))
+            .collect();
+        let wanted: Vec<_> = rows.iter().map(|(_, wanted)| *wanted).collect();
+        assert_eq!(chosen, wanted);
     }
 }

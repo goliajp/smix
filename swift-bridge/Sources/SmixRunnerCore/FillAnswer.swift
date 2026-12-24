@@ -14,6 +14,15 @@ extension FillSequence {
       case focusNotInTarget(focused: TextLanded.Read, tappedTakesText: Bool, tappedSeen: Bool)
       /// no element held the keyboard focus, or the look could not be made, until the bound
       case focusNotSeen(notMade: FocusInTarget.LookNotMade?)
+
+      /// the text was sent, and no reading says that it did not land
+      var wentIn: Bool {
+        switch self {
+        case .matched, .unread: return true
+        case .differs, .notReadEmpty, .cleared, .sendFailed, .fieldNotEmpty, .focusNotInTarget,
+          .focusNotSeen: return false
+        }
+      }
     }
     public var kind: Kind = .sendFailed
     public var secret: Bool
@@ -37,7 +46,7 @@ extension FillSequence {
     public var lookNotMade: FocusInTarget.LookNotMade?
     /// why the name did not decide, when the refusal rests on that
     public var shared: FocusInTarget.Shared?
-    /// the element that held the focus when keys were sent without a judgement; its text is never written
+    /// the element that held the focus when keys were sent to a named target; its text is never written
     public var focused: TextLanded.Read?
     public var waitedMs = 0
     public var readBound: TimeInterval
@@ -154,6 +163,7 @@ extension FillSequence {
         ("saw", q(saw))])
     }
     if let word = a.focusJudged { keys.append(("focusJudged", q(word))) }
+    if route != .clear, let f = a.focused, a.kind.wentIn { keys.append(("focused", focusedObject(f))) }
     // /input-text never carried stages: it makes no focus tap to time
     if let stages, route != .inputText, a.kind == .matched || a.kind == .cleared {
       keys.append(("stages", #"{"daemon_send_ms":\#(stages.sendMs),"focus_ms":\#(stages.focusMs)}"#))

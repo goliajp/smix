@@ -2,6 +2,15 @@
 <resources>
     <item name="state_vcheck" type="id" />
     <item name="state_vselected" type="id" />
+    <item name="words_switch" type="id" />
+    <item name="words_check" type="id" />
+    <item name="words_steps" type="id" />
+    <item name="words_field" type="id" />
+    <item name="words_field_no_input" type="id" />
+    <item name="words_form" type="id" />
+    <item name="words_form_pick" type="id" />
+    <item name="words_form_field" type="id" />
+    <item name="words_both_native" type="id" />
     <item name="fixture_input" type="id" />
     <item name="edge_count" type="id" />
     <item name="edge_button" type="id" />

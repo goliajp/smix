@@ -4,6 +4,7 @@
 
 use smix_lease::store::LeaseDir;
 use smix_lease::{ProcIdentity, Resource};
+use std::net::{TcpListener, TcpStream};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -164,23 +165,36 @@ pub fn a_port_answering_once(marker: PathBuf) -> u16 {
         while !marker.exists() {
             std::thread::sleep(Duration::from_millis(20));
         }
-        hold(std::net::TcpListener::bind(("127.0.0.1", port)).expect("bind the port again"));
+        hold(TcpListener::bind(("127.0.0.1", port)).expect("bind the port again"));
     });
     port
 }
 
-/// A free port; with `held`, one a listener of this process already
+/// A closed port; with `held`, one a listener of this process already
 /// takes connections on.
 pub fn a_port_answering_now(held: bool) -> u16 {
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
     let port = listener.local_addr().expect("addr").port();
     if held {
         std::thread::spawn(move || hold(listener));
+    } else {
+        keep_its_port(&listener);
     }
     port
 }
 
-fn hold(listener: std::net::TcpListener) {
+/// Have the system give `listener`'s port to no other listener until this
+/// process ends, also once `listener` is gone: the port then refuses
+/// connections, and can be bound again. One only given back can be the next
+/// test's a moment later, whose stand-in runner then answers on it.
+/// Called before anybody is told the port.
+pub fn keep_its_port(listener: &TcpListener) {
+    let near = TcpStream::connect(listener.local_addr().expect("addr")).expect("connect");
+    let (far, _) = listener.accept().expect("the connection");
+    Box::leak(Box::new((near, far)));
+}
+
+fn hold(listener: TcpListener) {
     for stream in listener.incoming() {
         drop(stream);
     }
@@ -189,11 +203,7 @@ fn hold(listener: std::net::TcpListener) {
 /// Answer every connection on `listener` as a runner's server would: a
 /// 503 until `serving` says so, then a 200 on `/health`, `windows` on
 /// `/windows` and a 404 on anything else.
-pub fn answer_as_a_runner(
-    listener: &std::net::TcpListener,
-    windows: &str,
-    serving: impl Fn() -> bool,
-) {
+pub fn answer_as_a_runner(listener: &TcpListener, windows: &str, serving: impl Fn() -> bool) {
     use std::io::{Read, Write};
     for conn in listener.incoming() {
         let Ok(mut sock) = conn else { return };

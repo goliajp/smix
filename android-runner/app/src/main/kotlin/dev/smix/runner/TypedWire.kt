@@ -19,6 +19,8 @@ object TypedWire {
         val typedLength: Int,
         val before: String,
         val judged: String?,
+        /** the field typed into, as it was before the keys */
+        val focused: FocusInTarget.Node? = null,
     ) {
         val showsText: Boolean get() = !masked && !secret
     }
@@ -60,10 +62,17 @@ object TypedWire {
         else -> "the field still changed when the bound passed: it read ${d.previous?.length} and then ${d.held?.length} character(s)"
     }
 
+    /** Said only beside `focusJudged`: without it nothing tells whose field this is. */
+    private fun typedInto(r: Read): JSONObject? =
+        r.focused?.takeIf { r.judged != null }?.let { nodeObject(it.identifier.orEmpty(), it.type, FocusInTarget.frameOf(it)) }
+
+    private fun nodeObject(identifier: String, className: String, frame: List<Int>): JSONObject =
+        JSONObject().put("identifier", identifier).put("type", className).put("frame", JSONArray(frame))
+
     /** The 200 answer of the read after the keys. */
     fun inputTextBody(r: Read, d: TypedVerdict.Decision, chunks: Int, retyped: Int, method: String): String {
-        val obj = verdictKeys(r, d)
         val ok = d !is TypedVerdict.Decision.Differs
+        val obj = verdictKeys(r, d).putOpt("focused", if (ok) typedInto(r) else null)
         obj.put("ok", ok).put("status", if (ok) "ok" else "text_did_not_land")
             .put("method", method).put("chunks", chunks).put("retyped", retyped)
         if (!ok) obj.put("error", "text_did_not_land")
@@ -114,6 +123,7 @@ object TypedWire {
      * that holds nothing.
      */
     fun leftWithEverythingBody(r: Read, lastHeld: String, chunks: Int, method: String? = null): String = base(r)
+        .putOpt("focused", typedInto(r))
         .put("ok", true)
         .putOpt("method", method)
         .put("status", "field_left")
@@ -135,7 +145,7 @@ object TypedWire {
         return JSONObject()
             .put("ok", false)
             .put("error", "focus_not_in_target")
-            .put("focused", JSONObject().put("identifier", e.identifier).put("type", e.className).put("frame", JSONArray(e.frame)))
+            .put("focused", nodeObject(e.identifier, e.className, e.frame))
             .put("tappedTakesText", e.tappedTakesText)
             .putOpt("tappedSeen", if (e.tappedSeen) null else false)
             .putOpt("sharedName", if (e.shared == null) null else true)

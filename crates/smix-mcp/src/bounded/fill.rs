@@ -3,7 +3,6 @@
 use super::{Failed, Look};
 use crate::read_back::failed_data;
 use serde_json::{Map, Value, json};
-use smix_driver::Platform;
 use smix_sdk::{App, ExpectationFailure, Selector, TypedAsk, TypedRead};
 use std::time::Instant;
 
@@ -19,7 +18,7 @@ pub async fn fill(
     let start = Instant::now();
     app.fill_with(sel, text, ask, bound).await.map_err(|e| {
         // before anything is masked: the hint is made anew in this tool's words
-        let e = smix_sdk::key_events_hint(e, Platform::Ios, Some("set forceKeyEvents"));
+        let e = smix_sdk::key_events_hint(e, app.driver().platform(), Some("set forceKeyEvents"));
         let e = e.without_typed(text);
         let secrets: Vec<&str> = ask.secrets(text).collect();
         let e = secrets.iter().fold(e, |e, secret| e.without_secret(secret));

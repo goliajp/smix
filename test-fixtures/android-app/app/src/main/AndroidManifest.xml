@@ -56,6 +56,9 @@
             android:name=".StateActivity"
             android:exported="true" />
         <activity
+            android:name=".StateWordsActivity"
+            android:exported="true" />
+        <activity
             android:name=".LinesActivity"
             android:exported="true" />
         <activity

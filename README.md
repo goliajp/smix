@@ -119,7 +119,7 @@ smix sim screenshot --device phone shot.png                # Xcode 27: straight 
 ```
 
 Erasing, uninstalling, clearing an app's data and keychain resets are refused on
-it, from a command, a flow or the SDK, until
+it, from a command, a flow, an MCP tool or the SDK, until its owner decides to run
 `smix sim allow-destructive --device phone` — recorded once, not confirmed per command,
 because a confirmation typed every time ends up pasted into a script; it holds for
 the phone under all its names, and no checkout's old book gives it — and again after `smix sim revoke-destructive --device phone`. So are

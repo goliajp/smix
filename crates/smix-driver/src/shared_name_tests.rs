@@ -210,3 +210,19 @@ fn the_centre_sent_for_a_wrapper_is_of_its_one_innermost_field() {
         assert_eq!(centre(none), None);
     }
 }
+
+#[test]
+fn a_state_does_not_take_a_row_s_words_from_being_its_name() {
+    let mut row = el("other", "", "", vec![]);
+    row["role"] = Value::Null;
+    row["text"] = "Wi-Fi".into();
+    row["value"] = "On".into();
+    let row: A11yNode = serde_json::from_value(row).unwrap();
+    let name = Tapped::of("", "", Some("Wi-Fi")).unwrap();
+    assert!(carries(&row, &name), "the state hid the row's words");
+    let mut typed = field("", "");
+    typed["text"] = "Wi-Fi".into();
+    typed["value"] = "Wi-Fi".into();
+    let typed: A11yNode = serde_json::from_value(typed).unwrap();
+    assert!(!carries(&typed, &name), "typed text was taken for a name");
+}

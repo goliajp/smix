@@ -33,10 +33,11 @@ pub enum AdmissionError {
     #[error(
         "device {device_id} is in use by pid {holder_pid} ({holder_cmd}), held since \
          {acquired_at}{}\n\
-         Wait for it to finish, or run `smix lease status --device {device_id}` to see what it has \
+         {}, or run `smix lease status --device {device_id}` to see what it has \
          open.{}",
         idle_clause(*.idle_secs),
-        mcp_clause(.holder_cmd)
+        wait_clause(caller()),
+        mcp_clause(caller(), .holder_cmd)
     )]
     InUse {
         /// The device.
@@ -91,7 +92,8 @@ pub enum AdmissionError {
 }
 
 mod holder_words;
-use holder_words::{idle_clause, mcp_clause};
+use holder_words::{idle_clause, mcp_clause, wait_clause};
+use smix_lease::holder::caller;
 
 /// A device this process holds the lease on.
 ///
@@ -144,6 +146,31 @@ impl Adopted {
         lease.holder = holder.clone();
         store::write(leases, &lease)
     }
+}
+
+/// Let the device go with everything on it still running, for a holder that
+/// goes on running itself. [`Adopted::give_back`] drops the rows its holder
+/// opened, a runner among them, and nothing could find that runner again:
+/// here every process still there keeps its row.
+pub(crate) fn leave_running(
+    adopted: &Adopted,
+    leases: &LeaseDir,
+    device_id: &str,
+) -> Result<(), store::LeaseError> {
+    let Some(lease) = store::read(leases, device_id)? else {
+        return Ok(());
+    };
+    let nobody = || smix_lease::ProcIdentity {
+        // no process, to every reader of a ledger
+        pid: 0,
+        started_at: String::new(),
+        cmd: lease.holder.cmd.clone(),
+    };
+    let everything = Adopted {
+        rows: lease.known_resources().cloned().collect(),
+        holder: Some(adopted.holder.clone().unwrap_or_else(nobody)),
+    };
+    everything.give_back(leases, device_id)
 }
 
 impl<'a> Leased<'a> {

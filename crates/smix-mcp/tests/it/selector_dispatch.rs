@@ -58,7 +58,7 @@ fn tool_bodies(form: Form) -> Vec<(String, String)> {
         let body = match (name, form) {
             ("find" | "fill" | "scroll", _)
             | ("assert_visible" | "assert_not_visible", Form::Point)
-            | ("long_press", Form::Chain) => handler,
+            | ("long_press" | "double_tap", Form::Chain) => handler,
             _ => {
                 assert!(handler.contains(&format!("bounded::{name}(")));
                 let bounded_action = action(bounded, &format!("{name}("));
@@ -71,7 +71,7 @@ fn tool_bodies(form: Form) -> Vec<(String, String)> {
         };
         out.push((name.to_owned(), body));
     }
-    assert_eq!(out.len(), 9);
+    assert_eq!(out.len(), 10);
     out
 }
 

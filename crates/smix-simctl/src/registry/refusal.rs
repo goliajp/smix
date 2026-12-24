@@ -2,6 +2,8 @@
 
 use std::path::{Path, PathBuf};
 
+use smix_lease::owners_decision;
+
 /// What keeps destructive actions from a phone. Only this machine's
 /// registry allows them; a checkout's old book can withhold them.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -12,9 +14,11 @@ pub enum Refusal {
     /// The names this machine has for the device disagree.
     #[error(
         "This machine has more than one name for the device, and they disagree: {} allowed, {} \
-         not. It counts as refused until `smix sim allow-destructive --device {}` records the \
+         not. {} The device counts as refused until `smix sim allow-destructive --device {}` records the \
          opt-in under every one.",
-        allowing.join(", "), refusing.join(", "), refusing.first().map_or("<device>", |a| a)
+        allowing.join(", "), refusing.join(", "),
+        owners_decision(refusing.first().map_or("the device", |a| a)),
+        refusing.first().map_or("<device>", |a| a)
     )]
     Mixed {
         /// The aliases whose row carries the opt-in.
@@ -35,8 +39,8 @@ pub enum Refusal {
     #[error(
         "An opt-in counts only in this machine's registry, and this device is recorded only in \
          {}, a checkout's old book. Record it here first, with `smix lease migrate` or `smix sim \
-         register`; neither brings an opt-in along. Then run `smix sim allow-destructive`.",
-        .0.display()
+         register`; neither brings an opt-in along. {} Then run `smix sim allow-destructive`.",
+        .0.display(), owners_decision("the device")
     )]
     OnlyInACheckout(PathBuf),
     /// The machine's registry did not load, so whether it allows is unknown.
@@ -55,9 +59,9 @@ pub enum Refusal {
     /// The `sims.json` beside the registry says allowed, the registry does not.
     #[error(
         "They are not allowed in this registry. {} says allowed, which does not count: an opt-in \
-         is not taken over from that file, or it was taken back since. To allow them:\n  \
+         is not taken over from that file, or it was taken back since. {}\n  \
          smix sim allow-destructive --device {alias}",
-        file.display()
+        file.display(), owners_decision(alias)
     )]
     NotTakenOver {
         /// The file.

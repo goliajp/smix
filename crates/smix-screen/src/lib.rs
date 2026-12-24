@@ -39,6 +39,7 @@ pub use summaries::collect_visible_summaries_with;
 mod describe;
 mod node;
 mod text_input;
+pub use text_input::{field_value, is_text_field};
 mod visibility;
 
 pub use describe::{

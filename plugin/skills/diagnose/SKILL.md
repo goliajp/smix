@@ -1,5 +1,5 @@
 ---
-description: Work out why a step failed against a simulator or emulator — read the failure, look at the screen, and decide what to change. Use when a tap, assertion, or flow step fails and the reason is not obvious.
+description: Work out why a step failed against a simulator, an emulator or a registered Android phone — read the failure, look at the screen, and decide what to change. Use when a tap, assertion, or flow step fails and the reason is not obvious.
 ---
 
 # Reading a smix failure

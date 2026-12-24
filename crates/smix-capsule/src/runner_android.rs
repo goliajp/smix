@@ -181,7 +181,7 @@ fn content_length(head: &[u8]) -> Option<usize> {
 /// hand-written dump. On the device the display-level `ResumedActivity:`
 /// line is the one that names the same activity as the window manager's
 /// `mFocusedApp`; `topResumedActivity=` is printed once per task.
-pub(crate) fn resumed_package(serial: &str) -> Option<String> {
+pub fn resumed_package(serial: &str) -> Option<String> {
     smix_adb::listing::resumed_activity(serial).map(|(package, _)| package)
 }
 

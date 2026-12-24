@@ -100,6 +100,14 @@ async fn long_press_takes_the_lookup_bound() {
 }
 
 #[tokio::test]
+async fn double_tap_takes_the_lookup_bound() {
+    late_target(&timeout::DOUBLE_TAP, &[TOUCH], async |app, sel, look| {
+        bounded::double_tap(app, sel, look).await.map(|_| ())
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn fill_takes_the_lookup_bound() {
     late_target(&timeout::FILL, &[TOUCH, FILL], async |app, sel, look| {
         bounded::fill(app, sel, "new", &smix_sdk::TypedAsk::default(), look).await

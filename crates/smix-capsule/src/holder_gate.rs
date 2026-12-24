@@ -6,13 +6,15 @@
 //! ledger" as "nobody holds it". `--take-over` was checked before the
 //! read, so with it nothing was read at all.
 
-use smix_lease::ProcIdentity;
 use smix_lease::holder::{self, Refusal};
 use smix_lease::store::LeaseDir;
 
 use crate::runner::RunnerState;
 use crate::runner_rows::ForwardEntry;
 use crate::runner_state::{self, Lookup, LookupError, RecordedRunner};
+
+mod refusals;
+pub use refusals::{android_refusal, ios_forward_refusal, ios_refusal};
 
 /// Why a teardown did not happen.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -221,17 +223,6 @@ pub(crate) fn ios_forward_holder(
     })
 }
 
-/// The refusal `runner down` gives for a port forward on a device
-/// somebody else is driving.
-pub fn ios_forward_refusal(port: u16, udid: &str, holder: &ProcIdentity) -> String {
-    format!(
-        "the port forward on port {port} leads to {udid}, a device another process is \
-         driving, so `runner down` would end a run that is not ours.\n\n  pid {}: {}\n\n\
-         Wait for it to finish, or say `--take-over` to stop it deliberately.",
-        holder.pid, holder.cmd,
-    )
-}
-
 /// Which device is behind `port` could not be read. The ledger that
 /// failed is named when one does, so the refusal can say which file to
 /// look at.
@@ -255,26 +246,4 @@ fn unreadable_port(leases: &LeaseDir, port: u16, mut why: String) -> holder::Hol
         ledger: broken.and_then(|id| smix_lease::store::lease_path(leases, &id).ok()),
         pid: None,
     }
-}
-
-/// The refusal text, in one place so `up` and `down` say the same thing.
-pub fn android_refusal(serial: &str, holder: &ProcIdentity, verb: &str) -> String {
-    format!(
-        "{serial} is being driven by another process, so `runner {verb}` would \
-         end a run that is not ours.\n\n  pid {}: {}\n\n\
-         An Android device has one runner -- one instrumentation package, one \
-         device-side port -- so there is no version of this that touches only \
-         ours. Wait for it, or say `--take-over` to replace it deliberately.",
-        holder.pid, holder.cmd,
-    )
-}
-
-/// The refusal `runner down` gives for a runner somebody else is driving.
-pub fn ios_refusal(port: u16, holder: &ProcIdentity) -> String {
-    format!(
-        "the runner on port {port} is on a device another process is driving, so \
-         `runner down` would end a run that is not ours.\n\n  pid {}: {}\n\n\
-         Wait for it to finish, or say `--take-over` to stop it deliberately.",
-        holder.pid, holder.cmd,
-    )
 }

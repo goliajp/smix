@@ -10,7 +10,7 @@
 //! `format!`) or reworded, which no text check sees.
 
 use super::source_tree;
-use smix_input::unread::{DRAG, PRESS_KEY, SWIPE};
+use smix_input::unread::{APP_DATA, DRAG, PRESS_KEY, SWIPE};
 
 /// `text` with each string's line continuation taken out, as the
 /// compiler reads it: the backslash, the line end, and the indentation.
@@ -34,9 +34,9 @@ fn a_string_continued_over_lines_reads_as_one() {
 fn the_reasons_shared_with_the_command_line_are_written_nowhere_here() {
     let src_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let src = source_tree::files(&src_dir, "rs");
-    assert_eq!(src.len(), 21, "source files read");
+    assert_eq!(src.len(), 28, "source files read");
     let mut walked = 0;
-    for sentence in [DRAG, PRESS_KEY, SWIPE] {
+    for sentence in [APP_DATA, DRAG, PRESS_KEY, SWIPE] {
         assert!(sentence.len() >= 30, "too short to look for: {sentence:?}");
         for (path, text) in &src {
             let shipping = text.split("#[cfg(test)]").next().expect("the first part");
@@ -48,16 +48,16 @@ fn the_reasons_shared_with_the_command_line_are_written_nowhere_here() {
         }
         walked += 1;
     }
-    assert_eq!(walked, 3);
+    assert_eq!(walked, 4);
     let handed_on: usize = src
         .iter()
         .map(|(_, text)| {
-            text.matches("pub use smix_input::unread::{DRAG, PRESS_KEY, SWIPE};")
+            text.matches("pub use smix_input::unread::{APP_DATA, DRAG, PRESS_KEY, SWIPE};")
                 .count()
         })
         .sum();
     assert_eq!(
         handed_on, 1,
-        "the three reasons are handed on from the crate both surfaces read"
+        "the four reasons are handed on from the crate both surfaces read"
     );
 }

@@ -121,6 +121,27 @@ class TypedBodiesTest {
         assertEquals(false, secret.contains("abcd"))
     }
 
+    /** Which field took the text: by its identifier, class and frame, never its text. */
+    @Test
+    fun an_answer_after_the_keys_names_the_field_they_went_to() {
+        val field = FocusInTarget.nodeOf("com.app:id/email", "Mail", "zq-held", "android.widget.EditText", 40, 100, 340, 140, true)
+        val named = """{"identifier":"email","type":"android.widget.EditText","frame":[40,100,300,40]}"""
+        val r = TypedWire.Read(false, false, 3, "x", "in", field)
+        val bodies = listOf(
+            TypedWire.inputTextBody(r, Decision.Matched("xabc"), 1, 0, "type"),
+            TypedWire.inputTextBody(r, Decision.Unread("still_changing", "xab", "xa"), 1, 0, "type"),
+            TypedWire.leftWithEverythingBody(r, "xab", 1),
+            TypedWire.setAnswer(r, Decision.Matched("xabc")) { "" }.body,
+        )
+        assertEquals(4, bodies.size)
+        for (body in bodies) {
+            val said = JSONObject(body).optJSONObject("focused")
+            assertTrue(body, said != null && sameJson(named, said.toString()))
+        }
+        val unjudged = TypedWire.inputTextBody(r.copy(judged = null), Decision.Matched("xabc"), 1, 0, "type")
+        assertEquals(unjudged, false, JSONObject(unjudged).has("focused"))
+    }
+
     @Test
     fun a_secret_is_said_by_lengths_only() {
         val typed = "kiwi7"

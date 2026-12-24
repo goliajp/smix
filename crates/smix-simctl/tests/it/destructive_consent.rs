@@ -61,6 +61,16 @@ fn a_platform_identifier_is_not_an_alias_or_another_android_serial() {
     ));
 }
 
+/// A refusal may be read by somebody who is not the phone's owner and can
+/// run what it names.
+fn the_owner_is_named_first(said: &str) {
+    let owner = said.find("the person who owns ");
+    assert!(
+        owner.is_some() && owner < said.find("smix sim allow-destructive"),
+        "{said}"
+    );
+}
+
 /// Rows an earlier smix left disagreeing are one refusal, whatever name
 /// asks, until a grant records one answer under every name.
 #[test]
@@ -79,6 +89,7 @@ fn names_that_disagree_are_refused_and_a_grant_or_a_revoke_holds_for_each() {
                 said.contains("disagree") && said.contains(&command),
                 "{said}"
             );
+            the_owner_is_named_first(&said);
 
             grant(&machine, by);
             all(&outside(&machine), &names, true);
@@ -263,6 +274,7 @@ fn a_file_beside_the_registry_gives_the_reason_and_no_opt_in() {
             there && said.contains(at.to_str().expect("utf-8")),
             "{said}"
         );
+        the_owner_is_named_first(&said);
     };
     reason(outside(&machine));
     grant(&machine, "phone");
@@ -291,4 +303,10 @@ fn a_name_from_the_file_takes_the_answer_the_phone_has() {
         file(&machine, &rows);
         all(&outside(&machine), &["one", "two", "phone", PHONE], granted);
     }
+}
+
+#[test]
+fn a_phone_only_an_old_book_records_is_its_owner_s_to_allow_too() {
+    let why = smix_simctl::registry::Refusal::OnlyInACheckout("sims.json".into());
+    the_owner_is_named_first(&why.to_string());
 }

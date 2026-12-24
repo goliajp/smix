@@ -18,6 +18,7 @@ mod a_verb_refuses_a_form_it_cannot_read;
 mod a_wait_for_nothing_is_said;
 mod ai_verbs;
 mod an_app_step_says_whether_it_was_read_back;
+mod an_ocr_miss_names_the_platform_s_recogniser;
 mod animations_default;
 mod bundle_from_yaml;
 mod codemod_roundtrip;

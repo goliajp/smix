@@ -120,6 +120,17 @@ it is refused.
 ```
 
 - Matches displayed text (label, attributed string, button title, accessible label).
+- Also matches an element's `value`. On iOS that is what a control or a
+  field reports. On Android (27+) it is what a Compose text field holds, or
+  the `stateDescription` of an element that is not a text field: `On`,
+  `3 of 5`. When a state's word matches more than you meant, name the
+  element by `id:` or narrow the selector. An app that carries the probe has
+  the state only where it is set on the element, so three are read in an app
+  without the probe and not in one with it: the "On" that Compose works out
+  for TalkBack from a `toggleable` or its `Switch`; the percentage a progress
+  bar tells accessibility alone; and the "Empty" of an empty Compose field
+  that is read-only or disabled, has a role of its own, as a drop-down does,
+  and has no label, description or placeholder text. `checked:` reads the same in both.
 - Regex syntax is the Rust `regex` crate's on both platforms: the pattern
   is matched on the host, against the tree the runner returned. It has
   inline flags (`(?s)`, `(?m)`), and no look-around or back-references.

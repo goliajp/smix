@@ -323,6 +323,39 @@ class TreeWireTest {
         assertFalse("no probe answer, nothing matched", TreeWire.hollowById(1, 42, emptySet()))
     }
 
+    @Test
+    fun nodeJsonCarriesItsValueOnlyWhenGiven() {
+        fun node(value: String?) = TreeWire.nodeJson(
+            rawType = "com.example.Steps",
+            identifier = null,
+            label = null,
+            text = "Steps",
+            placeholder = null,
+            x = 0,
+            y = 0,
+            w = 100,
+            h = 40,
+            hasFocus = false,
+            children = JSONArray(),
+            value = value,
+        )
+        assertEquals("3 of 5", node("3 of 5").optString("value"))
+        assertEquals("Steps", node("3 of 5").getString("text"))
+        assertFalse("an empty value was written", node("").has("value"))
+        assertFalse(node(null).has("value"))
+    }
+
+    @Test
+    fun aNodeThatIsNoTextFieldSaysItsStateAsItsValue() {
+        assertEquals("On", TreeWire.stateValue("android.widget.Switch", false, "On"))
+        assertNull("an editable node", TreeWire.stateValue("com.example.Editor", true, "half"))
+        // a Compose field that is off: not editable, and "Empty" for its state
+        assertNull("a field that is off", TreeWire.stateValue("android.widget.EditText", false, "Empty"))
+        // the same with a drop-down's role: accessibility says nothing of a field
+        assertEquals("Empty", TreeWire.stateValue("android.widget.Spinner", false, "Empty"))
+        assertNull(TreeWire.stateValue("android.widget.Switch", false, null))
+    }
+
     // `checked` is said for a node that can be checked and left out of
     // one that cannot, which the host reads as "cannot be checked".
     @Test

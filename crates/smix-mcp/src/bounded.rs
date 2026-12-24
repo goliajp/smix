@@ -250,7 +250,7 @@ pub async fn scroll(
         .map_err(Failed::of)
 }
 
-/// Whether a long press named an element the tree can resolve.
+/// Whether a long press or a double tap named an element the tree can resolve.
 pub enum Pressed {
     /// The target was an element in the tree.
     Element,
@@ -277,6 +277,24 @@ pub async fn long_press(app: &App, sel: &Selector, ms: u64, look: Look) -> Resul
     app.long_press(sel, Duration::from_millis(ms), bound)
         .await
         .map_err(failed)?;
+    Ok(Pressed::Element)
+}
+
+/// Double tap a point or a target found within the bound.
+pub async fn double_tap(app: &App, sel: &Selector, look: Look) -> Result<Pressed, Failed> {
+    let bound = look.bound();
+    let start = Instant::now();
+    let failed = |e| Failed::not_there(e, bound, start.elapsed());
+    let point = if ocr_text_of(sel).is_some() {
+        Some(app.locate(sel, bound).await.map_err(failed)?)
+    } else {
+        point_of(sel)
+    };
+    if let Some((nx, ny)) = point {
+        app.double_tap_at_coord(nx, ny).await.map_err(Failed::of)?;
+        return Ok(Pressed::Point);
+    }
+    app.double_tap(sel, bound).await.map_err(failed)?;
     Ok(Pressed::Element)
 }
 

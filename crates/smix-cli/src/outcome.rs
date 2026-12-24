@@ -311,12 +311,7 @@ pub(crate) fn print_line<T: Fields>(fields: &T) {
 
 /// A device's kind as `--json` spells it.
 pub(crate) fn device_kind_word(kind: DeviceKind) -> &'static str {
-    match kind {
-        DeviceKind::Simulator => "simulator",
-        DeviceKind::Emulator => "emulator",
-        DeviceKind::PhysicalIos => "physical-ios",
-        DeviceKind::PhysicalAndroid => "physical-android",
-    }
+    kind.word()
 }
 
 #[cfg(test)]

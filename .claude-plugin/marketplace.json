@@ -4,12 +4,12 @@
     "name": "Golia",
     "email": "takagi@golia.jp"
   },
-  "description": "Tools for driving simulators and emulators from a Claude Code session, published by the smix project.",
+  "description": "Tools for driving simulators, emulators and registered Android phones from a Claude Code session, published by the smix project.",
   "plugins": [
     {
       "name": "smix",
       "source": "./plugin",
-      "description": "Drive an iOS Simulator or Android emulator from the session you are already developing in."
+      "description": "Drive an iOS Simulator, an Android emulator or a registered Android phone from the session you are already developing in."
     }
   ]
 }

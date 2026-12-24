@@ -1,4 +1,4 @@
-use crate::Role;
+use crate::{A11yNode, Role};
 
 impl Role {
     /// Every role, in declaration order. `ALL[i]` is the role whose
@@ -112,6 +112,30 @@ impl Role {
     }
 }
 
+/// The class of an Android text field.
+pub(super) const EDIT_TEXT: &str = "android.widget.EditText";
+
+/// What a text field holds. `None` for any other node: its `value` is not
+/// typed text (on Android it is the node's state description).
+#[must_use]
+pub fn field_value(node: &A11yNode) -> Option<&str> {
+    is_text_field(node)
+        .then_some(node.value.as_deref())
+        .flatten()
+}
+
+/// Whether `node` is a text field, by its role or by its Android class: a
+/// Compose drop-down with a field has the role of a picker, and an
+/// `AutoCompleteTextView` that of static text. One that only opens a list is
+/// a field here too.
+#[must_use]
+pub fn is_text_field(node: &A11yNode) -> bool {
+    node.role.is_some_and(Role::takes_text)
+        || ["EditText", "AutoCompleteTextView", "SearchAutoComplete"]
+            .iter()
+            .any(|class| node.raw_type.ends_with(class))
+}
+
 // `ALL` holds each discriminant once, from zero to the last role's
 const _: () = {
     let mut i = 0;
@@ -124,7 +148,37 @@ const _: () = {
 
 #[cfg(test)]
 mod tests {
-    use super::Role;
+    use super::{A11yNode, Role, field_value};
+
+    #[test]
+    fn a_value_is_typed_text_on_the_roles_that_take_text_and_on_no_other() {
+        let mut node: A11yNode = serde_json::from_str(
+            r#"{"rawType":"Other","value":"On","enabled":true,"selected":false,
+                "hasFocus":false,"visible":true,"bounds":{"x":0,"y":0,"w":1,"h":1}}"#,
+        )
+        .unwrap();
+        assert_eq!(field_value(&node), None);
+        let mut fields = 0;
+        for role in Role::ALL {
+            node.role = Some(role);
+            let said = role.takes_text().then_some("On");
+            assert_eq!(field_value(&node), said, "{role:?}");
+            fields += usize::from(said.is_some());
+        }
+        assert_eq!(fields, 3);
+        for (role, class) in [
+            (Role::Picker, "android.widget.EditText"),
+            (Role::StaticText, "android.widget.AutoCompleteTextView"),
+            (
+                Role::StaticText,
+                "androidx.appcompat.widget.SearchView$SearchAutoComplete",
+            ),
+        ] {
+            node.role = Some(role);
+            node.raw_type = class.into();
+            assert_eq!(field_value(&node), Some("On"), "{class}");
+        }
+    }
 
     #[test]
     fn the_roles_that_take_text_are_the_three_fields() {

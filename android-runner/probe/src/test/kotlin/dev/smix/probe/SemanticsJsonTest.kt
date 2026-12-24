@@ -91,6 +91,13 @@ class SemanticsJsonTest {
     }
 
     @Test
+    fun `carries what a node says of its state, and nothing for one that says none`() {
+        val said = listOf(node(5, tag = "step").copy(stateDescription = "3 of 5")).toWireJson()
+        assertTrue(said, said.contains("\"stateDescription\":\"3 of 5\""))
+        assertFalse(screen.toWireJson().contains("stateDescription"))
+    }
+
+    @Test
     fun a_windows_modality_is_written_on_its_root_and_nowhere_else() {
         val root = node(1).copy(modal = true)
         val json = listOf(root).toWireJson()

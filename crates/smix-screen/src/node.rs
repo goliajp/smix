@@ -272,7 +272,8 @@ pub struct A11yNode {
     /// Placeholder text shown when the field is empty.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub placeholder_value: Option<String>,
-    /// Element value (Apple `value`).
+    /// Element value (Apple `value`). On Android, what a Compose text field
+    /// holds, or the `stateDescription` of an element that is no text field.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub value: Option<String>,
     /// Visible text content (Apple `text`).

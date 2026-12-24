@@ -10,7 +10,7 @@ crates/smix-cli/src/accessibility_cmd/app.rs	as-ended	by-ending	device	from crat
 crates/smix-cli/src/act/clear.rs	unread	R	-	-	ClearRead::Unread { why, .. } => Verified::unread(why),	-	The runner did not obtain a judgeable reading of the emptied field and explains why.
 crates/smix-cli/src/act/commands.rs	unread	R	-	-	Verified::from(Unverified::still_changing(why, older, newer))	-	The field kept changing until the bound and both readings are reported.
 crates/smix-cli/src/act/commands.rs	unread	R	-	-	None => Verified::unread(why),	-	The runner did not obtain a judgeable field reading and explains why.
-crates/smix-cli/src/act/keyboard_left.rs	unread	R	-	-	Verified::unread(format!(	-	the screen could not be read after the keyboard was told to go: {}
+crates/smix-cli/src/act/keyboard_left.rs	unread	R	-	-	KeyboardLeft::Unread(why) => (None, Verified::unread(why.clone())),	-	the screen could not be read after the keyboard was told to go: {}
 crates/smix-cli/src/act/keyboard_left.rs	differs	D	device	ReadValue::of(true.into())	Verified::differs(	two-valued	The keyboard remained visible at the end of the wait; test: a_keyboard_that_never_leaves_reads_the_same_at_its_last_two_looks
 crates/smix-cli/src/act/keys.rs	unread	by-design	-	-	.read(device, Verified::unread(why))	-	A device button or back pressed as a key has no read-back, with or without a keyboard state.
 crates/smix-cli/src/act/keys.rs	unread	R	-	-	Err(stayed) => Verified::unread(stayed),	-	The key did not produce a readable change of focus.
@@ -218,15 +218,24 @@ crates/smix-driver/src/orientation/turn_read.rs	unread	R	-	-	return Unverified::
 crates/smix-driver/src/typed_failure.rs	differs	D	code:AssertionFailed	from crates/smix-runner-wire/src/typed.rs::read_value	let said = Unverified::differs(	one-look	a field reads other text than was typed or was to be read
 crates/smix-mcp/src/act_tools.rs	unread	by-design	-	-	None => ReadBack::unread(read_back::NO_TARGET),	-	A chain fell through to a point, without an element for a landing check.
 crates/smix-mcp/src/act_tools.rs	differs	carried	carried	from crates/smix-mcp/src/act_tools.rs::differed	read_back::differs_data(verb, &ReadBack::differs(e.cause, read, &*e.message))	-	from crates/smix-mcp/src/act_tools.rs::failure
-crates/smix-mcp/src/device_tools.rs	unread	R	-	-	&ReadBack::unread(read_back::NOTHING_BOUND),	-	Nothing was bound to release. A matched result may cover such no-op releases later.
+crates/smix-mcp/src/use_tools.rs	unread	R	-	-	&ReadBack::unread(read_back::NOTHING_BOUND),	-	Nothing was bound to release. A matched result may cover such no-op releases later.
+crates/smix-mcp/src/use_tools.rs	unread	by-design	-	-	&ReadBack::unread(read_back::RUNNER_LEFT),	-	The runner is left to whoever holds the scope, and nothing is asked of the device.
 crates/smix-mcp/src/gestures.rs	unread	by-design	-	-	tap_report::acted("smix_swipe", said, &ReadBack::unread(read_back::SWIPE))	-	A swipe names no target to read back.
 crates/smix-mcp/src/gestures.rs	unread	by-design	-	-	bounded::Pressed::Point => ReadBack::unread(read_back::NO_TARGET),	-	A point identifies no resolved element.
 crates/smix-mcp/src/gestures.rs	unread	by-design	-	-	bounded::Pressed::Element => ReadBack::unread(read_back::LONG_PRESS),	-	A missed press fails earlier. No app reaction is read back.
 crates/smix-mcp/src/gestures.rs	unread	by-design	-	-	tap_report::acted("smix_drag", said, &ReadBack::unread(read_back::DRAG))	-	The app decides where a drag lands.
+crates/smix-mcp/src/more_tools.rs	unread	by-design	-	-	bounded::Pressed::Point => ReadBack::unread(read_back::NO_TARGET),	-	A point identifies no resolved element.
+crates/smix-mcp/src/more_tools.rs	unread	by-design	-	-	bounded::Pressed::Element => ReadBack::unread(read_back::DOUBLE_TAP),	-	A missed double tap fails earlier. No app reaction is read back.
+crates/smix-mcp/src/more_tools.rs	unread	by-design	-	-	let read = ReadBack::unread(read_back::OPEN_URL);	-	The app or the system decides what a URL opens.
 crates/smix-mcp/src/read_back.rs	unread	R	-	-	Some(Err(stayed)) => Self::unread(stayed),	-	The key left focus without a readable change.
 crates/smix-mcp/src/read_back.rs	unread	by-design	-	-	None => Self::unread(PRESS_KEY),	-	The key has no readable focus result on this platform.
 crates/smix-mcp/src/read_back.rs	allowed	allowed	code:TapMissed	ReadValue::flag(false)	ActVerdict::Missed(what) => Unverified::differs_allowed_by(	-	the touch missed: {what}
 crates/smix-mcp/src/read_back.rs	unread	R	-	-	ActVerdict::Unconfirmable(why) => Self::unread(why.clone()),	-	The landing check could not establish where the touch landed.
+crates/smix-mcp/src/read_back.rs	unread	by-design	-	-	None => Self::unread(APP_DATA),	-	Nothing outside an Android app reads its data.
+crates/smix-mcp/src/read_back.rs	unread	R	-	-	Some(Err(e)) => Self::unread(format!("the read back failed: {e}")),	-	the read back failed: {e}
+crates/smix-mcp/src/read_back.rs	differs	D	device	ReadValue::of(json!({"paths": left}))	Some(Ok(left)) => Self::differs(	one-look	The sandbox still contains paths after the clear.
+crates/smix-mcp/src/read_back.rs	differs	D	device	ReadValue::flag(true)	KeyboardLeft::Stayed { reads, over } => Self::differs(	two-valued	The keyboard remained in the tree at the end of the wait; test: a_keyboard_that_stays_fails_the_tool_and_a_tree_not_read_does_not
+crates/smix-mcp/src/read_back.rs	unread	R	-	-	KeyboardLeft::Unread(why) => Self::unread(why.clone()),	-	The screen could not be read after the keyboard was told to go.
 crates/smix-mcp/src/read_back.rs	unread	R	-	-	Some([older, newer]) => Unverified::still_changing(why, older, newer).into(),	-	The field still changed at the bound and the last two readings are known.
 crates/smix-mcp/src/read_back.rs	unread	R	-	-	None => Self::unread(why),	-	The runner did not report a judgeable reading of the field.
 crates/smix-mcp/src/read_back.rs	differs	D	host	ReadValue::flag(false)	(HealthRead::Refused, true) => Self::differs(	one-look	nothing answers /health on port {port} after the runner was brought up

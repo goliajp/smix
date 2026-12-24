@@ -40,11 +40,7 @@ impl App {
             Err(_) => Err(ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::ElementNotFound),
                 message: format!("tap_by_text_ocr: OCR found no match for \"{text}\""),
-                hint: Some(
-                    "Apple Vision OCR returned 0 matching observations; check spelling \
-                     / recognition language / surface contrast"
-                        .into(),
-                ),
+                hint: Some(smix_driver::ocr_miss_hint(driver.platform()).into()),
                 ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
             })),
         }

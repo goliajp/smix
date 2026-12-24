@@ -41,7 +41,9 @@ impl AndroidFieldTap {
             rect: (x, y, w, h),
             tapped: TappedField {
                 identity,
-                ..self.tapped
+                said: self.tapped.said,
+                withheld: self.tapped.withheld,
+                inputs: self.tapped.inputs.clone(),
             },
             shared: true,
             field_note: self.field_note,
@@ -103,6 +105,7 @@ impl AndroidDriver {
         let identity = named.map(|named| named.with_point([point.0, point.1]).shared(name_shared));
         let mut tapped = TappedField::after_tap(crate::Platform::Android, identity).await;
         tapped.withheld = withheld;
+        tapped.inputs = aim.inputs;
         if place_tells && !found {
             tapped.said = TappedSaid::NotFoundAgain;
         }

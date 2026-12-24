@@ -134,3 +134,13 @@ fn checked_reads_android_s_answer_and_an_ios_switch_value() {
         vec!["android_off", "ios_off", "button_one"]
     );
 }
+
+#[test]
+fn a_switch_that_says_on_in_words_and_no_checked_is_not_checked() {
+    let mut said = node("wifi");
+    said.role = Some(Role::Switch);
+    said.value = Some("On".into());
+    assert!(!smix_selector_resolver::is_checked(&said));
+    said.value = Some("1".into());
+    assert!(smix_selector_resolver::is_checked(&said));
+}

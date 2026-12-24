@@ -17,7 +17,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 GATE = os.path.join(HERE, "no-second-ledger-path.py")
 CALLERS = {
     "crates/smix-capsule/src/runner.rs": "LeaseDir::machine()",
-    "crates/smix-mcp/src/device_tools.rs": "LeaseDir::machine()",
+    "crates/smix-mcp/src/device_hold.rs": "LeaseDir::machine()",
     "crates/smix-adapter-maestro/src/runtime/environment.rs": "LeaseDir::machine()",
     "crates/smix-target/src/host.rs": "LeaseDir::machine()",
     "crates/smix-cli/src/lease_cmd/divergence.rs": "CheckoutLedgers::open()",
@@ -81,8 +81,8 @@ def main():
                1, "crates/smix-cli/src/lease_cmd/upkeep.rs is listed as reading")
     # The server's tools live in per-family files; the key names the file that reads.
     mcp_moved = {"crates/smix-mcp/src/main.rs": "fn f() {}\n",
-                 "crates/smix-mcp/src/device_tools.rs": "fn u() { let _ = LeaseDir::machine(); }\n"}
-    ok &= case("the server's ledger reading in device_tools.rs is the listed one", mcp_moved, 0)
+                 "crates/smix-mcp/src/device_hold.rs": "fn u() { let _ = LeaseDir::machine(); }\n"}
+    ok &= case("the server's ledger reading in device_hold.rs is the listed one", mcp_moved, 0)
     ok &= case("the same reading in another tools file is a new reader",
                {**mcp_moved, "crates/smix-mcp/src/read_tools.rs": "fn r() { let _ = LeaseDir::machine(); }\n"},
                1, "crates/smix-mcp/src/read_tools.rs asks where this machine keeps its ledgers")

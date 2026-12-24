@@ -131,3 +131,15 @@ pub(super) async fn see_chain(
     .expect("the caller's bound was used")
     .map(|seen| seen.expect("chain result"))
 }
+
+/// A port that refuses connections and is given to no other listener until
+/// this process ends. One only given back can be the next test's a moment
+/// later, whose runner then answers on it.
+pub(super) fn a_closed_port() -> u16 {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+    let addr = listener.local_addr().expect("addr");
+    let near = std::net::TcpStream::connect(addr).expect("connect");
+    let (far, _) = listener.accept().expect("the connection");
+    Box::leak(Box::new((near, far)));
+    addr.port()
+}

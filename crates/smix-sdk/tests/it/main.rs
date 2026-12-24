@@ -26,6 +26,7 @@ mod a_stop_that_did_not_happen;
 mod a_turn_says_what_the_device_read;
 mod a_verb_is_refused_exactly_where_the_table_refuses_it;
 mod absence_needs_a_look;
+mod an_ocr_miss_names_the_platform_s_recogniser;
 mod animation_scale_parse;
 mod app;
 mod app_methods_that_ask;

@@ -171,6 +171,7 @@ async fn through(app: App, way: &str) -> Result<(), smix_sdk::ExpectationFailure
             .clear_app_data_with_launch(&[], &Default::default())
             .await
             .map(|_| ()),
+        "clear_app_data_reading" => app.clear_app_data_reading(APP).await.map(|_| ()),
         "reset_app_data_at" => app.reset_app_data_at("example://reset").await,
         "set_clipboard" => app.set_clipboard("x").await,
         "paste_text" => app

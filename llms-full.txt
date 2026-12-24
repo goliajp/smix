@@ -1935,6 +1935,17 @@ it is refused.
 ```
 
 - Matches displayed text (label, attributed string, button title, accessible label).
+- Also matches an element's `value`. On iOS that is what a control or a
+  field reports. On Android (27+) it is what a Compose text field holds, or
+  the `stateDescription` of an element that is not a text field: `On`,
+  `3 of 5`. When a state's word matches more than you meant, name the
+  element by `id:` or narrow the selector. An app that carries the probe has
+  the state only where it is set on the element, so three are read in an app
+  without the probe and not in one with it: the "On" that Compose works out
+  for TalkBack from a `toggleable` or its `Switch`; the percentage a progress
+  bar tells accessibility alone; and the "Empty" of an empty Compose field
+  that is read-only or disabled, has a role of its own, as a drop-down does,
+  and has no label, description or placeholder text. `checked:` reads the same in both.
 - Regex syntax is the Rust `regex` crate's on both platforms: the pattern
   is matched on the host, against the tree the runner returned. It has
   inline flags (`(?s)`, `(?m)`), and no look-around or back-references.
@@ -2634,6 +2645,7 @@ one-based `pass` and an `outcome`:
     id: "photo-1"
 ```
 
+- Over MCP it is `smix_double_tap`; the command line has none.
 - Two touches, 80ms apart on iOS, ~150ms on Android — inside every
   platform's double-tap window.
 - Resolved on the host and judged like `tapOn`: the step fails with
@@ -2923,7 +2935,8 @@ clear's 2 s read bound, the clear fails.
   above the keyboard — until the keyboard is gone and no field holds focus.
   An iPad popover's dismiss region counts as something that acts, so the
   touch never lands outside a card and closes it. `smix hide-keyboard`
-  says which of these put the keyboard away. A
+  says which of these put the keyboard away; over MCP it is
+  `smix_hide_keyboard`. A
   return key named for an action (Go, Search, Continue, Next) is never
   pressed: it is the field's submit. The touch lands above the bar drawn over the keys (suggestions,
   Passwords) and never on a button, field, link or other control, so it
@@ -3715,7 +3728,7 @@ it reads until the popup has stayed gone 0.5 s, and does not say
 | `hide-keyboard` | read once | read once | a field that takes the focus back opens the keyboard again; on Android possibly also a keyboard that was still coming up when it was asked to go, which is not known | iOS: the keyboard did not come back within 2 s in 40 of 40 rounds, on two screens (on iOS 27 a keyboard has also been seen to leave the tree and return about 1 s later). Android: hidden right after the tap that raised it, it was up at the first read after the answer in 10 of 10 rounds, six of which had answered `verified: true`, and the time between the answer and that read was not recorded; hidden after it had been up for 2 s, it stayed down for 2 s in 10 of 10 |
 | `window-size` | — | read once | the app or the system resizing the window again | not read: the emulator's app filled the display and has no window size to set |
 | `sim launch (runner up)` | read once | read once | the app crashing, or another activity coming in front after the launch was read | no verified launch was read: in 20 of 20 rounds the app had handed over to the settings before the answer, which was `verified: false` |
-| `smix_launch_app` | read once | — | an app that crashes a moment after it is read in front and listed as running, or another app coming in front | the app stayed listed for 2 s in 20 of 20 rounds, read about every 0.2 s |
+| `smix_launch_app` | read once | read once | an app that crashes a moment after it is read in front and listed as running, or another app coming in front | iOS: the app stayed listed for 2 s in 20 of 20 rounds, read about every 0.2 s. Android: the read of `sim launch (runner up)`, and no verified launch was read |
 | `system-popup-action` | read once | stays 0.5 s | an app that asks for the same permission again at once | Android: of 7 rounds answered `verified: true`, the popup was back by the first look in 4 (117 to 150 ms after the answer) and at 237 ms in one, and not within 3 s in 2. iOS: it was not back within 3 s in 5 of 5 rounds, first looked for about 0.5 s after the answer and then every 0.5 s; an app asking again did not show it, 5 of 5 |
 | `sim terminate` | read once | read once | another process starting the app again, such as a notification sent to it | the process did not come back within 3 s in 10 of 10 rounds on each platform; on iOS the first look came 0.2 s after the answer, and the next ones every 0.2 s |
 | `sim terminate --reclaim` | read once | read once | a sticky service the system restarts with its process | Android: the process came back in 2 of 10 rounds, after 0.7 s and 3.7 s; on a simulator `--reclaim` is the same as without it |
@@ -3725,7 +3738,7 @@ it reads until the popup has stayed gone 0.5 s, and does not say
 
 A read never seen undone was read in 40 rounds for `hide-keyboard` on iOS
 (a state undone in more than about 7% of runs would have shown, at 95%
-confidence), in 20 for `smix_launch_app` (about 14%), in 10 (about 26%)
+confidence), in 20 for `smix_launch_app` on iOS (about 14%), in 10 (about 26%)
 or, for `system-popup-action` on iOS, in 5 (about 45%). What happened
 between the answer and the first look was not seen. The runner's own
 answers carry the same flag: see [the wire format](wire-format.md).
@@ -4911,10 +4924,9 @@ a CoreSimulator UDID for a simulator, `emulator-<port>` for an emulator — and
 registering one under the other kind is refused, naming the shape that kind
 actually uses.
 
-One MCP caveat: `smix_use` cannot *start* a runner on a physical iPhone —
-building one needs the registry and a signing team, which are the CLI's to
-resolve. Run `smix runner up --device <alias> --app <id>` first; every MCP tool then
-drives the phone through that runner exactly as it would a simulator.
+The MCP server drives an iOS simulator, an Android emulator or a registered
+Android phone, and refuses an iPhone or iPad by name: `smix_use` signs no
+runner for one. Drive it with these commands.
 
 The clipboard verbs — `setClipboard`, `copyTextFrom`, and `pasteText` with no
 text — work on a registered iPhone from Xcode 27 on, through `devicectl device
@@ -5306,6 +5318,7 @@ and `retry` included, and neither the runner nor the app is touched:
 ```
 $ smix run wipe.yaml --device phone
 phone is a physical device and destructive actions are not allowed on it.
+Whether to allow it is for the person who owns phone to decide. If you are acting for them, ask them first; do not run the command below on your own.
 …
   smix sim allow-destructive --device phone
 Refused before anything was sent to it: the run, which has
@@ -6250,8 +6263,12 @@ smix lease scope qa --remove                                 # delete it; exits 
   devices from anyone else, or with `SMIX_LEASE_HOLDER` unset, is refused
   with exit 7 before it touches the device, and says who holds it. That
   covers `sim` commands, every command given `--device`, `smix run`,
-  `runner up`/`down`, and the MCP server's `smix_use`. A command given only
-  `--runner-port` is matched to the device whose runner smix started on that
+  `runner up`/`down`, `smix_use` of the MCP server and each of its tools
+  that drives the bound device. The same goes for a scope nobody holds that
+  was declared with `--require-holder`, and one that cannot be read.
+  `smix_release`, and the server once the device is idle, then unbind it and
+  give the server's lease back, and leave its runner running. A command given
+  only `--runner-port` is matched to the device whose runner smix started on that
   port; a port no runner of smix's answers on is not checked.
 - **Devices are compared as devices.** A registry alias covers the UDID or
   serial it runs as, so declaring `qa-android-01` also covers the
@@ -6626,10 +6643,15 @@ read: `button`, `Button`, `text_field`, `heading`, `tab`.
 
 `--ocr-locale zh-Hans` (repeatable, best first) says which languages to read an
 `ocrText:` selector in. The value cannot ride in the token because `text:` may
-legally contain any character. Left out, the recogniser decides for itself.
+legally contain any character. Left out, iOS reads the text as English, so
+name the language of any other text: in the wrong one it is misread, not
+refused, and the command says it found no such text. Android reads Latin script
+whatever is named. It refuses Chinese, Japanese, Korean, Russian, Arabic and
+the few others it knows to be in another script; any other is read as Latin
+and not found.
 
-`ocrText:` reads the screen with Apple Vision instead of the accessibility
-tree — for a canvas, an image of text, anything the tree cannot see. It
+`ocrText:` reads the screen with text recognition (Apple Vision on iOS, ML
+Kit on Android) instead of the accessibility tree — for a canvas, an image of text, anything the tree cannot see. It
 costs a vision pass, so reach for it after the others. `tap`, `find` and
 `wait-for`, `long-press`, `drag` and `scroll` take one. `fill` refuses
 it because an OCR hit describes pixels on screen and has no input field
@@ -6747,6 +6769,29 @@ saying so: whose window it is, the buttons it has, and the commands that
 press one (`smix tap "text:Don't allow"`, or `smix system-popups` and
 `smix system-popup-action`). The dialog's buttons are in the outline below,
 after the status bar.
+
+### A container that holds several inputs
+
+A fill can name the element around its field. When that element holds two or
+more inputs, smix taps it and the app decides which of them takes the focus.
+A fill, or a clear, that no input took the focus for fails, and its message
+names each input: by its id, else its label or its placeholder, else its
+role. A fill that went in has a `warning` that names the input that took the
+text:
+
+```text
+warning: { id="form" } holds 2 inputs, and the text went into { id="email" }: name that one to fill it
+```
+
+A field that is not counted, such as a native `AutoCompleteTextView`, can
+take the text too; the warning then names it by its id beside the inputs.
+Where the field was not seen, the warning lists the inputs and says so. smix
+tells a field by the identifier the runner reads. An input without one, or
+one that shares it, is told only when it is still where it was and the tap
+went to it; a Compose `testTag` is an identifier to the runner only when the
+app sets `testTagsAsResourceId`. A runner older than 27 does not say which
+field took the text. With `--text-env` or `--reads-env` no label and no
+placeholder are shown. In a flow the warning is among the run's warnings.
 
 ### Emptying a field (`smix clear`)
 
@@ -8689,7 +8734,7 @@ smix find [OPTIONS] [SELECTOR]
 | Argument | Default | Environment | What it does |
 |---|---|---|---|
 | `<SELECTOR>` | — | — | Which element to look for, in `<kind>:<value>` shorthand |
-| `--ocr-locale <OCR_LOCALE>` | — | — | Which language to read an `ocrText:` selector in — `zh-Hans`, `ja`, `en`. Repeatable, best first. Left out, the recogniser works out the language itself; naming the wrong one does not fail, it misreads |
+| `--ocr-locale <OCR_LOCALE>` | — | — | Which language to read an `ocrText:` selector in — `zh-Hans`, `ja`, `en`. Repeatable, best first. Left out, iOS reads the text as English; read in the wrong language it is misread, not refused. Android reads Latin script whatever is named, and refuses Chinese, Japanese, Korean, Russian, Arabic and the few others it knows to be in another script |
 | `--runner-port <PORT>` | — | `SMIX_RUNNER_PORT` | Runner port; unset: SMIX_RUNNER_PORT, the runner smix brought up on --device, its registered runnerPort, 22087 (iOS) / 28080 (Android) |
 | `--device <DEVICE>` | — | — | Device UDID, or an alias / deviceName in the workspace's `.smix` registry. It finds the runner port that device is registered on, and — where a verb behaves differently by platform (fill, find, tap and the rest of the act surface) — reads the driver from the device's registered kind, so an Android device is driven through its own runner, not simctl |
 | `--platform <PLATFORM>` | — | — | Which platform the device is, for a device this machine has not registered. A registered device's own kind is read otherwise<br>One of `ios`, `android` |
@@ -8707,7 +8752,7 @@ smix wait-for [OPTIONS] <SELECTOR>
 |---|---|---|---|
 | `<SELECTOR>` (required) | — | — | Which element to wait for, in `<kind>:<value>` shorthand |
 | `--timeout-ms <TIMEOUT_MS>` | `5000` | — | How long to wait, in milliseconds |
-| `--ocr-locale <OCR_LOCALE>` | — | — | Which language to read an `ocrText:` selector in — `zh-Hans`, `ja`, `en`. Repeatable, best first. Left out, the recogniser works out the language itself; naming the wrong one does not fail, it misreads |
+| `--ocr-locale <OCR_LOCALE>` | — | — | Which language to read an `ocrText:` selector in — `zh-Hans`, `ja`, `en`. Repeatable, best first. Left out, iOS reads the text as English; read in the wrong language it is misread, not refused. Android reads Latin script whatever is named, and refuses Chinese, Japanese, Korean, Russian, Arabic and the few others it knows to be in another script |
 | `--runner-port <PORT>` | — | `SMIX_RUNNER_PORT` | Runner port; unset: SMIX_RUNNER_PORT, the runner smix brought up on --device, its registered runnerPort, 22087 (iOS) / 28080 (Android) |
 | `--device <DEVICE>` | — | — | Device UDID, or an alias / deviceName in the workspace's `.smix` registry. It finds the runner port that device is registered on, and — where a verb behaves differently by platform (fill, find, tap and the rest of the act surface) — reads the driver from the device's registered kind, so an Android device is driven through its own runner, not simctl |
 | `--platform <PLATFORM>` | — | — | Which platform the device is, for a device this machine has not registered. A registered device's own kind is read otherwise<br>One of `ios`, `android` |
@@ -8725,7 +8770,7 @@ smix tap [OPTIONS] <SELECTOR>
 | Argument | Default | Environment | What it does |
 |---|---|---|---|
 | `<SELECTOR>` (required) | — | — | Selector in `<kind>:<value>` shorthand |
-| `--ocr-locale <OCR_LOCALE>` | — | — | Which language to read an `ocrText:` selector in — `zh-Hans`, `ja`, `en`. Repeatable, best first. Left out, the recogniser works out the language itself; naming the wrong one does not fail, it misreads |
+| `--ocr-locale <OCR_LOCALE>` | — | — | Which language to read an `ocrText:` selector in — `zh-Hans`, `ja`, `en`. Repeatable, best first. Left out, iOS reads the text as English; read in the wrong language it is misread, not refused. Android reads Latin script whatever is named, and refuses Chinese, Japanese, Korean, Russian, Arabic and the few others it knows to be in another script |
 | `--runner-port <PORT>` | — | `SMIX_RUNNER_PORT` | Runner port; unset: SMIX_RUNNER_PORT, the runner smix brought up on --device, its registered runnerPort, 22087 (iOS) / 28080 (Android) |
 | `--device <DEVICE>` | — | — | Device UDID, or an alias / deviceName in the workspace's `.smix` registry. It finds the runner port that device is registered on, and — where a verb behaves differently by platform (fill, find, tap and the rest of the act surface) — reads the driver from the device's registered kind, so an Android device is driven through its own runner, not simctl |
 | `--platform <PLATFORM>` | — | — | Which platform the device is, for a device this machine has not registered. A registered device's own kind is read otherwise<br>One of `ios`, `android` |
@@ -9245,7 +9290,7 @@ A cell says what the code does. It is not a record of a run on hardware.
 
 The Swift, Kotlin and TypeScript bindings talk to a runner by its port and
 do not read these tables: what such a call meets is the runner's own answer.
-The MCP tools drive iOS simulators.
+The MCP tools drive an iOS simulator, an Android emulator or an Android phone.
 
 ## Actions on a device
 
@@ -9264,7 +9309,7 @@ means no `smix sim` command is that method alone.
 | `launch_with_args` | — | — | works | works | works | works |
 | `install` | `smix sim install` | — | works | works | works | works |
 | `uninstall` | `smix sim uninstall` | — | works | works | works | works |
-| `open_url` | `smix sim openurl` | — | works | works | works | works |
+| `open_url` | `smix sim openurl` | `smix_open_url` | works | works | works | works |
 | `terminate` | `smix sim terminate` | `smix_stop_app` | works | works | refused: `no-device-tool` | works |
 | `send_push` | `smix sim push` | — | works | works | refused: `real-push-service-only` | refused: `real-push-service-only` |
 | `screenshot` | `smix sim screenshot` | `smix_screenshot` | works | works | works | works |
@@ -9289,7 +9334,7 @@ means no `smix sim` command is that method alone.
 | `crash_reports` | `smix sim crashes` | — | works | works | refused: `no-device-tool` | works |
 | `keychain_reset` | `smix sim keychain-reset` | — | works | refused: `no-such-concept` | refused: `owner-device-data` | refused: `no-such-concept` |
 | `privacy_reset_all` | — | — | works | works | refused: `owner-device-data` | works |
-| `clear_app_sandbox` | `smix sim clear-data` | — | works | works | refused: `no-device-tool` | works |
+| `clear_app_sandbox` | `smix sim clear-data` | `smix_clear_app_data` | works | works | refused: `no-device-tool` | works |
 | `user_defaults_delete` | — | — | works | refused: `no-such-concept` | refused: `no-device-tool` | refused: `no-such-concept` |
 
 | Refused | On | Why | Instead |
@@ -10282,8 +10327,14 @@ per command, whether a `smix sim` command, a flow step (`clearState`,
 `launchApp` with `clearState`, `resetAppData`) or the SDK asks. So are the
 steps that change the phone's own state: setting its clipboard or location,
 adding to its photos, quieting its animations ("… would change <device>'s own
-state"). The last lines name what was refused; for `smix run` that is every
-such step of the flows, and none of them was started:
+state"). An MCP tool (`smix_clear_app_data`) is refused the same way.
+
+Whether to allow it is for the phone's owner to decide, and the refusal says so
+before it names the command: whoever acts for them, an agent included, asks
+them first. No MCP tool records an opt-in.
+
+The last lines name what was refused; for `smix run` that is every such step
+of the flows, and none of them was started:
 
 ```
 smix sim allow-destructive --device <alias>
@@ -11660,8 +11711,8 @@ deterministic core is the product; this is a tool sitting next to it.
 
 # 11 — MCP
 
-> Give an agent the simulator. Launch, look, tap, type, assert — over MCP,
-> with no yaml in between.
+> Give an agent an iOS simulator, an Android emulator or a registered Android
+> phone. Launch, look, tap, type, assert — over MCP, with no yaml in between.
 
 ## When this is the right tool
 
@@ -11674,15 +11725,16 @@ you're exploring, drive it over MCP.
 
 ## Setup
 
-Two pieces: the runner drives the simulator, the MCP server talks to the
-runner. Bring the runner up first — the server does not start it.
+Two pieces: the runner drives the device, the MCP server talks to the
+runner. Bring the runner up first, or leave it to `smix_use` below.
 
 `smix-mcp` is its own binary — `cargo install smix-cli` does **not**
 include it:
 
 ```bash
 cargo install smix-mcp
-smix runner up --device <udid> --app com.example.app
+smix runner up --device <udid> --app com.example.app                         # an iOS simulator
+smix runner up --device <serial> --platform android --app com.example.app    # an Android emulator
 ```
 
 Then point your MCP client at `smix-mcp`:
@@ -11693,41 +11745,82 @@ Then point your MCP client at `smix-mcp`:
     "smix": {
       "command": "smix-mcp",
       "env": {
-        "SMIX_UDID": "<booted-simulator-udid>",
-        "SMIX_RUNNER_PORT": "22087"
+        "SMIX_UDID": "<simulator-udid-or-emulator-serial>"
       }
     }
   }
 }
 ```
 
-One server process binds one simulator. Two simulators means two entries with
-different `SMIX_UDID`s.
+The port is not in there: the server finds the runner smix brought up on that
+device, on whichever port (the whole order is below). `SMIX_RUNNER_PORT` is
+for a runner on a port smix does not know of.
+
+One server process drives one device at a time. Two devices at once means
+two entries with different `SMIX_UDID`s.
+
+`SMIX_UDID` binds an Android emulator without asking anything of it. The first
+tool that drives it checks what `smix_use` checks: that smix answers for the
+emulator and that no other session holds it. That tool then holds the
+emulator's lease, or fails naming the holder, and the next call asks again.
+Every later tool checks the same, so a session whose emulator was given to
+another one is refused, and leaves that one's run alone.
 
 `SMIX_UDID` is optional. Without it, a session starts from nothing:
 
 ```
-smix_devices                                          → the simulators, with UDIDs
+smix_devices                                          → the devices, and which are usable
 smix_use        { "udid": "<udid>", "bundleId": "com.example.app" }
 ```
 
-`udid` is the simulator's UDID, or its alias or device name in this machine's
-registry (`smix sim list --registered`); `SMIX_UDID` takes the same. Without a
-`port`, the runner's port comes from `SMIX_RUNNER_PORT`, then the runner smix
-already brought up on that simulator, then its registered `runnerPort`, then
-22087 — the order the CLI's `--device` follows. An Android emulator or a
-physical device is refused by name: drive those with the CLI.
+`udid` is the device's `udid` as `smix_devices` gives it (a simulator's UDID, an
+emulator's serial such as `emulator-5554`), or its alias or device name in
+this machine's registry (`smix sim list --registered`); `SMIX_UDID` takes the
+same. Without a `port`, the runner's port comes from `SMIX_RUNNER_PORT`, then the runner smix
+already brought up on that device, then its registered `runnerPort`, then
+22087 on iOS and 28080 on Android — the order the CLI's `--device` follows. An
+Android phone is taken once it is registered (`smix sim register <name>
+--device <serial> --kind physical-android`), which is for its owner to
+decide: an agent asks them first and never runs that command on its own. An
+iPhone or iPad is refused by name: drive it with the CLI.
 
-`smix_use` boots the simulator if it is off and brings the runner up for that
-app; `bundleId` is required. Until a `smix_use` has succeeded, every other tool
-answers that no device is bound and names `smix_use`.
+`smix_devices` lists the simulators, the Android emulators that are running,
+and every device registered on this machine. Each row has `udid`, `name`,
+`state`, `kind` (`simulator`, `emulator`, `physical-ios`,
+`physical-android`), `platform`, `alias`, `usable` and `why`. `usable: false`
+is a device `smix_use` refuses, and `why` is the reason; whether another
+session holds a device is not read until `smix_use`. `udid` is `null` for a
+registered emulator that is not up: its serial is a port that another
+emulator can take, so name it by its alias. A phone that is attached and not
+registered is not listed. When simctl or adb gives no list, the devices of
+the other are listed still, and a second text says what was not read.
 
-While a session drives a device it holds the device's lease, and a `smix run`
-against that device is refused (exit 7) naming the server. A session that has
+`smix_use` boots a simulator that is off and brings the runner up for that
+app; an emulator it does not boot (see [On Android](#on-android)). `bundleId`
+is required. Until a `smix_use` has succeeded, every other tool answers that no
+device is bound and names `smix_use`.
+
+`smix_use` takes the device's lease, and on Android so does the first tool for
+a device `SMIX_UDID` named. While the session holds it, a `smix run` against
+that device is refused (exit 7) naming the server. On iOS a session that
+`SMIX_UDID` bound holds no lease, unless `smix_clear_app_data` took it. A session that has
 had no command for 30 minutes gives the device back by itself — runner down,
 lease released, as `smix_release` does — and its next tool call says so and
-names `smix_use`. `SMIX_MCP_IDLE_RELEASE` sets the limit: `45m`, `2h`, `90s`,
-or `off` to keep the device for as long as the server runs.
+names `smix_use`. If the runner does not stop, the device stays bound and the
+server tries again after as long. An Android device whose lease the
+session does not hold is only unbound: the device and its runner stay as they
+are. So is an iOS device whose lease it does not hold and that no tool has
+driven since it was bound; one that `SMIX_UDID` named and a tool drove is given
+back. `SMIX_MCP_IDLE_RELEASE` sets the limit: `45m`, `2h`, `90s`, or `off` to
+keep the device for as long as the server runs.
+
+A scope (`smix lease acquire`) keeps the server off its devices while somebody
+else holds it, while nobody holds one declared with `--require-holder`, and
+while it cannot be read. Every tool that drives a device is then refused.
+`smix_release`, and the server itself once the device is idle, send the device
+nothing: they unbind it, give the session's lease back so that nobody is kept
+off by it, and leave the runner running. Set `SMIX_LEASE_HOLDER=<you>` in the
+server's `env` to drive the devices of a scope you hold.
 
 ## On another machine
 
@@ -11787,14 +11880,15 @@ Every element-facing tool takes the same shape. Exactly one of:
 | `{ "ocrText": "Submit" }` | Read off the pixels. Slower than the tree. |
 | `{ "ocrText": "Zulassen", "locales": ["de"] }` | Which languages to read it in. |
 | `{ "fallback": [ … ] }` | Ways to name the same thing. In each pass, the first present layer wins. |
-| `{ "point": "50%,80%" }` | A place on screen for `smix_tap`, `smix_long_press` or either end of `smix_drag`. |
+| `{ "point": "50%,80%" }` | A place on screen for `smix_tap`, `smix_double_tap`, `smix_long_press` or either end of `smix_drag`. |
 
-`locales` is worth naming whenever the text is not English. Left out, the
-recogniser works out the language itself; told the wrong one it does not fail,
-it misreads, and what you then see is "no matching text" about a dialog the
-word is plainly on. Android refuses a
-script it cannot read rather than reporting the screen: its recogniser ships
-the Latin package only.
+Name `locales` whenever the text is not English. Left out, iOS reads the text
+as English; in the wrong language it does not fail, it misreads, and what you
+then see is "no matching text" about a dialog the word is plainly on. Android
+reads Latin script whatever language is named, since its recogniser ships the
+Latin package only. It refuses Chinese, Japanese, Korean, Russian, Arabic and
+the few others it knows to be in another script; any other is read as Latin
+and not found.
 
 Put `timeoutMs` beside the selector keys in the slot shown below. It sets
 the wait for the tool and does not help identify the element.
@@ -11811,8 +11905,8 @@ immediately. The assertions refuse points, including point layers.
 or matching an OCR layer returns `INVALID_PARAMS` without error data.
 
 `point` is a fraction of the viewport, as in `"50%,80%"` or `"0.5,0.8"`.
-A bare point takes no wait. `smix_tap` and `smix_long_press` refuse
-`timeoutMs` on a bare point. `smix_drag` refuses it when both ends are
+A bare point takes no wait. `smix_tap`, `smix_double_tap` and
+`smix_long_press` refuse `timeoutMs` on a bare point. `smix_drag` refuses it when both ends are
 points and applies it to the element end when the other end is a point.
 
 Ids survive copy edits and translation. Text does not — a flow written against
@@ -11862,16 +11956,72 @@ works. `/health` on its own does not establish that: it says the runner's
 HTTP server is answering, and it never touches the app binding — so a
 reinstall leaves a runner that answers 200 and drives nothing. Reporting
 that as "already driving" hands you a device you cannot drive, which is
-what it did before 4.3.
+what it did before 4.3. On iOS the app's session is asked. On Android it is
+answered only for the app already driven, when the device says it is in front
+and the runner sees it there; anything else goes through the bring-up.
+
+A `smix_use` whose `port` is forwarded to another Android device is refused
+before anything is started: pass another `port`.
+
+When `smix_release` cannot stop the runner, it fails and the device stays
+bound: the error says that the runner and this session's hold may still be
+there, and calling `smix_release` again tries again. An Android device that
+another session holds, or that smix does not answer for, is not touched: the
+error says why, and the device stays bound.
 
 ## Tools
 
 **Look** — `smix_describe` · `smix_tree` · `smix_screenshot` · `smix_find`
-**Act** — `smix_tap` · `smix_tap_then_screenshot` · `smix_fill` · `smix_press_key` · `smix_swipe` · `smix_scroll` · `smix_long_press` · `smix_drag`
-**Lifecycle** — `smix_launch_app` · `smix_stop_app`
+**Act** — `smix_tap` · `smix_tap_then_screenshot` · `smix_fill` · `smix_press_key` · `smix_swipe` · `smix_scroll` · `smix_long_press` · `smix_double_tap` · `smix_drag` · `smix_hide_keyboard` · `smix_open_url`
+**Lifecycle** — `smix_launch_app` · `smix_stop_app` · `smix_clear_app_data`
 **Assert** — `smix_assert_visible` · `smix_assert_not_visible`
 **Diagnose** — `smix_session_state` · `smix_diagnostic_dump`
 **Device** — `smix_devices` · `smix_use` · `smix_release`
+
+`smix_session_state` answers `bound`, and with a device bound its `udid`, its
+`kind` and `platform` (`simulator` and `ios`, or `emulator` or
+`physical-android` and `android`), and the runner's `port`.
+
+`smix_clear_app_data` empties an app's data and starts the app again. On iOS
+it needs `smix_launch_app` for the same app first, since the runner's session
+stops and starts only its own app. On Android it also takes back the runtime
+permissions the app was granted. It is refused while another session holds the
+device, or a scope of `smix lease acquire` covers it.
+
+### A phone is asked first
+
+On an Android phone `smix_clear_app_data` is refused, and nothing is sent,
+until the phone is opted in. Whether to allow it is for the phone's owner to
+decide. An agent asks them; once they agree, a person runs
+
+```
+smix sim allow-destructive --device <device>
+```
+
+at the command line, and `smix sim revoke-destructive` takes it back. No tool
+of this server records or widens an opt-in, registers a phone, or takes a
+device from the session that holds it.
+
+### On Android
+
+The tools take the same arguments and answer in the same fields. Four things
+differ:
+
+- `smix_use` does not boot an emulator. Start it with `smix sim boot --device
+  <alias>` first; an alias whose emulator is not up is refused with that
+  command.
+- An emulator that smix did not start is refused, as `smix runner up` refuses
+  it, unless somebody took it on with `smix lease claim`. `smix_devices` shows
+  it with `usable: false` and says why.
+- The Android runner has no app session. `smix_use` puts the app in front,
+  starting it again when it had to start the runner, and `smix_launch_app`
+  launches an app and makes it the one the other tools look at.
+- `smix_diagnostic_dump` is refused: it reads a route only the iOS runner has.
+
+An Android device has one runner, so a `smix_use` or `smix_release` on a
+device that another session holds is refused, and that session keeps it: the
+refusal names its process and since when that runs. Wait for it, ask whoever
+runs it, or use another device.
 
 ### Target lookup with `timeoutMs`
 
@@ -11879,6 +12029,7 @@ what it did before 4.3.
 |---|---|---|---|
 | `smix_assert_not_visible` | Honours | 5 s | — |
 | `smix_assert_visible` | Honours | 5 s | — |
+| `smix_double_tap` | Honours | 5 s | — |
 | `smix_drag` | Honours | 5 s | — |
 | `smix_fill` | Honours | 5 s | — |
 | `smix_find` | Refuses | One look | `smix_assert_visible` |
@@ -11887,7 +12038,7 @@ what it did before 4.3.
 | `smix_tap` | Honours | 5 s | — |
 | `smix_tap_then_screenshot` | Honours | 5 s | — |
 
-Give `timeoutMs` at the root for the tap tools and the assertions, inside
+Give `timeoutMs` at the root for the tap tools, `smix_double_tap` and the assertions, inside
 `target` for fill, long press and scroll, and inside `from` or `to` for
 drag. It covers the search for the target only: once the field of a fill is
 found, emptying it, typing and reading it back have the runner's own limits.
@@ -11935,7 +12086,7 @@ and `smix system-popup-action` have no MCP equivalent.
 
 ### What a tool that changes something answers
 
-The twelve tools that change the device, the app or the session — every
+The tools that change the device, the app or the session — every
 tool under **Act** and **Lifecycle**, and `smix_use` and `smix_release` —
 end their text with one line, `verified: true` or `verified: false — <why>`,
 and carry the same in the structured result:
@@ -11982,7 +12133,9 @@ after it is read: a `verified: true` from them also carries `readOnce:
 true` in the structured result. An app that crashes a moment after it was
 listed, another app that comes in front, or something that starts the app
 again after it stopped, can undo it; on a simulator neither was seen in 20 and
-10 rounds read after the answer. The same flag on the CLI is described in
+10 rounds read after the answer. `smix_hide_keyboard` answers the same way
+at the first tree with no keyboard in it: a field that takes the focus back
+raises the keyboard again. The same flag on the CLI is described in
 [the CLI guide](05-cli.md).
 
 `verified: true` says what was read, and no more: each row below names the
@@ -11998,11 +12151,15 @@ and say in `after.read` where their read was made.
 | `smix_tap` | the touch was checked to land on the element named; in a fallback chain, on the layer that answered | the target, or the chain's layer that answered, was a point or an `ocrText` hit: there is no element to compare the touch with. Or the hit check could not compare the touch with the element, and `why` says what it lacked: the element carries neither an identifier nor a label, say, or the runner could not be sure where the touch went |
 | `smix_fill` | the expected value is present at two consecutive reads 100 ms apart. A masking field is checked by length. Two reads in a row that agree on other text fail the call; while the field shows nothing of the expected text yet, or only its beginning, smix first keeps reading, for up to 3 s by default | the runner could not judge what the field held, for example when it lost focus or continued changing for 3 s. `why` explains the reason |
 | `smix_scroll` | the scroll stopped on a look that found the element wholly in view; it fails otherwise | never |
-| `smix_launch_app` | XCUITest sees the app in front and the simulator's launchd lists its process, both read before the session is opened; an app already running is launched as it is, never stopped first. The structured result carries `after`: `running`, `front` and `readThrough` (the reads made, joined with `, `), each where the read told it | XCUITest did not answer, another client's request held it for more than 0.5 s after it was asked and the app was not seen in front, or the process list could not be read; `why` says which. No process of the app after the launch is an error, and so is an app XCUITest sees in the background: a reading that differs, with the cause of `APP_NOT_IN_FOREGROUND` (`device`) and `read: "running-background"`. An app under a system alert still reads as in front |
-| `smix_stop_app` | the simulator no longer lists it | the list could not be read. The list is read for up to 3 s after the stop: a process listed the same at the last two reads is an error, and `why` ends in `after looking until the 3 s bound`; one that changed between the last two reads answers `verified: false` with `lastReads`, and a single read that outlasted the bound answers `verified: false` without them |
+| `smix_launch_app` | XCUITest sees the app in front and the simulator's launchd lists its process, both read before the session is opened; an app already running is launched as it is, never stopped first. The structured result carries `after`: `running`, `front`, `readThrough` (the reads made, joined with `, `) and `over`, each where the read told it. On Android the read is the one `smix sim launch` makes with a runner up: the activity manager says the app's task is in front, and the runner lists a window of the app that can be read. A permission dialog in the app's own task is the app in front, and `after.over` names the dialog's package | XCUITest did not answer, another client's request held it for more than 0.5 s after it was asked and the app was not seen in front, or the process list could not be read; `why` says which. No process of the app after the launch is an error, and so is an app XCUITest sees in the background: a reading that differs, with the cause of `APP_NOT_IN_FOREGROUND` (`device`) and `read: "running-background"`. An app under a system alert still reads as in front. On Android: the activity manager or the window list could not be read, system UI held the focus, or another package was resumed and whose task it is in was not told; another app's task that stays in front, or no activity resumed, is an error, with what was resumed in `read` |
+| `smix_stop_app` | no process of the app is listed any more: by the simulator's launchd on iOS, by `pidof` and `ps` on Android | the list could not be read. The list is read for up to 3 s after the stop: a process listed the same at the last two reads is an error, and `why` ends in `after looking until the 3 s bound`; one that changed between the last two reads answers `verified: false` with `lastReads`, and a single read that outlasted the bound answers `verified: false` without them |
+| `smix_clear_app_data` | an iOS simulator: the app's folders were read after the clear and before the app started again, and nothing was in them. Something still there is an error, with the paths in `read` | Android: an app's data cannot be read from outside. The text then says that the device was asked to clear it, not that it is cleared. On iOS, the read failed |
 | `smix_use` | the runner's port answers `/health` with a 200 | the port answers another status or gives nothing in time. A port that refuses the connection is an error |
-| `smix_release` | the runner's port refuses a connection: nothing listens there | the port was not refused and gave nothing to go on (no answer in time, another status), which does not say the runner is gone; or another device's runner is recorded on the port, or its ledger could not be read, so the port was not asked; or nothing was bound, so nothing was done and nothing read. A runner that still answers `/health` is an error |
-| `smix_long_press` | — | always: a press that missed its element fails the call, but one with nothing to be compared against returns the same as one that landed |
+| `smix_release` | the runner's port refuses a connection: nothing listens there | the port was not refused and gave nothing to go on (no answer in time, another status), which does not say the runner is gone; or another device's runner is recorded on the port, or its ledger could not be read, so the port was not asked; or nothing was bound, so nothing was done and nothing read; or a scope keeps the session off the device, so its runner was left as it is. A runner that still answers `/health` is an error |
+| `smix_long_press` | — | always: a press that missed its element fails the call (unless `SMIX_TAP_HIT_MISMATCH=warn` accepts a miss), but one with nothing to be compared against returns the same as one that landed |
+| `smix_double_tap` | — | always: two taps that missed their element fail the call (unless `SMIX_TAP_HIT_MISMATCH=warn` accepts a miss), but two with nothing to be compared against return the same as two that landed; at a point or an `ocrText` hit there is no element to compare them with |
+| `smix_hide_keyboard` | a tree read after the keyboard was told to go has no keyboard in it. The tree is read again until then, for up to 2 s; one that still holds a keyboard at every read is an error with `read: true` | the tree could not be read |
+| `smix_open_url` | — | always: what a URL opens is the app's or the system's choice |
 | `smix_swipe` | — | always: a swipe names no target to read back |
 | `smix_drag` | — | always: where a drop lands is the app's to decide |
 | `smix_press_key` | tab, return and shift+tab: the focused element, read again until it is another one than before the key or 3 s have passed, is another one (an iPhone or iPad whose runner reports the keyboard state); the structured result carries `lookedMs`. back, on either platform: the runner's back answered that it saw the title (`titleChanged`) or the screen (`screenChanged`) change, as `smix press-key back` reads it | tab, return or shift+tab whose focus stayed on the same element, which `why` names with `after looking until the 3 s bound`; back whose runner settled another way (`the runner did not see the screen change after the back press: it settled by <word>`) or did not say (`the runner did not say what it saw after the back press`); every other key and every combination but shift+tab at once, with no wait and no `lookedMs`, and `why` naming the kind of key (`an arrow key has no read-back: it may move a caret, a selection or nothing`, and the same sentences as `smix press-key`). The arrow, delete, space, escape and combination sentences hold where the keyboard state was read before the key; the device-button sentence holds everywhere. Nothing was read around every key but a device button and back where the runner reports no keyboard state (as on an Apple TV): `why` is the reason below |
@@ -12049,8 +12206,7 @@ naming that setting without it. A key press never connects a keyboard.
 
 `smix_tap` on an element every part of which that shows is under the
 keyboard touches nothing and fails with `NOT_VISIBLE`, as `smix tap`
-does: put the keyboard away first, with `smix hide-keyboard` (no tool
-does it). On iOS the
+does: put the keyboard away first, with `smix_hide_keyboard`. On iOS the
 keyboard counts as the keys and the row drawn above them; before 27 a
 tap on a button between the two pressed a suggestion and answered
 `verified: true`. A key, a suggestion and a point are touched as before.
@@ -12081,14 +12237,27 @@ named like `smix_tap`'s target or a point. Both drive whatever is on the
 screen, the home screen included, once `smix_launch_app` has opened a
 session.
 
+`smix_double_tap` taps an element or a `point` twice, close enough together
+to be one gesture; two calls of `smix_tap` are not. The command line has no
+double tap, and a flow writes `doubleTapOn`.
+
+`smix_hide_keyboard` takes no arguments. With no keyboard up it succeeds and
+changes nothing. On iOS a form whose only ways out are its submit key or a
+button is an error, since neither is pressed.
+
+`smix_open_url { "url": "example://settings" }` opens a web address or an
+app's own link, and the system picks the app that takes it. Look afterwards;
+when another app came in front, call `smix_launch_app` for that one first. A
+URL is not judged: an app may do anything on one of its own, emptying its data
+included, and smix does not see that and asks nobody.
+
 ## Directions
 
 `smix_scroll` and `smix_swipe` take `up` / `down` / `left` / `right` and read
 them differently. For `smix_scroll` the word is **which way to look**: `down`
 brings what is below into view. For `smix_swipe` it is **the way the finger
 moves**: `up` brings what is below into view. The CLI and flows read each verb
-the same way on iOS and Android; the MCP server drives iOS simulators only for
-now.
+the same way on iOS and Android, and so do these tools.
 
 ## What is deliberately absent
 
@@ -12098,7 +12267,32 @@ ask another model about a screen the caller can already see is a detour. The
 `assertCondition` verb exists for *yaml* flows, where nothing is watching.
 
 **The rest of the SDK.** `smix-sdk` has dozens of methods. This is a driving
-surface, not a mirror.
+surface, not a mirror. What is not a tool is a `smix` command, or a step of a
+flow that `smix run` runs:
+
+| Not a tool | What does it |
+|---|---|
+| A pinch (`smix_pinch`), not yet | `smix pinch` |
+| The system popups on screen (`smix_system_popups`), not yet | `smix system-popups` |
+| A press of a system popup's button (`smix_system_popup_action`), not yet | `smix system-popup-action` |
+| Emptying a field without typing, not yet | `smix clear` |
+| A wait for an animation to end, not yet | `waitForAnimationToEnd` in a flow, run with `smix run` |
+| A launch that waits until the app takes input, not yet | `launchApp` with `waitForInteractiveMs` in a flow, run with `smix run` |
+| How long a target may move before a touch, and when a wait gives up on a still screen, not yet | `--settle-max-ms`, `--settle-frames` and `--give-up-when-still-ms` of `smix run` |
+| `below`, `above`, `inside`, `nth` and the states beside a selector, not yet | the same words in a flow, run with `smix run` |
+| Turning a watch's crown | `smix rotate-crown` |
+| A mouse pointer and what it hovers over | `smix hover` |
+| The size of an app's desktop window | `smix window-size` |
+| An app's permissions | `smix sim permission` |
+| The device's settings, light or dark appearance included | `smix sim settings` |
+| The way the device is turned | `smix sim orientation` |
+| A simulated location | `setLocation` in a flow, run with `smix run` |
+| A push, and the notifications listed or tapped | `smix sim push`, `smix sim notification list`, `smix sim notification tap` |
+| Installing and removing an app | `smix sim install`, `smix sim uninstall` |
+
+The rows marked "not yet" drive the screen and are to become tools. The others
+prepare a device or belong to one kind of it, and whoever calls these tools
+has a terminal for them.
 
 ## See also
 
@@ -12346,6 +12540,7 @@ Node fields of note:
 - `rawType` — element type name. iOS: camelCase `XCUIElement.ElementType` name (`"button"`, `"staticText"`, …); Android: full a11y class name (`"android.widget.Button"`, …).
 - `elementTypeRaw` (v1.0.22+) — the numeric `XCUIElement.ElementType.rawValue`. **iOS-only signal**; Android payloads omit it and deserialize to the default `1` (`.other`). Triage rule on iOS: `elementTypeRaw != 1 && identifier == "" && label == ""` ⇒ the OS typed the element but the app's a11y bridge dropped its name (app-side issue, not smix).
 - `role` — curated semantic role. Android emits it directly (derived from class name); iOS consumers derive it client-side from `rawType`.
+- `value` — what an element reports as its value. iOS: the element's accessibility value. Android (27+): the `stateDescription` of a node that is not a text field, left out when it has none; a text field, an empty or disabled one too, does not carry its state here. The exception, without the probe: a read-only or disabled Compose field with a role of its own (a drop-down is `android.widget.Spinner`) is no field to accessibility, and its `value` is "Empty" while it holds nothing and has no label, description or placeholder text. In the semantics probe's tree a node sends `stateDescription` beside `editableText` and `inputText`, and the host makes `value` of the text a Compose field holds, else of the state.
 - `window` (Android, on each child of the root) — whose window the subtree is: `{ kind, package?, focused, layer, touchable, touchableRects }`, `kind` one of `application` / `inputMethod` / `system` / `other`. `layer` is the window's place in the stack, higher drawn over lower; the children are not listed in screen order. `touchable` (`{x, y, w, h}`, screen pixels) is where the window takes touches, which is not its bounds: the keyboard's window spans the screen below the status bar and takes touches only on the keys. `touchable` is the one rectangle around that area; `touchableRects` lists each rectangle of it, because the area can be in pieces — the keyboard in handwriting mode takes touches on a toolbar beside the field and on a strip at the bottom, and a touch between them goes to the app. A host reads `touchableRects` when it is there and `touchable` from a runner that sends only that. A host aims a touch at the part of an element that no higher window takes touches over — an app drawn edge to edge has content under the status bar, and a touch there goes to the bar.
 
 - `windowFrame` (Android, 27+, on each root of the semantics probe's tree) — the frame of the window the root is drawn in, in the units of `bounds`: where the window's root View is drawn, at its size. While the keyboard pans the window up, the frame moves up with it as the nodes' `bounds` do, so a node keeps its place relative to the frame; without a pan it is the window's own frame. A root can be one Compose view among several in a window, one row of a list or a view below an app bar; every root of one window carries the same frame. The probe sends it as `[left, top, right, bottom]` beside `modal` on each root of `/probe/tree`, and `smix tree --json` shows it as `{x, y, w, h}`. An older probe sends none, and the host then carries none.
@@ -12393,8 +12588,8 @@ Body: `{ selector: Selector | "_focused_", text: string, clearFirst?: bool, typi
 Header: `Input-Dispatch-Mode`
 Response, one of these bodies, all `200`:
 
-- `readOutcome: "matched"` — `{ ok: true, readOutcome: "matched", masked, identifiedBy: "identifier" | "typeAndFrame", typedLength, beforeLength?, heldLength, focusJudged?, stages: { daemon_send_ms, focus_ms } }`: the field read what was asked at two reads in a row, 100 ms apart; `beforeLength` when the field had a value before the keys
-- `readOutcome: "unread"` — `{ ok: true, readOutcome: "unread", unreadBecause, saw, masked, identifiedBy, typedLength, beforeLength?, heldLength?, focusJudged? }`, `unreadBecause` one of `no_value` (the focused element gives no value), `field_left` (no element holds the keyboard focus), `focus_moved` (another element holds it), `read_failed`, `still_changing` (the value still changed when `readBoundMs` had passed; also `previousLength`, and `heldText` and `previousText`), `same_as_placeholder` (the field reads its placeholder's own text; the runner cannot tell this value from the placeholder)
+- `readOutcome: "matched"` — `{ ok: true, readOutcome: "matched", masked, identifiedBy: "identifier" | "typeAndFrame", typedLength, beforeLength?, heldLength, focusJudged?, focused?, stages: { daemon_send_ms, focus_ms } }`: the field read what was asked at two reads in a row, 100 ms apart; `beforeLength` when the field had a value before the keys
+- `readOutcome: "unread"` — `{ ok: true, readOutcome: "unread", unreadBecause, saw, masked, identifiedBy, typedLength, beforeLength?, heldLength?, focusJudged?, focused? }`, `unreadBecause` one of `no_value` (the focused element gives no value), `field_left` (no element holds the keyboard focus), `focus_moved` (another element holds it), `read_failed`, `still_changing` (the value still changed when `readBoundMs` had passed; also `previousLength`, and `heldText` and `previousText`), `same_as_placeholder` (the field reads its placeholder's own text; the runner cannot tell this value from the placeholder)
 - `text_did_not_land` — `{ ok: false, error: "text_did_not_land", readOutcome: "differs", masked, identifiedBy, typedLength, beforeLength?, heldLength, heldText?, saw, focusJudged? }`: the field read other text at two reads in a row; while it holds nothing of the expected text (`reads`, else `text`) yet, or only its beginning, the runner goes on reading until `readBoundMs` (3000 by default) has passed; `beforeLength` when the field had a value before the keys
 - `field_not_empty` — `{ ok: false, error: "field_not_empty", masked, beforeLength, remainsLength, remainsText?, clears, saw, focusJudged? }`: the field still held text `clearBoundMs` after the first clear ended, after one or more clears (`clears`); nothing was typed. With `unreadBecause: "read_failed"` and no `remainsLength`: the field held text before the clear, and the last read, `clearBoundMs` after the first clear ended, was of another element, of none, or of a field that gave no value and was not read so twice in a row as a text input; nothing was typed. A field whose identifier changes when it empties ends here
 - `focus_not_in_target` — `{ ok: false, error: "focus_not_in_target", focused: { identifier, type, frame: [x, y, width, height] }, tappedTakesText, tappedSeen?: false, sharedName?: true, waitedMs, saw }`: an element held the keyboard focus outside the target for `focusBoundMs`; nothing was cleared or typed. `tappedSeen: false` says the runner found no element carrying what `tapped` names; the key is absent otherwise. `sharedName: true` says that more than one element goes by that name, so the place of the tap decided, and that the focused element does not hold that place or the request sent none; `saw` says how many; the key is absent otherwise, and an older host ignores it
@@ -12406,7 +12601,7 @@ A clear sends backward delete keys, as many as the field holds plus four. When t
 
 `readOutcome` is the runner's own judgement of the field it typed into; `heldText`, `previousText` and `remainsText` are present only for a field that does not mask when `secret` is not set. Lengths are counted in characters. `reads` is what the field is to read when it differs from `text`; `readIntervalMs`, `readBoundMs` and `clearBoundMs` default to 100, 3000 and 2000. `readIntervalMs` is a whole number from 1 to 1000 on `/fill`, `/clear` and `/input-text`; anything else but `null` is answered `400 { ok: false, error: "bad_request", reason: "readIntervalMs not a whole number of milliseconds from 1 to 1000" }`.
 
-`tapped` names the element the caller tapped, by its `identifier`, its `label`, the `point` the touch went to, or more than one of them: the runner looks for the keyboard focus before any key. It types only when a look says the focus is in that element, under it or drawn inside it (`in`), or, when no element carries the names sent or none were sent, in an element whose own frame holds `point` (`inBox`). Every other look is made again every `readIntervalMs` until `focusBoundMs` has passed, and the request is then refused before any key: `focus_not_in_target` when an element held the focus, `focus_not_seen` when none did or the look could not be made. With an identifier the element is found by the identifier alone, and label is compared only when no identifier is sent. A name that several elements share does not say which of them was tapped, so the place does: when two or more fields carry the name or lie in an element that does (a field around another counts once), or two or more elements carry it and the focus is under none of them, the focus is in the target only when the focused element's own frame holds `point` (`inBox`), and without a `point` it never is. `point` is `[nx, ny]`, shares of the app's frame as `/tap-at-norm-coord` takes them. `focusJudged` says what the last look judged: `in`, `inBox`, `elsewhere` (another element held the focus), `noFocusSeen` (no element held it, or the look could not be made), `tappedNotSeen` (the original identifier or label was not found and the focused element's frame does not hold `point`). For `/fill` and `/clear`, a selector that names a field supplies the target when `tapped` is omitted. Without `tapped`, an identifier that several fields on screen carry is judged by place, and is refused when the place does not agree. With either kind of target, a `matched` answer carries `focusJudged` `in` or `inBox`. With neither, the runner skips the check of the target and leaves `focusJudged` out.
+`tapped` names the element the caller tapped, by its `identifier`, its `label`, the `point` the touch went to, or more than one of them: the runner looks for the keyboard focus before any key. It types only when a look says the focus is in that element, under it or drawn inside it (`in`), or, when no element carries the names sent or none were sent, in an element whose own frame holds `point` (`inBox`). Every other look is made again every `readIntervalMs` until `focusBoundMs` has passed, and the request is then refused before any key: `focus_not_in_target` when an element held the focus, `focus_not_seen` when none did or the look could not be made. With an identifier the element is found by the identifier alone, and label is compared only when no identifier is sent. A name that several elements share does not say which of them was tapped, so the place does: when two or more fields carry the name or lie in an element that does (a field around another counts once), or two or more elements carry it and the focus is under none of them, the focus is in the target only when the focused element's own frame holds `point` (`inBox`), and without a `point` it never is. `point` is `[nx, ny]`, shares of the app's frame as `/tap-at-norm-coord` takes them. `focusJudged` says what the last look judged: `in`, `inBox`, `elsewhere` (another element held the focus), `noFocusSeen` (no element held it, or the look could not be made), `tappedNotSeen` (the original identifier or label was not found and the focused element's frame does not hold `point`). For `/fill` and `/clear`, a selector that names a field supplies the target when `tapped` is omitted. Without `tapped`, an identifier that several fields on screen carry is judged by place, and is refused when the place does not agree. With either kind of target, a `matched` answer carries `focusJudged` `in` or `inBox`. With neither, the runner skips the check of the target and leaves `focusJudged` out. Beside `in` and `inBox`, a `matched` or `unread` answer to `/fill` and `/input-text` (27+) says in `focused` which element that was when the keys began: `{ identifier, type, frame }`, never its text.
 
 With `Input-Dispatch-Mode: key-events` and a target, the runner looks once. `in` or `inBox`: everything is as without the header. Any other look: it sends the keys without reading a field (4 delete keys when it clears first, then the text), reads nothing after them, and answers `unread` with `unreadBecause: "focus_not_judged"`, `focusJudged` the look's word, `saw`, `clears: 1` when the delete keys went, and `focused` (identifier, type and frame; never its text) when an element held the focus. 4 delete keys are not the field's length: text the field already held may remain.
 
@@ -12858,6 +13053,11 @@ to a judgment about a focused field:
 |---|---|
 | `in` | the focused field is the element `tapped` names, inside it or drawn inside it; a field that carries the name, itself or through an element around it, and holds the place of the tap is `in` unless `tapped.shared` is sent |
 | `inBox` | no element on screen carries what `tapped` names, or no `tapped` was sent, and the focused field overlaps `focusRect`; or the name is shared and the focused field holds the place of the tap; or the focused field is the node that was under the tap (`fieldNote`), with `tapped.shared` or no `tapped` |
+
+Beside `focusJudged`, an answer to typing with a `readOutcome` of `matched` or
+`unread` (27+) has `focused: { identifier, type, frame }`, the field the text
+went into, as it was when the typing began and never with its text. A host
+uses it to say which input of a container took the text.
 
 The answer of a 26.16 runner has no `focusJudged`, and the host reads it as
 not verified.
@@ -15470,6 +15670,41 @@ each View that draws more than one element at the tapped point itself, those
 elements, as `DrawnElement`. A struct literal adds `several: Vec::new()` or
 ends in `..Default::default()`.
 
+### A text search on Android can find a control by its state
+
+In 27 an element that is not a text field carries its `stateDescription` as
+`value`, as an iOS switch carries its own, and `text:` matches `value`. A
+switch says `On` or `Off`, a custom control what its app set. So `text: "On"`
+can match an element it did not match in 26, and `assertNotVisible: "On"` can
+fail on one. Name the element by `id:`, or narrow the selector with `role:`
+or a spatial modifier.
+
+A Compose text field in an app that carries the probe now has the role
+`textField`, as every `EditText` has, so `role: textField` can match a field
+it passed by in 26. Pick the field with `id:` or `index:`. Its `rawType` is
+`android.widget.EditText`, where 26 said `Other`.
+
+A `fill` finds that field as well. A name that a caption and a Compose field
+share goes to the field, and the name of a container goes to the one field in
+it. What counts is a field with the role `textField`, `secureTextField` or
+`searchField`, and a Compose field that the probe read with a role of its own,
+as a drop-down has. A native `AutoCompleteTextView` does not count, as in 26,
+nor, without the probe, a Compose field with a drop-down's role. With two or
+more fields in the container, name the field itself: 26 tapped the `EditText`
+beside a Compose field that the probe read, and 27 taps the container and
+leaves the choice to the app. When the text then goes into one of them the fill passes with a `warning`
+that names it; when it goes into none the failure names them all.
+
+- `smix authoring diff-tree` reports drift against a baseline saved with 26.
+  Save the baseline again with 27.
+- `smix authoring suggest` can offer a state as a `text:` selector; take the
+  `id:` one.
+- With `--give-up-when-still-ms`, a control whose state changes keeps the
+  screen from counting as still.
+
+An app that carries the probe has to be rebuilt with the 27 probe for its
+states to be read.
+
 ### A popup pressed on Android must stay gone
 
 `system-popup-action` on an emulator or an Android phone answers
@@ -15795,14 +16030,50 @@ two reads differ answers `verified: false` with `lastReads`. A tap whose
 hit check `SMIX_TAP_HIT_MISMATCH=warn` accepts stays a result, with
 `read` and `allowedBy`.
 
+`smix_devices` listed simulators, each of which `smix_use` took. It now lists
+Android emulators and registered devices too: read `usable` and `kind` of each
+row before its `udid`, which is `null` for a registered emulator that is not
+up. A list that could not be read was an error; the call now succeeds with the
+devices it could read, and a second text says which list is missing.
+
+A `smix_release` whose runner did not stop left nothing bound in 26. The device
+now stays bound: call `smix_release` again.
+
+A session with no command for `SMIX_MCP_IDLE_RELEASE` stopped the runner of its
+device whatever had been done with it. A device `SMIX_UDID` named that no tool
+has driven since is now only unbound, and its runner goes on: stop it with
+`smix runner down`.
+
+In 26 only `smix_use` asked whether the device was in a scope of `smix lease
+acquire`. Every tool that drives the bound device now does, on iOS as on
+Android, and is refused while somebody else holds the scope, while nobody holds
+one declared with `--require-holder`, and while the scope cannot be read. This
+also meets a server whose device `SMIX_UDID` named, and one whose device came
+into somebody's scope after `smix_use`. `smix_release` on such a device, and
+the server once the device is idle, leave its runner running where 26 stopped
+it: they unbind the device and give the server's lease back, and `smix_release`
+answers `verified: false`. To drive the devices of a scope you hold, set
+`SMIX_LEASE_HOLDER=<holder>` in the server's `env`, with the name given to
+`smix lease acquire --holder`.
+
 Eight MCP selector tools now honour a caller's `timeoutMs`.
 `smix_find` refuses it by name and tells callers to use
 `smix_assert_visible` to wait. See [the lookup table](ai-guide/11-mcp.md#target-lookup-with-timeoutms)
-for where to put the field and each default. `smix_assert_not_visible`
+for where to put the field and each default. The new `smix_double_tap`
+takes it too. `smix_assert_not_visible`
 now waits up to 5 s for the element to leave and succeeds on the first
 look if it is already absent. Use `timeoutMs: 0` for the old single
 look. A fallback-chain tap shares one 5 s default wait, and the result
 or error carries `chainHit`.
+
+Four tools are new: `smix_hide_keyboard`, `smix_double_tap`,
+`smix_open_url` and `smix_clear_app_data`. A client that ran `smix
+hide-keyboard`, `smix sim openurl` or `smix sim clear-data` beside the server
+can call them instead. `smix_clear_app_data` starts the app again after it,
+and on a phone it is refused until the phone's owner has allowed it with `smix
+sim allow-destructive`. [The MCP
+guide](ai-guide/11-mcp.md#what-is-deliberately-absent) lists what is still a
+command.
 
 ## Rust SDK methods now take a target lookup duration
 
@@ -15980,6 +16251,22 @@ launched with its own `resolver` and `labelsResolver`, may pass it as
 `loadNodeResolver()` returns). Without it the `@goliapkg/smix-node` addon
 is loaded on the first `toHaveCount(0)`, and that count fails where the
 addon has no build for the platform; nothing else loads the addon.
+
+## Rust: what an MCP session is bound to
+
+`smix_mcp::resolve_use` and `smix_mcp::session::resolve_use_on` return a
+`Target` in place of `(String, u16)`: read `.id` and `.port` where the code
+read `.0` and `.1`. `Target::kind` and the new field `Bound::kind` are the
+device's `smix_simctl::registry::DeviceKind`, so a struct literal of `Bound`
+names it. `SessionState::from_env` takes that `Target`, or `None` for a
+session with nothing bound, in place of a UDID and a port.
+
+`smix_mcp::tap_report::read_once` takes the platform the app drives as its
+last argument: `app.driver().platform()`.
+
+`smix_mcp::read_back::ReadBack::of_release` takes a `smix_mcp::Released` in
+place of `smix_capsule::runner::Stopped`: `Released::Apple(stopped)` for an
+iOS runner, `Released::Android` for an Android one.
 
 ## Rust clients that check the identity of a runner
 

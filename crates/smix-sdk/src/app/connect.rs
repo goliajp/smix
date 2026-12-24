@@ -40,6 +40,7 @@ impl App {
             launch_fresh_force_reinstall: None,
             lease: None,
             reads: None,
+            session_app: None,
         }
     }
 
@@ -108,22 +109,6 @@ impl App {
         })
     }
 
-    /// Open a runner session in place, keeping ownership of the `App`.
-    /// Same wire call + client mutation as [`Self::open_session`], but
-    /// does not consume `self` into a [`Session`]. For long-lived shared
-    /// `App` holders (the MCP server, the real-sim harness) that drive
-    /// through `&App` and so cannot move into a `Session`. After this the
-    /// iOS session guard on every driving verb is satisfied (v2 break #1).
-    pub async fn open_session_in_place(
-        &mut self,
-        bundle_id: &str,
-        activate: bool,
-    ) -> Result<(), ExpectationFailure> {
-        self.open_session_inner(bundle_id, activate)
-            .await
-            .map(|_| ())
-    }
-
     async fn open_session_inner(
         &mut self,
         bundle_id: &str,
@@ -144,6 +129,7 @@ impl App {
             smix_driver::runner_call_failure(format!("open_session wire: {e}"), None, &e)
         })?;
         self.driver.set_session_id(Some(resp.session_id));
+        self.session_app = Some(bundle_id.to_string());
         // Hook the state atomic into the client so future
         // X-Sim-Health header transitions are visible to consumers via
         // Session::state(). Optimistic Healthy at open time.
@@ -228,9 +214,8 @@ impl App {
     /// hint, and the client memoizes the probe).
     ///
     /// This exists for hosts whose own lifecycle starts before the
-    /// runner's — the MCP server is launched by the MCP client at
-    /// client startup, and dying there left a permanently dead server
-    /// in every session where `smix runner up` came second.
+    /// runner's. It is for an iOS simulator; [`Self::lazy_for`] takes the
+    /// device's kind.
     /// The port-ownership judgement rides along, deferred to the first
     /// real request. It cannot happen here: at MCP startup nobody holds
     /// the port yet, and answering then would refuse every session.
@@ -406,6 +391,8 @@ fn probe_said(runner: &str, e: &smix_driver::RunnerTransportError) -> String {
     }
 }
 
+mod attach;
+mod by_kind;
 mod lease;
 
 #[cfg(test)]

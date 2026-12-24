@@ -35,9 +35,11 @@ pub(crate) struct TapArgs {
     /// Selector in `<kind>:<value>` shorthand.
     pub(crate) selector: String,
     /// Which language to read an `ocrText:` selector in — `zh-Hans`,
-    /// `ja`, `en`. Repeatable, best first. Left out, the recogniser
-    /// works out the language itself; naming the wrong one does not
-    /// fail, it misreads.
+    /// `ja`, `en`. Repeatable, best first. Left out, iOS reads the
+    /// text as English; read in the wrong language it is misread, not
+    /// refused. Android reads Latin script whatever is named, and refuses
+    /// Chinese, Japanese, Korean, Russian, Arabic and the few others it
+    /// knows to be in another script.
     #[arg(long = "ocr-locale")]
     pub(crate) ocr_locale: Vec<String>,
     /// Runner port; unset: SMIX_RUNNER_PORT, the runner smix brought up on --device, its registered runnerPort, 22087 (iOS) / 28080 (Android).
@@ -109,9 +111,11 @@ pub(crate) struct WaitForArgs {
     #[arg(long = "timeout-ms", default_value_t = smix_driver::TargetLook::USUAL_MS)]
     pub(crate) timeout_ms: u64,
     /// Which language to read an `ocrText:` selector in — `zh-Hans`,
-    /// `ja`, `en`. Repeatable, best first. Left out, the recogniser
-    /// works out the language itself; naming the wrong one does not
-    /// fail, it misreads.
+    /// `ja`, `en`. Repeatable, best first. Left out, iOS reads the
+    /// text as English; read in the wrong language it is misread, not
+    /// refused. Android reads Latin script whatever is named, and refuses
+    /// Chinese, Japanese, Korean, Russian, Arabic and the few others it
+    /// knows to be in another script.
     #[arg(long = "ocr-locale")]
     pub(crate) ocr_locale: Vec<String>,
     /// Runner port; unset: SMIX_RUNNER_PORT, the runner smix brought up on --device, its registered runnerPort, 22087 (iOS) / 28080 (Android).
@@ -151,9 +155,11 @@ pub(crate) struct FindArgs {
     #[arg(long = "timeout-ms", hide = true, num_args = 0..=1, default_missing_value = "")]
     pub(crate) timeout_ms: Option<String>,
     /// Which language to read an `ocrText:` selector in — `zh-Hans`,
-    /// `ja`, `en`. Repeatable, best first. Left out, the recogniser
-    /// works out the language itself; naming the wrong one does not
-    /// fail, it misreads.
+    /// `ja`, `en`. Repeatable, best first. Left out, iOS reads the
+    /// text as English; read in the wrong language it is misread, not
+    /// refused. Android reads Latin script whatever is named, and refuses
+    /// Chinese, Japanese, Korean, Russian, Arabic and the few others it
+    /// knows to be in another script.
     #[arg(long = "ocr-locale")]
     pub(crate) ocr_locale: Vec<String>,
     /// Runner port; unset: SMIX_RUNNER_PORT, the runner smix brought up on --device, its registered runnerPort, 22087 (iOS) / 28080 (Android).

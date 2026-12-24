@@ -79,6 +79,34 @@ fn workspace_root() -> PathBuf {
         .to_path_buf()
 }
 
+/// Whether `line` names the file `name`, and not one whose name ends in it.
+/// The line is source text: the letter of an escape such as `\n` is no part
+/// of a name.
+fn names(line: &str, name: &str) -> bool {
+    line.match_indices(name).any(|(at, _)| {
+        let before = &line[..at];
+        ["\\n", "\\t", "\\r"].iter().any(|e| before.ends_with(e))
+            || !before.ends_with(|c: char| c.is_alphanumeric() || matches!(c, '_' | '-' | '.'))
+    })
+}
+
+#[test]
+fn a_file_whose_name_ends_in_a_retired_one_is_another_file() {
+    for line in [
+        "state.json",
+        "see .smix/state.json",
+        "\"state.json\"",
+        "a/b_state.json state.json",
+        r"look at:\nstate.json",
+        r".smix\state.json",
+    ] {
+        assert!(names(line, "state.json"), "{line}");
+    }
+    for line in ["Documents/hk_state.json", "old-state.json", "x.state.json"] {
+        assert!(!names(line, "state.json"), "{line}");
+    }
+}
+
 /// Scripts that *build* a legacy file instead of pointing a reader at one.
 ///
 /// `import_legacy_records` still reads `<store dir>/sims.json` every time
@@ -142,7 +170,7 @@ fn no_script_points_at_a_retired_state_file() {
         };
         for (lineno, line) in text.lines().enumerate() {
             for name in RETIRED_FILES {
-                if !line.contains(name) {
+                if !names(line, name) {
                     continue;
                 }
                 checked += 1;
@@ -218,7 +246,7 @@ fn no_production_source_writes_a_retired_state_file() {
             // injection is for.
             if trimmed.starts_with('"') || trimmed.starts_with("     ") {
                 for name in RETIRED_FILES {
-                    if line.contains(name) {
+                    if names(line, name) {
                         offenders.push(format!(
                             "{}:{}: a message names a retired file",
                             path.strip_prefix(&root).unwrap_or(path).display(),
@@ -236,7 +264,7 @@ fn no_production_source_writes_a_retired_state_file() {
                     || line.contains("create")
                     || line.contains("is_file")
                     || line.contains("join(");
-                if line.contains(name) && touches {
+                if names(line, name) && touches {
                     offenders.push(format!(
                         "{}:{}: writes `{name}`",
                         path.strip_prefix(&root).unwrap_or(path).display(),

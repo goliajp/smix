@@ -14,10 +14,7 @@ const UDID: &str = "00000000-0000-4000-8000-000000000000";
 
 #[test]
 fn runner_downs_line_goes_to_stderr_and_the_next_stdout_line_is_the_answer() {
-    let port = std::net::TcpListener::bind("127.0.0.1:0")
-        .and_then(|l| l.local_addr())
-        .expect("a free port")
-        .port();
+    let port = super::bound_runner::a_closed_port();
     let scratch = tempfile::Builder::new()
         .prefix("smix-mcp-stray-print-")
         .tempdir()

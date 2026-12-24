@@ -1,10 +1,13 @@
 # smix-mcp
 
-Drive an iOS Simulator from an agent, over MCP.
+Drive an iOS simulator, an Android emulator or a registered Android phone from
+an agent, over MCP.
 
 This is the surface Claude Code (or any MCP client) gets: launch an app, look
-at the screen, tap, type, scroll, assert. One server process binds one
-simulator.
+at the screen, tap, type, scroll, assert. One server process drives one
+device at a time. An iPhone or iPad is driven with the `smix` CLI. Clearing an
+app's data on a phone is refused until its owner allows it at the command line;
+no tool here does that.
 
 ```json
 {
@@ -12,26 +15,30 @@ simulator.
     "smix": {
       "command": "smix-mcp",
       "env": {
-        "SMIX_UDID": "<booted-simulator-udid>",
-        "SMIX_RUNNER_PORT": "22087"
+        "SMIX_UDID": "<simulator-udid-or-emulator-serial>"
       }
     }
   }
 }
 ```
 
-Bring the runner up first — the server talks to it, it does not start it:
+Bring the runner up first:
 
 ```bash
-smix runner up --device <udid> --app com.example.app
+smix runner up --device <udid> --app com.example.app                         # an iOS simulator
+smix runner up --device <serial> --platform android --app com.example.app    # an Android emulator
 ```
+
+or leave `SMIX_UDID` out and let `smix_use` choose the device and bring its
+runner up. It boots a simulator that is off; an Android emulator is started
+first with `smix sim boot`.
 
 ## Environment
 
 | | |
 |---|---|
-| `SMIX_UDID` | The simulator to drive. Required for anything that goes through simctl (screenshots, app lifecycle). |
-| `SMIX_RUNNER_PORT` | Where the runner is listening. Defaults to `22087`. |
+| `SMIX_UDID` | The device bound at startup: a simulator's UDID, an emulator's serial, or a registered alias. On Android the first tool that drives it checks that smix answers for it and that nobody else holds it. `smix_use` binds one later. |
+| `SMIX_RUNNER_PORT` | Where the runner is listening. Left out, the runner smix brought up on the device, then its registered port, then `22087` on iOS and `28080` on Android. |
 
 ## Tools
 
@@ -58,7 +65,10 @@ one look. `smix_find` always looks once and refuses `timeoutMs`.
 | `smix_swipe` | Swipe once; `direction` is the way the finger moves. |
 | `smix_scroll` | Swipe until an element is in view, then stop. |
 | `smix_long_press` | Press and hold an element or a point. |
+| `smix_double_tap` | Tap an element or a point twice, as one gesture. |
 | `smix_drag` | Press, hold, move and lift as one touch: a home screen icon, a launcher widget. |
+| `smix_hide_keyboard` | Put the keyboard away, and read that it went. |
+| `smix_open_url` | Open a web address or an app's own link. |
 
 **Lifecycle**
 
@@ -66,13 +76,15 @@ one look. `smix_find` always looks once and refuses `timeoutMs`.
 |---|---|
 | `smix_launch_app` | Launch, or foreground if already running. |
 | `smix_stop_app` | Terminate. |
+| `smix_clear_app_data` | Empty an app's data and start it again. On a phone only once its owner allowed it. |
 
 The tools under **Act** and **Lifecycle**, and `smix_use` and
 `smix_release`, end their text with `verified: true` or `verified: false —
 <why>` and carry `ok`, `verified` and `why` in the structured result:
 whether the change was read back afterwards. `smix_swipe`, `smix_drag`,
-`smix_press_key` and `smix_long_press` are always `verified: false`, and so
-is a `smix_release` with nothing bound. `smix_release` is verified only by
+`smix_press_key`, `smix_long_press`, `smix_double_tap` and `smix_open_url` are
+always `verified: false`, and so are
+`smix_clear_app_data` on Android and a `smix_release` with nothing bound. `smix_release` is verified only by
 the runner's port refusing a connection; a read that timed out says
 nothing either way.
 
@@ -87,7 +99,7 @@ nothing either way.
 
 | | |
 |---|---|
-| `smix_session_state` | Which device this session is bound to. The one tool that answers with nothing bound. |
+| `smix_session_state` | Which device this session is bound to, its kind and platform, and its runner's port. The one tool that answers with nothing bound. |
 | `smix_diagnostic_dump` | The runner's runtime state — recent subprocesses, open sessions, sim-health, counters. |
 
 ## Naming an element
@@ -131,7 +143,8 @@ That is a typo in the id, and the failure says so.
   tool that asks another model about a screen the caller can see would be a
   detour, not a capability.
 - **The whole SDK.** This is a driving surface, not a mirror of every method
-  `smix-sdk` has.
+  `smix-sdk` has. What is not a tool is a `smix` command; the MCP guide lists
+  which.
 
 ## See also
 

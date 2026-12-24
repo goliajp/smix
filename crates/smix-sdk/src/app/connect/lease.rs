@@ -70,4 +70,20 @@ impl App {
         };
         hold.adopted.give_back(&hold.lease_dir, &hold.device_id)
     }
+
+    /// Give the device's lease back and leave what runs on the device as it
+    /// is, recorded for whoever takes the device next: also a runner this
+    /// process started, whose row [`Self::release_device_lease`] drops.
+    /// Nothing is sent to the device.
+    ///
+    /// # Errors
+    ///
+    /// The ledger could not be read or written; the lease is still held.
+    pub fn leave_device_lease(&mut self) -> Result<(), smix_lease::store::LeaseError> {
+        if let Some(hold) = &self.lease {
+            leased::leave_running(&hold.adopted, &hold.lease_dir, &hold.device_id)?;
+        }
+        self.lease = None;
+        Ok(())
+    }
 }

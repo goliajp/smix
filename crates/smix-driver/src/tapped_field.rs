@@ -3,6 +3,7 @@ use std::time::Duration;
 use smix_runner_wire::typed::{Tapped, TappedSaid};
 
 use crate::Platform;
+use crate::container_inputs::ContainerInputs;
 use crate::shared_name::NameWithheld;
 
 /// Whether a fill at a place makes the tap that gives the field the focus,
@@ -40,6 +41,8 @@ pub(crate) struct TappedField {
     pub(crate) said: TappedSaid,
     /// set when the element has a name and the request does not carry it
     pub(crate) withheld: Option<NameWithheld>,
+    /// those of the container the caller named, when it holds several
+    pub(crate) inputs: ContainerInputs,
 }
 
 impl TappedField {
@@ -47,6 +50,7 @@ impl TappedField {
         identity: None,
         said: TappedSaid::NotAsked,
         withheld: None,
+        inputs: ContainerInputs::NONE,
     };
 
     /// A target is always sent, in key-events mode too: Android names it by
@@ -71,6 +75,7 @@ impl TappedField {
             identity,
             said: TappedSaid::Sent,
             withheld: None,
+            inputs: ContainerInputs::NONE,
         }
     }
 }

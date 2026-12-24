@@ -44,11 +44,12 @@ pub struct SelectorParams {
     /// Which languages to read `ocrText` in, best first — `["zh-Hans"]`,
     /// `["ja"]`, `["en"]`.
     ///
-    /// Leave it out and the recogniser works out the language itself,
-    /// which is right far more often than a guess would be. Name them
-    /// when you know: a recogniser told the wrong language does not
-    /// fail, it misreads, and what comes back is "no matching text"
-    /// about a dialog the word is plainly on. Only meaningful with
+    /// Left out, iOS reads the text as English, so name the language of
+    /// any other: read in the wrong one the text is misread, not refused,
+    /// and what comes back is "no matching text" about a dialog the word
+    /// is plainly on. Android reads Latin script whatever is named, and
+    /// refuses by name Chinese, Japanese, Korean, Russian, Arabic and the
+    /// few others it knows to be in another script. Only meaningful with
     /// `ocrText`.
     #[serde(default)]
     pub locales: Option<Vec<String>>,
@@ -95,7 +96,7 @@ pub struct SelectorParams {
 // selector-surface: Anchor — none, no modifier has an MCP form yet
 // selector-surface: LocalizedText — none, not yet wired — reachable from yaml, missing here
 // selector-surface: OcrText — the `ocrText` field, dispatched past the resolver
-// selector-surface-field: OcrText.locales — the `locales` field, best first; left out means the recogniser decides
+// selector-surface-field: OcrText.locales — the `locales` field, best first; left out means English
 // selector-surface-field: Role.name — the `name` field, which narrows `role`
 // selector-surface: AnchorRelative — none, not yet wired — reachable from yaml, missing here
 // selector-surface: Point — the `point` field, dispatched by smix_tap and refused by find and the asserts
@@ -249,7 +250,7 @@ impl SelectorParams {
         if let Some(ocr) = &self.ocr_text {
             return Ok(Selector::OcrText {
                 ocr_text: ocr.clone(),
-                // Empty means the recogniser decides for itself.
+                // empty is read as English on iOS
                 locales: self.locales.clone().unwrap_or_default(),
                 modifiers: Modifiers::default(),
             });

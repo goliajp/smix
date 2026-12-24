@@ -14,6 +14,7 @@ const PLAIN: (&str, Option<&str>) = ("textField", None);
 const SECURE: (&str, Option<&str>) = ("secureTextField", None);
 
 struct Reread<'a> {
+    by: Selector,
     values: [Option<&'a str>; 2],
     /// the raw type and the placeholder of the field at each reread
     nodes: [(&'a str, Option<&'a str>); 2],
@@ -58,7 +59,7 @@ async fn named_read(platform: Platform, case: Reread<'_>) -> TypedRead {
     );
     let read = driver(platform, &r)
         .fill_for(
-            &text("Email"),
+            &case.by,
             INPUT,
             &case.ask,
             Some(IncludeScope::AllWindows),
@@ -89,6 +90,7 @@ async fn named_read(platform: Platform, case: Reread<'_>) -> TypedRead {
 
 fn reading(values: [Option<&str>; 2]) -> Reread<'_> {
     Reread {
+        by: text("Email"),
         values,
         nodes: [PLAIN; 2],
         before_keys: Some(0),
@@ -349,4 +351,28 @@ async fn a_field_whose_focus_was_never_judged_is_not_read_again() {
         }
     }
     assert_eq!(walked, 8);
+}
+
+#[tokio::test]
+async fn an_android_state_is_not_read_as_what_the_field_holds() {
+    // the element named by its id says for its state the very text typed
+    let rows = [
+        (Platform::Android, "other", ReadOutcome::Unread),
+        (Platform::Android, "textField", ReadOutcome::Matched),
+        // no reader on iOS gives a state in the value
+        (Platform::Ios, "other", ReadOutcome::Matched),
+    ];
+    for (platform, raw_type, outcome) in rows {
+        let case = Reread {
+            by: id("email"),
+            nodes: [(raw_type, None); 2],
+            ..reading([Some(INPUT); 2])
+        };
+        let read = named_read(platform, case).await;
+        assert_eq!(read.read_outcome(), outcome, "{platform:?} {raw_type}");
+        if outcome == ReadOutcome::Unread {
+            let why = "the focus moved to another element after the keys";
+            assert_eq!(read.why(), Some(why));
+        }
+    }
 }

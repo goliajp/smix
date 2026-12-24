@@ -6,6 +6,22 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Breaking
 
+- **On Android a node that is not a text field carries its
+  `stateDescription` as `value`, and a `text` selector matches it.** Neither
+  reader of the tree carried it. `text: "On"` can now match a switch, and
+  `assertNotVisible: "On"` can fail on one: name the element by `id:`, or
+  give the selector `role:` or a spatial modifier. An element with no label
+  and no text is listed by its state in `smix describe` and in a failure. A
+  text field, an empty or disabled one too, does not carry its state, with
+  one exception: without the probe, a read-only or disabled Compose field
+  that has a role of its own, as a drop-down does, is no field to
+  accessibility, and says "Empty" while it holds nothing and has no label,
+  description or placeholder text. An app that carries the probe has to be
+  rebuilt with the 27 probe. `smix authoring diff-tree` reports drift against a
+  baseline saved with 26, since an element's content can be its state and a
+  Compose field's key is now `TextField#id`: save the baseline again. `smix
+  authoring suggest` can offer a state as a `text:` selector, and for
+  `--give-up-when-still-ms` a state that changes is a screen that moves.
 - **`smix-maestro test` runs nothing.** The binary was a second name for `smix
   run`. It exits 2 and names the `smix run` spelling of each option and
   variable it was given, and 28 drops it. `smix run` takes everything it took,
@@ -340,6 +356,17 @@ All notable changes to the `smix` workspace are documented here. The format foll
   answers `/health`. A tap accepted by `SMIX_TAP_HIT_MISMATCH=warn` is
   still a result, with `read` and `allowedBy`. A result whose reading
   still changed carries `lastReads`.
+
+- **A scope refuses every MCP tool that drives a device**, on iOS too; in 26
+  only `smix_use` was refused. A scope (`smix lease acquire`) refuses while
+  somebody else holds it, while nobody holds one declared with
+  `--require-holder`, and while it cannot be read. `smix_release`, and the
+  server once the device is idle, no longer stop the runner of such a device:
+  they unbind it, give the server's lease back and leave the runner running,
+  `verified: false`. Set `SMIX_LEASE_HOLDER` for the server to drive the
+  devices of a scope you hold. Rust: `App::leave_device_lease` gives a lease
+  back and keeps the row of a runner this process started. See
+  [the migration guide](docs/migrating-to-27.md#mcp-tools-that-change-something).
 
 - **At its bound a read-back is judged by its last two looks.** The
   same other value at both is `readOutcome: "differs"`; two different
@@ -1170,8 +1197,7 @@ All notable changes to the `smix` workspace are documented here. The format foll
   clears nothing.** Every named field (`smix fill`, the SDK's `fill` /
   `clear`, `inputText` with `localizedText:`) is looked for as long as
   `tap` looks for its target, and a miss is `ELEMENT_NOT_FOUND` with the
-  elements on screen, on both platforms; so does `smix_fill`, which
-  drives iOS simulators only. A flow that relied on
+  elements on screen, on both platforms; so does `smix_fill`. A flow that relied on
   the old result names the field it means, or taps it and then types with
   the scalar `inputText`.
 
@@ -1288,6 +1314,12 @@ All notable changes to the `smix` workspace are documented here. The format foll
   key events, so each surface can name its own option
   (`--force-key-events`, `forceKeyEvents`, `with_force_key_events(true)`)
   or leave it out, as on Android.
+- **For the library crates: `smix-mcp`'s `resolve_use` and `resolve_use_on`
+  return a `Target`** (`id`, `kind`, `port`) in place of a UDID and a port,
+  `Bound` has a new public field, `kind`, and `SessionState::from_env` takes
+  an `Option<Target>`. `tap_report::read_once` takes the platform the app
+  drives as its last argument, and `ReadBack::of_release` takes a `Released`
+  in place of a `Stopped`.
 - **For the library crates: `HttpRunnerClient::set_orientation` is
   removed.** Nothing in smix called it. Use `turn_answer` on an iOS
   runner, which returns an orientation reported otherwise as
@@ -1329,6 +1361,56 @@ All notable changes to the `smix` workspace are documented here. The format foll
   typing step whose field reads other text also carry `read`, and an optional
   block still skips them. In Rust, `ExpectationFailure::judges_the_screen`
   says this of one failure.
+
+- **`smix_devices` lists more than simulators.** The answer is an array as
+  before, and each row has five more keys, `kind`, `platform`, `alias`,
+  `usable` and `why`: running Android emulators and every registered device
+  are in it. `udid` is `null` for a registered emulator that is not up. A
+  list that could not be read is said in a second text; it was an error.
+- **A release that failed leaves the device bound.** A `smix_release` that
+  could not stop the runner forgot the device all the same, so
+  `smix_session_state` said nothing was bound and a second `smix_release` had
+  nothing to release. The device now stays bound and the error says what may
+  still be there; an idle release that failed is tried again after as long.
+- **An idle device that is not the session's to give back is only unbound.**
+  The MCP server stopped the runner of a device `SMIX_UDID` named even when no
+  tool had driven it and somebody else had started that runner. An Android
+  device is given back when the session holds its lease; an iOS one also when a
+  tool has driven it since it was bound.
+- **`smix_use` says what to run for a device it does not drive.** An
+  unregistered phone, an iPhone, and an alias whose emulator is not up each
+  have their own sentence.
+- **The refusal of a destructive action on a phone says whose decision it
+  is.** Before it names `smix sim allow-destructive` it says that this is for
+  the phone's owner to decide and that whoever acts for them asks first. The
+  command line, flows, the SDK and the MCP tools give the same sentence.
+- **A tool refused because another session holds the device names that
+  session** by its process and since when it runs, and says to wait, to ask
+  whoever runs it or to use another device. It no longer advises
+  `--take-over`; the command line still does.
+- **A Compose text field in an app that carries the probe has the role
+  `textField`.** It had none unless the app gave it one, so `role: textField`
+  passed it by; through the accessibility tree it always had the role. A
+  role the app gave is kept. Its `rawType` was `Other` and is
+  `android.widget.EditText`, which accessibility says too of a field without
+  a role of its own; of one with a role it can say that role's class, such
+  as `android.widget.Spinner`. A `fill` by a name that a caption and such a
+  field share goes to the field.
+- **A `fill` on Android that names a container taps the one field in it, a
+  Compose field that the probe read included.** Those did not count, so the
+  container itself was tapped, or the one `EditText` beside them. What counts
+  now is a field with the role `textField`, `secureTextField` or
+  `searchField`, and a Compose field that the probe read with a role of its
+  own, as a drop-down has. A native `AutoCompleteTextView` does not count, as
+  before, nor, without the probe, a Compose field with a drop-down's role.
+  With two or more, the container itself is tapped, as before.
+- **A fill of a container that holds several inputs says which one, on both
+  platforms.** A refusal, of a clear too, names each input by its id, else its
+  label or placeholder, else its role. A fill that went in has a `warning`
+  that names the field that took the text, or says that smix did not see
+  which one. The runners say it in `focused` of the answer to `/fill` and
+  `/input-text`. A fill through the Swift, Kotlin or TypeScript SDK does not
+  name the inputs yet.
 - **`smix --help` lists every command by family, each `smix sim` command's
   help says which kinds of device it works on, and `smix run --help` says
   how many flow verbs there are.** The three are worked out from the
@@ -2065,9 +2147,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
   output is `--debug-output`), `--bundle-id` is no longer shown as read from
   `SMIX_BUNDLE_ID`, and `--check` is listed as the flag with `--dry-run` as
   its alias.
-- **The MCP guide lists all 21 tools**, `smix_devices`, `smix_use` and
-  `smix_release` included, and says the MCP server drives iOS simulators
-  only.
+- **The MCP guide lists every tool**, `smix_devices`, `smix_use` and
+  `smix_release` included, and says which devices the MCP server drives.
 - **`llms.txt` states the device rules as they are**: a physical device is
   driven once registered, destructive actions on it need a one-time opt-in,
   and coordinates are taken by `tap_at_coord`, `swipe_at_coord`,
@@ -2089,6 +2170,48 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Added
 
+- **`smix_session_state` says the bound device's `kind` and `platform`**
+  beside its `udid` and `port`: `simulator` and `ios`, or `emulator` and
+  `android`.
+- **The MCP server drives an Android emulator.** `smix_use` with an
+  emulator's serial or alias brings its runner up, and the other tools then
+  drive it; `SMIX_UDID` may name one too. It does not boot one: start it with
+  `smix sim boot`. An emulator smix did not start, and one that another
+  session holds, are refused, by `smix_use` and by the first tool that drives
+  one `SMIX_UDID` named.
+- **The MCP server drives a registered Android phone.** `smix_use` and
+  `SMIX_UDID` take one by its alias or serial. An iPhone or iPad is refused as
+  before. A phone that is not registered is refused with whose decision that
+  is before the command: an agent asks the phone's owner and does not register
+  it on its own.
+- **`smix_clear_app_data` empties an app's data and starts the app again.** On
+  an iOS simulator the app's folders are read before it starts, and `verified`
+  is true when nothing was in them. On a phone it is refused until the phone is
+  opted in with `smix sim allow-destructive`, which no tool does. When the app
+  does not start again, the error says first that its data is gone; so does
+  `clearAppData` in a flow. In the Rust
+  SDK it is `App::clear_app_data_reading`, which answers a `ClearedApp`.
+- **`smix_hide_keyboard` puts the keyboard away** over MCP and reads the tree
+  until no keyboard is in it, for up to 2 s, as `smix hide-keyboard` does. One
+  still there at every read is an error. Rust: that read is
+  `smix_driver::keyboard_left`.
+- **`smix_double_tap` taps an element or a point twice as one gesture** over
+  MCP. A miss is an error, unless `SMIX_TAP_HIT_MISMATCH=warn` accepts it; one
+  that went is `verified: false`.
+- **`smix_open_url` opens a web address or an app's own link** over MCP. It is
+  always `verified: false`: what a URL opens is the app's or the system's
+  choice.
+- **The MCP guide lists what is not a tool**, each with the command or the
+  flow step that does it.
+- Rust API: `smix_sdk::App::lazy_for(kind, id, port)` builds an app for a
+  device of any kind without probing the runner, and
+  `smix_sdk::device_control::for_kind(kind, id)` is the control of a kind. A
+  phone's asks for the opt-in `smix sim allow-destructive` records.
+  `smix_simctl::registry::DeviceKind::word` spells a kind as `--json` does.
+- **`smix_screen::is_text_field`** says whether an element is a text field, by
+  its role or its Android class, and **`field_value`** gives what a text field
+  holds: `None` for the `value` of any other element, which on Android is its
+  state.
 - **`smix sim launch --front <APP>`** names the app expected in front after the
   launch, for one that hands over to another. The read is then about that app
   alone. In a flow it is `front:` of `launchApp`.
@@ -2507,6 +2630,13 @@ All notable changes to the `smix` workspace are documented here. The format foll
   that does not answer at all, the host gives up after 22 s. In
   `SmixRunnerCore`, `AppRunningWaiter` takes the moment to stop looking (a
   `Date`) where it took a number of seconds; only a runner implements it.
+
+- **The help of `--ocr-locale` says what is read without it.** It said the
+  recogniser works out the language itself. iOS reads the text as English, and
+  Android reads Latin script whatever is named.
+- **An OCR tap that finds nothing on Android no longer blames Apple Vision.**
+  The hint, from the SDK, a flow and the MCP server, names ML Kit there and
+  says that it reads Latin script only.
 - **A `--host` command stopped with Ctrl-C exits 130.** It exited 143, the code
   of SIGTERM, whichever signal had stopped it, or 255 when the ssh at the
   same terminal ended first.

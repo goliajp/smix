@@ -12,9 +12,11 @@ use crate::ProcIdentity;
 use crate::procinfo::{self, ProcUnreadable};
 use crate::store::{self, LeaseDir};
 
+mod caller;
 pub mod keeper;
 mod me;
 mod unread;
+pub use caller::{Caller, answers_a_session, caller};
 pub use me::identify_self;
 pub use unread::UnreadDevice;
 
@@ -248,6 +250,12 @@ impl HolderUnreadable {
     /// The sentence `verb` stops with.
     #[must_use]
     pub fn refusal(&self, verb: &str) -> String {
+        self.refusal_to(caller(), verb)
+    }
+
+    /// [`Self::refusal`] as `caller` is told it.
+    #[must_use]
+    pub fn refusal_to(&self, caller: Caller, verb: &str) -> String {
         let mut check = vec![self.device.status_command()];
         if let Some(path) = &self.ledger {
             check.push(format!(
@@ -258,11 +266,17 @@ impl HolderUnreadable {
         if let Some(pid) = self.pid {
             check.push(format!("ps -o pid,lstart,command -p {pid}"));
         }
+        let take_over = match caller {
+            Caller::Person => {
+                ", and `--take-over` does not cover this case: it replaces a holder that could be \
+                 read"
+            }
+            Caller::Session => "",
+        };
         format!(
             "{verb} stopped: cannot tell who holds {} — {}. Not being able to read \
              the holder is not the same as nobody holding the device, so nothing \
-             was ended, and `--take-over` does not cover this case: it replaces a \
-             holder that could be read. Check by hand: `{}`.",
+             was ended{take_over}. Check by hand: `{}`.",
             self.device,
             self.why,
             check.join("`, `")

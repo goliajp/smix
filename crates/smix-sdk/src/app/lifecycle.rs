@@ -2,9 +2,11 @@ use crate::lifecycle_read::Launched;
 use crate::*;
 
 mod asking;
+mod clear_data;
 mod reading;
 mod stop;
 use crate::lifecycle_read::stop_failed;
+pub use clear_data::ClearedApp;
 
 impl App {
     // ---- lifecycle (simctl-bound, requires UDID) ----------------------
@@ -50,115 +52,22 @@ impl App {
         launch_env: &std::collections::BTreeMap<String, String>,
     ) -> Result<u64, ExpectationFailure> {
         let start = std::time::Instant::now();
-        let runner = self.http_runner_client().ok_or_else(|| {
+        let (runner, session_id) = self.clearing_session()?;
+        let bundle_id = runner.target_bundle_id().ok_or_else(|| {
             ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::DriverError),
-                message: "clear_app_data: driver has no HTTP runner client".into(),
+                message: "clear_app_data: no target bundle id on the client; \
+                          pass --app to `smix run`"
+                    .into(),
                 ..FailureInit::caused_by(smix_error::Cause::Flow)
             })
         })?;
-        let session_id = runner
-            .session_id()
-            .ok_or_else(|| {
-                ExpectationFailure::new(FailureInit {
-                    code: Some(FailureCode::DriverError),
-                    message: "clear_app_data: no session id on the client; \
-                              run `smix run` (which auto-opens a session) or \
-                              call `App::open_session` first"
-                        .into(),
-                    ..FailureInit::caused_by(smix_error::Cause::Flow)
-                })
-            })?
-            .to_string();
-        let bundle_id = runner
-            .target_bundle_id()
-            .ok_or_else(|| {
-                ExpectationFailure::new(FailureInit {
-                    code: Some(FailureCode::DriverError),
-                    message: "clear_app_data: no target bundle id on the client; \
-                              pass --app to `smix run`"
-                        .into(),
-                    ..FailureInit::caused_by(smix_error::Cause::Flow)
-                })
-            })?
-            .to_string();
-        let udid = self.require_udid()?.to_string();
         self.may("clear_app_sandbox")?;
-        // Launch step waits for `.runningForeground`
-        // before returning by default. Prevents the caller's next
-        // step (or a batch-retry firing another clearAppData) from
-        // terminating the app mid-launch, which shows up as
-        // `bug_type: 309 exec_terminated_before_ready` .ips writes.
-        // The 15 s window is generous for cold RN/Expo
-        // bundle load on iOS 26.5 sim.
-        let terminate_req = smix_runner_client::SessionAppLifecycleRequest {
-            session_id: session_id.clone(),
-            ..Default::default()
-        };
-        let launch_req = smix_runner_client::SessionAppLifecycleRequest {
-            session_id: session_id.clone(),
-            args: launch_args.to_vec(),
-            env: launch_env.clone(),
-            wait_for_foreground_ms: Some(15_000),
-            // Foreground is not the same as ready: a React Native or Expo
-            // app is on screen well before its bundle has rendered anything
-            // to touch, so wait for the interactive fingerprint as well.
-            // Foreground lands in about 3 s on a cold load; first render can
-            // take ten more.
-            wait_for_interactive_ms: Some(30_000),
-        };
-        // Step 1 — cooperative terminate on runner side.
-        let term = runner
-            .terminate_session_app(&terminate_req)
+        self.empty_through_session(runner, &session_id, bundle_id)
+            .await?;
+        self.launch_through_session(runner, &session_id, launch_args, launch_env)
             .await
-            .map_err(|e| {
-                smix_driver::runner_call_failure(format!("clear_app_data terminate: {e}"), None, &e)
-            })?;
-        // The response's `ok` went unread — a failed cooperative
-        // terminate (crash fallback answers 200 + ok:false) proceeded
-        // straight to the sandbox rm and reported success.
-        if !term.ok {
-            return Err(ExpectationFailure::new(FailureInit {
-                code: Some(FailureCode::DriverError),
-                message: "clear_app_data: the runner reported the cooperative \
-                          terminate did not happen (ok:false); refusing to wipe \
-                          the sandbox under a live app"
-                    .into(),
-                hint: Some(
-                    "the runner answered ok:false and gave no reason, so whose failure \
-                     this is could not be read"
-                        .into(),
-                ),
-                ..FailureInit::caused_by(smix_error::Cause::Unknown)
-            }));
-        }
-        // Step 2 — host-side sandbox wipe. Safe now — the target app
-        // was cooperatively terminated via testmanagerd; no
-        // ReportCrash signal fired. Uses `simctl spawn <UDID> /bin/rm`
-        // via the SimctlClient inside the driver's DeviceControl impl.
-        self.device
-            .clear_app_sandbox(&udid, &bundle_id)
-            .await
-            .map_err(simctl_to_failure)?;
-        // Step 3 — cooperative launch on runner side. Fresh app
-        // instance sees the cleaned sandbox.
-        let launched = runner.launch_session_app(&launch_req).await.map_err(|e| {
-            smix_driver::runner_call_failure(format!("clear_app_data launch: {e}"), None, &e)
-        })?;
-        if !launched.ok {
-            return Err(ExpectationFailure::new(FailureInit {
-                code: Some(FailureCode::DriverError),
-                message: "clear_app_data: the runner reported the relaunch did \
-                          not happen (ok:false) — the app is not running"
-                    .into(),
-                hint: Some(
-                    "the runner answered ok:false and gave no reason, so whose failure \
-                     this is could not be read"
-                        .into(),
-                ),
-                ..FailureInit::caused_by(smix_error::Cause::Unknown)
-            }));
-        }
+            .map_err(|e| clear_data::cleared_and_not_started(bundle_id, None, e))?;
         Ok(start.elapsed().as_millis() as u64)
     }
 

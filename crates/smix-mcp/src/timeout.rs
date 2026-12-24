@@ -78,6 +78,8 @@ pub const SCROLL: Honouring = Honouring {
     unsaid: Unsaid::Scroll,
     points: Points::RefusedByTheTool,
 };
+/// The bound for finding what to double tap.
+pub const DOUBLE_TAP: Honouring = target("smix_double_tap", &[""], Points::RefusedWithABound);
 /// The bound for finding what to press.
 pub const LONG_PRESS: Honouring = target("smix_long_press", &["target"], Points::RefusedWithABound);
 /// One bound for finding both ends of a drag.
@@ -93,9 +95,10 @@ pub const FIND: Refusing = Refusing {
 };
 
 /// Every MCP tool that takes a selector, sorted by tool name.
-pub const TABLE: [Row; 9] = [
+pub const TABLE: [Row; 10] = [
     Row::Honours(&ASSERT_NOT_VISIBLE),
     Row::Honours(&ASSERT_VISIBLE),
+    Row::Honours(&DOUBLE_TAP),
     Row::Honours(&DRAG),
     Row::Honours(&FILL),
     Row::Refuses(&FIND),
@@ -236,19 +239,19 @@ mod tests {
             assert_eq!(look.bound(), expected, "{}: {sel:?}", row.tool);
             assert_eq!(look.said(), given.is_some());
         }
-        let refused = [&TAP, &LONG_PRESS];
+        let refused = [&TAP, &DOUBLE_TAP, &LONG_PRESS];
         for row in refused {
             let error = row.bound(Some(1), &point).expect_err("a single point");
             assert_eq!(error.code, rmcp::model::ErrorCode::INVALID_PARAMS);
             assert_eq!(error.message, POINT);
         }
-        assert_eq!(accepted.len() + refused.len(), 12);
+        assert_eq!(accepted.len() + refused.len(), 13);
         assert_eq!(
             TABLE
                 .iter()
                 .filter(|row| matches!(row, Row::Honours(_)))
                 .count(),
-            8
+            9
         );
         assert_eq!(
             TABLE

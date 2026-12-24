@@ -6,6 +6,7 @@
 //! runners in them are scripts the test starts.
 
 use super::a_fill_that_reads_other_text_is_an_error::{result, tool};
+use super::an_android_device_of_another_session_is_not_taken as another;
 use super::server::Server;
 use serde_json::json;
 use smix_lease::store::{LeaseDir, add_resource, read};
@@ -17,13 +18,13 @@ use std::time::{Duration, Instant};
 const BOUND: &str = "00000000-0000-4000-8000-0000000006A1";
 const OTHER: &str = "00000000-0000-4000-8000-0000000006A2";
 
-struct StandIn {
+pub(super) struct StandIn {
     child: Child,
-    proc: ProcIdentity,
+    pub(super) proc: ProcIdentity,
 }
 
 impl StandIn {
-    fn called(name: &str, dir: &Path) -> Self {
+    pub(super) fn called(name: &str, dir: &Path) -> Self {
         let script = dir.join(name);
         std::fs::write(
             &script,
@@ -49,7 +50,7 @@ impl StandIn {
         StandIn { child, proc }
     }
 
-    fn runs(&self) -> bool {
+    pub(super) fn runs(&self) -> bool {
         smix_lease::holder::probe_checked(&self.proc)
             .expect("the table answers")
             .identity_matches
@@ -68,10 +69,7 @@ impl Drop for StandIn {
 fn released(devices: &[&str]) -> (serde_json::Value, Vec<bool>, Vec<bool>) {
     let machine = tempfile::tempdir().expect("test machine directory");
     let leases = LeaseDir::at(machine.path().join("leases"));
-    let port = std::net::TcpListener::bind("127.0.0.1:0")
-        .and_then(|l| l.local_addr())
-        .expect("an ephemeral port")
-        .port();
+    let port = super::bound_runner::a_closed_port();
     let bound = serde_json::from_value(json!({
         "deviceName": "mcp-release", "kind": "simulator", "udid": BOUND,
         "runtime": "", "deviceType": "",
@@ -132,4 +130,105 @@ fn a_release_leaves_another_device_s_runner_on_the_port() {
         )),
         "{reply}"
     );
+}
+
+// red when an emulator's runner is looked for among the iOS ones
+#[test]
+fn an_emulator_s_runner_is_stopped_through_adb() {
+    let machine = tempfile::tempdir().expect("test machine directory");
+    smix_lease::store::record_boot(
+        &LeaseDir::at(machine.path().join("leases")),
+        "emulator-6600",
+        true,
+    )
+    .expect("record the boot");
+    let mut server = Server::start_with(&[
+        ("HOME", machine.path().display().to_string()),
+        ("SMIX_MACHINE_DIR", machine.path().display().to_string()),
+        ("SMIX_UDID", "emulator-6600".into()),
+    ])
+    .shaken();
+    let (reply, _) = tool(&mut server, 2, "smix_release", json!({}));
+    let said = reply["error"]["message"].as_str().unwrap_or_default();
+    assert!(
+        said.starts_with("runner down: ") && said.contains("adb"),
+        "{reply}"
+    );
+    assert!(!said.contains("no runner was recorded for"), "{reply}");
+}
+
+#[test]
+fn an_emulator_somebody_else_holds_keeps_its_runner() {
+    let machine = tempfile::tempdir().expect("test machine directory");
+    let leases = LeaseDir::at(machine.path().join("leases"));
+    let holder = StandIn::called("somebody", machine.path());
+    smix_lease::store::record_boot(&leases, "emulator-6600", true).expect("record the boot");
+    smix_lease::store::set_holder(&leases, "emulator-6600", holder.proc.clone())
+        .expect("record the holder");
+    let mut server = Server::start_with(&[
+        ("HOME", machine.path().display().to_string()),
+        ("SMIX_MACHINE_DIR", machine.path().display().to_string()),
+        ("SMIX_UDID", "emulator-6600".into()),
+    ])
+    .shaken();
+    let (reply, _) = tool(&mut server, 2, "smix_release", json!({}));
+    let said = reply["error"]["message"].as_str().unwrap_or_default();
+    assert!(said.contains(&holder.proc.pid.to_string()), "{reply}");
+    // refused before anything was asked of the device
+    assert!(!said.contains("force-stop"), "{reply}");
+    assert!(holder.runs());
+}
+
+// red when the binding is dropped before the runner has stopped
+#[test]
+fn a_release_that_failed_leaves_the_device_bound_and_can_be_made_again() {
+    let machine = tempfile::tempdir().expect("test machine directory");
+    smix_lease::store::record_boot(
+        &LeaseDir::at(machine.path().join("leases")),
+        "emulator-6600",
+        true,
+    )
+    .expect("record the boot");
+    let mut server = Server::start_with(&[
+        ("HOME", machine.path().display().to_string()),
+        ("SMIX_MACHINE_DIR", machine.path().display().to_string()),
+        ("SMIX_UDID", "emulator-6600".into()),
+    ])
+    .shaken();
+    let mut failed = 0;
+    for id in [2, 4] {
+        let (reply, _) = tool(&mut server, id, "smix_release", json!({}));
+        let said = reply["error"]["message"].as_str().unwrap_or_default();
+        assert!(said.starts_with("runner down: "), "{reply}");
+        assert!(
+            said.ends_with(
+                "\nemulator-6600 is still bound to this session: its runner and this session's \
+                 hold on the device may still be there. Call smix_release again."
+            ),
+            "{reply}"
+        );
+        let (state, _) = tool(&mut server, id + 1, "smix_session_state", json!({}));
+        let text = state["result"]["content"][0]["text"].as_str();
+        let bound: serde_json::Value = serde_json::from_str(text.expect("a text")).expect("json");
+        assert_eq!(bound["udid"], "emulator-6600", "{state}");
+        failed += 1;
+    }
+    assert_eq!(failed, 2);
+}
+
+/// Nobody answers for the emulator, so its runner is not this session's to
+/// stop.
+#[test]
+fn a_release_of_an_emulator_that_is_not_ours_touches_nothing_and_keeps_it_bound() {
+    let (port, _runner, machine, leases) = another::machine(env!("CARGO_PKG_VERSION"));
+    another::adb(machine.path(), "");
+    std::fs::remove_dir_all(leases.path()).expect("no record of the boot");
+    let mut server = another::serve(machine.path(), Some(another::OURS), port);
+    let (reply, _) = tool(&mut server, 2, "smix_release", json!({}));
+    let said = reply["error"]["message"].as_str().unwrap_or_default();
+    assert!(said.contains("was not started by smix"), "{reply}");
+    let asked = std::fs::read_to_string(machine.path().join("asked")).unwrap_or_default();
+    assert_eq!(asked, "");
+    let (state, _) = tool(&mut server, 3, "smix_session_state", json!({}));
+    assert!(state.to_string().contains(another::OURS), "{state}");
 }

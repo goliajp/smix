@@ -1,29 +1,12 @@
 //! Which control drives a device, by its kind.
 
-/// Whatever drives this kind of device.
-///
-/// One place decides which tool addresses which kind. It was three
-/// hand-written `match device_kind_of(...)` arms before this, on their
-/// way to six, and one of them was already wrong: `uninstall` sent a
-/// registered iPhone to `simctl`, which lists no phones. A verb that
-/// reaches a new kind of device should not also have to know how.
+/// Whatever drives this kind of device, as the SDK decides it. A phone's
+/// control asks for its opt-in, as the flow path does.
 pub(crate) fn device_control_for(
     kind: smix_simctl::registry::DeviceKind,
     udid: &str,
 ) -> Box<dyn smix_sdk::device_control::DeviceControl> {
-    use smix_simctl::registry::DeviceKind;
-    // the guard asks for a phone's opt-in, as the flow path does
-    let guarded = |inner| Box::new(smix_sdk::user_state::UserStateGuard::new(inner));
-    match kind {
-        DeviceKind::Simulator => Box::new(smix_sdk::ios_device::IosDeviceControl::new()),
-        DeviceKind::Emulator => Box::new(smix_sdk::android_device::AndroidDeviceControl::new()),
-        DeviceKind::PhysicalAndroid => guarded(Box::new(
-            smix_sdk::android_device::AndroidDeviceControl::new(),
-        )),
-        DeviceKind::PhysicalIos => guarded(Box::new(
-            smix_sdk::devicectl_device::DevicectlClient::new(udid),
-        )),
-    }
+    smix_sdk::device_control::for_kind(kind, udid)
 }
 
 /// Run `work` holding the device's lease: what every command that changes

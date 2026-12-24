@@ -85,7 +85,7 @@ struct DragParams {
 #[tool_router(router = gesture_router, vis = "pub(crate)")]
 impl SmixMcpService {
     #[tool(
-        description = "Swipe once across the middle of the screen. `direction` is the way the finger moves: up drags the content up, so what is below comes into view (smix_scroll reads the same words the other way round). Or give swipe_from and swipe_to for a path of your own. An Apple TV has no touch screen and refuses a swipe by name: press an arrow with smix_press_key there. Always answers verified: false: a swipe names no target to read back. Needs smix_use, then the session smix_launch_app opens."
+        description = "Swipe once across the middle of the screen. `direction` is the way the finger moves: up drags the content up, so what is below comes into view (smix_scroll reads the same words the other way round). Or give swipe_from and swipe_to for a path of your own. An Apple TV has no touch screen and refuses a swipe by name: press an arrow with smix_press_key there. Always answers verified: false: a swipe names no target to read back. Needs smix_use, then smix_launch_app."
     )]
     /// CLI: smix swipe
     async fn smix_swipe(
@@ -110,7 +110,7 @@ impl SmixMcpService {
     }
 
     #[tool(
-        description = timeout::SCROLL.describe("Swipe until an element is wholly in view, then stop. Use this rather than repeated swipes — it knows when to stop. Takes id / text / label / role / ocrText or a fallback chain of them: after each swipe it reads the tree, then each ocrText in the chain's order. timeoutMs: 0 looks once and sends no swipe. It succeeds only if the element is wholly in view. Answers verified: true: it stops only once it has read the element wholly in view, and fails otherwise. Needs smix_use, then the session smix_launch_app opens.")
+        description = timeout::SCROLL.describe("Swipe until an element is wholly in view, then stop. Use this rather than repeated swipes — it knows when to stop. Takes id / text / label / role / ocrText or a fallback chain of them: after each swipe it reads the tree, then each ocrText in the chain's order. timeoutMs: 0 looks once and sends no swipe. It succeeds only if the element is wholly in view. Answers verified: true: it stops only once it has read the element wholly in view, and fails otherwise. Needs smix_use, then smix_launch_app.")
     )]
     /// CLI: smix scroll
     async fn smix_scroll(
@@ -158,7 +158,7 @@ impl SmixMcpService {
     }
 
     #[tool(
-        description = timeout::LONG_PRESS.describe("Press and hold an element or a point. For what opens on a long press: a context menu, a home screen's edit mode, a launcher widget's resize frame. Name the target like smix_tap, or give point for a place with nothing nameable. durationMs defaults to 500. The bound covers finding the element, including aiming again if it moved. A press that missed its element fails; one that went answers verified: false, because whether its landing could be compared is not handed back. Needs the session smix_launch_app opens.")
+        description = timeout::LONG_PRESS.describe("Press and hold an element or a point. For what opens on a long press: a context menu, a home screen's edit mode, a launcher widget's resize frame. Name the target like smix_tap, or give point for a place with nothing nameable. durationMs defaults to 500. The bound covers finding the element, including aiming again if it moved. A press that missed its element fails (unless SMIX_TAP_HIT_MISMATCH=warn accepts a miss); one that went answers verified: false, because whether its landing could be compared is not handed back. Needs smix_use, then smix_launch_app.")
     )]
     /// CLI: smix long-press
     async fn smix_long_press(
@@ -190,7 +190,7 @@ impl SmixMcpService {
     }
 
     #[tool(
-        description = timeout::DRAG.describe("Press, hold, move and lift as one touch: drag a home screen icon or widget, move a launcher widget to Remove, reorder a list. from and to are each named like smix_tap's target or a point. There is one bound for finding both ends. Give it on from or to, or give the same value on both. The finger holds still holdMs (default 500), moves for durationMs (default 800), rests releaseMs (default 300), then lifts. Always answers verified: false: where a drop lands is the app's to decide. Needs the session smix_launch_app opens.")
+        description = timeout::DRAG.describe("Press, hold, move and lift as one touch: drag a home screen icon or widget, move a launcher widget to Remove, reorder a list. from and to are each named like smix_tap's target or a point. There is one bound for finding both ends. Give it on from or to, or give the same value on both. The finger holds still holdMs (default 500), moves for durationMs (default 800), rests releaseMs (default 300), then lifts. Always answers verified: false: where a drop lands is the app's to decide. Needs smix_use, then smix_launch_app.")
     )]
     /// CLI: smix drag
     async fn smix_drag(

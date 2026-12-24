@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Every device e2e, in one run, with the count of what actually ran.
+# Every device e2e a release runs, in one run, with the count of what
+# actually ran and the names of those it leaves to other runs.
 #
 # `preflight.sh` already loops `scripts/dev/*-e2e.sh` under
 # SMIX_DEVICE_E2E, so the list has never been the problem — it is
@@ -149,6 +150,8 @@ fi
 unset SMIX_E2E_PHYSICAL_ANDROID SMIX_E2E_PHYSICAL_IOS SMIX_E2E_PHYSICAL_IOS_PORT
 # a crash on purpose leaves a dialog on the desktop; only a person names it
 unset SMIX_E2E_CRASH_DIALOG
+# the whole MCP sessions, not the short ones somebody asked for in this shell
+unset SMIX_MCP_SESSION_ANDROID SMIX_MCP_SESSION_IOS
 
 # shellcheck source=../lib/e2e-binary.sh
 . "$ROOT/scripts/lib/e2e-binary.sh"
@@ -211,6 +214,8 @@ lanes_dir="$(mktemp -d)"
 trap 'rm -rf "${lanes_dir:?}"' EXIT
 python3 "$ROOT/scripts/dev/e2e-lanes.py" > "$lanes_dir/all" \
   || { echo "device-e2e-tier: FAILED — could not place the scripts in lanes"; exit 1; }
+python3 "$ROOT/scripts/dev/e2e-lanes.py" --others > "$lanes_dir/others" \
+  || { echo "device-e2e-tier: FAILED — could not list the scripts it leaves out"; exit 1; }
 for lane in ios android none serial; do
   awk -F'\t' -v l="$lane" '$1 == l { print $2 }' "$lanes_dir/all" > "$lanes_dir/$lane.list"
 done
@@ -246,5 +251,9 @@ if [ -n "$stopped" ]; then
 fi
 e2e_count_check "$n_listed" "$results" || main_rc=1
 printf '%s\n' "$results" | e2e_verdict || main_rc=1
+
+while IFS=$'\t' read -r _ left_out; do
+  echo "device-e2e-tier: NOT RUN HERE, left out by e2e-lanes.py: $(basename "$left_out")"
+done < "$lanes_dir/others"
 
 [ "$main_rc" = 0 ]

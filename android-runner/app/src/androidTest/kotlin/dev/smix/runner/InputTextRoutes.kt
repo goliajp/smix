@@ -54,7 +54,7 @@ private fun SmixHttpServer.typeInto(
     // mask, and a guess would quietly stop checking content for
     // anyone whose password repeats one.
     val masked = focused.isPassword
-    val read = TypedWire.Read(masked, req.secret, text.length, before, waited.judged)
+    val read = TypedWire.Read(masked, req.secret, text.length, before, waited.judged, focused.asNode())
     // Name the field. "The focused field holds 0" was a claim about
     // a node the reader could not identify, and the node it meant
     // was not always the one they had asked for — a walk over every

@@ -341,7 +341,9 @@ fn every_init_literal_states_a_cause_or_spreads_one_that_was_given() {
         // 177: six refusals of a verb a system cannot do are built in one place
         // 176: the failures of an expression are built by two literals, not three
         // 177: a tap by id whose target was still moving is the app's
-        (1, 177),
+        // 178: clearing the data of an app the session was not opened for is the
+        // caller's
+        (1, 178),
         "literals that name the cause, and that spread it"
     );
     assert!(

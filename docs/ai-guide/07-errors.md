@@ -614,8 +614,14 @@ per command, whether a `smix sim` command, a flow step (`clearState`,
 `launchApp` with `clearState`, `resetAppData`) or the SDK asks. So are the
 steps that change the phone's own state: setting its clipboard or location,
 adding to its photos, quieting its animations ("… would change <device>'s own
-state"). The last lines name what was refused; for `smix run` that is every
-such step of the flows, and none of them was started:
+state"). An MCP tool (`smix_clear_app_data`) is refused the same way.
+
+Whether to allow it is for the phone's owner to decide, and the refusal says so
+before it names the command: whoever acts for them, an agent included, asks
+them first. No MCP tool records an opt-in.
+
+The last lines name what was refused; for `smix run` that is every such step
+of the flows, and none of them was started:
 
 ```
 smix sim allow-destructive --device <alias>

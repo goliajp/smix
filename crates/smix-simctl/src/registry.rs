@@ -164,6 +164,17 @@ impl DeviceKind {
         DeviceKind::PhysicalAndroid,
     ];
 
+    /// The kind as smix spells it, in `--json` and on the command line.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            DeviceKind::Simulator => "simulator",
+            DeviceKind::Emulator => "emulator",
+            DeviceKind::PhysicalIos => "physical-ios",
+            DeviceKind::PhysicalAndroid => "physical-android",
+        }
+    }
+
     /// Is this a device somebody might be carrying around?
     #[must_use]
     pub fn is_physical(self) -> bool {

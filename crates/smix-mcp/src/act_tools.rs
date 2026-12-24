@@ -7,7 +7,7 @@ use smix_sdk::looked::ReadOnceAt;
 #[tool_router(router = act_router, vis = "pub(crate)")]
 impl SmixMcpService {
     #[tool(
-        description = timeout::TAP.describe("Tap an element. Name it with exactly one of id / text / label / role / ocrText — prefer id, which survives copy changes and localization. In a fallback chain, the earlier layer wins when two are there at the same look, and a trailing point is the last resort after the bound. The bound covers finding and re-aiming at the element. An ocrText selector OCRs the screen and taps the matched text's center. Answers verified: true when the touch was checked to land on the element, also for the layer of a fallback chain that answered; verified: false with the reason for a point or an ocrText hit, or when the hit check could not compare the touch with the element. Needs smix_use, then the session smix_launch_app opens.")
+        description = timeout::TAP.describe("Tap an element. Name it with exactly one of id / text / label / role / ocrText — prefer id, which survives copy changes and localization. In a fallback chain, the earlier layer wins when two are there at the same look, and a trailing point is the last resort after the bound. The bound covers finding and re-aiming at the element. An ocrText selector OCRs the screen and taps the matched text's center. Answers verified: true when the touch was checked to land on the element, also for the layer of a fallback chain that answered; verified: false with the reason for a point or an ocrText hit, or when the hit check could not compare the touch with the element. Needs smix_use, then smix_launch_app.")
     )]
     /// CLI: smix tap
     async fn smix_tap(
@@ -41,7 +41,7 @@ impl SmixMcpService {
     }
 
     #[tool(
-        description = timeout::FILL.describe("Type text into a field, replacing what it holds. Names the field like smix_tap, except ocrText — an OCR hit is a text frame, not a focusable element. Tap the field first if it is not already focused. The bound covers finding and focusing the field. Filling the same field twice leaves the second value, not both. Fails when the field, read after typing, holds other text than was typed at two reads in a row: the error says what a plain field reads, and only the length for a field that masks or when secret is true. reads names what a field that rewrites its input will hold. verified: false means the field could not be read, not that it is wrong. forceKeyEvents sends the keys even when the focus is not seen in the field; they can then go to another field, and the old text may remain. Needs smix_use, then the session smix_launch_app opens.")
+        description = timeout::FILL.describe("Type text into a field, replacing what it holds. Names the field like smix_tap, except ocrText — an OCR hit is a text frame, not a focusable element. Tap the field first if it is not already focused. The bound covers finding and focusing the field. Filling the same field twice leaves the second value, not both. Fails when the field, read after typing, holds other text than was typed at two reads in a row: the error says what a plain field reads, and only the length for a field that masks or when secret is true. reads names what a field that rewrites its input will hold. verified: false means the field could not be read, not that it is wrong. On iOS forceKeyEvents sends the keys even when the focus is not seen in the field; they can then go to another field, and the old text may remain. On Android it changes how the characters are sent, not whether the focus is checked. Needs smix_use, then smix_launch_app.")
     )]
     /// CLI: smix fill
     async fn smix_fill(
@@ -93,7 +93,7 @@ impl SmixMcpService {
     }
 
     #[tool(
-        description = "Launch an app by bundle id as it is: an app already running is launched again where it is, never stopped first. Reads whether it is in front, then opens the runner session the other tools drive through, without bringing the app forward again — call this before smix_describe / smix_tap / etc. Answers verified: true when XCUITest sees the app in front and the simulator's launchd lists its process; a system alert over the app does not take it out of front. verified: false with the reason when the front could not be read (XCUITest did not answer or answered not-running or unknown, or the process list was not read). The structured result carries after: what the read told (running, front, readThrough). Fails when the app has no process after the launch, or when XCUITest sees it in the background (cause device, read \"running-background\"): the error's data says ok: false, cause, readOutcome: differs, verb, read and why. A launch that could not be made fails with ok, cause and verb in the data. Needs a device bound with smix_use."
+        description = "Launch an app by bundle id as it is: an app already running is launched again where it is, never stopped first. Reads whether it is in front, then points the other tools at it without bringing it forward again: on iOS it opens the runner session they drive through, on Android it names the app to the runner — call this before smix_describe / smix_tap / etc. Answers verified: true when the app is read in front. On iOS, XCUITest sees it there and the simulator's launchd lists its process; a system alert over the app does not take it out of front. On Android, the activity manager says its task is in front and the runner lists a window of it that can be read; a permission dialog inside that task is the app in front, and after.over names the dialog's package. verified: false with the reason when the front could not be read (on iOS, XCUITest did not answer or answered not-running or unknown, or the process list was not read; on Android, the activity manager or the window list was not read, system UI held the focus, or whose task is in front was not told). The structured result carries after: what the read told (running, front, readThrough, over). Fails when the app has no process after the launch, or when it is read behind something else: on iOS, XCUITest sees it in the background (cause device, read \"running-background\"); on Android, another app's task stays in front, or no activity is resumed (read says which): the error's data says ok: false, cause, readOutcome: differs, verb, read and why. A launch that could not be made fails with ok, cause and verb in the data. Needs a device bound with smix_use."
     )]
     /// CLI: smix sim launch
     async fn smix_launch_app(
@@ -106,9 +106,8 @@ impl SmixMcpService {
             .start_and_read(&params.bundle_id)
             .await
             .map_err(|e| failure(VERB, &e))?;
-        // opened after the read and not activated: bringing the app forward
-        // again would show the next tool a screen the read did not see
-        app.open_session_in_place(&params.bundle_id, false)
+        // after the read and not activated: bringing the app forward again would show the next tool a screen the read did not see
+        app.attach_in_place(&params.bundle_id, false)
             .await
             .map_err(|e| failure(VERB, &e))?;
         let after = launched.read.told();
@@ -119,14 +118,19 @@ impl SmixMcpService {
             .join("\n");
         let answered = tap_report::with_after(tap_report::acted(VERB, said, &read)?, after);
         Ok(if launched.read.read_once {
-            tap_report::read_once(answered, &read, ReadOnceAt::McpLaunchApp)
+            tap_report::read_once(
+                answered,
+                &read,
+                ReadOnceAt::McpLaunchApp,
+                app.driver().platform(),
+            )
         } else {
             answered
         })
     }
 
     #[tool(
-        description = "Terminate an app by bundle id. Already-stopped is a no-op success. Answers verified: true when the simulator's launchd no longer lists a process of the app; it is read for up to 3 s after the stop, and lookedMs says how long. A process still listed at the last look fails, with the error's data naming what was read; a stop that could not be made fails with ok, cause and verb in the data. Needs a device bound with smix_use."
+        description = "Terminate an app by bundle id. Already-stopped is a no-op success. Answers verified: true when no process of the app is listed any more, by the simulator's launchd on iOS and by pidof and ps on Android; it is read for up to 3 s after the stop, and lookedMs says how long. A process still listed at the last look fails, with the error's data naming what was read; a stop that could not be made fails with ok, cause and verb in the data. Needs a device bound with smix_use."
     )]
     /// CLI: smix sim terminate
     async fn smix_stop_app(
@@ -145,14 +149,19 @@ impl SmixMcpService {
         let read = ReadBack::from_verdict(stopped.verdict).looked(Some(stopped.took));
         let said = tap_report::acted(VERB, format!("stopped: {}", params.bundle_id), &read)?;
         Ok(if stopped.read_once {
-            tap_report::read_once(said, &read, ReadOnceAt::SimTerminate)
+            tap_report::read_once(
+                said,
+                &read,
+                ReadOnceAt::SimTerminate,
+                app.driver().platform(),
+            )
         } else {
             said
         })
     }
 
     #[tool(
-        description = "Press a named key (return, delete, back, home, volume up, tab, escape, the arrows, maestro's spellings) or a combination (shift+tab, cmd+a). On an iPhone or iPad simulator the key goes where the device's keyboard state says: with a hardware keyboard set on through `smix sim settings --device <udid> hardware-keyboard=on` and reported connected, every key and combination is a hardware key; without that setting, whatever the device reports, return, space and delete are the software keyboard's, and tab, escape, the arrows and combinations are refused naming that setting. A key press never connects a keyboard. tab, return and shift+tab are read until the focus moves: verified: true when the focused element read after the key is another one than before, verified: false with the reason when it stayed, and lookedMs says how long it was read. back goes through the runner's back on either platform, which looks at the screen after it: verified: true when the runner saw the title or the screen change, verified: false with the runner's word when it settled another way, or when it did not say. Every other key answers at once, verified: false, with a why naming its kind of key. On a device whose runner reports no keyboard state, nothing is read around any key but back. Needs smix_use, then the session smix_launch_app opens."
+        description = "Press a named key (return, delete, back, home, volume up, tab, escape, the arrows, maestro's spellings) or a combination (shift+tab, cmd+a). On an iPhone or iPad simulator the key goes where the device's keyboard state says: with a hardware keyboard set on through `smix sim settings --device <udid> hardware-keyboard=on` and reported connected, every key and combination is a hardware key; without that setting, whatever the device reports, return, space and delete are the software keyboard's, and tab, escape, the arrows and combinations are refused naming that setting. A key press never connects a keyboard. There, tab, return and shift+tab are read until the focus moves: verified: true when the focused element read after the key is another one than before, verified: false with the reason when it stayed, and lookedMs says how long it was read. back goes through the runner's back on either platform, which looks at the screen after it: verified: true when the runner saw the title or the screen change, verified: false with the runner's word when it settled another way, or when it did not say. Every other key answers at once, verified: false, with a why naming its kind of key. On Android, and on an Apple device whose runner reports no keyboard state, nothing is read around any key but back. Needs smix_use, then smix_launch_app."
     )]
     /// CLI: smix press-key
     async fn smix_press_key(
@@ -171,7 +180,7 @@ impl SmixMcpService {
 /// The error of `verb` whose act could not be made: its message, and the
 /// data every failing tool gives; a failure that carries what it read
 /// gives that reading too, with its why.
-fn failure(verb: &str, e: &smix_sdk::ExpectationFailure) -> McpError {
+pub(crate) fn failure(verb: &str, e: &smix_sdk::ExpectationFailure) -> McpError {
     let data = match e.read.clone() {
         Some(read) => differed(verb, e, read),
         None => Some(serde_json::Value::Object(read_back::failed_data(

@@ -241,6 +241,23 @@ final class FillSequenceTests: XCTestCase {
     }
   }
 
+  /// Which field took the text: by its identifier, type and frame, never its text.
+  func testAnAnswerAfterTheKeysNamesTheFieldTheyWentTo() async {
+    let named = #""focused":{"identifier":"email","type":"textField","frame":["#
+    for (op, route) in [(Op.fill, FillSequence.Route.fill), (.type, .inputText)] {
+      let s = FillStandIn("zq-held")
+      let a = await run(op, ask(op), s)
+      XCTAssertEqual(a.kind, .matched, "\(op)")
+      let body = FillSequence.body(a, route: route, stages: nil) ?? ""
+      XCTAssertEqual(body.components(separatedBy: named).count - 1, 1, body)
+      XCTAssertFalse(body.contains("zq-held"), body)
+      // the caller named no target, so nothing was judged
+      let plain = await FillSequence.fill(.init(text: "ada"), FillStandIn("").steps)
+      let unasked = FillSequence.body(plain, route: route, stages: nil) ?? ""
+      XCTAssertFalse(unasked.contains("focused"), unasked)
+    }
+  }
+
   func testKeyEventsWithTheFocusInTheTargetAreAnOrdinaryFill() async {
     var rows = 0
     for op in Op.allCases {

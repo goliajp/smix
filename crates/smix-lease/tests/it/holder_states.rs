@@ -3,8 +3,8 @@
 //! then ended a run it could not see.
 
 use smix_lease::holder::{
-    self, HolderProbe, HolderState, HolderUnreadable, Refusal, UnreadDevice, foreign_holder,
-    may_end, state_from, state_of,
+    self, Caller, HolderProbe, HolderState, HolderUnreadable, Refusal, UnreadDevice,
+    foreign_holder, may_end, state_from, state_of,
 };
 use smix_lease::procinfo::ProcUnreadable;
 use smix_lease::store::LeaseDir;
@@ -172,6 +172,24 @@ fn take_over_replaces_a_holder_that_was_read_and_never_one_that_was_not() {
     );
     assert_eq!(may_end(Ok(Some(stranger)), true), Ok(()));
     assert_eq!(may_end(Ok(None), false), Ok(()));
+}
+
+#[test]
+fn a_session_told_that_the_holder_could_not_be_read_is_not_told_of_taking_over() {
+    let unreadable = HolderUnreadable {
+        device: SERIAL.into(),
+        why: "the ledger is not JSON".into(),
+        ledger: None,
+        pid: None,
+    };
+    let to_a_person = unreadable.refusal_to(Caller::Person, "`runner up`");
+    assert_eq!(unreadable.refusal("`runner up`"), to_a_person);
+    assert!(to_a_person.contains("nothing was ended, and `--take-over` does not"));
+    let to_a_session = unreadable.refusal_to(Caller::Session, "`runner up`");
+    assert!(
+        to_a_session.contains("nothing was ended. Check by hand: "),
+        "{to_a_session}"
+    );
 }
 
 /// The sentence says whose holder it is about; the command takes an id, so a

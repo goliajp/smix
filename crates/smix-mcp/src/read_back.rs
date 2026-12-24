@@ -6,23 +6,35 @@
 //! read answers `verified: false` and says why, in the words the command
 //! line uses for the same command.
 
+use crate::Released;
 use serde_json::{Map, Value, json};
 use smix_capsule::HealthRead;
+use smix_driver::keyboard_left::{self, KeyboardLeft};
 use smix_runner_wire::{ReadOutcome, ReadValue};
 use smix_sdk::looked::Unverified;
-use smix_sdk::{ActVerdict, BackPressed, Cause, FailureCode, KeyPressed, TypedRead};
+use smix_sdk::{ActVerdict, BackPressed, Cause, ClearedApp, FailureCode, KeyPressed, TypedRead};
 use std::time::Duration;
 
-/// Why `smix_swipe` and `smix_drag` are never verified, and why
+/// Why `smix_swipe` and `smix_drag` are never verified, why
+/// `smix_clear_app_data` is not on Android, and why
 /// `smix_press_key` is not where no focus was read around the key: the
-/// sentences `smix swipe`, `smix drag` and `smix press-key` give.
-pub use smix_input::unread::{DRAG, PRESS_KEY, SWIPE};
+/// sentences the command line gives for the same.
+pub use smix_input::unread::{APP_DATA, DRAG, PRESS_KEY, SWIPE};
 
 /// Why `smix_long_press` on a named element is not verified: the check is
 /// made, and only its failure reaches the caller.
 pub const LONG_PRESS: &str = "where the press landed was checked and a miss would have failed \
-     this call, but a press with nothing to be compared against returns the same as one that \
+     this call unless SMIX_TAP_HIT_MISMATCH=warn accepts one, but a press with nothing to be compared against returns the same as one that \
      landed on its target";
+
+/// Why `smix_double_tap` on a named element is not verified: as
+/// [`LONG_PRESS`], the check is made and only its failure reaches the caller.
+pub const DOUBLE_TAP: &str = "where the taps landed was checked and a miss would have failed this \
+     call unless SMIX_TAP_HIT_MISMATCH=warn accepts one, but two taps with nothing to be compared against return the same as two that landed \
+     on their target";
+
+/// Why `smix_open_url` is never verified.
+pub const OPEN_URL: &str = "what a URL opens is the app's or the system's choice";
 
 /// The keys a read-back is said under, spelled once for every surface.
 pub use smix_runner_wire::{LAST_READS, READ, READ_OUTCOME};
@@ -30,6 +42,10 @@ pub use smix_runner_wire::{LAST_READS, READ, READ_OUTCOME};
 /// Why a touch at a point or at text found by OCR is not verified.
 pub const NO_TARGET: &str =
     "the touch was aimed at a place, not at an element it could be compared with";
+
+/// Why `smix_release` of a device a scope keeps the session off is not
+/// verified.
+pub const RUNNER_LEFT: &str = "the runner was left as it is, so there was nothing to read back";
 
 /// Why `smix_release` with no device bound is not verified.
 pub const NOTHING_BOUND: &str = "nothing was bound, so there was nothing to read back";
@@ -160,6 +176,36 @@ impl ReadBack {
         }
     }
 
+    /// An app's data cleared: verified when its sandbox was read before the
+    /// app started again and nothing of it was on disk.
+    #[must_use]
+    pub fn of_cleared(cleared: &ClearedApp) -> Self {
+        match &cleared.left {
+            None => Self::unread(APP_DATA),
+            Some(Err(e)) => Self::unread(format!("the read back failed: {e}")),
+            Some(Ok(left)) if left.is_empty() => Self::verified(left),
+            Some(Ok(left)) => Self::differs(
+                Cause::Device,
+                ReadValue::of(json!({"paths": left})),
+                format!("still on disk: {}", left.join(", ")),
+            ),
+        }
+    }
+
+    /// A keyboard told to go: verified when a read of the tree held none.
+    #[must_use]
+    pub fn of_keyboard(left: &KeyboardLeft) -> Self {
+        match left {
+            KeyboardLeft::Gone { .. } => Self::verified(left),
+            KeyboardLeft::Stayed { reads, over } => Self::differs(
+                Cause::Device,
+                ReadValue::flag(true),
+                keyboard_left::stayed(*reads, *over),
+            ),
+            KeyboardLeft::Unread(why) => Self::unread(why.clone()),
+        }
+    }
+
     /// What the runner read after typing into a field.
     #[must_use]
     pub fn of_typed(read: &TypedRead) -> Self {
@@ -224,8 +270,12 @@ impl ReadBack {
     /// The bound device's `port` once its runner was stopped; not asked when
     /// another device is recorded on it, whose runner may be what answers.
     #[must_use]
-    pub fn of_release(port: u16, stopped: &smix_capsule::runner::Stopped) -> Self {
-        match stopped.port_not_asked() {
+    pub fn of_release(port: u16, released: &Released) -> Self {
+        let not_asked = match released {
+            Released::Apple(stopped) => stopped.port_not_asked(),
+            Released::Android => None,
+        };
+        match not_asked {
             Some(why) => Self::unread(why),
             None => Self::of_runner(port, false, &smix_capsule::read_health(port)),
         }

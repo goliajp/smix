@@ -2,6 +2,13 @@ use super::{BeforeKeys, Refused, Reread, promoted};
 
 const WANT: &str = "abcdef";
 
+fn keyed(chars: Option<usize>) -> BeforeKeys {
+    BeforeKeys {
+        chars,
+        focused: None,
+    }
+}
+
 fn plain(value: &str) -> Reread {
     Reread {
         value: Some(value.into()),
@@ -70,7 +77,7 @@ fn only_equal_text_of_a_plain_field_that_was_empty_is_promoted() {
         (Some(0), None, plain(WANT), Err(Plain)),
     ];
     for (i, (chars, first, second, want)) in rows.into_iter().enumerate() {
-        let got = promoted(&BeforeKeys { chars }, first.as_ref(), &second, WANT);
+        let got = promoted(&keyed(chars), first.as_ref(), &second, WANT);
         assert_eq!(got, want, "row {i}");
     }
     // a secure field that was still empty at the first reread and holds bullets at the second
@@ -79,7 +86,7 @@ fn only_equal_text_of_a_plain_field_that_was_empty_is_promoted() {
         ..with_placeholder(value, "PIN")
     };
     let got = promoted(
-        &BeforeKeys { chars: Some(0) },
+        &keyed(Some(0)),
         Some(&filling("PIN")),
         &filling("•••"),
         "xyz",
@@ -89,11 +96,6 @@ fn only_equal_text_of_a_plain_field_that_was_empty_is_promoted() {
         secure: true,
         ..with_placeholder("PIN", "PIN")
     };
-    let got = promoted(
-        &BeforeKeys { chars: Some(0) },
-        Some(&empty()),
-        &empty(),
-        "xyz",
-    );
+    let got = promoted(&keyed(Some(0)), Some(&empty()), &empty(), "xyz");
     assert_eq!(got, Err(Placeholder), "an empty secure field");
 }

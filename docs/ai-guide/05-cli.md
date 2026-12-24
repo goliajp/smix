@@ -317,7 +317,7 @@ it reads until the popup has stayed gone 0.5 s, and does not say
 | `hide-keyboard` | read once | read once | a field that takes the focus back opens the keyboard again; on Android possibly also a keyboard that was still coming up when it was asked to go, which is not known | iOS: the keyboard did not come back within 2 s in 40 of 40 rounds, on two screens (on iOS 27 a keyboard has also been seen to leave the tree and return about 1 s later). Android: hidden right after the tap that raised it, it was up at the first read after the answer in 10 of 10 rounds, six of which had answered `verified: true`, and the time between the answer and that read was not recorded; hidden after it had been up for 2 s, it stayed down for 2 s in 10 of 10 |
 | `window-size` | — | read once | the app or the system resizing the window again | not read: the emulator's app filled the display and has no window size to set |
 | `sim launch (runner up)` | read once | read once | the app crashing, or another activity coming in front after the launch was read | no verified launch was read: in 20 of 20 rounds the app had handed over to the settings before the answer, which was `verified: false` |
-| `smix_launch_app` | read once | — | an app that crashes a moment after it is read in front and listed as running, or another app coming in front | the app stayed listed for 2 s in 20 of 20 rounds, read about every 0.2 s |
+| `smix_launch_app` | read once | read once | an app that crashes a moment after it is read in front and listed as running, or another app coming in front | iOS: the app stayed listed for 2 s in 20 of 20 rounds, read about every 0.2 s. Android: the read of `sim launch (runner up)`, and no verified launch was read |
 | `system-popup-action` | read once | stays 0.5 s | an app that asks for the same permission again at once | Android: of 7 rounds answered `verified: true`, the popup was back by the first look in 4 (117 to 150 ms after the answer) and at 237 ms in one, and not within 3 s in 2. iOS: it was not back within 3 s in 5 of 5 rounds, first looked for about 0.5 s after the answer and then every 0.5 s; an app asking again did not show it, 5 of 5 |
 | `sim terminate` | read once | read once | another process starting the app again, such as a notification sent to it | the process did not come back within 3 s in 10 of 10 rounds on each platform; on iOS the first look came 0.2 s after the answer, and the next ones every 0.2 s |
 | `sim terminate --reclaim` | read once | read once | a sticky service the system restarts with its process | Android: the process came back in 2 of 10 rounds, after 0.7 s and 3.7 s; on a simulator `--reclaim` is the same as without it |
@@ -327,7 +327,7 @@ it reads until the popup has stayed gone 0.5 s, and does not say
 
 A read never seen undone was read in 40 rounds for `hide-keyboard` on iOS
 (a state undone in more than about 7% of runs would have shown, at 95%
-confidence), in 20 for `smix_launch_app` (about 14%), in 10 (about 26%)
+confidence), in 20 for `smix_launch_app` on iOS (about 14%), in 10 (about 26%)
 or, for `system-popup-action` on iOS, in 5 (about 45%). What happened
 between the answer and the first look was not seen. The runner's own
 answers carry the same flag: see [the wire format](wire-format.md).
@@ -1513,10 +1513,9 @@ a CoreSimulator UDID for a simulator, `emulator-<port>` for an emulator — and
 registering one under the other kind is refused, naming the shape that kind
 actually uses.
 
-One MCP caveat: `smix_use` cannot *start* a runner on a physical iPhone —
-building one needs the registry and a signing team, which are the CLI's to
-resolve. Run `smix runner up --device <alias> --app <id>` first; every MCP tool then
-drives the phone through that runner exactly as it would a simulator.
+The MCP server drives an iOS simulator, an Android emulator or a registered
+Android phone, and refuses an iPhone or iPad by name: `smix_use` signs no
+runner for one. Drive it with these commands.
 
 The clipboard verbs — `setClipboard`, `copyTextFrom`, and `pasteText` with no
 text — work on a registered iPhone from Xcode 27 on, through `devicectl device
@@ -1908,6 +1907,7 @@ and `retry` included, and neither the runner nor the app is touched:
 ```
 $ smix run wipe.yaml --device phone
 phone is a physical device and destructive actions are not allowed on it.
+Whether to allow it is for the person who owns phone to decide. If you are acting for them, ask them first; do not run the command below on your own.
 …
   smix sim allow-destructive --device phone
 Refused before anything was sent to it: the run, which has
@@ -2852,8 +2852,12 @@ smix lease scope qa --remove                                 # delete it; exits 
   devices from anyone else, or with `SMIX_LEASE_HOLDER` unset, is refused
   with exit 7 before it touches the device, and says who holds it. That
   covers `sim` commands, every command given `--device`, `smix run`,
-  `runner up`/`down`, and the MCP server's `smix_use`. A command given only
-  `--runner-port` is matched to the device whose runner smix started on that
+  `runner up`/`down`, `smix_use` of the MCP server and each of its tools
+  that drives the bound device. The same goes for a scope nobody holds that
+  was declared with `--require-holder`, and one that cannot be read.
+  `smix_release`, and the server once the device is idle, then unbind it and
+  give the server's lease back, and leave its runner running. A command given
+  only `--runner-port` is matched to the device whose runner smix started on that
   port; a port no runner of smix's answers on is not checked.
 - **Devices are compared as devices.** A registry alias covers the UDID or
   serial it runs as, so declaring `qa-android-01` also covers the
@@ -3228,10 +3232,15 @@ read: `button`, `Button`, `text_field`, `heading`, `tab`.
 
 `--ocr-locale zh-Hans` (repeatable, best first) says which languages to read an
 `ocrText:` selector in. The value cannot ride in the token because `text:` may
-legally contain any character. Left out, the recogniser decides for itself.
+legally contain any character. Left out, iOS reads the text as English, so
+name the language of any other text: in the wrong one it is misread, not
+refused, and the command says it found no such text. Android reads Latin script
+whatever is named. It refuses Chinese, Japanese, Korean, Russian, Arabic and
+the few others it knows to be in another script; any other is read as Latin
+and not found.
 
-`ocrText:` reads the screen with Apple Vision instead of the accessibility
-tree — for a canvas, an image of text, anything the tree cannot see. It
+`ocrText:` reads the screen with text recognition (Apple Vision on iOS, ML
+Kit on Android) instead of the accessibility tree — for a canvas, an image of text, anything the tree cannot see. It
 costs a vision pass, so reach for it after the others. `tap`, `find` and
 `wait-for`, `long-press`, `drag` and `scroll` take one. `fill` refuses
 it because an OCR hit describes pixels on screen and has no input field
@@ -3349,6 +3358,29 @@ saying so: whose window it is, the buttons it has, and the commands that
 press one (`smix tap "text:Don't allow"`, or `smix system-popups` and
 `smix system-popup-action`). The dialog's buttons are in the outline below,
 after the status bar.
+
+### A container that holds several inputs
+
+A fill can name the element around its field. When that element holds two or
+more inputs, smix taps it and the app decides which of them takes the focus.
+A fill, or a clear, that no input took the focus for fails, and its message
+names each input: by its id, else its label or its placeholder, else its
+role. A fill that went in has a `warning` that names the input that took the
+text:
+
+```text
+warning: { id="form" } holds 2 inputs, and the text went into { id="email" }: name that one to fill it
+```
+
+A field that is not counted, such as a native `AutoCompleteTextView`, can
+take the text too; the warning then names it by its id beside the inputs.
+Where the field was not seen, the warning lists the inputs and says so. smix
+tells a field by the identifier the runner reads. An input without one, or
+one that shares it, is told only when it is still where it was and the tap
+went to it; a Compose `testTag` is an identifier to the runner only when the
+app sets `testTagsAsResourceId`. A runner older than 27 does not say which
+field took the text. With `--text-env` or `--reads-env` no label and no
+placeholder are shown. In a flow the warning is among the run's warnings.
 
 ### Emptying a field (`smix clear`)
 

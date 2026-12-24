@@ -23,6 +23,7 @@ impl fmt::Debug for TypedRead {
             previous,
             warning,
             focus_judged,
+            warning_beside,
             focus_not_judged,
             selector_said,
             reason,
@@ -44,6 +45,10 @@ impl fmt::Debug for TypedRead {
             .field("remains", remains)
             .field("previous", previous)
             .field("warning", &warning.as_ref().map(|_| format_args!("..")))
+            .field(
+                "warning_beside",
+                &warning_beside.as_ref().map(|_| format_args!("..")),
+            )
             .field("focus_judged", focus_judged)
             .field("focus_not_judged", focus_not_judged)
             .field("selector_said", selector_said)

@@ -1,23 +1,28 @@
 use smix_runner_client::typed_answer::TypedAnswer;
 use smix_runner_wire::ReadOutcome;
-use smix_runner_wire::typed::{FocusJudged, Held, IdentifiedBy, TypedAsk, TypedFacts, TypedRead};
-use smix_screen::Role;
+use smix_runner_wire::typed::{
+    FocusJudged, FocusedSaid, Held, IdentifiedBy, TypedAsk, TypedFacts, TypedRead,
+};
+use smix_screen::{Role, field_value};
 use smix_selector::{Selector, describe_selector};
 
-use crate::Driver;
 use crate::field_first::FieldSelection;
 use crate::looked::TYPED_READ_REST;
 use crate::typed::FOCUS_MOVED;
+use crate::{Driver, Platform};
 
 /// The runner's reading before the keys, including after a separate Android clear.
 pub(crate) struct BeforeKeys {
     chars: Option<usize>,
+    /// the field the keys went to, from a runner that says it
+    pub(crate) focused: Option<FocusedSaid>,
 }
 
 impl From<&TypedAnswer> for BeforeKeys {
     fn from(answer: &TypedAnswer) -> Self {
         Self {
             chars: answer.before_length,
+            focused: answer.focused.clone(),
         }
     }
 }
@@ -104,7 +109,11 @@ async fn reread(driver: &impl Driver, field: &FieldSelection<'_>) -> Option<Rere
         .flatten()?;
     Some(Reread {
         secure: node.role == Some(Role::SecureTextField),
-        value: node.value,
+        value: match driver.platform() {
+            // the value of any other element is its state
+            Platform::Android => field_value(&node).map(String::from),
+            Platform::Ios => node.value,
+        },
         placeholder: node.placeholder_value,
     })
 }

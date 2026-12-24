@@ -37,10 +37,15 @@ pub fn acted(
 
 /// `result`, answered by [`acted`] from `read`, with `readOnce: true` where
 /// `read` is verified and the shared table says `at` answers at its first
-/// look on a simulator, the one device this server drives.
-pub fn read_once(mut result: CallToolResult, read: &ReadBack, at: ReadOnceAt) -> CallToolResult {
+/// look on `platform`, the one the app drives.
+pub fn read_once(
+    mut result: CallToolResult,
+    read: &ReadBack,
+    at: ReadOnceAt,
+    platform: Platform,
+) -> CallToolResult {
     if read.is_verified()
-        && at.says_read_once(Platform::Ios)
+        && at.says_read_once(platform)
         && let Some(serde_json::Value::Object(fields)) = &mut result.structured_content
     {
         fields.insert("readOnce".into(), true.into());
@@ -145,25 +150,35 @@ mod tests {
     }
 
     /// The structured fields `read_once` leaves of an answer from `read`.
-    fn once(read: &ReadBack, at: ReadOnceAt) -> serde_json::Value {
-        let said = read_once(acted("x", "x", read).expect("an answer"), read, at);
+    fn once(read: &ReadBack, at: ReadOnceAt, on: Platform) -> serde_json::Value {
+        let said = read_once(acted("x", "x", read).expect("an answer"), read, at, on);
         said.structured_content.expect("a structured result")
     }
 
     #[test]
-    fn a_verified_launch_or_stop_on_a_simulator_says_read_once() {
+    fn a_verified_launch_or_stop_says_read_once_on_either_platform() {
         for at in [ReadOnceAt::McpLaunchApp, ReadOnceAt::SimTerminate] {
-            let fields = once(&ReadBack::from_verdict(Ok(())), at);
-            assert_eq!(fields["readOnce"], true, "{at:?}: {fields}");
+            for on in [Platform::Ios, Platform::Android] {
+                let fields = once(&ReadBack::from_verdict(Ok(())), at, on);
+                assert_eq!(fields["readOnce"], true, "{at:?} on {on:?}: {fields}");
+            }
         }
     }
 
     #[test]
-    fn an_unverified_read_or_one_a_simulator_does_not_make_says_nothing() {
-        let fields = once(&ReadBack::unread("x"), ReadOnceAt::McpLaunchApp);
+    fn an_unverified_read_or_one_the_platform_does_not_make_says_nothing() {
+        let fields = once(
+            &ReadBack::unread("x"),
+            ReadOnceAt::McpLaunchApp,
+            Platform::Ios,
+        );
         assert!(fields.get("readOnce").is_none(), "{fields}");
         let read = ReadBack::from_verdict(Ok(()));
-        let fields = once(&read, ReadOnceAt::WindowSize);
+        let fields = once(&read, ReadOnceAt::WindowSize, Platform::Ios);
+        assert!(fields.get("readOnce").is_none(), "{fields}");
+        let fields = once(&read, ReadOnceAt::WindowSize, Platform::Android);
+        assert_eq!(fields["readOnce"], true, "WindowSize on Android: {fields}");
+        let fields = once(&read, ReadOnceAt::PressKeyFocus, Platform::Android);
         assert!(fields.get("readOnce").is_none(), "{fields}");
     }
 

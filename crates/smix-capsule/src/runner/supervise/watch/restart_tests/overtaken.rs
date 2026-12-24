@@ -31,6 +31,7 @@ fn a_runner_to_stop<T: Send + 'static>(
     asked: impl FnOnce(u16) -> T + Send + 'static,
 ) -> (u16, std::thread::JoinHandle<T>) {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+    standins::keep_its_port(&listener);
     let port = listener.local_addr().expect("addr").port();
     let served = std::thread::spawn(move || {
         use std::io::{Read, Write};

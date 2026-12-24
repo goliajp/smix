@@ -211,9 +211,10 @@ def gen_llms():
     out.append("## MCP")
     out.append("")
     out.append(
-        "smix exposes an iOS simulator to an agent over MCP — launch, look, "
-        "tap, type, assert, with no yaml in between. `smix_use` boots the "
-        "device and brings its runner up. Full setup + client JSON config: "
+        "smix exposes an iOS simulator, an Android emulator or a registered Android "
+        "phone to an agent over "
+        "MCP — launch, look, tap, type, assert, with no yaml in between. "
+        "`smix_use` brings the device's runner up. Full setup + client JSON config: "
         "`docs/ai-guide/11-mcp.md`.")
     out.append("")
 
@@ -250,7 +251,7 @@ def gen_llms():
     out.append("- [Cookbook](docs/ai-guide/08-cookbook.md): recipes for common flows")
     out.append("- [Sessions](docs/ai-guide/09-sessions.md): session lifecycle across the runner")
     out.append("- [AI assertions](docs/ai-guide/10-ai-assertions.md): the fenced `assertWithAI` tier")
-    out.append("- [MCP](docs/ai-guide/11-mcp.md): drive the simulator over MCP")
+    out.append("- [MCP](docs/ai-guide/11-mcp.md): drive a simulator, an emulator or a registered Android phone over MCP")
     out.append("- [Wire format](docs/ai-guide/wire-format.md): the runner wire schema")
     out.append("- [ABI stability](docs/ai-guide/abi-stability.md): the FFI + wire compatibility contract")
     out.append("- [Verb parity](docs/ai-guide/verb-parity.md): maestro ↔ smix ↔ platform coverage")

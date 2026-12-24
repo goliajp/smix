@@ -6,6 +6,7 @@
 //! later was refused flow after flow by a session nobody was using.
 
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 /// Environment variable naming how long a bound device may go without a
@@ -52,6 +53,7 @@ pub fn limit_from(raw: Option<&str>) -> Result<Option<Duration>, String> {
 pub struct Activity {
     last_command: Mutex<Instant>,
     last_beat: Mutex<Option<Instant>>,
+    driven: AtomicBool,
 }
 
 impl Default for Activity {
@@ -59,6 +61,7 @@ impl Default for Activity {
         Self {
             last_command: Mutex::new(Instant::now()),
             last_beat: Mutex::new(None),
+            driven: AtomicBool::new(false),
         }
     }
 }
@@ -86,10 +89,30 @@ impl Activity {
         true
     }
 
-    /// Forget the last beat, for a newly bound device.
+    /// A tool drove the bound device.
+    pub fn drove(&self) {
+        self.touch();
+        self.driven.store(true, Ordering::Relaxed);
+    }
+
+    /// Whether a tool has driven the device since it was bound.
+    #[must_use]
+    pub fn driven(&self) -> bool {
+        self.driven.load(Ordering::Relaxed)
+    }
+
+    /// Forget the last beat and what was driven, for a newly bound device.
     pub fn reset_beat(&self) {
+        self.driven.store(false, Ordering::Relaxed);
         *self.last_beat.lock().expect("activity lock") = None;
     }
+}
+
+/// Whether a device idle for `idle` is to be given back now: at `limit`, and
+/// after a try that failed `after_failure` ago once more at each `limit`.
+#[must_use]
+pub fn due(idle: Duration, limit: Duration, after_failure: Option<Duration>) -> bool {
+    idle >= limit && after_failure.is_none_or(|ago| ago >= limit)
 }
 
 /// What a tool says after the device was given back for being idle.
@@ -102,9 +125,43 @@ pub fn released_note(udid: &str, idle: Duration) -> String {
     )
 }
 
+/// What a tool says after an idle device that is not this session's to give
+/// back was only unbound: its runner may be somebody else's.
+#[must_use]
+pub fn unbound_note(udid: &str, idle: Duration) -> String {
+    format!(
+        "{udid} was unbound after {} with no command ({IDLE_ENV}, 30m unless set). The \
+         ledger does not name this session as its holder, so the device and its runner were \
+         left as they are — call smix_use again to drive it",
+        smix_lease::beat::spoken(idle.as_secs())
+    )
+}
+
+/// What a tool says after an idle device that a scope keeps this session off
+/// was only unbound: `lease` is what became of the lease, and `scope` what a
+/// tool is refused with there.
+#[must_use]
+pub fn unbound_in_a_scope_note(udid: &str, idle: Duration, lease: &str, scope: &str) -> String {
+    format!(
+        "{udid} was unbound after {} with no command ({IDLE_ENV}, 30m unless set). A scope \
+         keeps this session off it, so its runner was left as it is, and {lease}. The scope's \
+         answer: {scope}",
+        smix_lease::beat::spoken(idle.as_secs())
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_failed_release_is_tried_again_once_a_limit_has_passed() {
+        let s = Duration::from_secs;
+        assert!(!due(s(29), s(30), None));
+        assert!(due(s(30), s(30), None));
+        assert!(!due(s(60), s(30), Some(s(29))));
+        assert!(due(s(60), s(30), Some(s(30))));
+    }
 
     #[test]
     fn unset_means_the_default() {
@@ -149,5 +206,16 @@ mod tests {
             n.contains("AAAA") && n.contains("31m") && n.contains("smix_use"),
             "{n}"
         );
+    }
+
+    #[test]
+    fn a_newly_bound_device_has_not_been_driven() {
+        let a = Activity::default();
+        a.touch();
+        assert!(!a.driven());
+        a.drove();
+        assert!(a.driven());
+        a.reset_beat();
+        assert!(!a.driven());
     }
 }

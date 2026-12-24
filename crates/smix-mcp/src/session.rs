@@ -13,13 +13,48 @@
 
 use std::sync::Mutex;
 
+use smix_simctl::registry::DeviceKind;
+
+mod target;
+pub(crate) use target::emulator_away;
+pub use target::{Target, app_for, drives, resolve_use, resolve_use_on};
+
 /// The device a session is currently driving.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Bound {
-    /// Simulator UDID.
+    /// Its UDID or serial.
     pub udid: String,
+    /// What kind of device it is.
+    pub kind: DeviceKind,
     /// Port its runner answers on.
     pub port: u16,
+}
+
+/// How the runner of a bound device is stopped.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Route {
+    /// The runner on the bound port, on the host.
+    Apple,
+    /// The one runner an Android device has, on the device.
+    Android,
+}
+
+/// The way to stop the runner of a device of `kind`.
+#[must_use]
+pub fn release_route(kind: DeviceKind) -> Route {
+    match kind {
+        DeviceKind::Simulator | DeviceKind::PhysicalIos => Route::Apple,
+        DeviceKind::Emulator | DeviceKind::PhysicalAndroid => Route::Android,
+    }
+}
+
+/// What stopping the bound device's runner came to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Released {
+    /// An iOS runner, with what else is recorded on its port.
+    Apple(smix_capsule::runner::Stopped),
+    /// The Android device's runner.
+    Android,
 }
 
 /// Session-scoped device binding.
@@ -66,6 +101,12 @@ pub fn use_needs_a_bundle(bundle_id: Option<&str>, udid: &str) -> Result<(), Str
 /// environment, the same as for a CLI command.
 pub fn use_may_start(bundle_id: Option<&str>, udid: &str) -> Result<(), String> {
     use_needs_a_bundle(bundle_id, udid)?;
+    in_nobody_s_scope(udid)
+}
+
+/// Whether `udid` is outside every scope somebody else holds
+/// (`smix lease acquire`), the refusal naming the holder where it is not.
+pub fn in_nobody_s_scope(udid: &str) -> Result<(), String> {
     let Some(dir) = smix_lease::scope::ScopeDir::machine() else {
         return Ok(());
     };
@@ -87,57 +128,6 @@ pub fn use_may_start(bundle_id: Option<&str>, udid: &str) -> Result<(), String> 
     }
 }
 
-/// The simulator `name` is — its UDID, or an alias or device name in this
-/// machine's registry — and the port its runner should be on: `port` when
-/// given, then `SMIX_RUNNER_PORT`, then the runner smix brought up on it,
-/// then its registered `runnerPort`, then 22087. The same rules the CLI's
-/// `--device` follows.
-///
-/// # Errors
-///
-/// Why the name leads to no simulator this server can drive, in words.
-pub fn resolve_use(name: &str, port: Option<u16>) -> Result<(String, u16), String> {
-    let cwd = std::env::current_dir().unwrap_or_else(|_| ".".into());
-    let env_port = smix_target::env_port_here().map_err(|e| e.to_string())?;
-    resolve_use_on(&smix_target::Host::open(&cwd), name, port, env_port)
-}
-
-/// [`resolve_use`] against a given host, with `SMIX_RUNNER_PORT` already read.
-///
-/// # Errors
-///
-/// Why the name leads to no simulator this server can drive, in words.
-pub fn resolve_use_on<S: smix_target::Sources>(
-    host: &smix_target::Host<S>,
-    name: &str,
-    port: Option<u16>,
-    env_port: Option<u16>,
-) -> Result<(String, u16), String> {
-    use smix_simctl::registry::DeviceKind;
-    let device = host.address(name).map_err(|e| e.to_string())?;
-    let what = match device.kind {
-        DeviceKind::Simulator => None,
-        DeviceKind::Emulator => Some("an Android emulator"),
-        DeviceKind::PhysicalAndroid => Some("an Android phone"),
-        DeviceKind::PhysicalIos => Some("a physical iPhone or iPad"),
-    };
-    if let Some(what) = what {
-        return Err(format!(
-            "{name} is {what}, and this server drives iOS simulators. Drive it with \
-             the smix CLI, whose commands take --device {name}."
-        ));
-    }
-    let (port, _) = host
-        .port(&smix_target::Ask {
-            device: Some(&device.id),
-            port,
-            env_port,
-            platform: Some(smix_target::Platform::Ios),
-        })
-        .map_err(|e| e.to_string())?;
-    Ok((device.id, port))
-}
-
 impl SessionState {
     /// A session with nothing bound.
     #[must_use]
@@ -151,10 +141,14 @@ impl SessionState {
     /// unbound and every tool pointing at `smix_use`, rather than making
     /// half the server unusable.
     #[must_use]
-    pub fn from_env(udid: Option<String>, port: u16) -> Self {
+    pub fn from_env(target: Option<Target>) -> Self {
         let state = Self::new();
-        if let Some(udid) = udid {
-            state.bind(Bound { udid, port });
+        if let Some(Target { id, kind, port }) = target {
+            state.bind(Bound {
+                udid: id,
+                kind,
+                port,
+            });
         }
         state
     }
@@ -200,6 +194,45 @@ impl SessionState {
     }
 }
 
+/// `why` the runner of `udid` was not stopped, and what that leaves: a session
+/// that forgot the device could not be told to let it go again.
+#[must_use]
+pub fn still_bound(why: &str, udid: &str) -> String {
+    format!(
+        "{why}\n{udid} is still bound to this session: its runner and this session's hold on \
+         the device may still be there. Call smix_release again."
+    )
+}
+
+/// Why `smix_diagnostic_dump` has no answer on `platform`; `None` where it
+/// has one.
+#[must_use]
+pub fn diagnostic_refused(platform: smix_driver::Platform) -> Option<&'static str> {
+    match platform {
+        smix_driver::Platform::Ios => None,
+        smix_driver::Platform::Android => Some(
+            "smix_diagnostic_dump reads the iOS runner's /diagnostic/dump; the Android runner \
+             has no such route. smix_session_state says what this session is bound to",
+        ),
+    }
+}
+
+/// Why `smix_clear_app_data` cannot clear `bundle_id` through an iOS session
+/// that is open for `session_app`, `None` where it can: the session stops and
+/// starts its own app, and another one would lose its data while it runs.
+#[must_use]
+pub fn needs_the_session_of(bundle_id: &str, session_app: Option<&str>) -> Option<String> {
+    let now = match session_app {
+        Some(app) if app == bundle_id => return None,
+        Some(app) => format!("which is open for {app}"),
+        None => "and none is open".to_string(),
+    };
+    Some(format!(
+        "smix_clear_app_data needs the app's session, {now}: call smix_launch_app \
+         {{ \"bundleId\": \"{bundle_id}\" }} first. Nothing was cleared"
+    ))
+}
+
 /// A read-only JSON report of what this session is bound to, for the
 /// `smix_session_state` MCP tool; `smix status --device <device>` is the CLI's. It is
 /// the one report answerable with nothing bound — that is the point:
@@ -210,6 +243,11 @@ pub fn session_state_report(bound: Option<&Bound>) -> String {
         Some(b) => serde_json::json!({
             "bound": true,
             "udid": b.udid,
+            "kind": b.kind.word(),
+            "platform": match smix_target::Platform::of(b.kind) {
+                smix_target::Platform::Ios => "ios",
+                smix_target::Platform::Android => "android",
+            },
             "port": b.port,
         }),
     };
@@ -237,6 +275,21 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_device_s_runner_is_stopped_the_way_of_its_platform() {
+        let mut routed = 0;
+        for (kind, route) in [
+            (DeviceKind::Simulator, Route::Apple),
+            (DeviceKind::Emulator, Route::Android),
+            (DeviceKind::PhysicalIos, Route::Apple),
+            (DeviceKind::PhysicalAndroid, Route::Android),
+        ] {
+            assert_eq!(release_route(kind), route, "{}", kind.word());
+            routed += 1;
+        }
+        assert_eq!(routed, DeviceKind::ALL.len());
+    }
+
+    #[test]
     fn session_state_unbound_reports_bound_false() {
         let json = session_state_report(None);
         let v: serde_json::Value = serde_json::from_str(&json).expect("valid json");
@@ -246,15 +299,18 @@ mod tests {
     }
 
     #[test]
-    fn session_state_bound_reports_udid_and_port() {
+    fn session_state_bound_reports_the_device_its_kind_and_its_port() {
         let json = session_state_report(Some(&Bound {
             udid: "AAAA".into(),
+            kind: DeviceKind::Simulator,
             port: 22087,
         }));
         let v: serde_json::Value = serde_json::from_str(&json).expect("valid json");
         assert_eq!(v["bound"], serde_json::json!(true), "got: {json}");
         assert_eq!(v["udid"], serde_json::json!("AAAA"), "got: {json}");
         assert_eq!(v["port"], serde_json::json!(22087), "got: {json}");
+        assert_eq!(v["kind"], serde_json::json!("simulator"), "got: {json}");
+        assert_eq!(v["platform"], serde_json::json!("ios"), "got: {json}");
     }
 
     #[test]
@@ -271,6 +327,7 @@ mod tests {
         assert!(
             s.bind(Bound {
                 udid: "AAAA".into(),
+                kind: DeviceKind::Simulator,
                 port: 22087
             })
             .is_none()
@@ -278,12 +335,14 @@ mod tests {
 
         let previous = s.bind(Bound {
             udid: "BBBB".into(),
+            kind: DeviceKind::Simulator,
             port: 22088,
         });
         assert_eq!(
             previous,
             Some(Bound {
                 udid: "AAAA".into(),
+                kind: DeviceKind::Simulator,
                 port: 22087
             })
         );
@@ -295,6 +354,7 @@ mod tests {
         let s = SessionState::new();
         s.bind(Bound {
             udid: "AAAA".into(),
+            kind: DeviceKind::Simulator,
             port: 22087,
         });
         assert_eq!(s.release().expect("was bound").udid, "AAAA");
@@ -307,12 +367,14 @@ mod tests {
         let s = SessionState::new();
         s.bind(Bound {
             udid: "AAAA".into(),
+            kind: DeviceKind::Simulator,
             port: 22087,
         });
         assert_eq!(s.let_go("idle".into()).expect("was bound").udid, "AAAA");
         assert_eq!(s.require().expect_err("let go"), "idle");
         s.bind(Bound {
             udid: "AAAA".into(),
+            kind: DeviceKind::Simulator,
             port: 22087,
         });
         s.release();
@@ -324,90 +386,19 @@ mod tests {
         // Absent, the session is simply unbound — the tools work, they
         // just need a device chosen. Present, it starts bound, which is
         // what a client with an existing config keeps getting.
-        assert!(SessionState::from_env(None, 22087).current().is_none());
-        let pre = SessionState::from_env(Some("AAAA".into()), 22099);
+        assert!(SessionState::from_env(None).current().is_none());
+        let pre = SessionState::from_env(Some(Target {
+            id: "AAAA".into(),
+            kind: DeviceKind::Simulator,
+            port: 22099,
+        }));
         assert_eq!(
             pre.current().expect("bound"),
             Bound {
                 udid: "AAAA".into(),
+                kind: DeviceKind::Simulator,
                 port: 22099
             }
         );
-    }
-}
-
-#[cfg(test)]
-mod resolve_tests {
-    use super::resolve_use_on;
-    use smix_simctl::registry::{MergedRegistry, RegisteredSim, SimRegistry};
-    use smix_simctl::{DeviceControlError, SimctlDevice};
-
-    const SIM: &str = "0A000000-0000-4000-8000-0000000005B1";
-
-    struct Nothing;
-    impl smix_target::Sources for Nothing {
-        fn simulators(&self) -> Result<Vec<SimctlDevice>, DeviceControlError> {
-            Ok(Vec::new())
-        }
-        fn adb_serials(&self) -> Result<Vec<String>, smix_target::AdbError> {
-            Ok(Vec::new())
-        }
-        fn live_emulators(&self) -> Result<Vec<(String, String)>, smix_target::AdbError> {
-            Ok(Vec::new())
-        }
-        fn listed_emulators(
-            &self,
-        ) -> Result<Vec<smix_target::ListedDevice>, smix_target::AdbError> {
-            Ok(Vec::new())
-        }
-        fn emulator_processes(&self) -> Vec<smix_target::EmulatorProcess> {
-            Vec::new()
-        }
-    }
-
-    fn host() -> smix_target::Host<Nothing> {
-        let mut reg = SimRegistry::default();
-        let row = |v: serde_json::Value| -> RegisteredSim { serde_json::from_value(v).unwrap() };
-        reg.insert(
-            "iphone",
-            row(
-                serde_json::json!({"deviceName": "iPhone Test", "kind": "simulator",
-                "udid": SIM, "runtime": "", "deviceType": "", "runnerPort": 22310}),
-            ),
-        );
-        reg.insert(
-            "pixel",
-            row(
-                serde_json::json!({"deviceName": "Pixel", "kind": "emulator",
-                "udid": "emulator-6554", "runtime": "", "deviceType": "", "avdName": "p"}),
-            ),
-        );
-        let mut view = MergedRegistry::default();
-        view.registry = reg;
-        smix_target::Host::with(view, None, Nothing)
-    }
-
-    #[test]
-    fn an_alias_reaches_the_simulator_and_its_registered_port() {
-        let h = host();
-        for name in ["iphone", "iPhone Test", SIM] {
-            assert_eq!(
-                resolve_use_on(&h, name, None, None).unwrap(),
-                (SIM.to_string(), 22310),
-                "{name}"
-            );
-        }
-        assert_eq!(resolve_use_on(&h, "iphone", Some(1), Some(2)).unwrap().1, 1);
-        assert_eq!(resolve_use_on(&h, "iphone", None, Some(2)).unwrap().1, 2);
-    }
-
-    #[test]
-    fn a_device_this_server_cannot_drive_is_refused_by_what_it_is() {
-        let err = resolve_use_on(&host(), "emulator-6600", None, None).unwrap_err();
-        assert!(
-            err.contains("Android emulator") && err.contains("--device"),
-            "{err}"
-        );
-        assert!(resolve_use_on(&host(), "no-such-device", None, None).is_err());
     }
 }

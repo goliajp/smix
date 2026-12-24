@@ -36,7 +36,7 @@ fn selector_properties<'a>(
 #[test]
 fn every_tool_that_takes_a_selector_is_in_the_table() {
     let tools = Server::initialized().listed();
-    assert_eq!(tools.len(), 21);
+    assert_eq!(tools.len(), 25);
     let mut advertised = BTreeMap::new();
     for tool in &tools {
         let name = tool["name"].as_str().expect("name");
@@ -75,8 +75,8 @@ fn every_tool_that_takes_a_selector_is_in_the_table() {
             );
         }
     }
-    assert_eq!(advertised.len(), 9);
-    assert_eq!(advertised.values().map(Vec::len).sum::<usize>(), 10);
+    assert_eq!(advertised.len(), 10);
+    assert_eq!(advertised.values().map(Vec::len).sum::<usize>(), 11);
     let table = TABLE
         .iter()
         .map(|row| match row {
@@ -93,7 +93,7 @@ fn selector_slots_in_the_source_account_for_the_advertised_slots() {
     let files = source_tree::files(&dir, "rs");
     assert!(files.len() >= 7);
     let source: String = files.iter().map(|(_, text)| text.as_str()).collect();
-    assert_eq!(source.matches("Parameters<SelectorParams>").count(), 5);
+    assert_eq!(source.matches("Parameters<SelectorParams>").count(), 6);
     assert_eq!(source.matches(": SelectorParams,").count(), 5);
     assert_eq!(source.matches("Option<SelectorParams>").count(), 0);
     assert_eq!(source.matches("Vec<SelectorParams>").count(), 1);
@@ -115,11 +115,12 @@ fn selector_slots_in_the_source_account_for_the_advertised_slots() {
             ("gestures.rs", 5),
             ("lib.rs", 1),
             ("main.rs", 2),
+            ("more_tools.rs", 1),
             ("read_tools.rs", 3),
             ("selector_params.rs", 4),
         ])
     );
-    assert_eq!(counts.values().sum::<usize>(), 18);
+    assert_eq!(counts.values().sum::<usize>(), 19);
 }
 
 fn arguments(name: &str, slots: &[&str], timeout_ms: Option<u64>) -> Value {
@@ -169,7 +170,7 @@ fn the_one_refusal_is_said_before_binding() {
             }
         }
     }
-    assert_eq!((accepted, refused), (8, 1));
+    assert_eq!((accepted, refused), (9, 1));
 }
 
 #[test]
@@ -179,6 +180,11 @@ fn points_and_drag_ends_refuse_bounds_that_have_no_single_lookup() {
     let conflict = "a drag has one bound for finding both ends; give timeoutMs on from or on to, or the same value on both";
     for (tool, args, message) in [
         ("smix_tap", json!({"point":"50%,50%","timeoutMs":0}), point),
+        (
+            "smix_double_tap",
+            json!({"point":"50%,50%","timeoutMs":0}),
+            point,
+        ),
         (
             "smix_long_press",
             json!({"target":{"point":"50%,50%","timeoutMs":0}}),

@@ -112,9 +112,10 @@ mod app {
     mod read;
     mod touch;
     mod wait;
+    pub use lifecycle::ClearedApp;
 }
 
-pub use app::lifecycle_read;
+pub use app::{ClearedApp, lifecycle_read};
 
 use std::time::Duration;
 
@@ -238,6 +239,9 @@ pub struct App {
     lease: Option<LeaseHold>,
     /// What the launch and stop reads ask; the device itself when `None`.
     reads: Option<std::sync::Arc<dyn lifecycle_read::LifecycleReads>>,
+    /// The app the runner session was opened for, kept because the session
+    /// stops and starts it whatever app a later call names.
+    session_app: Option<String>,
 }
 
 /// Proof that an `App` holds a device's lease, and what it needs to give

@@ -2,7 +2,9 @@
 //! and the MCP server hand to the lease: the device's own rows are closed,
 //! whoever else is recorded on its port by now.
 
-use super::standins::{CASE, Started, bring_up_in, ended, executable, rows, running};
+use super::standins::{
+    CASE, Started, a_port_answering_now, bring_up_in, ended, executable, rows, running,
+};
 use smix_capsule::reconcile::Reconciler;
 use smix_lease::store::{LeaseDir, add_resource, read, set_holder};
 use smix_lease::{CleanupExecutor, ProcIdentity, Resource};
@@ -19,11 +21,6 @@ fn runner(port: u16, proc: ProcIdentity) -> Resource {
         bundle: None,
         log: None,
     }
-}
-
-fn free_port() -> u16 {
-    let l = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
-    l.local_addr().expect("addr").port()
 }
 
 /// In the process of its own: settle [`LEFT`] and say what each close said.
@@ -51,7 +48,7 @@ fn another_device_s_runner_on_the_port_is_left_running() {
     }
     let dir = tempfile::tempdir().expect("tempdir");
     let root = dir.path();
-    let port = free_port();
+    let port = a_port_answering_now(false);
     let leases = left_with(root, port, ended());
     executable(&root.join("xcodebuild"), "while :; do sleep 0.1; done");
     let child = std::process::Command::new(root.join("xcodebuild"))
@@ -99,7 +96,7 @@ fn a_dead_launcher_alone_on_its_port_still_gets_the_port_cleared() {
         return settle();
     }
     let dir = tempfile::tempdir().expect("tempdir");
-    left_with(dir.path(), free_port(), ended());
+    left_with(dir.path(), a_port_answering_now(false), ended());
     let name = format!("{MODULE}::a_dead_launcher_alone_on_its_port_still_gets_the_port_cleared");
     let said = bring_up_in(dir.path(), &name, "settle", &[]);
     assert!(
@@ -121,7 +118,7 @@ fn a_recycled_pid_is_never_signalled() {
         pid: std::process::id(),
         ..ended()
     };
-    left_with(dir.path(), free_port(), reused);
+    left_with(dir.path(), a_port_answering_now(false), reused);
     let name = format!("{MODULE}::a_recycled_pid_is_never_signalled");
     let said = bring_up_in(dir.path(), &name, "settle", &[]);
     assert!(

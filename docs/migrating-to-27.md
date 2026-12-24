@@ -1702,6 +1702,41 @@ each View that draws more than one element at the tapped point itself, those
 elements, as `DrawnElement`. A struct literal adds `several: Vec::new()` or
 ends in `..Default::default()`.
 
+### A text search on Android can find a control by its state
+
+In 27 an element that is not a text field carries its `stateDescription` as
+`value`, as an iOS switch carries its own, and `text:` matches `value`. A
+switch says `On` or `Off`, a custom control what its app set. So `text: "On"`
+can match an element it did not match in 26, and `assertNotVisible: "On"` can
+fail on one. Name the element by `id:`, or narrow the selector with `role:`
+or a spatial modifier.
+
+A Compose text field in an app that carries the probe now has the role
+`textField`, as every `EditText` has, so `role: textField` can match a field
+it passed by in 26. Pick the field with `id:` or `index:`. Its `rawType` is
+`android.widget.EditText`, where 26 said `Other`.
+
+A `fill` finds that field as well. A name that a caption and a Compose field
+share goes to the field, and the name of a container goes to the one field in
+it. What counts is a field with the role `textField`, `secureTextField` or
+`searchField`, and a Compose field that the probe read with a role of its own,
+as a drop-down has. A native `AutoCompleteTextView` does not count, as in 26,
+nor, without the probe, a Compose field with a drop-down's role. With two or
+more fields in the container, name the field itself: 26 tapped the `EditText`
+beside a Compose field that the probe read, and 27 taps the container and
+leaves the choice to the app. When the text then goes into one of them the fill passes with a `warning`
+that names it; when it goes into none the failure names them all.
+
+- `smix authoring diff-tree` reports drift against a baseline saved with 26.
+  Save the baseline again with 27.
+- `smix authoring suggest` can offer a state as a `text:` selector; take the
+  `id:` one.
+- With `--give-up-when-still-ms`, a control whose state changes keeps the
+  screen from counting as still.
+
+An app that carries the probe has to be rebuilt with the 27 probe for its
+states to be read.
+
 ### A popup pressed on Android must stay gone
 
 `system-popup-action` on an emulator or an Android phone answers
@@ -2027,14 +2062,50 @@ two reads differ answers `verified: false` with `lastReads`. A tap whose
 hit check `SMIX_TAP_HIT_MISMATCH=warn` accepts stays a result, with
 `read` and `allowedBy`.
 
+`smix_devices` listed simulators, each of which `smix_use` took. It now lists
+Android emulators and registered devices too: read `usable` and `kind` of each
+row before its `udid`, which is `null` for a registered emulator that is not
+up. A list that could not be read was an error; the call now succeeds with the
+devices it could read, and a second text says which list is missing.
+
+A `smix_release` whose runner did not stop left nothing bound in 26. The device
+now stays bound: call `smix_release` again.
+
+A session with no command for `SMIX_MCP_IDLE_RELEASE` stopped the runner of its
+device whatever had been done with it. A device `SMIX_UDID` named that no tool
+has driven since is now only unbound, and its runner goes on: stop it with
+`smix runner down`.
+
+In 26 only `smix_use` asked whether the device was in a scope of `smix lease
+acquire`. Every tool that drives the bound device now does, on iOS as on
+Android, and is refused while somebody else holds the scope, while nobody holds
+one declared with `--require-holder`, and while the scope cannot be read. This
+also meets a server whose device `SMIX_UDID` named, and one whose device came
+into somebody's scope after `smix_use`. `smix_release` on such a device, and
+the server once the device is idle, leave its runner running where 26 stopped
+it: they unbind the device and give the server's lease back, and `smix_release`
+answers `verified: false`. To drive the devices of a scope you hold, set
+`SMIX_LEASE_HOLDER=<holder>` in the server's `env`, with the name given to
+`smix lease acquire --holder`.
+
 Eight MCP selector tools now honour a caller's `timeoutMs`.
 `smix_find` refuses it by name and tells callers to use
 `smix_assert_visible` to wait. See [the lookup table](ai-guide/11-mcp.md#target-lookup-with-timeoutms)
-for where to put the field and each default. `smix_assert_not_visible`
+for where to put the field and each default. The new `smix_double_tap`
+takes it too. `smix_assert_not_visible`
 now waits up to 5 s for the element to leave and succeeds on the first
 look if it is already absent. Use `timeoutMs: 0` for the old single
 look. A fallback-chain tap shares one 5 s default wait, and the result
 or error carries `chainHit`.
+
+Four tools are new: `smix_hide_keyboard`, `smix_double_tap`,
+`smix_open_url` and `smix_clear_app_data`. A client that ran `smix
+hide-keyboard`, `smix sim openurl` or `smix sim clear-data` beside the server
+can call them instead. `smix_clear_app_data` starts the app again after it,
+and on a phone it is refused until the phone's owner has allowed it with `smix
+sim allow-destructive`. [The MCP
+guide](ai-guide/11-mcp.md#what-is-deliberately-absent) lists what is still a
+command.
 
 ## Rust SDK methods now take a target lookup duration
 
@@ -2212,6 +2283,22 @@ launched with its own `resolver` and `labelsResolver`, may pass it as
 `loadNodeResolver()` returns). Without it the `@goliapkg/smix-node` addon
 is loaded on the first `toHaveCount(0)`, and that count fails where the
 addon has no build for the platform; nothing else loads the addon.
+
+## Rust: what an MCP session is bound to
+
+`smix_mcp::resolve_use` and `smix_mcp::session::resolve_use_on` return a
+`Target` in place of `(String, u16)`: read `.id` and `.port` where the code
+read `.0` and `.1`. `Target::kind` and the new field `Bound::kind` are the
+device's `smix_simctl::registry::DeviceKind`, so a struct literal of `Bound`
+names it. `SessionState::from_env` takes that `Target`, or `None` for a
+session with nothing bound, in place of a UDID and a port.
+
+`smix_mcp::tap_report::read_once` takes the platform the app drives as its
+last argument: `app.driver().platform()`.
+
+`smix_mcp::read_back::ReadBack::of_release` takes a `smix_mcp::Released` in
+place of `smix_capsule::runner::Stopped`: `Released::Apple(stopped)` for an
+iOS runner, `Released::Android` for an Android one.
 
 ## Rust clients that check the identity of a runner
 
