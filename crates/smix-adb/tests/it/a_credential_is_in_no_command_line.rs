@@ -64,12 +64,13 @@ fn emulator(dir: &Path, shell: &str, typed: &str) -> AdbClient {
     );
     executable(&bin.join("wm"), "#!/bin/sh\n");
     let adb = dir.join("adb");
+    // zsh reads a .zshenv before its command: the home's may set PATH anew
     executable(
         &adb,
         &format!(
             "#!/bin/sh\nfor a in \"$@\"; do printf '%s\\0' \"$a\"; done >> '{d}/argv'\n\
              [ \"$1 $2 $3\" = '-s handset shell' ] || exit 90\nshift 3\n\
-             PATH='{}':\"$PATH\"; export PATH\nexec {shell} -c \"$*\"\n",
+             PATH='{}':\"$PATH\" ZDOTDIR='{d}'; export PATH ZDOTDIR\nexec {shell} -c \"$*\"\n",
             bin.display()
         ),
     );
