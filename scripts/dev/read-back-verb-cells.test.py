@@ -101,8 +101,9 @@ carry(named, False) if named else end({"ok": True})
 
 
 def run(system: str, fault: str = "", **env):
+    # adb by path, so that a stand-in that is not there is not looked for on this machine
     return drive("read-back-verb-cells.py", WORLD, ("smix", "curl", "adb", "xcrun"), (system,), "cells.jsonl", fault, SYSTEM=system, LIB=os.path.join(HERE, "lib"),
-                 APP="example.fixture", DEVICE="U", AVD="sim-test", ADB="adb", VERB_CELLS_SEEN_S="1", VERB_CELLS_STILL_S="0", **env)
+                 APP="example.fixture", DEVICE="U", AVD="sim-test", ADB="{world}/adb", VERB_CELLS_SEEN_S="1", VERB_CELLS_STILL_S="0", **env)
 
 
 SYSTEMS = ("ios", "android", "tvos", "watchos")

@@ -16,7 +16,8 @@ sys.path.insert(0, os.path.join(HERE, "lib"))
 from read_back_measure_world import drive  # noqa: E402
 
 APP = "example.fixture"
-ENV = {"APP": APP, "DEVICE": "U", "AVD": "sim-test", "ADB": "adb"}
+# by path, so that a stand-in that is not there is not looked for on this machine
+ENV = {"APP": APP, "DEVICE": "U", "AVD": "sim-test", "ADB": "{world}/adb"}
 
 HIDE = r'''
 if me == "xcrun":
