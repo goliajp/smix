@@ -41,9 +41,14 @@ if me == "xcrun":
             end(rc=1)
         end("PID\tStatus\tLabel\n" + ("77" if st["runs"] else "-") + "\t0\tUIKitApplication:" + app + "[1][x]")
     if "defaults" in args:
-        if "delete" in args:
-            st["domain"] = st["domain"] if fault == "old-value-kept" else None
-            end(rc=1, err="2026-12-24 09:35:20.000 defaults[1:1] \nError: Domain '" + app + "' not found.")
+        by_path = args[-1] == prefs + "/" + app
+        if by_path and fault != "old-value-kept":
+            st["domain"] = None
+        if "delete" in args and by_path and os.path.exists(args[-1] + ".plist"):
+            os.remove(args[-1] + ".plist")
+            end()
+        if "delete" in args or by_path:  # by its name the domain is not found, and what cfprefsd holds stays
+            end(rc=1, err="2026-12-24 09:35:20.000 defaults[1:1] \nError: Domain '" + args[-1] + "' not found.")
         if fault == "defaults-silent":
             end(rc=1, err="Connection refused")
         if st.pop("due", False):  # the first look at the plist is over
@@ -69,10 +74,14 @@ if verb == "sim clear-data":
     if fault == "clear-fails":
         end({"ok": False}, 1)
     json.dump(st, open(path, "w"))
-    p = subprocess.run(["xcrun", "simctl", "spawn", "U", "defaults", "delete", app], capture_output=True, text=True)
+    def asked(*words):
+        return subprocess.run(["xcrun", "simctl", "spawn", "U", "defaults", *words], capture_output=True, text=True)
+    asked("delete", prefs + "/" + app)
+    p = asked("delete", app)
     assert (p.returncode, "' not found." in p.stderr) == (1, True), p
-    st = json.load(open(path))
     shutil.rmtree(box + "/Library", ignore_errors=True)
+    asked("read", prefs + "/" + app)
+    st = json.load(open(path))
     st.update(runs=False, cleared=True)
     end({"ok": True, "verified": True})
 if verb in ("sim install", "sim uninstall"):
@@ -178,6 +187,8 @@ class ClearData(unittest.TestCase):
     def test_what_the_clear_was_answered_and_what_the_app_still_found(self):
         out, _ = self.said("", 0, "asked=no rounds=4 old_value kept=0 gone=4 other=0 unread=0")
         self.assertEqual(4, out.count("defaults[1:1]"), out)
+        # the delete by path answered first in each, and the one by name found nothing
+        self.assertEqual(4, out.count("delete=[{'rc': 0"), out)
         self.assertEqual(4, out.count("not found.\"}]") + out.count("not found.'}]"), out)
         # asked of `defaults` on both sides of the clear in every other four rounds only
         out, asked = self.said("old-value-kept", 0, "asked=no rounds=4 old_value kept=4 gone=0", "asked=yes rounds=4 old_value kept=4 gone=0", "verdict=not-reproduced")

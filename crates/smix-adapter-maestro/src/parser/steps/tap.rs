@@ -38,7 +38,12 @@ pub(crate) fn parse_tap_on_repeated(map: &serde_norway::Mapping) -> Result<Step,
     if times == 1 {
         return Ok(tap);
     }
-    let Step::TapOn(crate::TapOnArgs { selector, .. }) = tap else {
+    let Step::TapOn(crate::TapOnArgs {
+        selector,
+        timeout_ms,
+        ..
+    }) = tap
+    else {
         unreachable!("a tapOn map without `point` is a selector tap");
     };
     Ok(Step::RepeatTap(crate::RepeatTapArgs {
@@ -46,6 +51,7 @@ pub(crate) fn parse_tap_on_repeated(map: &serde_norway::Mapping) -> Result<Step,
         times,
         interval_ms: Some(delay.unwrap_or(TAP_ON_REPEAT_DELAY_MS)),
         hold_ms: None,
+        timeout_ms,
     }))
 }
 
@@ -59,8 +65,9 @@ pub(crate) fn parse_tap_on(v: &Value) -> Result<Step, ParseError> {
             },
             optional: false,
             dispatch: None,
+            timeout_ms: None,
         })),
-        // full form: `tapOn: { id|text|point, index?, optional?, dispatch? }`
+        // full form: `tapOn: { id|text|point, index?, optional?, dispatch?, timeout? }`
         Value::Mapping(map) if crate::until_effect::asks_for_effect(map) => {
             let action = parse_tap_on(&Value::Mapping(crate::until_effect::action_part(map)))?;
             if !matches!(action, Step::TapOn(..)) {
@@ -121,5 +128,6 @@ pub(crate) fn parse_tap_on_map(map: &serde_norway::Mapping) -> Result<Step, Pars
         selector: selector_from_map(&selector_part, "tapOn")?,
         optional,
         dispatch,
+        timeout_ms: look_timeout(map, "tapOn")?,
     }))
 }

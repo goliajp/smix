@@ -309,7 +309,7 @@ fn set_step_selector(step: &mut Step, new_selector: Selector) -> Result<(), &'st
             selector, ..
         })
         | Step::CopyTextFrom(smix_adapter_maestro::CopyTextFromArgs { selector })
-        | Step::DoubleTapOn(smix_adapter_maestro::DoubleTapOnArgs { selector })
+        | Step::DoubleTapOn(smix_adapter_maestro::DoubleTapOnArgs { selector, .. })
         | Step::RepeatTap(smix_adapter_maestro::RepeatTapArgs { selector, .. })
         | Step::LongPressOn(smix_adapter_maestro::LongPressOnArgs { selector, .. }) => {
             *selector = new_selector;

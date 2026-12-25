@@ -25,7 +25,8 @@ use async_trait::async_trait;
 use smix_driver::ScreenAtTouch;
 use smix_sdk::{
     App, ExpectationFailure, FailureCode, FailureInit, KeyName, LaunchAppOptions, Pattern,
-    PermissionAction, Selector, SwipeDirection, TargetLook, device_control::Permission,
+    PermissionAction, Selector, SwipeDirection, TargetLook, Untouched, WhyUntouched,
+    device_control::Permission,
 };
 
 /// Whether an id is one of smix's own fixture modal dismiss buttons
@@ -132,6 +133,8 @@ mod not_visible;
 mod refused;
 mod stays;
 mod typed_into_mask;
+mod untouched;
+pub use untouched::UntouchedTarget;
 mod video;
 
 mod adapter;
@@ -370,6 +373,7 @@ fn block_outcome(
                     f.message
                 ),
                 typed: f.typed,
+                untouched: Vec::new(),
             })
         }
         other => other,

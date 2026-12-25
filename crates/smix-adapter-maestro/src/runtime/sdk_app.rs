@@ -35,8 +35,13 @@ impl AppLike for App {
     async fn tap_at_coord(&self, nx: f64, ny: f64) -> Result<ScreenAtTouch, ExpectationFailure> {
         App::tap_at_coord(self, nx, ny).await
     }
-    async fn tap_with_mode(&self, selector: &Selector, mode: smix_sdk::TapMode) -> Done {
-        App::tap_with_mode(self, selector, mode, TargetLook::usual()).await
+    async fn tap_with_mode(
+        &self,
+        selector: &Selector,
+        mode: smix_sdk::TapMode,
+        look_for: Duration,
+    ) -> Done {
+        App::tap_with_mode(self, selector, mode, look_for).await
     }
     async fn clear_user_defaults(&self, bundle_id: &str, keys: &[String]) -> Done {
         App::clear_user_defaults(self, bundle_id, keys).await
@@ -226,8 +231,8 @@ impl AppLike for App {
     async fn copy_text_from(&self, selector: &Selector) -> Done {
         App::copy_text_from(self, selector, TargetLook::usual()).await
     }
-    async fn double_tap(&self, selector: &Selector) -> Done {
-        App::double_tap(self, selector, TargetLook::usual()).await
+    async fn double_tap(&self, selector: &Selector, look_for: Duration) -> Done {
+        App::double_tap(self, selector, look_for).await
     }
     async fn double_tap_at_coord(
         &self,
@@ -250,22 +255,28 @@ impl AppLike for App {
         times: u32,
         interval_ms: Option<u32>,
         hold_ms: Option<u32>,
+        look_for: Duration,
     ) -> Done {
-        let look = TargetLook::usual();
-        App::tap_burst(self, selector, times, interval_ms, hold_ms, look).await
+        App::tap_burst(self, selector, times, interval_ms, hold_ms, look_for).await
     }
     async fn go_back(&self) -> Done {
         App::go_back(self).await
     }
-    async fn long_press(&self, selector: &Selector, duration: Duration) -> Done {
-        App::long_press(self, selector, duration, smix_driver::TargetLook::usual()).await
+    async fn long_press(
+        &self,
+        selector: &Selector,
+        duration: Duration,
+        look_for: Duration,
+    ) -> Done {
+        App::long_press(self, selector, duration, look_for).await
     }
     async fn long_press_capturing(
         &self,
         selector: &Selector,
         duration: Duration,
+        look_for: Duration,
     ) -> Result<smix_sdk::PressCapture, ExpectationFailure> {
-        App::long_press_capturing(self, selector, duration, TargetLook::usual()).await
+        App::long_press_capturing(self, selector, duration, look_for).await
     }
     async fn set_location(&self, latitude: f64, longitude: f64) -> Done {
         App::set_location(self, latitude, longitude).await

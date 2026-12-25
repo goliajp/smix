@@ -48,6 +48,10 @@ extension SmixRunnerServer {
           )
         case .notFound:
           return TapRoute.notFound(selector: req.selector)
+        case .touchFailed:
+          return TapRoute.touchFailed(selector: req.selector)
+        case .lookFailed:
+          return TapRoute.lookFailed(selector: req.selector)
         }
       }
     }

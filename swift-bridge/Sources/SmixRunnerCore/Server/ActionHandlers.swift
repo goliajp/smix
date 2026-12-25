@@ -14,6 +14,13 @@ extension SmixRunnerServer {
       appFrame: CGRect? = nil
     )
     case notFound
+    /// The touch was handed over and did not end well: it may have gone in,
+    /// so it is not answered as an element that is not there, which would be
+    /// touched again.
+    case touchFailed
+    /// XCUITest raised, or the touch could not be made, before any was sent:
+    /// it says nothing of the element, and the host may ask again.
+    case lookFailed
   }
   // `scope` carries the `?include=` query value (nil when absent),
   // identical to SnapshotHandler. nil ⇒ the default element-resolution

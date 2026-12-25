@@ -171,6 +171,8 @@ pub use locate::{
     NotThere, Places, locate_all_for, locate_for, locate_pinch_for, locate_tree_centre_for,
 };
 mod by_id_refused;
+mod out_of_reach;
+pub use out_of_reach::what_keeps_a_touch_off;
 mod ios;
 mod ios_point;
 mod refusal_hint;

@@ -182,7 +182,8 @@ internal object GestureWire {
 
     /**
      * With [timeRanOut] the element was found and nothing was pressed, which
-     * is what `seen: "not-hittable"` says on the iOS runner's answer too.
+     * is what `seen: "not-hittable"` says on the iOS runner's answer too;
+     * with [clickRefused] that is not known, and `failed` says so.
      */
     fun tapByIdBody(
         ok: Boolean,
@@ -192,6 +193,7 @@ internal object GestureWire {
         sawActionClick: Boolean,
         lookedMs: Long,
         timeRanOut: Boolean = false,
+        clickRefused: Boolean = false,
     ): String = JSONObject()
         .put("ok", ok)
         .put("id", id)
@@ -199,7 +201,15 @@ internal object GestureWire {
         .put("saw_node", sawNode)
         .put("saw_action_click", sawActionClick)
         .put("lookedMs", lookedMs)
-        .apply { if (timeRanOut) put("seen", "not-hittable").put("timeRanOut", true) }
+        .apply {
+            when {
+                ok -> {}
+                // before the time: a click asked for may have gone in
+                clickRefused -> put("failed", "press")
+                timeRanOut -> put("seen", "not-hittable").put("timeRanOut", true)
+                sawNode -> put("seen", "not-hittable")
+            }
+        }
         .toString()
 
     fun doubleTapBody(ok: Boolean, x: Int, y: Int, landing: HitChain.Reading): String = JSONObject()

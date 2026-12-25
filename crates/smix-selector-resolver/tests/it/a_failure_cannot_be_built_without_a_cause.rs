@@ -192,9 +192,9 @@ fn every_constructor_of_an_init_or_a_failure_is_given_a_cause() {
         "an init or a failure made without a cause handed in"
     );
     // `caused_by(cause)` and `new(init)`; `with_screen`, `with_screen_from`,
-    // `without_secret`, `without_typed` and `without_what_is_left` change one
-    // that exists
-    assert_eq!((given, from_itself), (2, 5));
+    // `without_secret`, `without_typed`, `without_what_is_left` and
+    // `sent_no_touch` change one that exists
+    assert_eq!((given, from_itself), (2, 6));
 }
 
 /// Whether a literal's fields say whose failure it is: `Ok(true)` by
@@ -345,7 +345,10 @@ fn every_init_literal_states_a_cause_or_spreads_one_that_was_given() {
         // caller's
         // 177: a run ended by something other than its steps fails in one place,
         // with the cause it is given
-        (1, 177),
+        // 179: an optional tap held back from an element that is covered or
+        // moving is the app's; a click the device refused is nobody's known
+        // 178: tapOn passes on the failure of the anchor it was given
+        (1, 178),
         "literals that name the cause, and that spread it"
     );
     assert!(

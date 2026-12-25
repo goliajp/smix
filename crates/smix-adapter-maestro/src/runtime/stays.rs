@@ -137,7 +137,7 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
                     for (i, step) in steps.iter().enumerate() {
                         *running.lock().expect("never poisoned") =
                             (i + 1, summarize_step_verb(step));
-                        if let Err(e) = Box::pin(self.run_step(step, warnings)).await {
+                        if let Err(e) = Box::pin(self.do_step(step, warnings)).await {
                             outcome = Err(e);
                             break;
                         }

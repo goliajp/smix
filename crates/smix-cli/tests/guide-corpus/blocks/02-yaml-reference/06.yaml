@@ -6,7 +6,11 @@
     nth: 2                               # 0-indexed within matches
 - tapOn:
     text: "Continue"
-    optional: true                       # skip if not visible (no error)
+    optional: true                       # skipped when it cannot be touched, see below
+- tapOn:
+    id: "btn-back"
+    optional: true
+    timeout: 0                           # ms to look for it; 0 looks once, 5000 when not given
 - tapOn:
     id: "tab-info"
     selected: false                      # also enabled: / checked: — true or false

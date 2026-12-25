@@ -890,6 +890,18 @@ codes of its own.
   ]
   ```
 
+- A step skipped by `optional: true` because no touch was sent has
+  `untouched` in its entry under `timing.steps`, and in its file under
+  `--debug-output`: one object for each element looked for, a chain's
+  layers in order. `why` is `notThere`, `offScreen`, `covered`,
+  `stillMoving` or `outOfReach` (the runner found it, says no touch reaches
+  it, and the tree does not say why); `by` names what covers it, and is
+  left out when that is not known.
+
+  ```json
+  "untouched": [{"selector": "{ id=\"menu\" }", "why": "covered", "by": "id=\"pay-sheet\""}]
+  ```
+
 - `--junit` with `--parallel` exits 2: each device's run would print a
   document of its own.
 - `--junit` prints one JUnit XML document once every flow has run. A flow

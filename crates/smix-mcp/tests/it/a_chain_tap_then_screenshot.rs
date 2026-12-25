@@ -1,5 +1,8 @@
 use super::a_bound_reaches_the_device::app_seeing;
-use super::bound_runner::{TOUCH, TREE, count};
+use super::bound_runner::{
+    TOUCH, TREE, android_app_on_with, android_window, count, landed_on, node,
+};
+use super::plain_runner::Answer;
 use serde_json::json;
 use smix_driver::chain::{Ended, FIELD};
 use smix_mcp::bounded;
@@ -87,4 +90,41 @@ async fn a_zero_bound_chain_miss_returns_data_without_a_touch_or_screenshot() {
     );
     assert_eq!(data["lookedOnce"], true);
     assert!(data["lookedMs"].is_u64(), "{data}");
+}
+
+/// A pass on a screen without the app is walked again here too, and a walk
+/// that ends there says the screen was not read, not that every layer missed.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_screen_without_the_app_is_looked_at_again_and_is_no_miss() {
+    let without = || android_window("system", vec![]);
+    let with_late = android_window(
+        "application",
+        vec![node("button", Some("late"), 20.0, vec![])],
+    );
+    let shot = || [("/screenshot", Answer::new("200 OK", "png-bytes"))];
+    let sel = chain();
+    let mut trees = vec![without(); 4];
+    trees.push(with_late);
+    let (asked, app) = android_app_on_with(trees, landed_on("late"), shot());
+    let look = TAP_THEN_SCREENSHOT
+        .bound(Some(10_000), &sel)
+        .expect("bound");
+    let (_, _, seen) = bounded::tap_then_screenshot(&app, &sel, look)
+        .await
+        .expect("late comes with the app");
+    assert_eq!(seen.expect("chain hit").hit.layer, 1);
+    assert_eq!((count(&asked, TOUCH), count(&asked, SHOT)), (1, 1));
+
+    let (asked, app) = android_app_on_with(vec![without()], landed_on("late"), shot());
+    let look = TAP_THEN_SCREENSHOT.bound(Some(400), &sel).expect("bound");
+    let failed = bounded::tap_then_screenshot(&app, &sel, look)
+        .await
+        .expect_err("the app never came");
+    assert_eq!((count(&asked, TOUCH), count(&asked, SHOT)), (0, 0));
+    assert!(!failed.said.contains("layers missed"), "{}", failed.said);
+    assert!(
+        matches!(failed.chain, Some(Ended::Failed { layer: 0, pass, .. }) if pass >= 2),
+        "{:?}",
+        failed.chain
+    );
 }

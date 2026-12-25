@@ -27,7 +27,10 @@ import Foundation
 //             failure after the element was reached); "timeRanOut": true
 //             when the time past the bound (PastBound.pastBoundMs) ran out
 //             before the press, "seen" then saying what the last look that
-//             was read saw
+//             was read saw; "failed" when the runner itself failed:
+//             "look" the looks raised, "place" the element was found and
+//             where it is was not read, "press" the touch was sent and
+//             did not end well, so it may have gone in
 //             400 {"ok": false, "error": "bad_request", "reason": "..."}
 public enum TapByIdRoute {
   public struct TapByIdRequest: Equatable, Sendable {
@@ -43,6 +46,13 @@ public enum TapByIdRoute {
   public enum Seen: String, Equatable, Sendable {
     case nothing
     case notHittable = "not-hittable"
+  }
+
+  /// What the runner failed at: no word on whether the element is there.
+  public enum Failed: String, Equatable, Sendable {
+    case look
+    case place
+    case press
   }
 
   public struct Answer: Equatable, Sendable {
@@ -64,12 +74,14 @@ public enum TapByIdRoute {
     public let stillMoving: Bool
     /// the time past the bound ran out and nothing was pressed
     public let timeRanOut: Bool
+    public let failed: Failed?
     public init(
       ok: Bool, lookedMs: Int? = nil, scroll: Scroll? = nil, settleMs: Int? = nil, seen: Seen? = nil,
-      stillMoving: Bool = false, timeRanOut: Bool = false
+      stillMoving: Bool = false, timeRanOut: Bool = false, failed: Failed? = nil
     ) {
       (self.ok, self.lookedMs, self.scroll, self.settleMs) = (ok, lookedMs, scroll, settleMs)
       (self.seen, self.stillMoving, self.timeRanOut) = (seen, stillMoving, timeRanOut)
+      self.failed = failed
     }
   }
 
@@ -115,6 +127,7 @@ public enum TapByIdRoute {
     if let seen = a.seen { fields += #","seen":"\#(seen.rawValue)""# }
     if a.stillMoving { fields += #","stillMoving":true"# }
     if a.timeRanOut { fields += #","timeRanOut":true"# }
+    if let failed = a.failed { fields += #","failed":"\#(failed.rawValue)""# }
     return envelope(.ok, Data("{\(fields)}".utf8))
   }
 

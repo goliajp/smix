@@ -1,4 +1,5 @@
 use crate::*;
+use smix_selector_resolver::failure::WhyUntouched;
 
 impl IosDriver {
     /// Tap a selector via an explicit dispatch mode. Used to opt into
@@ -36,18 +37,26 @@ impl IosDriver {
                 Ok(_result) => return Ok(()),
                 Err(e) => e,
             };
-            // a 4xx refuses the request's shape, a runner without the route
-            // has none, and a bound too long for the runner was never sent:
-            // none answers otherwise next time
-            let permanent = crate::absent_route::route(&e).is_some()
-                || matches!(&e, RunnerTransportError::OutlastsTheRunner { .. })
-                || matches!(
-                    &e,
-                    RunnerTransportError::NonSuccessStatus { status, .. }
-                        if (400..500).contains(status) && *status != 404
-                );
-            if permanent || budget.spent_by(look) {
-                return Err(self.failed(e).await);
+            // only a runner that says it sent no touch is asked again: it
+            // found nothing (404), or could not look (503). After any other
+            // failure the touch may have gone in, or nothing would change
+            let unread = matches!(&e, RunnerTransportError::NonSuccessStatus { status: 503, body, .. }
+                if body.contains("\"look_failed\""));
+            let untouched = unread
+                || (crate::absent_route::route(&e).is_none()
+                    && matches!(
+                        &e,
+                        RunnerTransportError::NonSuccessStatus { status: 404, .. }
+                    ));
+            if !untouched || budget.spent_by(look) {
+                let mut failure = self.failed(e).await;
+                if unread {
+                    failure.unread_looks = Some(1);
+                }
+                return Err(match failure.code {
+                    FailureCode::ElementNotFound => failure.sent_no_touch(WhyUntouched::NotThere),
+                    _ => failure,
+                });
             }
             sleep(budget.pause_within()).await;
         }

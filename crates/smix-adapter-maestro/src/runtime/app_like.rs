@@ -37,6 +37,7 @@ pub trait AppLike: Send + Sync {
         &self,
         selector: &Selector,
         mode: smix_sdk::TapMode,
+        look_for: Duration,
     ) -> Result<(), ExpectationFailure>;
     /// Delete keys from the target app's persisted
     /// user-defaults store. Mirrors [`App::clear_user_defaults`].
@@ -299,8 +300,13 @@ pub trait AppLike: Send + Sync {
     /// Copy matched element's text content to device pasteboard.
     /// Mirrors [`App::copy_text_from`].
     async fn copy_text_from(&self, selector: &Selector) -> Result<(), ExpectationFailure>;
-    /// Double-tap an element. Mirrors [`App::double_tap`].
-    async fn double_tap(&self, selector: &Selector) -> Result<(), ExpectationFailure>;
+    /// Double-tap an element, looking for it for `look_for` first. Mirrors
+    /// [`App::double_tap`].
+    async fn double_tap(
+        &self,
+        selector: &Selector,
+        look_for: Duration,
+    ) -> Result<(), ExpectationFailure>;
     /// Double-tap a place. Mirrors [`App::double_tap_at_coord`].
     ///
     /// Defaulted so an implementor outside this workspace keeps
@@ -333,6 +339,7 @@ pub trait AppLike: Send + Sync {
         times: u32,
         interval_ms: Option<u32>,
         hold_ms: Option<u32>,
+        look_for: Duration,
     ) -> Result<(), ExpectationFailure>;
 
     /// Navigation back — iOS navbar back / edge swipe, Android
@@ -343,6 +350,7 @@ pub trait AppLike: Send + Sync {
         &self,
         selector: &Selector,
         duration: Duration,
+        look_for: Duration,
     ) -> Result<(), ExpectationFailure>;
     /// Long-press while capturing the held state. Mirrors
     /// [`App::long_press_capturing`].
@@ -350,6 +358,7 @@ pub trait AppLike: Send + Sync {
         &self,
         selector: &Selector,
         duration: Duration,
+        look_for: Duration,
     ) -> Result<smix_sdk::PressCapture, ExpectationFailure>;
     /// Set sim location. Mirrors [`App::set_location`].
     async fn set_location(&self, latitude: f64, longitude: f64) -> Result<(), ExpectationFailure>;

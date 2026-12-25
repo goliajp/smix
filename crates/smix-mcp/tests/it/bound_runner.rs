@@ -2,7 +2,10 @@ use crate::plain_runner::{Answer, Asked, runner};
 use serde_json::json;
 use smix_mcp::bounded::{self, ChainSeen, ChainTapped, Failed, Tapped};
 use smix_mcp::timeout::{ASSERT_VISIBLE, TAP};
-use smix_sdk::{App, HttpRunnerClient, Rect, Selector, SimctlClient, SimctlDriver};
+use smix_sdk::{
+    AndroidDriver, App, HttpRunnerClient, IosDeviceControl, Rect, Selector, SimctlClient,
+    SimctlDriver,
+};
 use std::time::Duration;
 
 pub(super) const TREE: &str = "GET /tree";
@@ -78,6 +81,50 @@ pub(super) fn app_on_with<'a>(
     touch: Answer,
     other_paths: impl IntoIterator<Item = (&'a str, Answer)>,
 ) -> (Asked, App) {
+    let (asked, client) = client_on(trees, touch, other_paths);
+    let app = App::new(SimctlDriver::new(client), SimctlClient::new());
+    (asked, app)
+}
+
+/// An Android screen with one focused window: of the app, or of the `system`
+/// and then a look at it reads no app.
+pub(super) fn android_window(kind: &str, children: Vec<smix_sdk::A11yNode>) -> Answer {
+    let mut content = node("android.widget.FrameLayout", None, 0.0, children);
+    content.window = Some(
+        serde_json::from_value(
+            json!({"package": "jp.example.app", "kind": kind, "focused": true, "layer": 1}),
+        )
+        .expect("a window"),
+    );
+    let root = node("android.view.WindowRoot", None, 0.0, vec![content]);
+    Answer::new("200 OK", serde_json::to_string(&root).expect("json"))
+}
+
+/// [`app_on`], on an Android device.
+pub(super) fn android_app_on(trees: Vec<Answer>, touch: Answer) -> (Asked, App) {
+    android_app_on_with(trees, touch, [])
+}
+
+pub(super) fn android_app_on_with<'a>(
+    trees: Vec<Answer>,
+    touch: Answer,
+    other_paths: impl IntoIterator<Item = (&'a str, Answer)>,
+) -> (Asked, App) {
+    let display = r#"{"width":390,"height":844,"pixelsPerPoint":1.0}"#;
+    let display = [("/display", Answer::new("200 OK", display))];
+    let (asked, client) = client_on(trees, touch, display.into_iter().chain(other_paths));
+    let device = Box::new(IosDeviceControl::new());
+    (
+        asked,
+        App::new_with(Box::new(AndroidDriver::new(client)), device),
+    )
+}
+
+fn client_on<'a>(
+    trees: Vec<Answer>,
+    touch: Answer,
+    other_paths: impl IntoIterator<Item = (&'a str, Answer)>,
+) -> (Asked, HttpRunnerClient) {
     let mut paths: Vec<(&str, Answer)> = trees.into_iter().map(|t| ("/tree", t)).collect();
     paths.push(("/tap-at-norm-coord", touch));
     // a tree match is confirmed on screen by the live route
@@ -86,10 +133,7 @@ pub(super) fn app_on_with<'a>(
     let (port, asked) = runner(&paths, Answer::new("200 OK", r#"{"ok":true}"#));
     let mut client = HttpRunnerClient::with_base(format!("http://127.0.0.1:{port}"));
     client.set_session_id("test-session");
-    (
-        asked,
-        App::new(SimctlDriver::new(client), SimctlClient::new()),
-    )
+    (asked, client)
 }
 
 pub(super) fn count(asked: &Asked, what: &str) -> usize {

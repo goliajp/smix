@@ -1,5 +1,6 @@
 //! A tap on a selector of any form.
 
+use super::press_by_mode;
 use crate::runtime::*;
 use smix_driver::chain::{self, Ended};
 
@@ -8,7 +9,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         &mut self,
         selector: &Selector,
         optional: bool,
-        look_for: Duration,
+        asked: Option<Duration>,
     ) -> Result<RunStepReport, RunError> {
         // Fallback chain: try each sub-selector in order and tap the
         // first hit. Misses record a per-layer trace for an
@@ -19,8 +20,14 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         // looked at once a pass, and a trailing point is touched only when
         // the bound is spent with no other layer there.
         if let Selector::Fallback { fallback } = selector {
-            return self.run_tap_fallback(selector, fallback, optional).await;
+            return self
+                .run_chain(LayerAct::Tap, selector, fallback, optional, asked)
+                .await;
         }
+        let look_for = asked.unwrap_or_else(|| {
+            smix_driver::TargetLook::of(selector)
+                .map_or(Duration::ZERO, smix_driver::TargetLook::default_bound)
+        });
         // Point is the last-resort direct coord form: dispatch
         // straight to tap_at_coord (IOHID synthesize, same as
         // Step::TapAtPoint).
@@ -33,36 +40,31 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         // anchor's centre plus (dx, dy) — refused when that is off screen.
         if let Selector::AnchorRelative { anchor, .. } = selector {
             let target = crate::drag::Through(self.app);
-            return match smix_driver::locate_for(&target, selector, look_for).await {
+            let done = match smix_driver::locate_for(&target, selector, look_for).await {
                 Ok((nx, ny)) => {
                     self.app.tap_at_coord(nx, ny).await?;
-                    Ok(RunStepReport::Ok)
+                    return Ok(RunStepReport::Ok);
                 }
-                Err(e) if e.code != FailureCode::ElementNotFound => Err(RunError::Sdk(e)),
-                Err(_) => {
-                    if optional {
-                        Ok(RunStepReport::skipped(format!(
-                            "optional tapOn anchored: anchor not found ({})",
-                            smix_sdk::describe_selector(anchor)
-                        )))
-                    } else {
-                        Err(RunError::Sdk(ExpectationFailure::new(FailureInit {
-                            code: Some(FailureCode::ElementNotFound),
-                            message: format!(
-                                "tapOn anchored: anchor not found ({})",
-                                smix_sdk::describe_selector(anchor)
-                            ),
-                            selector: Some(selector.clone()),
-                            hint: Some(
-                                "anchored coord requires the anchor sub-selector to \
-                                 resolve to exactly one node; check anchor selector"
-                                    .into(),
-                            ),
-                            ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
-                        })))
-                    }
+                Err(e) if e.code != FailureCode::ElementNotFound => e,
+                Err(mut absent) => {
+                    absent.message = format!("tapOn anchored: {}", absent.message);
+                    absent.hint.get_or_insert_with(|| {
+                        "anchored coord requires the anchor sub-selector to \
+                         resolve to exactly one node; check anchor selector"
+                            .into()
+                    });
+                    absent
                 }
             };
+            // absent, it is the anchor that was looked for
+            let named = if done.code == FailureCode::ElementNotFound {
+                anchor
+            } else {
+                selector
+            };
+            return self
+                .touched_or_skipped("tapOn anchored", named, optional, Err(RunError::Sdk(done)))
+                .await;
         }
         // OcrText is read off the pixels and touched at the middle of the
         // frame it reads (IOHID synthesize, same as the
@@ -74,32 +76,28 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             ocr_text, locales, ..
         } = selector
         {
-            let effective_locales: Vec<String> = if locales.is_empty() {
-                vec![self.last_locale.clone()]
-            } else {
-                locales.clone()
-            };
             return match self.point_for_unreadable(selector, look_for).await? {
                 Some((nx, ny)) => {
                     self.app.tap_at_coord(nx, ny).await?;
                     Ok(RunStepReport::Ok)
                 }
                 None => {
-                    if optional {
-                        Ok(RunStepReport::skipped(format!(
-                            "optional tapOn ocrText: OCR found no match for \"{ocr_text}\" (locales={effective_locales:?})"
-                        )))
+                    let read_as = if locales.is_empty() {
+                        std::slice::from_ref(&self.last_locale)
                     } else {
-                        Err(RunError::Sdk(ExpectationFailure::new(FailureInit {
-                            code: Some(FailureCode::ElementNotFound),
-                            message: format!(
-                                "tapOn ocrText: OCR found no match for \"{ocr_text}\""
-                            ),
-                            selector: Some(selector.clone()),
-                            hint: Some(smix_driver::ocr_miss_hint(self.app.platform()).into()),
-                            ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
-                        })))
-                    }
+                        locales
+                    };
+                    let verb = format!("tapOn ocrText (locales={read_as:?})");
+                    let missed = ExpectationFailure::new(FailureInit {
+                        code: Some(FailureCode::ElementNotFound),
+                        message: format!("tapOn ocrText: OCR found no match for \"{ocr_text}\""),
+                        selector: Some(selector.clone()),
+                        hint: Some(smix_driver::ocr_miss_hint(self.app.platform()).into()),
+                        ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
+                    })
+                    .sent_no_touch(WhyUntouched::NotThere);
+                    self.touched_or_skipped(&verb, selector, optional, Err(RunError::Sdk(missed)))
+                        .await
                 }
             };
         }
@@ -121,16 +119,13 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             && modifiers == &smix_sdk::Modifiers::default()
             && is_swiftui_modal_dismiss_id(id)
         {
-            return match self.app.tap_xcui(id, look_for).await {
-                Ok(()) => Ok(RunStepReport::Ok),
-                Err(e) if optional && e.code == FailureCode::ElementNotFound => {
-                    Ok(RunStepReport::skipped(format!(
-                        "optional tapOn (modal-dismiss tap_xcui): element not found ({}); skipped",
-                        smix_sdk::describe_selector(selector)
-                    )))
-                }
-                Err(e) => Err(RunError::Sdk(e)),
-            };
+            let tapped = self
+                .by_id(id, selector, optional, look_for)
+                .await
+                .map_err(RunError::Sdk);
+            return self
+                .touched_or_skipped("tapOn (modal-dismiss tap_xcui)", selector, optional, tapped)
+                .await;
         }
         // Auto-scroll on tab tap: SwiftUI tab-bar ids (`v2-tab-*`)
         // route via App::tap_xcui so the tap survives a fixture where
@@ -144,45 +139,56 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             && modifiers == &smix_sdk::Modifiers::default()
             && is_swiftui_navigation_or_tab_id(id)
         {
-            return match self.app.tap_xcui(id, look_for).await {
-                Ok(()) => Ok(RunStepReport::Ok),
-                Err(e) if optional && e.code == FailureCode::ElementNotFound => {
-                    Ok(RunStepReport::skipped(format!(
-                        "optional tapOn (nav-tab tap_xcui): element not found ({}); skipped",
-                        smix_sdk::describe_selector(selector)
-                    )))
-                }
-                Err(e) => Err(RunError::Sdk(e)),
-            };
+            let tapped = self
+                .by_id(id, selector, optional, look_for)
+                .await
+                .map_err(RunError::Sdk);
+            return self
+                .touched_or_skipped("tapOn (nav-tab tap_xcui)", selector, optional, tapped)
+                .await;
         }
-        let result = self.app.tap(selector, look_for).await;
-        match result {
-            Ok(()) => Ok(RunStepReport::Ok),
-            Err(e) if optional && e.code == FailureCode::ElementNotFound => {
-                Ok(RunStepReport::skipped(format!(
-                    "optional tapOn: element not found ({}); skipped",
-                    smix_sdk::describe_selector(selector)
-                )))
-            }
-            Err(e) => Err(RunError::Sdk(e)),
+        let tapped = self
+            .app
+            .tap(selector, look_for)
+            .await
+            .map_err(RunError::Sdk);
+        self.touched_or_skipped("tapOn", selector, optional, tapped)
+            .await
+    }
+
+    async fn by_id(
+        &self,
+        id: &str,
+        selector: &Selector,
+        optional: bool,
+        look_for: Duration,
+    ) -> Result<(), ExpectationFailure> {
+        if optional {
+            self.press_by(press_by_mode::By::Id(id), selector, true, look_for)
+                .await
+        } else {
+            self.app.tap_xcui(id, look_for).await
         }
     }
 
-    pub(crate) async fn run_tap_fallback(
+    pub(crate) async fn run_chain(
         &mut self,
+        act: LayerAct<'_>,
         selector: &Selector,
         fallback: &[Selector],
         optional: bool,
+        asked: Option<Duration>,
     ) -> Result<RunStepReport, RunError> {
-        let bound = self.chain_bound;
-        self.run_tap_chain(selector, fallback, optional, bound)
+        let bound = asked.unwrap_or(self.chain_bound);
+        self.walk_chain(act, selector, fallback, optional, bound)
             .await
     }
 
     /// Walk `chain` within `bound`, then touch a trailing point if no other
     /// layer was there; every walk is listed and said, however it ended.
-    async fn run_tap_chain(
+    async fn walk_chain(
         &mut self,
+        act: LayerAct<'_>,
         selector: &Selector,
         chain: &[Selector],
         optional: bool,
@@ -191,8 +197,11 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         let (layers, last) = chain::layers_and_last_resort(chain);
         let mut pass = TapPass {
             runner: self,
+            act,
             layers,
             trace: Vec::new(),
+            untouched: Vec::new(),
+            unread: None,
         };
         // a chain that is one point has nothing to look for: it is touched at once
         let walk = if layers.is_empty() {
@@ -204,7 +213,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         } else {
             chain::walked(bound, &mut pass).await
         };
-        let trace = pass.trace;
+        let (trace, untouched, unread) = (pass.trace, pass.untouched, pass.unread);
         let said = |i: usize| smix_sdk::describe_selector(&chain[i]);
         let (ended, outcome): (Ended, Result<RunStepReport, RunError>) = match walk {
             // a layer failed in a way that is not "not there": the chain ended on it
@@ -218,8 +227,8 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             ),
             Ok(walked) => match (walked.hit, last) {
                 (Some(hit), _) => (Ended::Hit(hit), Ok(RunStepReport::Ok)),
-                (None, Some((i, (nx, ny)))) => match self.app.tap_at_coord(nx, ny).await {
-                    Ok(_) => (
+                (None, Some((i, (nx, ny)))) => match self.act_at(act, nx, ny).await {
+                    Ok(()) => (
                         Ended::Hit(chain::Hit {
                             layer: i,
                             selector: said(i),
@@ -240,14 +249,19 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                     Ended::Missed {
                         passes: walked.passes,
                     },
-                    chain_missed(
-                        selector,
-                        chain.len(),
-                        optional,
-                        bound,
-                        (walked.passes, walked.spent),
-                        &trace,
-                    ),
+                    match unread {
+                        // not there in what was read, and not all was read
+                        Some(unread) => Err(RunError::Sdk(unread)),
+                        None => chain_missed(
+                            act.verb(),
+                            selector,
+                            optional,
+                            bound,
+                            (walked.passes, walked.spent),
+                            &trace,
+                            untouched,
+                        ),
+                    },
                 ),
             },
         };
@@ -257,12 +271,64 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
     }
 }
 
-/// One pass over a chain's layers in a flow: each layer is a tap that looks
-/// once.
+/// What a chain does with the first of its layers that is there.
+#[derive(Clone, Copy)]
+pub(crate) enum LayerAct<'s> {
+    Tap,
+    DoubleTap,
+    LongPress(&'s crate::LongPressOnArgs),
+}
+
+impl LayerAct<'_> {
+    fn verb(self) -> &'static str {
+        match self {
+            Self::Tap => "tapOn",
+            Self::DoubleTap => "doubleTapOn",
+            Self::LongPress(_) => "longPressOn",
+        }
+    }
+}
+
+impl<A: AppLike + ?Sized> Adapter<'_, A> {
+    /// `act` on one layer, looked for once; skipped when nothing was touched.
+    async fn act_on(
+        &mut self,
+        act: LayerAct<'_>,
+        layer: &Selector,
+    ) -> Result<RunStepReport, RunError> {
+        let once = Duration::ZERO;
+        let done = match act {
+            LayerAct::Tap => return self.run_tap(layer, true, Some(once)).await,
+            LayerAct::DoubleTap => self.double_tap_on(layer, once).await,
+            LayerAct::LongPress(args) => self.long_press_on(args, layer, once).await,
+        };
+        self.touched_or_skipped(act.verb(), layer, true, done).await
+    }
+
+    /// `act` on a chain's last point.
+    async fn act_at(&self, act: LayerAct<'_>, nx: f64, ny: f64) -> Result<(), ExpectationFailure> {
+        match act {
+            LayerAct::Tap => self.app.tap_at_coord(nx, ny).await.map(drop),
+            LayerAct::DoubleTap => self.app.double_tap_at_coord(nx, ny).await.map(drop),
+            LayerAct::LongPress(args) => self
+                .app
+                .long_press_at_coord(nx, ny, args.duration_ms)
+                .await
+                .map(drop),
+        }
+    }
+}
+
+/// One pass over a chain's layers in a flow: each layer is looked at once.
 struct TapPass<'r, 'a, A: AppLike + ?Sized> {
     runner: &'r mut Adapter<'a, A>,
+    act: LayerAct<'r>,
     layers: &'r [Selector],
     trace: Vec<String>,
+    /// why each layer was not touched in this pass
+    untouched: Vec<crate::UntouchedTarget>,
+    /// a layer this pass looked for on a screen that did not hold the app
+    unread: Option<ExpectationFailure>,
 }
 
 #[async_trait]
@@ -275,9 +341,11 @@ impl<A: AppLike + ?Sized> chain::Pass for TapPass<'_, '_, A> {
         pass: u32,
     ) -> Result<Option<chain::Hit>, chain::LayerFailed<RunError>> {
         self.trace.clear();
+        self.untouched.clear();
+        self.unread = None;
         for (i, layer) in self.layers.iter().enumerate() {
             let said = smix_sdk::describe_selector(layer);
-            match Box::pin(self.runner.run_tap(layer, true, Duration::ZERO)).await {
+            match Box::pin(self.runner.act_on(self.act, layer)).await {
                 Ok(RunStepReport::Ok) => {
                     return Ok(Some(chain::Hit {
                         layer: i,
@@ -285,16 +353,20 @@ impl<A: AppLike + ?Sized> chain::Pass for TapPass<'_, '_, A> {
                         pass,
                     }));
                 }
-                Ok(RunStepReport::Skipped { reason, .. }) => self.trace.push(format!(
-                    "fallback[{i}] {said} MISS: {}",
-                    fallback_report::layer_miss(&reason)
-                )),
-                // a layer under something is not there for this pass
-                Err(RunError::Sdk(e)) if e.code == FailureCode::NotVisible => {
+                Ok(RunStepReport::Skipped {
+                    reason, untouched, ..
+                }) => {
                     self.trace.push(format!(
-                        "fallback[{i}] {said} MISS: covered ({})",
-                        fallback_report::layer_miss(&e.message)
-                    ))
+                        "fallback[{i}] {said} MISS: {}",
+                        fallback_report::layer_miss(&reason)
+                    ));
+                    self.untouched.extend(untouched);
+                }
+                // nothing is known of this layer, and another may be there
+                Err(RunError::Sdk(e)) if e.read_no_app() => {
+                    self.trace
+                        .push(format!("fallback[{i}] {said} not read: {}", e.message));
+                    self.unread.get_or_insert(e);
                 }
                 Err(failure) => return Err(chain::LayerFailed { layer: i, failure }),
                 Ok(
@@ -314,27 +386,33 @@ impl<A: AppLike + ?Sized> chain::Pass for TapPass<'_, '_, A> {
 /// What a chain no layer of which was there says: skipped when optional,
 /// else not found, with the last pass's trace.
 fn chain_missed(
+    verb: &str,
     selector: &Selector,
-    layers: usize,
     optional: bool,
     bound: Duration,
     (passes, spent): (u32, Duration),
     trace: &[String],
+    untouched: Vec<crate::UntouchedTarget>,
 ) -> Result<RunStepReport, RunError> {
+    let layers = trace.len();
     let took = format!(
         "{} ({})",
         fallback_report::chain_took(spent, passes),
         smix_sdk::target_looked::for_how_long(bound)
     );
     if optional {
-        return Ok(RunStepReport::skipped(format!(
-            "optional tapOn fallback chain: all {layers} layers missed in {took}; trace=[{}]",
-            trace.join("; ")
-        )));
+        return Ok(RunStepReport::Skipped {
+            reason: format!(
+                "optional {verb} fallback chain: all {layers} layers missed in {took}; trace=[{}]",
+                trace.join("; ")
+            ),
+            typed: None,
+            untouched,
+        });
     }
     Err(RunError::Sdk(ExpectationFailure::new(FailureInit {
         code: Some(FailureCode::ElementNotFound),
-        message: format!("tapOn fallback chain: all {layers} layers missed in {took}"),
+        message: format!("{verb} fallback chain: all {layers} layers missed in {took}"),
         selector: Some(selector.clone()),
         hint: Some(format!(
             "Per-layer trace (AI-readable): [{}]. Suggested fixes: 1) have the app set an \

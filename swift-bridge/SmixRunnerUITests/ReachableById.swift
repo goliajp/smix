@@ -71,21 +71,27 @@ private func smixPick(_ query: XCUIElementQuery) -> XCUIElement? {
 }
 
 /// Whether `/tap`'s element is there, waited for when no bound was
-/// sent or looked for until `lookBoundMs`.
+/// sent or looked for until `lookBoundMs`; nil when XCUITest raised out of
+/// the last look, which then says nothing of it.
 ///
 /// `exists` is asked before anything else: it is one read, and
 /// `waitForExistence` takes about a second at least even for an element that
 /// is already there (1072 ms measured on a Settings row).
-func smixAppears(_ element: XCUIElement, name: String, lookBoundMs: Int?) -> Bool {
+func smixAppears(_ element: XCUIElement, name: String, lookBoundMs: Int?) -> Bool? {
   guard let lookBoundMs else {
     return smixGuarded("tap-look") {
       element.exists || element.waitForExistence(timeout: Double(TargetLook.unboundedTapMs) / 1000)
-    } ?? false
+    }
   }
+  var raised = false
   let seen: Bool? = TargetLook.run(
     "/tap \(name.debugDescription)", boundMs: lookBoundMs,
     look: {
-      smixGuarded("tap-look") { element.exists ? .preferred(true) : .nothing } ?? .raised
+      let saw: TargetLook.Saw<Bool>? = smixGuarded("tap-look") {
+        element.exists ? .preferred(true) : .nothing
+      }
+      raised = saw == nil
+      return saw ?? .raised
     })
-  return seen == true
+  return seen == true ? true : raised ? nil : false
 }

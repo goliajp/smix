@@ -15,7 +15,12 @@ use std::time::Duration;
 struct TapPass<'a> {
     app: &'a App,
     layers: &'a [Selector],
+    unread: Unread,
 }
+
+/// The first layer this pass looked for on a screen that did not hold the
+/// app: nothing is known of it, and a later pass may read it.
+type Unread = Option<(usize, ExpectationFailure)>;
 
 #[async_trait]
 impl chain::Pass for TapPass<'_> {
@@ -23,6 +28,7 @@ impl chain::Pass for TapPass<'_> {
     type Failure = ExpectationFailure;
 
     async fn look(&mut self, pass: u32) -> Result<Option<Self::Hit>, LayerFailed<Self::Failure>> {
+        self.unread = None;
         for (i, layer) in self.layers.iter().enumerate() {
             let failed = |failure| LayerFailed { layer: i, failure };
             let tapped = match ocr_text_of(layer) {
@@ -46,6 +52,10 @@ impl chain::Pass for TapPass<'_> {
                 None => match self.app.tap(layer, Duration::ZERO).await {
                     Ok(outcome) => Some(Some(outcome.verdict)),
                     Err(e) if e.code.ends_a_look() => None,
+                    Err(e) if e.read_no_app() => {
+                        self.unread.get_or_insert((i, e));
+                        None
+                    }
                     Err(e) => return Err(failed(e)),
                 },
             };
@@ -71,6 +81,11 @@ pub async fn tap_chain(
     bound: Duration,
 ) -> Result<ChainTapped, Failed> {
     let (layers, last) = chain::layers_and_last_resort(chain);
+    let mut pass = TapPass {
+        app,
+        layers,
+        unread: None,
+    };
     let walked = if layers.is_empty() {
         chain::Walked {
             hit: None,
@@ -78,7 +93,7 @@ pub async fn tap_chain(
             spent: Duration::ZERO,
         }
     } else {
-        chain::walked(bound, &mut TapPass { app, layers })
+        chain::walked(bound, &mut pass)
             .await
             .map_err(|s| Failed::chain_failed(s.failure, chain, s.layer, s.pass))?
     };
@@ -100,12 +115,11 @@ pub async fn tap_chain(
             }),
             Err(e) => Err(Failed::chain_failed(e, chain, i, walked.passes)),
         },
-        (None, None) => Err(Failed::chain_missed(
-            chain.len(),
-            bound,
-            walked.passes,
-            walked.spent,
-        )),
+        (None, None) => Err(match pass.unread {
+            // not there in what was read, and not all was read
+            Some((i, e)) => Failed::chain_failed(e, chain, i, walked.passes),
+            None => Failed::chain_missed(chain.len(), bound, walked.passes, walked.spent),
+        }),
     }
 }
 
@@ -159,12 +173,18 @@ pub(super) async fn capture_chain(
     layers: &[Selector],
     bound: Duration,
 ) -> Result<(ActOutcome, CapturedAfterTap, Option<ChainSeen>), Failed> {
-    let walked = chain::walked(bound, &mut ThenCapture { app, layers })
-        .await
-        .map_err(|stopped| match stopped.failure {
-            Halt::Refused(failed) => failed,
-            Halt::Sdk(e) => Failed::chain_failed(*e, layers, stopped.layer, stopped.pass),
-        })?;
+    let mut pass = ThenCapture {
+        app,
+        layers,
+        unread: None,
+    };
+    let walked =
+        chain::walked(bound, &mut pass)
+            .await
+            .map_err(|stopped| match stopped.failure {
+                Halt::Refused(failed) => failed,
+                Halt::Sdk(e) => Failed::chain_failed(*e, layers, stopped.layer, stopped.pass),
+            })?;
     match walked.hit {
         Some((hit, outcome, captured)) => Ok((
             outcome,
@@ -174,12 +194,10 @@ pub(super) async fn capture_chain(
                 spent: walked.spent,
             }),
         )),
-        None => Err(Failed::chain_missed(
-            layers.len(),
-            bound,
-            walked.passes,
-            walked.spent,
-        )),
+        None => Err(match pass.unread {
+            Some((i, e)) => Failed::chain_failed(e, layers, i, walked.passes),
+            None => Failed::chain_missed(layers.len(), bound, walked.passes, walked.spent),
+        }),
     }
 }
 
@@ -210,6 +228,7 @@ enum Halt {
 struct ThenCapture<'a> {
     app: &'a App,
     layers: &'a [Selector],
+    unread: Unread,
 }
 
 #[async_trait]
@@ -218,6 +237,7 @@ impl chain::Pass for ThenCapture<'_> {
     type Failure = Halt;
 
     async fn look(&mut self, pass: u32) -> Result<Option<Self::Hit>, LayerFailed<Halt>> {
+        self.unread = None;
         for (i, layer) in self.layers.iter().enumerate() {
             let halt = |failure| LayerFailed { layer: i, failure };
             if point_of(layer).is_some() {
@@ -244,6 +264,9 @@ impl chain::Pass for ThenCapture<'_> {
                     return Ok(Some((hit, outcome, captured)));
                 }
                 Err(e) if e.code.ends_a_look() => {}
+                Err(e) if e.read_no_app() => {
+                    self.unread.get_or_insert((i, e));
+                }
                 Err(e) => return Err(halt(Halt::Sdk(Box::new(e)))),
             }
         }

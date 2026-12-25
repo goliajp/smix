@@ -6,8 +6,9 @@ pub(super) fn emit_touch_step(step: &Step) -> Result<Value, EmitError> {
             selector,
             optional,
             dispatch,
+            timeout_ms,
         }) => {
-            if *optional || dispatch.is_some() {
+            if *optional || dispatch.is_some() || timeout_ms.is_some() {
                 return Err(EmitError::Unsupported { verb: "tapOn" });
             }
             Ok(single("tapOn", selector_to_maestro(selector)?))

@@ -49,16 +49,19 @@ fn emit_core_steps_round_trip() {
             selector: id("submit-btn"),
             optional: false,
             dispatch: None,
+            timeout_ms: None,
         }),
         Step::TapOn(smix_adapter_maestro::TapOnArgs {
             selector: text("Login"),
             optional: false,
             dispatch: None,
+            timeout_ms: None,
         }),
         Step::TapOn(smix_adapter_maestro::TapOnArgs {
             selector: label("Settings"),
             optional: false,
             dispatch: None,
+            timeout_ms: None,
         }),
         Step::InputTextInto(smix_adapter_maestro::InputTextIntoArgs {
             selector: id("email"),
@@ -163,6 +166,7 @@ fn emit_refuses_unsupported_selector() {
         },
         optional: false,
         dispatch: None,
+        timeout_ms: None,
     })];
     let err = emit_flow_yaml(&steps, "com.x").expect_err("focused selector refused");
     assert!(matches!(err, EmitError::Unsupported { .. }), "got {err:?}");
@@ -221,6 +225,7 @@ fn stays_and_a_shown_wait_round_trip() {
                 selector: id("row"),
                 optional: false,
                 dispatch: None,
+                timeout_ms: None,
             })]),
             opts: smix_adapter_maestro::BlockOptions {
                 label: Some("held".into()),
@@ -252,6 +257,7 @@ fn never_visible_round_trips() {
                     selector: id("row-alert-1"),
                     optional: false,
                     dispatch: None,
+                    timeout_ms: None,
                 }),
                 Step::AssertVisible(smix_adapter_maestro::AssertVisibleArgs {
                     selector: id("player-surface"),
@@ -265,6 +271,7 @@ fn never_visible_round_trips() {
                 selector: id("go"),
                 optional: false,
                 dispatch: None,
+                timeout_ms: None,
             })],
             opts: smix_adapter_maestro::BlockOptions {
                 label: None,

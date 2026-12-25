@@ -478,6 +478,16 @@ A `tapOn` looks for a tree or `ocrText:` target for up to 5 s. An
 anchored `tapOn` gives its anchor the same time to appear. An explicit
 point is used directly.
 
+`timeout: <ms>` changes that time on `tapOn`, `doubleTapOn`, `repeatTap`
+and `longPressOn`, in every form that names an element, with `dispatch:`
+and `optional:` too. On a `fallback:` chain it is the bound of the whole
+chain. `timeout: 0` looks once. It covers finding the element only: the
+wait for it to stop moving and the touch itself come after. A `point` has
+nothing to look for and refuses the key. When the screen did not hold the
+app, which happens on Android while it opens, the step looks again until 3 s
+have gone by, `timeout: 0` too, for such a look says nothing of the element. After a tap, `within:` says how
+long its effect may take.
+
 ```yaml
 - tapOn: "Submit"                        # text literal
 - tapOn:
@@ -487,7 +497,11 @@ point is used directly.
     nth: 2                               # 0-indexed within matches
 - tapOn:
     text: "Continue"
-    optional: true                       # skip if not visible (no error)
+    optional: true                       # skipped when it cannot be touched, see below
+- tapOn:
+    id: "btn-back"
+    optional: true
+    timeout: 0                           # ms to look for it; 0 looks once, 5000 when not given
 - tapOn:
     id: "tab-info"
     selected: false                      # also enabled: / checked: — true or false
@@ -532,6 +546,19 @@ point is used directly.
     duration: 1000                       # (captureDuring needs an element, not a point)
 
 ```
+
+`optional: true` on `tapOn`, `doubleTapOn` and `longPressOn` skips the
+step when the screen was read and no touch was sent: the element is not
+there, is off the screen, is covered, or was still moving when the time ran
+out. The skip says which, and what covered it when that is known. The step
+still fails when nothing is known of the element (`SCREEN_NOT_READ`, or
+`APP_NOT_IN_FOREGROUND` when another app was on the screen), when
+the runner or the device failed, and when the touch went in and missed
+(`TAP_MISSED`). With `dispatch:` a tap that is not optional presses the
+element at the end of its time even if it is moving, and even if it is
+covered, except with `xcui` on iOS, where it fails `NOT_VISIBLE`; an
+optional one does not. On a `fallback:` chain it is skipped when no layer could be
+touched, with a reason for each.
 
 ### A tap or key with the effect it should have
 
@@ -1502,7 +1529,8 @@ with `(?s)` or `[\s\S]`. See "Text over several lines" in
 
 ## Conditional + optional patterns
 
-- `optional: true` on tapOn, assertVisible, assertNotVisible, extendedWaitUntil and expect: an absent element (or one still there) is reported as skipped, naming the element, instead of failing the flow — at the top of a flow and inside a `runFlow` or `repeat` alike. A skip inside a block is listed among the run's warnings. Used for cross-platform yamls where a step is iOS-only or Android-only. A check that could not tell whether the element is there, because the screen it read did not hold the app (`SCREEN_NOT_READ`), is neither absent nor still there: it fails the step, `optional` or not, as on `neverVisible` and `stays`.
+- `optional: true` on tapOn, doubleTapOn and longPressOn: a step that read the screen and sent no touch is reported as skipped, with what kept the touch off ([Tap / touch actions](#tap--touch-actions)).
+- `optional: true` on assertVisible, assertNotVisible, extendedWaitUntil and expect: an absent element (or one still there) is reported as skipped, naming the element, instead of failing the flow — at the top of a flow and inside a `runFlow` or `repeat` alike. A skip inside a block is listed among the run's warnings. Used for cross-platform yamls where a step is iOS-only or Android-only. A check that could not tell whether the element is there, because the screen it read did not hold the app (`SCREEN_NOT_READ`), is neither absent nor still there: it fails the step, `optional` or not, as on `neverVisible` and `stays`.
 - `runFlow` with `when: { visible: ... }`: include a sub-flow only when a condition holds at runtime (e.g., "if Need Login is shown, run the login subflow").
 - `runFlow` with `when: { notVisible: ... }` (v1.0.24): inverse gate — enter only when the selector is NOT visible ("run the ceremony unless its end state is already on screen").
 - `runFlow` with `when: { platform: Android }`: a block for one platform in a flow written for both. The platform is checked first, so a block for the other platform never looks at the screen.
@@ -1629,7 +1657,7 @@ flow's app, with an app id — `stopApp: com.other.app` or
 | `clearState` | nothing, mapping | `appId` |
 | `clearUserDefaults` | mapping | `keys` `bundleId` |
 | `copyTextFrom` | scalar, selector | — |
-| `doubleTapOn` | scalar, selector | — |
+| `doubleTapOn` | scalar, selector | `optional` `timeout` |
 | `drag` | mapping | `from` `to` `hold` `duration` `release` |
 | `eraseText` | nothing, scalar | — |
 | `evalScript` | scalar | — |
@@ -1644,7 +1672,7 @@ flow's app, with an app id — `stopApp: com.other.app` or
 | `inputText` | scalar, selector | `secret` `method` `reads` `readsSecret` `forceKeyEvents` |
 | `killApp` | nothing, scalar, mapping | `appId` |
 | `launchApp` | nothing, mapping | `appId` `clearState` `clearKeychain` `stopApp` `arguments` `permissions` `waitForInteractiveMs` `front` |
-| `longPressOn` | scalar, selector | `point` `duration` `captureDuring` |
+| `longPressOn` | scalar, selector | `point` `duration` `captureDuring` `optional` `timeout` |
 | `mouseDrag` | mapping | `from` `to` `by` |
 | `mouseWheel` | mapping | `on` `direction` `notches` `ctrl` |
 | `neverVisible` | selector | `during` `optional` |
@@ -1654,7 +1682,7 @@ flow's app, with an app id — `stopApp: com.other.app` or
 | `pressKey` | scalar, mapping | `key` `until` `within` `retries` |
 | `rememberBounds` | selector | `as` |
 | `repeat` | mapping | `times` `while` `commands` `label` `optional` |
-| `repeatTap` | selector | `times` `intervalMs` `holdMs` |
+| `repeatTap` | selector | `times` `intervalMs` `holdMs` `timeout` |
 | `resetAppData` | scalar, mapping | `url` `waitFor` `timeoutMs` |
 | `retry` | mapping | `maxRetries` `commands` |
 | `rightClickOn` | scalar, selector | — |
@@ -1677,7 +1705,7 @@ flow's app, with an app id — `stopApp: com.other.app` or
 | `stopRecording` | nothing | — |
 | `swipe` | mapping | `direction` `over` `from` `to` `start` `end` |
 | `takeScreenshot` | nothing, scalar, mapping | `name` `path` `annotate` `cropOn` `window` |
-| `tapOn` | scalar, selector | `point` `optional` `dispatch` `repeat` `delay` `until` `within` `retries` |
+| `tapOn` | scalar, selector | `point` `optional` `dispatch` `timeout` `repeat` `delay` `until` `within` `retries` |
 | `travel` | mapping | `points` `speedMps` `speed_mps` |
 | `waitForAnimationToEnd` | nothing, scalar, mapping | `timeout` |
 | `webViewEval` | scalar, mapping | `js` `assert_eq` |
@@ -2619,7 +2647,8 @@ before it acts.
 
 Each pass tries the layers in order and stops at its first hit, even
 when the chain has only tree selectors. The whole `tapOn` chain has
-one 5 s lookup bound. A covered layer counts as absent. An OCR hit
+one 5 s lookup bound, or the step's `timeout:`. A layer that is covered, off the
+screen or still moving counts as absent in that pass. An OCR hit
 uses the centre of the recognized text's box. A layer that uses the
 iOS `tap_xcui` route can also wait inside the runner, up to about 7 s
 in a pass. Put a point last. It is used only when the lookup ends with
@@ -4299,6 +4328,18 @@ codes of its own.
     {"step": 4, "layer": null, "selector": null, "pass": 24, "outcome": "missed"},
     {"step": 5, "layer": 0, "selector": "{ id=\"a\" }", "pass": 1, "outcome": "failed"}
   ]
+  ```
+
+- A step skipped by `optional: true` because no touch was sent has
+  `untouched` in its entry under `timing.steps`, and in its file under
+  `--debug-output`: one object for each element looked for, a chain's
+  layers in order. `why` is `notThere`, `offScreen`, `covered`,
+  `stillMoving` or `outOfReach` (the runner found it, says no touch reaches
+  it, and the tree does not say why); `by` names what covers it, and is
+  left out when that is not known.
+
+  ```json
+  "untouched": [{"selector": "{ id=\"menu\" }", "why": "covered", "by": "id=\"pay-sheet\""}]
   ```
 
 - `--junit` with `--parallel` exits 2: each device's run would print a
@@ -9946,7 +9987,10 @@ also in `typed`). A flow treats the kinds differently:
 
 - **`optional: true`** tolerates only the first kind. A block that failed
   because the runner went away still fails the step, and so does one
-  whose change read back as another value.
+  whose change read back as another value. On a `tapOn`, `doubleTapOn` or
+  `longPressOn` it is narrower: only a touch that was never sent is
+  skipped, so `TAP_MISSED` fails it, and `AMBIGUOUS` and
+  `COORDINATE_SPACE_MISMATCH` do too.
 - **`when: { visible: … }` / `notVisible:`** — a look that failed on the
   second kind fails the step under its own code. It used to read as
   "not visible", so a runner answering garbage quietly skipped the block
@@ -10218,7 +10262,8 @@ answered, because the screen it read did not hold the app. It comes from
 `assertNotVisible`, `extendedWaitUntil: { notVisible }`, `neverVisible`,
 `stays` (`visible`, `notVisible` and `shown`), a `when:` or `while:`
 condition with `visible` or `notVisible`, an `until: { notVisible }` after
-an action, `smix wait-for --absent`, `smix find`, the MCP absence tools
+an action, a tap, double tap or long press whose last look did not find
+its element, `smix wait-for --absent`, `smix find`, the MCP absence tools
 and `smix_find`, `toHaveCount(0)` in the SDKs, and the Rust SDK's
 `App::find`, `find_one`, `find_all`, `find_norm_coord` and
 `assert_enabled`.
@@ -12673,6 +12718,12 @@ Response on success (`TapResult` in `smix-runner-wire`; all fields beyond `ok` o
 `frame`/`appFrame` are returned by `mode: "resolve"` so the caller can
 inject the tap at the resolved coordinate; `resolveAndTap` performs the
 tap in-process and omits them. Miss → `404 { ok: false, error: "not_found", selector, visible: [] }`.
+From 27 a runner that failed says so: `503 { ok: false, error:
+"look_failed", selector }` when XCUITest raised or the touch could not be
+made, and none was sent, and `409 { ok: false, error: "touch_failed",
+selector }` when the touch was handed over and failed. The host asks again
+after a 404 or that 503 until the bound, and after nothing else: the touch
+may have gone in.
 
 ### `GET /tree?include=<scope>&hollow=<package>`
 
@@ -13416,19 +13467,29 @@ the runner can read: the host's wait keeps one stall of the automation,
 36 s, for it beyond the 14098 ms, and its usual 15 s margin on top.
 
 Response (`TapByIdAnswer` in `smix-runner-wire`): `{ ok, lookedMs?, scroll?,
-settleMs?, seen?, stillMoving?, timeRanOut? }` with status 200. `ok` says the element was touched.
+settleMs?, seen?, failed?, stillMoving?, timeRanOut? }` with status 200. `ok` says the element was touched.
 `lookedMs` is how long the runner looked, to the end of its last try.
 `scroll: { rounds, swipes, ms }` is present when the runner had to try
 bringing the element onto the screen, and `settleMs` is how long it waited
 for the screen to come to rest after the swipes, over all its tries. `seen` comes with
 `ok: false` from an iOS runner of 27 or later, and from the Android runner
-of 27 or later with `timeRanOut`, and says what the last look saw:
+of 27 or later with `timeRanOut`, or when the element has no click action
+and nothing to touch, and says what the last look saw:
 
 | `seen` | the last look |
 |---|---|
 | `nothing` | was read and found no element of the id |
 | `not-hittable` | found the element and no touch reached it, also after the swipes, or it was still moving from them |
-| absent | the runner did not say what the last look saw: XCUITest raised out of it, a request without `lookBoundMs` whose look found nothing, or the element was reached and the touch failed after that; with `timeRanOut`, no look was read |
+| absent | the runner did not say what the last look saw: it failed, which `failed` then says, or a request without `lookBoundMs` found nothing; with `timeRanOut`, no look was read |
+
+`failed`, from 27, comes with `ok: false` when the runner itself failed, and
+the host reads it as `DRIVER_ERROR`:
+
+| `failed` | what failed |
+|---|---|
+| `look` | XCUITest raised out of the last look, so nothing is known of the element |
+| `place` | the element was found and where to press it could not be worked out; nothing was pressed |
+| `press` | the press was sent and failed, or on Android the view refused its click and nothing else was pressed: it may have gone in |
 
 `stillMoving: true` stands beside `not-hittable` when the last two reads of
 the element's place found it moving from the runner's swipes as the looks
@@ -13450,15 +13511,17 @@ bindings fail with it too. The CLI and the Rust drivers read every other
 `ok: false` as `ELEMENT_NOT_FOUND`; the bindings
 (`BindingDriver::tap_by_id`, the Swift and Kotlin `tapById`, the Node
 `SmixNodeDriver.tapById`) answer `false` for it: the last look found
-nothing, or the answer says neither `seen` nor `timeRanOut`. A runner
-older than 27 answers that way whatever it saw, and the host cannot tell
-it from a 27 runner whose look raised, so both keep the reading they had.
+nothing, or the answer says none of `seen`, `failed` and `timeRanOut`; with
+`failed` they fail as `DRIVER_ERROR` too. A runner
+older than 27 answers that way whatever it saw, so it keeps the reading it had.
 
 The Android runner reads the time left against its own limit for the
 route directly before its accessibility click and before its touch. Past
 it it presses nothing and answers `ok: false`, `seen: "not-hittable"` and
-`timeRanOut: true`: it found the element and pressed nothing. It sends no
-`seen` otherwise; its answer carries `path` (`a11y`, `touch` or `none`),
+`timeRanOut: true`: it found the element and pressed nothing. A click the
+view had refused before that is `failed: "press"` instead. Without
+`timeRanOut` it sends `seen` only for an element with no click action and
+nothing to touch; its answer carries `path` (`a11y`, `touch` or `none`),
 `saw_node` and `saw_action_click` instead.
 
 ### `POST /swipe`
@@ -14387,9 +14450,68 @@ layers as `fallback[0]`, `fallback[1]` and so on, replacing `L1`,
 Remove this environment variable. A run that sees it set says that it
 has no effect. OCR and tree layers share the fixed chain lookup bound
 and polling cadence. Use `timeoutMs` to change the bound for a chain
-tap in MCP, or `--timeout-ms` for a single-selector CLI tap. A YAML
-`tapOn` step does not yet expose a `timeout:` key. To wait longer for
-a target before tapping in a flow, use `extendedWaitUntil`.
+tap in MCP, `--timeout-ms` for a single-selector CLI tap, or `timeout:`
+in a flow.
+
+### An optional tap skips whatever it could not touch
+
+`optional: true` on a `tapOn` now skips the step whenever the screen was
+read and no touch was sent. 26 did that only for an element that was not
+there. `doubleTapOn` and `longPressOn` take the key too, with the same
+rule. In every form, a `fallback:` chain and `dispatch:` included:
+
+| what kept the touch off | 26 | 27 |
+|---|---|---|
+| the element is not there | skipped | skipped |
+| it is off the screen | iOS: skipped. Android: failed `DRIVER_ERROR` | skipped |
+| something covers it | failed `NOT_VISIBLE`. With `dispatch: xcui`, iOS: skipped, Android: tapped all the same; with `dispatch: daemonProxy` tapped all the same | skipped |
+| it was still moving when the time ran out | failed `TIMEOUT`; tapped all the same with `dispatch:` | skipped |
+| Android: the screen that was read did not hold the app | skipped as not there | fails `SCREEN_NOT_READ`, after 3 s of looking at least |
+| Android: the screen held another app | skipped as not there | fails `APP_NOT_IN_FOREGROUND`, after 3 s of looking at least |
+| the runner or the device failed | failed; with `dispatch: xcui` skipped as not there when the runner's own press failed | fails `DRIVER_ERROR` |
+| the touch went in and missed its element | failed `TAP_MISSED` | fails |
+
+A flow that relied on a covered or moving element failing an `optional`
+tap has to say so: leave `optional:` out, or assert what the tap should
+have changed. The step's `STEP n:` line says which reason it was and what
+covered the element, and so does `untouched` in `--json` and
+`run-summary.json` ([05-cli](ai-guide/05-cli.md#output-formats)).
+
+A tap that is not optional is sent, or fails, as before, with `dispatch:`
+too: that one still presses a moving element once its time is up, and a
+covered one except with `xcui` on iOS. These failure codes changed, for whatever sends the touch —
+`tapOn`, `doubleTapOn`, `longPressOn` and `repeatTap` in a flow, `smix tap`,
+the MCP tools that tap, and the SDKs' `tap`, `double_tap`, `long_press` and
+`tap_burst`:
+
+| what happened | 26 | 27 |
+|---|---|---|
+| Android: the last look read a screen without the app | `ELEMENT_NOT_FOUND` | `SCREEN_NOT_READ` |
+| Android: the last look read a screen that held another app | `ELEMENT_NOT_FOUND` | `APP_NOT_IN_FOREGROUND` |
+| a tap by id, or with `dispatch: daemonProxy`, whose runner could not look or whose press failed | `ELEMENT_NOT_FOUND` | `DRIVER_ERROR` |
+| Android: a tap by id found the element, which has no click and nothing to touch | `ELEMENT_NOT_FOUND` | `NOT_VISIBLE` |
+
+A caller that retries on `ELEMENT_NOT_FOUND` should retry on the first two
+as well.
+
+`doubleTapOn` and `longPressOn` with a `fallback:` chain now try its layers
+one after another, as `tapOn` does. `captureDuring:` with `ocrText` or
+`anchored` is refused when the flow is read; it failed when the step ran.
+
+In a `fallback:` chain, optional or not, a layer that
+is moving, or on Android off the screen, counts as not there in that pass,
+as a covered one does; it ended the chain before.
+
+An optional tap looks for its element for 5 s before it is skipped, so a
+flow with many optional back or menu buttons spends that on each one that
+is not there. Give those steps `timeout: 0` to look once, or a short time
+in milliseconds:
+
+```yaml
+- tapOn: { id: "btn-back", dispatch: xcui, optional: true, timeout: 0 }
+```
+
+`doubleTapOn`, `repeatTap` and `longPressOn` take `timeout:` too.
 
 ### Scroll with a zero timeout
 
@@ -16936,7 +17058,7 @@ What was accepted and ignored, and is refused now:
 | any selector | `ocrText`, `localizedText`, `fallback` or `anchored` beside `id` / `label` / `text` / `role` or beside each other (the first was read, the rest dropped); a `role` beside `id` / `label` / `text` (dropped) | a way of finding stands alone — to try one and then another write `fallback: [ { id: … }, { ocrText: … } ]`; `role` beside a name is read now and narrows the match |
 | any selector | both spellings of one key (`nth` and `index`, `anchored` and `anchorRelative`, `localizedText` and `localized_text`); any key beside `fallback` or `anchored` | keep one spelling; put modifiers on the selectors inside |
 | any key | a value of the wrong type, which used to read as the default: `clearState: "yes"`, `nth: one`, `first: "1"`, `timeoutMs: soon`, `id: 5`, `order: sideways` | write the type the key takes; quote an id or text that is a number |
-| a verb's selector | another verb's option: `optional`, `dispatch`, `duration`, `captureDuring`, `times`, `intervalMs`, `holdMs`, `point` | keep it on the verb that reads it (`tapOn`, `longPressOn`, `repeatTap`); for `optional` elsewhere wrap the step in `runFlow: { optional: true, commands: [ … ] }` |
+| a verb's selector | another verb's option: `optional`, `dispatch`, `duration`, `captureDuring`, `times`, `intervalMs`, `holdMs`, `point` | keep it on the verb that reads it (`tapOn`, `doubleTapOn`, `longPressOn`, `repeatTap`); for `optional` elsewhere wrap the step in `runFlow: { optional: true, commands: [ … ] }` |
 | `scroll`, `hideKeyboard`, `clearKeychain`, `stopRecording`, `expectLogClean`, `clearLocation`, `hoverAway` | any value | these take none. `scroll: { direction: UP }` is `swipe: { direction: DOWN }` — a swipe's word is the finger's, the opposite of where a scroll looks; `scroll: { element: <selector> }` scrolls to an element |
 | a verb with no mapping form (those above, `eraseText`, `setClipboard`, `assertTrue`, `startRecording`, `addMedia`, `setOrientation`, `setPosture`) | `label`, `optional` | drop `label`; for `optional` wrap the step in `runFlow: { optional: true, commands: [ … ] }` |
 | any verb | a form it does not take — a bare verb that needs a value, a list or a scalar where it takes neither | the forms each verb takes are in the reference's verb table |

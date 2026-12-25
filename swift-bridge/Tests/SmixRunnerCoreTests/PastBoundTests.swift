@@ -89,6 +89,26 @@ final class PastBoundTests: XCTestCase {
     XCTAssertFalse(answer.timeRanOut)
   }
 
+  func test_whatTheRunnerFailedAtIsSaidAndNothingIsSaidToBeSeen() async {
+    typealias Ending = TargetLook.Ending<String>
+    let cases: [(Ending, Int?, Int?, Bool, TapByIdRoute.Failed?)] = [
+      (.raised, 1, 1, true, .look),
+      (.reached("x"), nil, 1, true, .place),
+      (.reached("x"), 1, nil, true, .place),
+      (.reached("x"), 1, 1, false, .press),
+      (.reached("x"), 1, 1, true, nil),
+      (.sawNothing, 1, 1, true, nil),
+    ]
+    for (ending, point, layout, pressed, failed) in cases {
+      let answer = await TapByIdFlow.finish(
+        ending, record: TapByIdRecord(), pastBound: nil,
+        point: { (_: String) -> Int? in point }, layout: { layout }, press: { _, _ in pressed })
+      XCTAssertEqual(answer.failed, failed)
+      XCTAssertEqual(answer.ok, failed == nil && ending.isReached)
+      if failed != nil { XCTAssertNil(answer.seen) }
+    }
+  }
+
   func test_lookingThatRanOutAnswersWhatTheLastReadLookSaw() async {
     for (last, seen) in [
       (TargetLook.LastRead.nothing, TapByIdRoute.Seen.nothing),
@@ -171,5 +191,12 @@ final class PastBoundTests: XCTestCase {
       String(decoding: body, as: UTF8.self).hasSuffix(#","seen":"not-hittable","timeRanOut":true}"#))
     let plain = try await TapByIdRoute.response(TapByIdRecord().answer(ok: false)).bodyData
     XCTAssertFalse(String(decoding: plain, as: UTF8.self).contains("timeRanOut"))
+  }
+}
+
+extension TargetLook.Ending {
+  fileprivate var isReached: Bool {
+    if case .reached = self { return true }
+    return false
   }
 }

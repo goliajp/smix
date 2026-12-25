@@ -1,4 +1,5 @@
 use crate::*;
+use smix_selector_resolver::failure::WhyUntouched;
 
 mod place;
 mod reads;
@@ -55,8 +56,8 @@ impl IosDriver {
     /// closure. The runner looks for the element for `look_for`, zero
     /// being one look. Returns `NotVisible` when the runner's last look saw
     /// the element and reported it not hittable, `ScreenNotRead` when its time
-    /// ran out before a look was read, and `ElementNotFound` for any other
-    /// `ok=false`.
+    /// ran out before a look was read, `DriverError` when the runner itself
+    /// failed, and `ElementNotFound` for any other `ok=false`.
     pub async fn tap_by_id(&self, id: &str, look_for: Duration) -> Result<(), ExpectationFailure> {
         let answer = self
             .told(self.runner.tap_by_id_within(id, look_for).await)
@@ -80,7 +81,8 @@ impl IosDriver {
                     .into(),
                 ),
                 ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
-            }));
+            })
+            .sent_no_touch(WhyUntouched::NotThere));
         }
         Ok(())
     }

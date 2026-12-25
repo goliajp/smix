@@ -304,6 +304,16 @@ A `tapOn` looks for a tree or `ocrText:` target for up to 5 s. An
 anchored `tapOn` gives its anchor the same time to appear. An explicit
 point is used directly.
 
+`timeout: <ms>` changes that time on `tapOn`, `doubleTapOn`, `repeatTap`
+and `longPressOn`, in every form that names an element, with `dispatch:`
+and `optional:` too. On a `fallback:` chain it is the bound of the whole
+chain. `timeout: 0` looks once. It covers finding the element only: the
+wait for it to stop moving and the touch itself come after. A `point` has
+nothing to look for and refuses the key. When the screen did not hold the
+app, which happens on Android while it opens, the step looks again until 3 s
+have gone by, `timeout: 0` too, for such a look says nothing of the element. After a tap, `within:` says how
+long its effect may take.
+
 ```yaml
 - tapOn: "Submit"                        # text literal
 - tapOn:
@@ -313,7 +323,11 @@ point is used directly.
     nth: 2                               # 0-indexed within matches
 - tapOn:
     text: "Continue"
-    optional: true                       # skip if not visible (no error)
+    optional: true                       # skipped when it cannot be touched, see below
+- tapOn:
+    id: "btn-back"
+    optional: true
+    timeout: 0                           # ms to look for it; 0 looks once, 5000 when not given
 - tapOn:
     id: "tab-info"
     selected: false                      # also enabled: / checked: — true or false
@@ -358,6 +372,19 @@ point is used directly.
     duration: 1000                       # (captureDuring needs an element, not a point)
 
 ```
+
+`optional: true` on `tapOn`, `doubleTapOn` and `longPressOn` skips the
+step when the screen was read and no touch was sent: the element is not
+there, is off the screen, is covered, or was still moving when the time ran
+out. The skip says which, and what covered it when that is known. The step
+still fails when nothing is known of the element (`SCREEN_NOT_READ`, or
+`APP_NOT_IN_FOREGROUND` when another app was on the screen), when
+the runner or the device failed, and when the touch went in and missed
+(`TAP_MISSED`). With `dispatch:` a tap that is not optional presses the
+element at the end of its time even if it is moving, and even if it is
+covered, except with `xcui` on iOS, where it fails `NOT_VISIBLE`; an
+optional one does not. On a `fallback:` chain it is skipped when no layer could be
+touched, with a reason for each.
 
 ### A tap or key with the effect it should have
 
@@ -1328,7 +1355,8 @@ with `(?s)` or `[\s\S]`. See "Text over several lines" in
 
 ## Conditional + optional patterns
 
-- `optional: true` on tapOn, assertVisible, assertNotVisible, extendedWaitUntil and expect: an absent element (or one still there) is reported as skipped, naming the element, instead of failing the flow — at the top of a flow and inside a `runFlow` or `repeat` alike. A skip inside a block is listed among the run's warnings. Used for cross-platform yamls where a step is iOS-only or Android-only. A check that could not tell whether the element is there, because the screen it read did not hold the app (`SCREEN_NOT_READ`), is neither absent nor still there: it fails the step, `optional` or not, as on `neverVisible` and `stays`.
+- `optional: true` on tapOn, doubleTapOn and longPressOn: a step that read the screen and sent no touch is reported as skipped, with what kept the touch off ([Tap / touch actions](#tap--touch-actions)).
+- `optional: true` on assertVisible, assertNotVisible, extendedWaitUntil and expect: an absent element (or one still there) is reported as skipped, naming the element, instead of failing the flow — at the top of a flow and inside a `runFlow` or `repeat` alike. A skip inside a block is listed among the run's warnings. Used for cross-platform yamls where a step is iOS-only or Android-only. A check that could not tell whether the element is there, because the screen it read did not hold the app (`SCREEN_NOT_READ`), is neither absent nor still there: it fails the step, `optional` or not, as on `neverVisible` and `stays`.
 - `runFlow` with `when: { visible: ... }`: include a sub-flow only when a condition holds at runtime (e.g., "if Need Login is shown, run the login subflow").
 - `runFlow` with `when: { notVisible: ... }` (v1.0.24): inverse gate — enter only when the selector is NOT visible ("run the ceremony unless its end state is already on screen").
 - `runFlow` with `when: { platform: Android }`: a block for one platform in a flow written for both. The platform is checked first, so a block for the other platform never looks at the screen.
@@ -1455,7 +1483,7 @@ flow's app, with an app id — `stopApp: com.other.app` or
 | `clearState` | nothing, mapping | `appId` |
 | `clearUserDefaults` | mapping | `keys` `bundleId` |
 | `copyTextFrom` | scalar, selector | — |
-| `doubleTapOn` | scalar, selector | — |
+| `doubleTapOn` | scalar, selector | `optional` `timeout` |
 | `drag` | mapping | `from` `to` `hold` `duration` `release` |
 | `eraseText` | nothing, scalar | — |
 | `evalScript` | scalar | — |
@@ -1470,7 +1498,7 @@ flow's app, with an app id — `stopApp: com.other.app` or
 | `inputText` | scalar, selector | `secret` `method` `reads` `readsSecret` `forceKeyEvents` |
 | `killApp` | nothing, scalar, mapping | `appId` |
 | `launchApp` | nothing, mapping | `appId` `clearState` `clearKeychain` `stopApp` `arguments` `permissions` `waitForInteractiveMs` `front` |
-| `longPressOn` | scalar, selector | `point` `duration` `captureDuring` |
+| `longPressOn` | scalar, selector | `point` `duration` `captureDuring` `optional` `timeout` |
 | `mouseDrag` | mapping | `from` `to` `by` |
 | `mouseWheel` | mapping | `on` `direction` `notches` `ctrl` |
 | `neverVisible` | selector | `during` `optional` |
@@ -1480,7 +1508,7 @@ flow's app, with an app id — `stopApp: com.other.app` or
 | `pressKey` | scalar, mapping | `key` `until` `within` `retries` |
 | `rememberBounds` | selector | `as` |
 | `repeat` | mapping | `times` `while` `commands` `label` `optional` |
-| `repeatTap` | selector | `times` `intervalMs` `holdMs` |
+| `repeatTap` | selector | `times` `intervalMs` `holdMs` `timeout` |
 | `resetAppData` | scalar, mapping | `url` `waitFor` `timeoutMs` |
 | `retry` | mapping | `maxRetries` `commands` |
 | `rightClickOn` | scalar, selector | — |
@@ -1503,7 +1531,7 @@ flow's app, with an app id — `stopApp: com.other.app` or
 | `stopRecording` | nothing | — |
 | `swipe` | mapping | `direction` `over` `from` `to` `start` `end` |
 | `takeScreenshot` | nothing, scalar, mapping | `name` `path` `annotate` `cropOn` `window` |
-| `tapOn` | scalar, selector | `point` `optional` `dispatch` `repeat` `delay` `until` `within` `retries` |
+| `tapOn` | scalar, selector | `point` `optional` `dispatch` `timeout` `repeat` `delay` `until` `within` `retries` |
 | `travel` | mapping | `points` `speedMps` `speed_mps` |
 | `waitForAnimationToEnd` | nothing, scalar, mapping | `timeout` |
 | `webViewEval` | scalar, mapping | `js` `assert_eq` |

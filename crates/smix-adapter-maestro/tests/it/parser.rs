@@ -42,6 +42,7 @@ fn parse_alerts_counting_full_match() {
                 selector: text_selector(Pattern::Text("Counting".to_string())),
                 optional: false,
                 dispatch: None,
+                timeout_ms: None,
             }),
             Step::WaitForAnimationToEnd(smix_adapter_maestro::WaitForAnimationToEndArgs {
                 ceiling_ms: 400,
@@ -70,6 +71,7 @@ fn parse_alerts_counting_full_match() {
                 },
                 optional: true,
                 dispatch: None,
+                timeout_ms: None,
             }),
             Step::WaitForAnimationToEnd(smix_adapter_maestro::WaitForAnimationToEndArgs {
                 ceiling_ms: 400,
@@ -87,12 +89,14 @@ fn parse_alerts_counting_full_match() {
                 selector: text_selector(Pattern::Text("Week".to_string())),
                 optional: true,
                 dispatch: None,
+                timeout_ms: None,
             }),
             // tapOn { text: "Month", optional: true }
             Step::TapOn(smix_adapter_maestro::TapOnArgs {
                 selector: text_selector(Pattern::Text("Month".to_string())),
                 optional: true,
                 dispatch: None,
+                timeout_ms: None,
             }),
         ],
     };
@@ -165,6 +169,7 @@ fn parse_run_flow_inline_commands_with_when() {
                         selector: text_selector(Pattern::Text("Open".to_string())),
                         optional: false,
                         dispatch: None,
+                        timeout_ms: None,
                     }),
                     Step::WaitForAnimationToEnd(smix_adapter_maestro::WaitForAnimationToEndArgs {
                         ceiling_ms: 400,
@@ -198,6 +203,7 @@ fn parse_run_flow_inline_commands_no_when() {
                     selector: text_selector(Pattern::Text("Hello".to_string())),
                     optional: false,
                     dispatch: None,
+                    timeout_ms: None,
                 })],
             }
         )]
@@ -1812,6 +1818,7 @@ fn parse_tap_on_dispatch_xcui() {
         Step::TapOn(smix_adapter_maestro::TapOnArgs {
             selector: Selector::Id { id, .. },
             dispatch: Some(smix_adapter_maestro::TapDispatch::Xcui),
+            timeout_ms: None,
             ..
         }) => assert_eq!(id, "modal-dismiss-btn"),
         other => panic!("expected TapOn with dispatch xcui, got: {other:?}"),
@@ -1826,6 +1833,7 @@ fn parse_tap_on_dispatch_daemon_proxy() {
         &flow.steps[0],
         Step::TapOn(smix_adapter_maestro::TapOnArgs {
             dispatch: Some(smix_adapter_maestro::TapDispatch::DaemonProxy),
+            timeout_ms: None,
             ..
         })
     ));

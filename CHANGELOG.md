@@ -6,6 +6,46 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Breaking
 
+- **`optional: true` on a tap skips whatever could not be touched, and only
+  that.** 26 skipped an element that was not there and failed one that was
+  covered, still moving, or on Android off the screen. All are skipped now,
+  in every form of `tapOn`, a fallback chain and `dispatch:` included; a tap
+  with `dispatch:` that is not optional still presses a moving element once
+  its time is up, and a covered one except with `xcui` on iOS. A layer of a
+  fallback chain that is moving, or on Android off the screen, counts as not
+  there for that pass; it ended the chain. See
+  [the migration page](docs/migrating-to-27.md#an-optional-tap-skips-whatever-it-could-not-touch).
+- **On Android a screen that did not hold the app is no longer taken for an
+  element that is not there.** Every tap, double tap and long press that ends
+  on one fails `SCREEN_NOT_READ`, or `APP_NOT_IN_FOREGROUND` when the screen
+  held another app, where it said `ELEMENT_NOT_FOUND`: `tapOn`, `doubleTapOn`,
+  `longPressOn` and `repeatTap` in a flow, optional or not, `smix tap`, the MCP
+  tools that tap, and `App::tap`, `App::tap_burst` and their siblings in the
+  SDKs.
+- **A tap by id that its runner could not carry out fails `DRIVER_ERROR`**:
+  the runner could not look, could not work out where to press, or its press
+  failed. It said `ELEMENT_NOT_FOUND`, so an `optional` tap that had perhaps
+  been pressed was skipped. The `/tap-by-id` answer says which in a new
+  optional field, `failed`. `POST /tap`, which `dispatch: daemonProxy` uses,
+  answers a touch that failed `409 touch_failed` and a look that failed
+  `503 look_failed`, and the host sends no second touch after an answer that
+  leaves open whether the first went in.
+- **A double tap and a long press wait for their element to stop moving**, as
+  a tap does. The place was read once and no one looked whether the element
+  still stood there, so one sliding in could be touched beside; 26 did so too.
+- **`doubleTapOn` and `longPressOn` walk a `fallback:` chain layer by layer**,
+  as `tapOn` does, a `point` or `ocrText` layer included.
+- **`captureDuring:` refuses `ocrText` and `anchored`**, on their own or as a
+  layer of a chain, when the flow is read. Its frames are placed against the
+  pressed element, and these name none; they failed when the step ran.
+- **`RunStepReport::Skipped` has a field more, `untouched`**, and
+  `ExpectationFailure` one of the same name; `DoubleTapOnArgs` and
+  `LongPressOnArgs` have `optional`. Code that builds these sets them.
+- **The methods of `AppLike` for a double tap, a repeated tap, a long press and
+  a tap by mode take `look_for`**, how long the element is looked for, as `tap`
+  does; and `TapOnArgs`, `DoubleTapOnArgs`, `RepeatTapArgs` and
+  `LongPressOnArgs` have a field more, `timeout_ms`. Code that implements the
+  trait or builds these sets them; `None` is the usual 5 s.
 - **A capsule ends what it started and nothing else.** `smix capsule
   up` refuses, exit 1, while a runner that no capsule of this smix has is
   running on the simulator, one from `smix runner up` included; it took that
@@ -2217,6 +2257,15 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Added
 
+- **`tapOn`, `doubleTapOn`, `repeatTap` and `longPressOn` take `timeout: <ms>`
+  in a flow**: how long the element is looked for, 5 s when not given, and
+  `timeout: 0` looks once. On a `fallback:` chain it is the bound of the whole
+  chain. An `optional: true` tap on a button that is often not there no longer
+  has to cost 5 s.
+- **`doubleTapOn` and `longPressOn` take `optional: true`**, and a step an
+  optional tap skipped says why in `untouched` in `--json` and
+  `run-summary.json`: not there, off the screen, covered and by what, or
+  still moving.
 - **`smix runner cycle` works on Android**, on an emulator and on a registered
   phone. The instrumentation is stopped and started again on the same port, and
   the app it was brought up for comes to the front without being relaunched.

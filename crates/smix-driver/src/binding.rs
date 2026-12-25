@@ -212,7 +212,8 @@ impl BindingDriver {
     /// zero is one look. Whether it was tapped; a `NotVisible` failure when
     /// the runner's last look saw the element and reported it not hittable, and
     /// a `ScreenNotRead` failure when its time ran out before a look was
-    /// read. `false` is a last look that found nothing, or an answer that
+    /// read, and a `DriverError` one when the runner said that it failed
+    /// itself. `false` is a last look that found nothing, or an answer that
     /// says nothing of what was seen, as runners older than 27 give.
     pub async fn tap_by_id(&self, id: &str, look_for: Duration) -> Result<bool, BindingFailure> {
         let answer = self

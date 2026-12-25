@@ -28,14 +28,15 @@ public enum TapByIdFlow {
     case .sawNothing: return record.answer(ok: false, seen: .nothing)
     case .sawUnreachable: return record.answer(ok: false, seen: .notHittable)
     case .sawMoving: return record.answer(ok: false, seen: .notHittable, stillMoving: true)
-    case .raised: return record.answer(ok: false)
+    case .raised: return record.answer(ok: false, failed: .look)
     case .ranOut(let last): return cut(last)
     }
     if ranOut() { return cut(.element) }
-    guard let at = point(found) else { return record.answer(ok: false) }
+    guard let at = point(found) else { return record.answer(ok: false, failed: .place) }
     if ranOut() { return cut(.element) }
-    guard let laidOut = layout() else { return record.answer(ok: false) }
+    guard let laidOut = layout() else { return record.answer(ok: false, failed: .place) }
     if ranOut() { return cut(.element) }
-    return record.answer(ok: await press(at, laidOut))
+    let pressed = await press(at, laidOut)
+    return record.answer(ok: pressed, failed: pressed ? nil : .press)
   }
 }

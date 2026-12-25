@@ -17,8 +17,9 @@ SPEC = importlib.util.spec_from_file_location("kept", os.path.join(HERE, "lib/re
 kept = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(kept)
 
-# as read on iOS 27: the domain's name finds nothing, so a clear leaves the cache; the value the cache holds is not written
-# again. FAULT: healed (the name finds the domain), uninstall-keeps (a new container starts from the old cache), path-refused,
+# as read on iOS 27: the domain's name finds nothing, and a clear by path takes the cache too; the value the cache holds is
+# not written again. FAULT: by-name-only (a smix whose clear asks by the name alone, as before it asked by path; path-refused
+# and read-changes-nothing are run with that smix as well, whose clear does not hide them), healed (the name finds the domain), uninstall-keeps (a new container starts from the old cache), path-refused,
 # control-loses (the app finds nothing with nothing taken), prime-unwritten, clear-fails, never-seen, delete-fails (simctl does not come to run defaults), slow-first (the first taking away never ends)
 WORLD = r'''
 import plistlib, shutil, subprocess
@@ -26,11 +27,12 @@ box = home + "/box%d" % st.get("box", 0)
 prefs = box + "/Library/Preferences/" + app
 def answer(ok, name):
     end(rc=0 if ok else 1, err="" if ok else "Error: Domain '" + name + "' not found.\nDefaults have not been changed.")
-def by_product():
-    """what smix itself sends, through whatever xcrun is first in PATH"""
+def by_product(*asked):
+    """what smix itself asks of `defaults`, through whatever xcrun is first in PATH"""
     global st
     let_go()
-    subprocess.run(["xcrun", "simctl", "spawn", "U", "defaults", "delete", app], capture_output=True)
+    for words in asked:
+        subprocess.run(["xcrun", "simctl", "spawn", "U", "defaults", *words], capture_output=True)
     fcntl.flock(lock, fcntl.LOCK_EX)
     st = json.load(open(path))
 if me == "xcrun":
@@ -67,7 +69,7 @@ if me == "xcrun":
 if verb == "sim uninstall":
     if fault == "slow-first":
         let_go(); time.sleep(100)
-    by_product()
+    by_product(("delete", app))
     shutil.rmtree(box, ignore_errors=True)
     st["box"] = st.get("box", 0) + 1
     if fault != "uninstall-keeps":
@@ -75,8 +77,10 @@ if verb == "sim uninstall":
 if verb == "sim clear-data":
     if fault == "clear-fails":
         end({"ok": False}, 1)
-    by_product()
+    by_path = fault not in ("by-name-only", "path-refused", "read-changes-nothing")
+    by_product(*[("delete", prefs)] * by_path, ("delete", app))
     shutil.rmtree(box, ignore_errors=True)
+    by_product(*[("read", prefs)] * by_path)
 if verb == "sim launch":
     assert args[args.index("--"):][:3] == ["--", "-write-pref", "-pref-value"], args
     value, st["launches"] = after("-pref-value"), st.get("launches", 0) + 1
@@ -105,7 +109,7 @@ def run(fault="", **env):
                  **{"APP": "jp.example.fixture", "APP_PATH": "/x.app", "UDID": "U", "KEPT_PREFS_PREFS_S": "0.3", "KEPT_PREFS_MOST_CYCLES": "1", "KEPT_PREFS_SEEN_S": "2" if fault == "never-seen" else "30", **env})
 
 
-CASES = {f: {} for f in ("", "healed", "uninstall-keeps", "path-refused", "control-loses", "prime-unwritten", "clear-fails", "never-seen", "delete-fails", "slow-first", "read-changes-nothing", "languages-silent")}
+CASES = {f: {} for f in ("", "by-name-only", "healed", "uninstall-keeps", "path-refused", "control-loses", "prime-unwritten", "clear-fails", "never-seen", "delete-fails", "slow-first", "read-changes-nothing", "languages-silent")}
 RAN = {}
 
 
@@ -123,7 +127,7 @@ class Kept(unittest.TestCase):
         return r
 
     def test_an_old_value_that_stays_and_a_write_that_never_lands_are_told_apart(self):
-        r = self.ended("", 0, "verdict=read control=yes", "reinstall_same=kept0/1,unwritten0/1", "clear_same=kept1/1,unwritten1/1", "clear_new=kept1/1,unwritten0/1",
+        r = self.ended("by-name-only", 0, "verdict=read control=yes", "reinstall_same=kept0/1,unwritten0/1", "clear_same=kept1/1,unwritten1/1", "clear_new=kept1/1,unwritten0/1",
                        "path_same=kept0/1,unwritten0/1", "none_same=kept1/1,unwritten0/1", "key_new=kept1/1,unwritten0/1", "path-key_new=kept0/1", "clear-path_new=kept0/1", "clear-read_new=kept0/1")
         self.assertEqual(13, len(r.rows))
         self.assertIn("way=path-key write=new rounds=1 old_value kept=0 gone=1 other=0 plist written=1 absent=0 other=0 second_key_kept=1", r.out)
@@ -134,6 +138,14 @@ class Kept(unittest.TestCase):
         self.assertEqual(3, r.asked.count("defaults read"))
         self.assertEqual([1, 1, 1, 2, 1, 2, 0, 0, 1, 1, 2, 1], [len(x["deletes"]) for x in r.rows if "deletes" in x])
         self.assertIn("' not found.", r.rows[2]["deletes"][0]["words"])
+
+    def test_a_clear_by_path_leaves_no_old_value(self):
+        r = self.ended("", 0, "verdict=read control=yes", "clear_same=kept0/1,unwritten0/1", "clear_new=kept0/1,unwritten0/1", "none_same=kept1/1", "key_new=kept1/1")
+        # smix deletes by path and by name and reads by path at the end, in each of the six rounds with a clear and after the languages
+        self.assertEqual(3 + 7, r.asked.count("defaults read"))
+        self.assertEqual([1, 1, 2, 3, 1, 3, 0, 0, 2, 1, 3, 2], [len(x["deletes"]) for x in r.rows if "deletes" in x])
+        by_path, by_name = r.rows[2]["deletes"]
+        self.assertEqual((0, 1), (by_path["rc"], by_name["rc"]))
 
     def test_the_other_answers_a_device_can_give(self):
         self.ended("healed", 0, "clear_same=kept0/1,unwritten0/1", "clear_new=kept0/1", "key_new=kept0/1")

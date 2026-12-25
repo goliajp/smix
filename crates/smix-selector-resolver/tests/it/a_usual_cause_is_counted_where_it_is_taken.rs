@@ -14,7 +14,7 @@
 use crate::workspace_sources::{Source, enclosing_fn, mentions, production};
 
 /// Calls of `usual_cause()` in each file's production code.
-const TAKEN: [(&str, usize); 53] = [
+const TAKEN: [(&str, usize); 55] = [
     ("smix-adapter-maestro/src/drag.rs", 1),
     ("smix-adapter-maestro/src/hover.rs", 1),
     ("smix-adapter-maestro/src/mouse.rs", 1),
@@ -25,8 +25,9 @@ const TAKEN: [(&str, usize); 53] = [
     ("smix-adapter-maestro/src/runtime/stays.rs", 2),
     ("smix-adapter-maestro/src/runtime/steps/app.rs", 1),
     ("smix-adapter-maestro/src/runtime/steps/assert.rs", 5),
+    ("smix-adapter-maestro/src/runtime/steps/press_by_mode.rs", 1),
     ("smix-adapter-maestro/src/runtime/steps/signals.rs", 3),
-    ("smix-adapter-maestro/src/runtime/steps/tap.rs", 3),
+    ("smix-adapter-maestro/src/runtime/steps/tap.rs", 2),
     ("smix-adapter-maestro/src/runtime/typed_into_mask.rs", 1),
     ("smix-adapter-maestro/src/runtime/video.rs", 1),
     ("smix-adapter-maestro/src/until_effect.rs", 2),
@@ -36,6 +37,7 @@ const TAKEN: [(&str, usize); 53] = [
     ("smix-driver/src/act_outcome.rs", 1),
     ("smix-driver/src/aim.rs", 2),
     ("smix-driver/src/android_input.rs", 2),
+    ("smix-driver/src/anchored.rs", 1),
     ("smix-driver/src/android/control.rs", 1),
     ("smix-driver/src/android/wait.rs", 1),
     ("smix-driver/src/by_id_refused.rs", 4),
@@ -48,7 +50,7 @@ const TAKEN: [(&str, usize); 53] = [
     ("smix-driver/src/ios_space.rs", 2),
     ("smix-driver/src/landing.rs", 1),
     ("smix-driver/src/typed_failure.rs", 2),
-    ("smix-driver/src/locate.rs", 2),
+    ("smix-driver/src/locate.rs", 1),
     ("smix-driver/src/locate/tree.rs", 1),
     ("smix-driver/src/scroll_until.rs", 1),
     ("smix-driver/src/scroll_until/failure.rs", 1),

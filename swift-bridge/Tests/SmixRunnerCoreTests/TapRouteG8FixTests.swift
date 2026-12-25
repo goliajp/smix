@@ -56,6 +56,23 @@ final class TapRouteG8FixTests: XCTestCase {
         XCTAssertEqual(try TapRoute.decode(bodyDefault).mode, .resolveAndTap)
     }
 
+    // -- a failure is no "not there" --
+
+    func test_aTapThatFailed_isNotAnsweredAsNotFound() async throws {
+        let button = RouteSelector.id("go")
+        let answers = [
+            (TapRoute.notFound(selector: button), 404, "not_found"),
+            (TapRoute.touchFailed(selector: button), 409, "touch_failed"),
+            (TapRoute.lookFailed(selector: button), 503, "look_failed"),
+        ]
+        for (answer, status, error) in answers {
+            XCTAssertEqual(answer.statusCode.code, status)
+            let said = try await JSONSerialization.jsonObject(with: answer.bodyData) as? [String: Any]
+            XCTAssertEqual(said?["error"] as? String, error)
+            XCTAssertEqual(said?["selector"] as? [String: String], ["id": "go"])
+        }
+    }
+
     // -- response wire-compat --
     //
     // The mode is request-only; the response is the same top-level

@@ -24,6 +24,7 @@ fn repeat_and_delay_find_once_and_tap_that_many_times() {
             times,
             interval_ms,
             hold_ms,
+            timeout_ms: None,
         }) => {
             assert_eq!(
                 (id.as_str(), times, interval_ms, hold_ms),

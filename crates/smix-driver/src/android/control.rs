@@ -1,4 +1,5 @@
 use super::*;
+use smix_selector_resolver::failure::WhyUntouched;
 
 #[async_trait]
 impl Driver for AndroidDriver {
@@ -214,11 +215,32 @@ impl Driver for AndroidDriver {
             return Err(failure);
         }
         if !answer.ok {
+            let by_id = Selector::Id {
+                id: id.into(),
+                modifiers: smix_selector::Modifiers::default(),
+            };
+            // the runner says only that no window held it: whether the app
+            // was on the screen is the tree's to say
+            let screen = self.perceive(None).await?.root;
+            let app = self.runner.target_bundle_id();
+            let read = crate::absence::missed(app, &screen, &by_id);
+            if read.code != FailureCode::ElementNotFound {
+                return Err(read);
+            }
+            // one may be on the screen by the time the tree is read
+            let off_screen = resolve_selector(&screen, &by_id).is_none()
+                && crate::out_of_reach::is_off_screen(&screen, &by_id);
+            let (missed, why) = if off_screen {
+                ("off the screen: the element", WhyUntouched::OffScreen)
+            } else {
+                ("no element", WhyUntouched::NotThere)
+            };
             return Err(ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::ElementNotFound),
-                message: format!("AndroidDriver::tap_by_id: no element with resource-id '{id}'"),
+                message: format!("AndroidDriver::tap_by_id: {missed} with resource-id '{id}'"),
                 ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
-            }));
+            })
+            .sent_no_touch(why));
         }
         Ok(())
     }

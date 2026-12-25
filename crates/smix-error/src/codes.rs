@@ -158,6 +158,26 @@ impl FailureCode {
         }
     }
 
+    /// Whether a look failed with this code because the app was not on the
+    /// screen it read.
+    pub fn read_no_app(self) -> bool {
+        match self {
+            FailureCode::ScreenNotRead | FailureCode::AppNotInForeground => true,
+            FailureCode::ElementNotFound
+            | FailureCode::NotVisible
+            | FailureCode::NotEnabled
+            | FailureCode::Ambiguous
+            | FailureCode::Timeout
+            | FailureCode::AssertionFailed
+            | FailureCode::AppNotRunning
+            | FailureCode::SimulatorNotBooted
+            | FailureCode::TapMissed
+            | FailureCode::CoordinateSpaceMismatch
+            | FailureCode::DriverError
+            | FailureCode::CaptureBackpressure => false,
+        }
+    }
+
     /// Whether this code is a verdict on the target of an action: not
     /// there, under something, not to be acted on, more than one, or not
     /// what the touch reached. No text was typed in it then; a clear sent

@@ -4,12 +4,14 @@ mod masked_selector;
 mod redact;
 mod render;
 mod suggest;
+mod untouched;
 pub use redact::{typed_holds_secret, typed_without_secret};
 use serde::{Deserialize, Serialize};
 use smix_error::{Cause, FailureCode, False};
 use smix_screen::{ElementSummary, ScreenFacts, WindowInfo};
 use smix_selector::Selector;
 pub use suggest::{Asked, Written, build_suggestions, suggestions_for};
+pub use untouched::{Untouched, WhyUntouched};
 
 /// Structured failure thrown by SDK matchers and driver calls. Shape
 /// is AI-feed-back-ready.
@@ -119,13 +121,20 @@ pub struct ExpectationFailure {
     pub advice_beside_key_events: Option<&'static str>,
     /// When this failure ends a wait for something to be gone: how many of
     /// its looks read a screen that did not hold the app, and so answered
-    /// nothing about the target.
+    /// nothing about the target. On a tap, set when its last look did so, or
+    /// when the runner says it failed at looking for or placing the element
+    /// and sent no touch.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unread_looks: Option<u32>,
     /// The value a read-back read, when this failure is a change read
     /// back as something other than what was asked.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub read: Option<smix_runner_wire::ReadValue>,
+    /// Why no touch was sent, when this failure is an action that looked at
+    /// a screen it could read and touched nothing. `None` says nothing: the
+    /// screen may not have been read, or a touch may have gone in.
+    #[serde(skip)]
+    pub untouched: Option<Untouched>,
 }
 
 /// Builder/Init form for ergonomic construction.
@@ -258,6 +267,7 @@ impl ExpectationFailure {
             advice_beside_key_events: None,
             unread_looks: None,
             read: None,
+            untouched: None,
         }
     }
 

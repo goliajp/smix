@@ -12,12 +12,13 @@ use smix_error::FailureCode;
 use smix_runner_client::OcrFrame;
 use smix_screen::A11yNode;
 use smix_selector::{Selector, describe_selector};
-use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
+use smix_selector_resolver::failure::{ExpectationFailure, FailureInit, WhyUntouched};
 
 mod tree;
 use tree::{centre, tree_centre};
 pub use tree::{locate_pinch_for, locate_tree_centre_for};
 
+use crate::absence::Look;
 use crate::poll::Budget;
 use crate::{Driver, OCR_RECOGNITION_LEVEL, anchored, element_not_found, ocr_locales};
 
@@ -227,19 +228,18 @@ async fn one<P: Places + ?Sized>(
                     message: format!("OCR found no text matching \"{ocr_text}\" on screen"),
                     ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
                 })
+                .sent_no_touch(WhyUntouched::NotThere)
             }),
         },
         Selector::Fallback { .. } => return Err(a_chain(target)),
         Selector::AnchorRelative { anchor, dx, dy } => match centre(p, anchor, tree).await? {
             Ok(at) => Pass::At(anchored::point(at, *dx, *dy, target)?),
-            Err(_) => missed(last, || {
-                ExpectationFailure::new(FailureInit {
-                    code: Some(FailureCode::ElementNotFound),
-                    message: format!("anchor not found ({})", describe_selector(anchor)),
-                    selector: Some(target.clone()),
-                    ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
-                })
-            }),
+            // an anchor not found on a screen without the app is not known
+            // to be absent
+            Err(read) if last && matches!(Look::missing_from(read), Look::Unread(_)) => {
+                Pass::Missed(Box::new(crate::absence::missed(None, read, anchor)))
+            }
+            Err(read) => missed(last, || anchored::missing(read, target, anchor)),
         },
         Selector::Text { .. }
         | Selector::Id { .. }

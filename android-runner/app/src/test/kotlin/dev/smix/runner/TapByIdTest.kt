@@ -96,6 +96,19 @@ class TapByIdTest {
     }
 
     @Test
+    fun a_node_nothing_pressed_says_whether_it_refused_the_click_or_took_none() {
+        val refused = answered(ask(atOnce) { button(runs = false) })
+        assertEquals(listOf(false, "press", false), listOf(refused.get("ok"), refused.get("failed"), refused.has("seen")))
+        // also when the time is up after it: the click may have gone in
+        val late = answered(ask(atOnce, touchable = true, lookupMs = 28_075) { button(runs = false) })
+        assertEquals(listOf(false, "press", false), listOf(late.get("ok"), late.get("failed"), late.has("timeRanOut")))
+        val noWay = answered(ask(atOnce) { TapById.Node(null, null) })
+        assertEquals(listOf(false, "not-hittable", false), listOf(noWay.get("ok"), noWay.get("seen"), noWay.has("failed")))
+        val absent = answered(ask(atOnce))
+        assertEquals(listOf(false, false), listOf(absent.has("failed"), absent.has("seen")))
+    }
+
+    @Test
     fun a_screen_that_never_goes_idle_is_looked_at_all_the_same() {
         val said = answered(ask(atOnce) { TapById.idleOrNot { throw TimeoutException("not idle") }; button() })
         assertEquals(listOf("look", "click"), did)

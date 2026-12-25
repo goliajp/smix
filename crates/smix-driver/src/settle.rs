@@ -18,7 +18,7 @@
 
 use crate::HitElement;
 use smix_error::FailureCode;
-use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
+use smix_selector_resolver::failure::{ExpectationFailure, FailureInit, WhyUntouched};
 use std::future::Future;
 use std::time::Duration;
 
@@ -261,7 +261,8 @@ where
                         .into(),
                 ),
                 ..FailureInit::caused_by(FailureCode::Timeout.usual_cause())
-            }));
+            })
+            .sent_no_touch(WhyUntouched::StillMoving));
         }
         let before = before.expect("the latest reading is present and differs from the one before");
         return Err(ExpectationFailure::new(FailureInit {
@@ -281,6 +282,7 @@ where
                     .into(),
             ),
             ..FailureInit::caused_by(smix_error::Cause::App)
-        }));
+        })
+        .sent_no_touch(WhyUntouched::StillMoving));
     }
 }

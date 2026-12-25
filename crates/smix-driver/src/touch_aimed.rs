@@ -11,7 +11,7 @@ use smix_runner_client::{
 };
 use smix_runner_wire::TapAtCoordResult;
 use smix_selector::Selector;
-use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
+use smix_selector_resolver::failure::{ExpectationFailure, FailureInit, Untouched, WhyUntouched};
 
 use crate::landing::{describe_hit, identifiers_quoted};
 use crate::{Aimed, HitElement, poll};
@@ -128,6 +128,7 @@ fn moving(selector: &Selector, saw: &str, look_for: Duration) -> ExpectationFail
         hint: Some("wait for what moves it to finish first".to_string()),
         ..FailureInit::caused_by(smix_error::Cause::App)
     })
+    .sent_no_touch(WhyUntouched::StillMoving)
 }
 
 fn gone(
@@ -154,6 +155,7 @@ fn gone(
         ),
         ..FailureInit::caused_by(smix_error::Cause::App)
     })
+    .sent_no_touch(WhyUntouched::NotThere)
 }
 
 fn under(
@@ -179,6 +181,7 @@ fn under(
         ),
         ..FailureInit::caused_by(FailureCode::NotVisible.usual_cause())
     })
+    .sent_no_touch(Untouched::covered_by(saw))
 }
 
 #[cfg(test)]
@@ -276,6 +279,7 @@ mod tests {
         .await
         .expect_err("a target gone at every touch was reported touched");
         assert_eq!(e.code, FailureCode::ElementNotFound);
+        assert_eq!(e.untouched, Some(WhyUntouched::NotThere.into()));
         assert!(e.message.contains("nothing was touched"), "{}", e.message);
         assert!(
             e.message.contains("overlay_detections"),
@@ -302,6 +306,10 @@ mod tests {
         .await
         .expect_err("a target covered at every touch was reported touched");
         assert_eq!(e.code, FailureCode::NotVisible);
+        assert!(
+            e.untouched
+                .is_some_and(|u| u.why == WhyUntouched::Covered && u.by.is_some())
+        );
         assert!(e.message.contains("nothing was touched"), "{}", e.message);
         assert!(
             e.message
@@ -360,6 +368,7 @@ mod tests {
         .await
         .expect_err("a target moving at every touch was reported touched");
         assert_eq!(e.code, FailureCode::Timeout);
+        assert_eq!(e.untouched, Some(WhyUntouched::StillMoving.into()));
         assert!(
             e.message.contains("kept moving") && e.message.contains("(41,982"),
             "{}",

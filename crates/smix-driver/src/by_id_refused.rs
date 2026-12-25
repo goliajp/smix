@@ -1,8 +1,8 @@
 //! A `POST /tap-by-id` that touched an element it saw and could not reach.
 
 use smix_error::FailureCode;
-use smix_runner_wire::{TapByIdAnswer, TapByIdSeen};
-use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
+use smix_runner_wire::{TapByIdAnswer, TapByIdFailed, TapByIdSeen};
+use smix_selector_resolver::failure::{ExpectationFailure, FailureInit, WhyUntouched};
 
 /// What to do about a tap whose time past the bound ran out.
 pub(crate) const RAN_OUT_HINT: &str = "the runner stops a set time after the tap's timeout and \
@@ -34,7 +34,8 @@ pub(crate) fn not_hittable(id: &str, answer: &TapByIdAnswer) -> Option<Expectati
             ),
             hint: Some(RAN_OUT_HINT.into()),
             ..FailureInit::caused_by(FailureCode::NotVisible.usual_cause())
-        }));
+        })
+        .sent_no_touch(WhyUntouched::OutOfReach));
     }
     if answer.still_moving {
         let swiped = match answer.scroll {
@@ -48,7 +49,8 @@ pub(crate) fn not_hittable(id: &str, answer: &TapByIdAnswer) -> Option<Expectati
             ),
             hint: Some(STILL_MOVING_HINT.into()),
             ..FailureInit::caused_by(FailureCode::NotVisible.usual_cause())
-        }));
+        })
+        .sent_no_touch(WhyUntouched::StillMoving));
     }
     let scrolled = match answer.scroll {
         Some(scroll) if scroll.rounds > 0 => format!(
@@ -57,17 +59,20 @@ pub(crate) fn not_hittable(id: &str, answer: &TapByIdAnswer) -> Option<Expectati
         ),
         _ => String::new(),
     };
-    Some(ExpectationFailure::new(FailureInit {
-        code: Some(FailureCode::NotVisible),
-        message: format!("tap_by_id: saw id=\"{id}\", not hittable{after}{scrolled}"),
-        hint: Some(
-            "the element is there and no touch reaches it: something covers it, it is still \
+    Some(
+        ExpectationFailure::new(FailureInit {
+            code: Some(FailureCode::NotVisible),
+            message: format!("tap_by_id: saw id=\"{id}\", not hittable{after}{scrolled}"),
+            hint: Some(
+                "the element is there and no touch reaches it: something covers it, it is still \
              moving in, or it is off the screen. Wait for it to come to rest or for what \
              covers it to go, or give the tap a longer timeout"
-                .into(),
-        ),
-        ..FailureInit::caused_by(FailureCode::NotVisible.usual_cause())
-    }))
+                    .into(),
+            ),
+            ..FailureInit::caused_by(FailureCode::NotVisible.usual_cause())
+        })
+        .sent_no_touch(WhyUntouched::OutOfReach),
+    )
 }
 
 /// The failure `answer` is when the time past the bound ran out before any
@@ -94,10 +99,49 @@ pub(crate) fn not_read(id: &str, answer: &TapByIdAnswer) -> Option<ExpectationFa
     }))
 }
 
-/// The failure an `ok:false` answer is when it says what was seen or that
-/// nothing was read; `None` keeps the reading of an answer that says neither.
+/// The failure `answer` is when the runner itself failed: nothing is known of
+/// the element, or a touch was sent and may have gone in.
+fn runner_failed(id: &str, answer: &TapByIdAnswer) -> Option<ExpectationFailure> {
+    let failed = answer.failed.filter(|_| !answer.ok)?;
+    let (what, hint, unread) = match failed {
+        TapByIdFailed::Press => (
+            "the press was sent and did not end well, so it may have gone in",
+            "look at the screen before pressing again; the runner's log says what it met",
+            None,
+        ),
+        TapByIdFailed::Place => (
+            "the element was found and where it stands was not read, nothing pressed",
+            "the runner's log says what it met; the element may have gone at that moment",
+            Some(1),
+        ),
+        TapByIdFailed::Look => (
+            "the runner's look for the element failed, nothing pressed",
+            "the runner's log says what it met; `smix runner cycle` starts it anew",
+            Some(1),
+        ),
+        _ => (
+            "the runner failed in a way this smix does not know, so a press may have gone in",
+            "look at the screen before pressing again; the runner may be newer than this smix",
+            None,
+        ),
+    };
+    let mut failure = ExpectationFailure::new(FailureInit {
+        code: Some(FailureCode::DriverError),
+        message: format!("tap_by_id: id=\"{id}\": {what}"),
+        hint: Some(hint.into()),
+        ..FailureInit::caused_by(smix_error::Cause::Unknown)
+    });
+    failure.unread_looks = unread;
+    Some(failure)
+}
+
+/// The failure an `ok:false` answer is when it says what was seen, that
+/// nothing was read or what failed; `None` keeps the reading of an answer
+/// that says none of these.
 pub(crate) fn refused(id: &str, answer: &TapByIdAnswer) -> Option<ExpectationFailure> {
-    not_hittable(id, answer).or_else(|| not_read(id, answer))
+    runner_failed(id, answer)
+        .or_else(|| not_hittable(id, answer))
+        .or_else(|| not_read(id, answer))
 }
 
 /// What a failure adds when the time past the bound ran out; empty when it
@@ -181,6 +225,25 @@ mod tests {
             refused("arrive-press", &answer(r#"{"ok":false,"timeRanOut":true}"#)).map(|f| f.code),
             Some(FailureCode::ScreenNotRead)
         );
+    }
+
+    #[test]
+    fn what_the_runner_failed_at_is_no_word_on_the_element() {
+        // only where no touch was sent may the tap be asked for again
+        for (word, said, again) in [
+            ("press", "may have gone in", None),
+            ("place", "nothing pressed", Some(1)),
+            ("look", "nothing pressed", Some(1)),
+            ("later-word", "may have gone in", None),
+        ] {
+            let body = format!(r#"{{"ok":false,"failed":"{word}"}}"#);
+            let failure = refused("pay", &answer(&body)).expect("a failure");
+            assert_eq!(failure.code, FailureCode::DriverError, "{word}");
+            assert!(failure.message.contains(said), "{}", failure.message);
+            assert!(failure.untouched.is_none(), "{word}");
+            assert_eq!(failure.unread_looks, again, "{word}");
+        }
+        assert!(refused("pay", &answer(r#"{"ok":true,"failed":"press"}"#)).is_none());
     }
 
     #[test]
