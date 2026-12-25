@@ -50,6 +50,7 @@ const TAKEN: [(&str, usize); 53] = [
     ("smix-driver/src/typed_failure.rs", 2),
     ("smix-driver/src/locate.rs", 2),
     ("smix-driver/src/locate/tree.rs", 1),
+    ("smix-driver/src/ocr.rs", 1),
     ("smix-driver/src/scroll_until.rs", 1),
     ("smix-driver/src/scroll_until/failure.rs", 1),
     ("smix-driver/src/settle.rs", 1),

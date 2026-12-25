@@ -1,11 +1,13 @@
 """Whether a step's arm reaches the lookup every gesture shares, for one form.
 
-A tap, a double tap, a long press, a fill and an assertion on `ocrText`
-hand their selector to `smix_driver::locate_for`, whose one pass over the
+A tap, a double tap, a long press and a fill on `ocrText` hand their selector to `smix_driver::locate_for`, whose one pass over the
 targets holds an arm per form. So "this arm reads OCR" is three facts in a
 row, and each is read from the source: the step's arm calls its way to
 `locate_for` for that form, the lookup's own arm for the form does the
 reading, and the flow's app answers that reading with the real call.
+
+An assertion asks only whether the words are there, so it goes to
+`text_seen_for` instead: the look that does the reading, answered the same.
 """
 
 from __future__ import annotations
@@ -16,11 +18,13 @@ import re
 from _rust_production import balanced, strip_comments, without_test_items
 
 LOCATE = os.path.join("crates", "smix-driver", "src", "locate.rs")
+OCR = os.path.join("crates", "smix-driver", "src", "ocr.rs")
 FLOW_SRC = os.path.join("crates", "smix-adapter-maestro", "src")
 ANSWERS = os.path.join(FLOW_SRC, "drag.rs")
 SDK_APP = os.path.join(FLOW_SRC, "runtime", "sdk_app.rs")
 ENTRY = "locate_for"
 PASS = "locate_all_for"
+SEEN = "text_seen_for"
 GUARD = "names_a_point_off_the_tree"
 # the calls the arm of each form makes to read it
 FORM_READS = {
@@ -124,6 +128,12 @@ def why_sdk_cannot_read_ocr(root: str):
 
 def why_not_read(root: str, form: str, entry: str):
     """What breaks between the entry to the lookup and the reading of `form`, or None."""
+    if entry == SEEN:
+        if form != "OcrText":
+            return f"`{SEEN}` reads text on the screen, not `{form}`"
+        if not calls(body_of(production(root, OCR), SEEN), "text_by_ocr"):
+            return f"`{SEEN}` in {OCR} does not call `text_by_ocr`"
+        return why_flow_cannot_read_ocr(root)
     lookup = production(root, LOCATE)
     links = [(PASS, "locate_all"), ("locate_all", "one")]
     if entry == ENTRY:
@@ -135,8 +145,11 @@ def why_not_read(root: str, form: str, entry: str):
     missing = [r for r in FORM_READS[form] if not calls(arm, r)]
     if missing:
         return f"the pass in {LOCATE} has no `{form}` arm calling {missing}"
-    if form != "OcrText":
-        return None
+    return why_flow_cannot_read_ocr(root) if form == "OcrText" else None
+
+
+def why_flow_cannot_read_ocr(root: str):
+    """Whether the flow's app answers the driver's OCR read with the real call."""
     flow = impl_body(production(root, ANSWERS), r"\bPlaces for Through<[^{]*>")
     if not calls(body_of(flow, "text_by_ocr"), "find_by_text_ocr"):
         return f"`Through::text_by_ocr` in {ANSWERS} does not call `find_by_text_ocr`"

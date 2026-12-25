@@ -1,5 +1,6 @@
 //! Persistent CoreSimulator framebuffer capture via a resident per-sim
-//! `smix-capture-host` process in request-response ("serve") mode.
+//! `smix-capture-host` process in request-response ("serve") mode: see
+//! [`SurfaceCaptureHost`].
 //!
 //! The per-shot `xcrun simctl io <udid> screenshot` path pays a ~74 ms
 //! process-spawn + dyld floor and a ~66 ms PNG encode every shot, both

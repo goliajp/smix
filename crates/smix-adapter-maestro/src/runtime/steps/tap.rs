@@ -292,6 +292,15 @@ struct TapPass<'r, 'a, A: AppLike + ?Sized> {
     several: Option<(usize, ExpectationFailure)>,
 }
 
+impl<A: AppLike + ?Sized> TapPass<'_, '_, A> {
+    fn missed(&mut self, layer: usize, said: &str, why: &str) {
+        self.trace.push(format!(
+            "fallback[{layer}] {said} MISS: {}",
+            fallback_report::layer_miss(why)
+        ));
+    }
+}
+
 #[async_trait]
 impl<A: AppLike + ?Sized> chain::Pass for TapPass<'_, '_, A> {
     type Hit = chain::Hit;
@@ -315,10 +324,7 @@ impl<A: AppLike + ?Sized> chain::Pass for TapPass<'_, '_, A> {
                         pass,
                     }));
                 }
-                Ok(RunStepReport::Skipped { reason, .. }) => self.trace.push(format!(
-                    "fallback[{i}] {said} MISS: {}",
-                    fallback_report::layer_miss(&reason)
-                )),
+                Ok(RunStepReport::Skipped { reason, .. }) => self.missed(i, &said, &reason),
                 // a layer under something is not there for this pass
                 Err(RunError::Sdk(e)) if e.code == FailureCode::NotVisible => {
                     self.trace.push(format!(
@@ -326,20 +332,12 @@ impl<A: AppLike + ?Sized> chain::Pass for TapPass<'_, '_, A> {
                         fallback_report::layer_miss(&e.message)
                     ))
                 }
-                Err(RunError::Sdk(e))
-                    if !skips
-                        && matches!(
-                            e.code,
-                            FailureCode::ElementNotFound | FailureCode::Ambiguous
-                        ) =>
-                {
-                    self.trace.push(format!(
-                        "fallback[{i}] {said} MISS: {}",
-                        fallback_report::layer_miss(&e.message)
-                    ));
-                    if e.code == FailureCode::Ambiguous {
-                        self.several.get_or_insert((i, e));
-                    }
+                Err(RunError::Sdk(e)) if !skips && e.code == FailureCode::ElementNotFound => {
+                    self.missed(i, &said, &e.message);
+                }
+                Err(RunError::Sdk(e)) if !skips && e.code == FailureCode::Ambiguous => {
+                    self.missed(i, &said, &e.message);
+                    self.several.get_or_insert((i, e));
                 }
                 Err(failure) => return Err(chain::LayerFailed { layer: i, failure }),
                 Ok(

@@ -72,10 +72,13 @@ def gate_in(d):
 
 
 LOCATE = "crates/smix-driver/src/locate.rs"
-OCR_USERS = {"DragEnd", "TapOnTarget", "DoubleTapTarget", "LongPressTarget", "FillTarget", "AssertVisibleTarget"}
-ANCHOR_USERS = OCR_USERS - {"AssertVisibleTarget"}
+OCR = "crates/smix-driver/src/ocr.rs"
+TOUCHED = {"DragEnd", "TapOnTarget", "DoubleTapTarget", "LongPressTarget", "FillTarget"}
+OCR_USERS = TOUCHED | {"AssertVisibleTarget"}
+ANCHOR_USERS = TOUCHED
 OCR_OF_ITS_OWN = {"SwipeOverTarget", "WaitVisibleTarget", "RunFlowGate", "ScrollTarget"}
 LOOKUP_CELLS = {(s, "OcrText") for s in OCR_USERS} | {(s, "AnchorRelative") for s in ANCHOR_USERS}
+GESTURE_CELLS = {(s, f) for s, f in LOOKUP_CELLS if s in TOUCHED}
 FILL_LOOKUP = {(s, f) for s, f in LOOKUP_CELLS if s == "FillTarget"}
 FILL_LOCALE = {("FillTarget", "LocalizedText")}
 GATE_LOCALE = {("RunFlowGate", "LocalizedText")}
@@ -88,18 +91,22 @@ CONTROL = f"{SRC}/runtime/steps/control.rs"
 
 # (what is taken out, file, the text, what stands there instead, the cells that must be named)
 BROKEN = [
-    ("the shared lookup's ocr read", LOCATE, "match p.text_by_ocr(ocr_text, locales).await? {", "match nothing() {",
-     {(s, "OcrText") for s in OCR_USERS}),
+    ("the shared lookup's ocr read", LOCATE, "one_place(p.text_by_ocr(ocr_text, locales).await?, ocr_text)", "nothing()",
+     {(s, "OcrText") for s in TOUCHED}),
+    ("the assertion's ocr read", OCR, "p.text_by_ocr(text, locales).await?.is_seen()", "nothing()",
+     {("AssertVisibleTarget", "OcrText")}),
+    ("the assertion's way to its look", f"{SRC}/runtime/steps/touch.rs", "smix_driver::ocr::text_seen_for(", "nothing(",
+     {("AssertVisibleTarget", "OcrText")}),
     ("the shared lookup's anchor read", LOCATE, "match centre(p, anchor, tree).await? {", "match nothing() {",
      {(s, "AnchorRelative") for s in ANCHOR_USERS}),
     ("the lookup's ocr arm", LOCATE, "        Selector::OcrText {\n", "        Selector::Gone {\n",
-     {(s, "OcrText") for s in OCR_USERS}),
+     {(s, "OcrText") for s in TOUCHED}),
     ("the one-target entry calling the pass", LOCATE, "    locate_all_for(p, [target], bound)\n", "    nothing()\n",
-     {(s, f) for s, f in LOOKUP_CELLS if s != "DragEnd"}),
+     {(s, f) for s, f in GESTURE_CELLS if s != "DragEnd"}),
     ("the gesture entry calling the shared loop", LOCATE, "locate_all(p, targets, bound, LocateAs::Gesture)",
-     "nothing()", LOOKUP_CELLS),
+     "nothing()", GESTURE_CELLS),
     ("the shared loop looking up each gesture target", LOCATE, "one(p, target, &mut tree, last).await",
-     "nothing()", LOOKUP_CELLS),
+     "nothing()", GESTURE_CELLS),
     ("the flow's app answering the ocr read", f"{SRC}/drag.rs", "self.0.find_by_text_ocr(text, locales).await", "Ok(None)",
      {(s, "OcrText") for s in OCR_USERS}),
     ("the production AppLike's ocr reply", f"{SRC}/runtime/sdk_app.rs",
@@ -108,8 +115,8 @@ BROKEN = [
     ("anchors passing the guard", f"{SRC}/runtime/classes.rs",
      "Selector::OcrText { .. } | Selector::AnchorRelative { .. } |", "Selector::OcrText { .. } |",
      {(s, "AnchorRelative") for s in ANCHOR_USERS - {"DragEnd", "TapOnTarget"}}),
-    ("the tap's ocr branch", f"{SRC}/runtime/steps/tap.rs", "return match self.point_for_unreadable(selector, look_for).await? {",
-     "return match None {", {("TapOnTarget", "OcrText")}),
+    ("the tap's ocr branch", f"{SRC}/runtime/steps/tap.rs", "let place = match self.point_for_unreadable(selector, look_for).await {",
+     "let place = match nothing() {", {("TapOnTarget", "OcrText")}),
     ("the tap's anchor branch", f"{SRC}/runtime/steps/tap.rs", "return match smix_driver::locate_for(&target, selector, look_for).await {",
      "return match nothing() {", {("TapOnTarget", "AnchorRelative")}),
     ("the named input arm's way to its helper", INPUT, "Step::InputTextInto(args) => {\n                self.run_plain_input(",
