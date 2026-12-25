@@ -11,8 +11,8 @@ use super::host_state_is_read_back::a_process_that_has_ended;
 use super::side_by_side::side_by_side;
 use smix_lease::Resource;
 use smix_lease::store::{self, LeaseDir};
-use std::process::{Child, Command};
-use std::time::{Duration, Instant};
+use std::io::{BufRead, BufReader};
+use std::process::{Child, Command, Stdio};
 
 /// What a row leaves running, ended when the row is over.
 struct Left(Option<Child>);
@@ -79,36 +79,36 @@ fn ended_recording(host: &Host, leases: &LeaseDir, content: Option<&[u8]>) -> Le
 }
 
 /// What the process of [`running`] runs.
-const DEAF: &str = "$SIG{INT} = 'IGNORE'; alarm 120; sleep 120";
+const DEAF: &str = "$SIG{INT} = 'IGNORE'; $| = 1; print qq(deaf\\n); alarm 120; sleep 120";
 
 /// The command line of the process of [`running`], as a ledger keeps it.
 fn deaf_cmd() -> String {
     format!("perl -e {DEAF}")
 }
 
-/// A process that runs and does not end when interrupted, its identity read
-/// once its command line is its own: Linux hands the parent back while the
-/// child's is still empty, and a ledger written from that read names it
-/// `[perl]`.
+/// A process that runs and does not end when interrupted, handed over once
+/// it says so. Its command line is its own a moment before that, and an
+/// interrupt in between ends it: the product then finds it gone, and is
+/// right.
 fn running() -> (Left, smix_lease::ProcIdentity) {
-    let child = Command::new("perl")
+    let mut child = Command::new("perl")
         .args(["-e", DEAF])
+        .stdout(Stdio::piped())
         .spawn()
         .expect("perl runs");
-    // held first so that Drop ends it even when the read below panics
+    let out = child.stdout.take().expect("piped");
+    // held first so that Drop ends it even when a read below panics
     let left = Left(Some(child));
+    let mut said = String::new();
+    BufReader::new(out)
+        .read_line(&mut said)
+        .expect("read the process's line");
+    assert_eq!(said, "deaf\n", "the process did not start");
     let pid = left.0.as_ref().expect("just put there").id();
-    let until = Instant::now() + Duration::from_secs(10);
-    let proc = loop {
-        let read = smix_lease::holder::identify_checked(pid)
-            .expect("the table answers")
-            .expect("the process is running");
-        if read.cmd == deaf_cmd() {
-            break read;
-        }
-        assert!(Instant::now() < until, "{read:?}");
-        std::thread::sleep(Duration::from_millis(10));
-    };
+    let proc = smix_lease::holder::identify_checked(pid)
+        .expect("the table answers")
+        .expect("the process is running");
+    assert_eq!(proc.cmd, deaf_cmd());
     (left, proc)
 }
 
