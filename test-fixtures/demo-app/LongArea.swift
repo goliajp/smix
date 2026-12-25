@@ -5,6 +5,8 @@ import UIKit
 /// not after the last one, so a clear that only sends delete keys from the
 /// caret leaves the words after it. It starts holding `area-old-zq` and
 /// words after it, which is not the start of anything a check types.
+/// A drag from inside it into the keyboard takes the keyboard down, though
+/// the text fits; nothing else on the screen does.
 final class LongAreaController: UIViewController {
   private let area = UITextView()
 
@@ -16,6 +18,8 @@ final class LongAreaController: UIViewController {
     area.autocorrectionType = .no
     area.autocapitalizationType = .none
     area.spellCheckingType = .no
+    area.keyboardDismissMode = .interactive
+    area.alwaysBounceVertical = true
     area.layer.borderWidth = 1
     area.layer.borderColor = UIColor.separator.cgColor
     area.text = "area-old-zq and several words after it, line after line, that reach well past the middle of"

@@ -85,7 +85,7 @@ fn every_ios_hide_keyboard_success_says_read_once_where_the_table_does() {
         answers.lines().filter(|l| l.contains(&start)).collect()
     };
     let (successes, failures) = (lines("true"), lines("false"));
-    assert_eq!((successes.len(), failures.len()), (3, 2), "{answers}");
+    assert_eq!((successes.len(), failures.len()), (3, 3), "{answers}");
     let once = ReadOnceAt::HideKeyboard.rule(Platform::Ios) == Some(ReadRule::Once);
     let says = |line: &str| line.contains(r#""readOnce":true"#);
     for line in successes {

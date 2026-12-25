@@ -87,9 +87,55 @@ final class KeyboardDismissDragTests: XCTestCase {
       CGPoint(x: plan.start.x * app.width, y: plan.start.y * app.height)))
   }
 
-  func test_scroll_views_tables_and_collection_views_count_as_scrollers() {
+  private func plans(_ frames: [KeyboardDismissDrag.ScrollerKind: [CGRect]], focused: CGRect)
+    -> [KeyboardDismissDrag.Plan]
+  {
+    KeyboardDismissDrag.scrollerOrder.compactMap { kinds in
+      KeyboardDismissDrag.plan(
+        focused: focused, scrollers: kinds.flatMap { frames[$0] ?? [] }, keyboard: keyboard,
+        app: app)
+    }
+  }
+
+  func test_every_kind_of_scroller_around_the_field_is_dragged() {
+    let kinds: [KeyboardDismissDrag.ScrollerKind] = [
+      .scrollView, .table, .collectionView, .textView,
+    ]
+    for kind in kinds {
+      XCTAssertEqual(plans([kind: [form]], focused: email).count, 1, "\(kind)")
+    }
+  }
+
+  // Measured 2026-12-25 on an iPhone simulator, iOS 27: a text view with the
+  // focus and no scroll view around it was not dragged, and the keyboard
+  // stayed up three times of three.
+  func test_a_text_view_alone_on_the_screen_is_dragged_inside_itself() throws {
+    let area = CGRect(x: 20, y: 120, width: 320, height: 121)
+    let all = plans([.textView: [area]], focused: area)
+    XCTAssertEqual(all.count, 1)
+    let start = try XCTUnwrap(all.first).start
+    XCTAssertTrue(area.contains(CGPoint(x: start.x * app.width, y: start.y * app.height)))
+  }
+
+  // The form is what took the keyboard down before text views counted; a
+  // text view that scrolls and does not dismiss would keep the drag.
+  func test_the_form_around_a_text_view_is_dragged_before_the_text_view() {
+    let area = CGRect(x: 20, y: 120, width: 320, height: 121)
+    let all = plans([.scrollView: [form], .textView: [area]], focused: area)
+    XCTAssertEqual(all.count, 2)
     XCTAssertEqual(
-      KeyboardDismissDrag.scrollerKinds, [.scrollView, .table, .collectionView])
+      all.first, KeyboardDismissDrag.plan(
+        focused: area, scrollers: [form], keyboard: keyboard, app: app))
+    XCTAssertEqual(
+      all.last, KeyboardDismissDrag.plan(
+        focused: area, scrollers: [area], keyboard: keyboard, app: app))
+  }
+
+  func test_a_text_counts_as_typed_when_the_text_differs_and_both_reads_were_made() {
+    XCTAssertTrue(KeyboardDismissDrag.typed(before: "note", after: "notes"))
+    XCTAssertFalse(KeyboardDismissDrag.typed(before: "note", after: "note"))
+    XCTAssertFalse(KeyboardDismissDrag.typed(before: nil, after: "note"))
+    XCTAssertFalse(KeyboardDismissDrag.typed(before: "note", after: nil))
   }
 
   func test_an_empty_keyboard_frame_gives_nothing_to_aim_at() {

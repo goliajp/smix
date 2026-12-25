@@ -127,11 +127,24 @@ final class HideKeyboardOutcomeTests: XCTestCase {
     let failures: [HideKeyboardRoute.Outcome] = [
       .stillPresent(tried: "Return"),
       .couldNotTell(why: "x"),
+      .textChanged(by: "the drag", field: "notes", keyboardGone: true),
     ]
     for outcome in failures {
       let json = try await parse(HideKeyboardRoute.outcome(outcome))
       XCTAssertEqual(json["ok"] as? Bool, false, "\(outcome)")
       XCTAssertNil(json["readOnce"], "\(outcome)")
+    }
+  }
+
+  func test_a_changed_text_is_a_failure_that_says_where_the_keyboard_is() async throws {
+    for (gone, words) in [(true, "the keyboard is gone"), (false, "the keyboard is still up")] {
+      let json = try await parse(HideKeyboardRoute.outcome(
+        .textChanged(by: "the Return key", field: "notes", keyboardGone: gone)))
+      XCTAssertEqual(json["ok"] as? Bool, false)
+      XCTAssertEqual(json["error"] as? String, "keyboard_text_changed")
+      XCTAssertEqual(
+        json["saw"] as? String,
+        "after the Return key the text of notes is another one, and \(words); focus: notes")
     }
   }
 

@@ -22,6 +22,12 @@ pub(crate) fn hint(kind: &str, saw: &str) -> String {
              still up. Retry the step; if it repeats, the runner is the thing \
              to look at, not the screen."
             .to_string(),
+        "keyboard_text_changed" => "what was done to take the keyboard down \
+             changed the field, or the keyboard corrected its last word as it \
+             left. Read the field, clear it and type it again where that \
+             matters, and take the keyboard down by tapping a control of the app \
+             instead."
+            .to_string(),
         "no_such_button" => "this device has no such button — the `saw` above \
              says why and what to do instead. It is refused rather than skipped so \
              a flow that needs the press cannot pass without it."

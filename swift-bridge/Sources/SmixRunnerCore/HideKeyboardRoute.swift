@@ -63,6 +63,9 @@ public enum HideKeyboardRoute {
     case dismissed(by: String)
     /// There was one, every strategy ran, and it is still there.
     case stillPresent(tried: String)
+    /// What was done to take the keyboard down changed the text of the
+    /// field that had the focus, whether the keyboard went or not.
+    case textChanged(by: String, field: String, keyboardGone: Bool)
     /// Something went wrong while looking. NOT evidence the keyboard is up.
     case couldNotTell(why: String)
   }
@@ -86,6 +89,11 @@ public enum HideKeyboardRoute {
       let t = jsonEscape(tried)
       return envelope(.ok, Data(
         #"{"ok":false,"error":"keyboard_did_not_close","saw":"\#(t)"}"#.utf8))
+    case .textChanged(let by, let field, let gone):
+      let f = jsonEscape(field)
+      let now = gone ? "gone" : "still up"
+      return envelope(.ok, Data(
+        #"{"ok":false,"error":"keyboard_text_changed","saw":"after \#(jsonEscape(by)) the text of \#(f) is another one, and the keyboard is \#(now); focus: \#(f)"}"#.utf8))
     case .couldNotTell(let why):
       let w = jsonEscape(why)
       return envelope(.ok, Data(
