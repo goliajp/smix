@@ -17,6 +17,10 @@ class Act:
     cli: tuple = ()
     flow: str = ""
     at: str = ""
+    # how far down that element: another window may lie over its middle
+    down: float = 0.5
+    # the text is on the screen this many times, and the runner is to say so
+    times: int = 1
     # the part of the screen's state that shows the verb was carried out; empty when the fixture cannot show it
     shows: str = ""
     wants: object = None  # of the state after: whether it is what the verb leaves
@@ -42,9 +46,9 @@ def refusals(screen: str = "", target: str = "text:nothing") -> dict:
     )}
 
 
-def ocr(text: str, screen: str = "") -> Act:
+def ocr(text: str, screen: str = "", times: int = 1) -> Act:
     body = {"text": text, "locales": ["en"], "recognition_level": "accurate"}
-    return Act("find_text_by_ocr", [("/find-text-by-ocr", body)], ("find", f"ocrText:{text}"), screen=screen)
+    return Act("find_text_by_ocr", [("/find-text-by-ocr", body)], ("find", f"ocrText:{text}"), screen=screen, times=times)
 
 
 def list_acts(screen: str = "") -> list:
@@ -61,7 +65,9 @@ def list_acts(screen: str = "") -> list:
 def ios() -> list:
     no = refusals(target="id:fixture-input")
     return [no[v] for v in ("rotate_crown", "mouse", "set_window_size", "window_bounds", "set_text")] + [
-        ocr("smix fixture"),
+        ocr("nothing submitted"),
+        # the title of the screen and a line of its list
+        ocr("smix fixture", times=2),
         Act("double_tap_at_norm_coord", [("/tap-at-norm-coord", {"doubleTap": True})], flow="- doubleTapOn: { id: fixture-doubletap }", at="fixture-doubletap", shows="fixture-doubletap"),
         Act("long_press_at_norm_coord", [("/tap-at-norm-coord", {"holdMs": 1000})], ("long-press", "id:fixture-longpress", "--duration-ms", "1000"),
             at="fixture-longpress", shows="fixture-longpress-count"),
@@ -76,7 +82,7 @@ def android() -> list:
     window = "a desktop window"
     return [
         refusals(desk)["rotate_crown"],
-        Act("mouse", [("/mouse-at-norm-coord", {"kind": "hover"})], ("hover", "id:desk_button"), at="desk_hover_row", shows="desk_hover_state+desk_button", screen=desk),
+        Act("mouse", [("/mouse-at-norm-coord", {"kind": "hover"})], ("hover", "id:desk_button"), at="desk_hover_row", down=0.85, shows="desk_hover_state+desk_button", screen=desk),
         Act("set_window_size", [("/window-size", {"package": "{app}", "widthDp": 839, "heightDp": 768})], ("window-size", "700x600", "--app", "{app}"),
             shows="desk_window", screen=desk, needs=window),
         Act("window_bounds", [("/window-bounds", {"package": "{app}"})], ("sim", "screenshot", "{out}/window.png", "--window", "--app", "{app}"), screen=desk, needs=window),
