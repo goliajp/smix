@@ -32,6 +32,7 @@ pub fn simctl_to_failure(e: DeviceControlError) -> ExpectationFailure {
         DeviceControlError::DeviceStarting { .. } | DeviceControlError::LockUnread { .. } => {
             (FailureCode::AppNotRunning, Cause::Device, None)
         }
+        DeviceControlError::ServiceNotUp { .. } => (FailureCode::DriverError, Cause::Device, None),
         DeviceControlError::NoLauncher { .. } => (
             FailureCode::AppNotRunning,
             FailureCode::AppNotRunning.usual_cause(),

@@ -131,6 +131,20 @@ pub struct SimctlRuntime {
     pub is_available: bool,
 }
 
+/// One model simctl can make a simulator of.
+///
+/// Since smix 27.0.0.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SimctlDeviceType {
+    /// Fully-qualified identifier of the model.
+    pub identifier: String,
+    /// Human-readable name (e.g. `"iPhone 17"`).
+    pub name: String,
+    /// The oldest runtime it runs, e.g. `"27.1.0"`, when simctl says.
+    #[serde(rename = "minRuntimeVersionString", default)]
+    pub min_runtime: Option<String>,
+}
+
 /// One simulator device known to `xcrun simctl`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SimctlDevice {

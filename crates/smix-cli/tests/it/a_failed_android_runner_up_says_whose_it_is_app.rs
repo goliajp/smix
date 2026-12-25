@@ -155,7 +155,8 @@ fn the_app_is_described_without_an_activity_table() -> Said {
          android.intent.category.LAUNCHER com.example.app` answered exit 0 with \"No activity \
          found\"; `dumpsys user` answered exit 0 with nothing; `dumpsys package com.example.app` \
          answered exit 0 with 1 line on stdout, among them \"Package [com.example.app] (abc):\"; \
-         no \"Activity Resolver Table:\" section; on stderr nothing"
+         no \"Activity Resolver Table:\" section; on stderr nothing; `pm list packages` answered \
+         exit 0 with 1 packages, \"com.example.app\" among them"
     );
     bring_forward("up-app-no-activity-table", &arms, says)
 }

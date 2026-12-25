@@ -11,6 +11,7 @@ const USER: &str = "dumpsys user";
 const BOOTED: &str = "getprop sys.boot_completed";
 const LOCK_SETTINGS: &str = "dumpsys lock_settings";
 const PACKAGE: &str = "dumpsys package example.app";
+const LISTED: &str = "pm list packages";
 
 /// What `lookup_launcher` concludes from a device whose shell answers each
 /// query with the given script lines; a query the script does not name
@@ -207,19 +208,24 @@ async fn a_package_the_manager_described_with_a_table_and_no_launcher_has_none()
     );
 }
 
-/// A dump cut short describes the package without the table, as one with
-/// no activities may: neither says the app has no launcher.
-#[tokio::test]
-async fn a_package_described_without_an_activity_table_is_not_said_to_have_no_launcher() {
-    let result = lookup(&[
+/// The verdict on a package described without the table, on a device whose
+/// `pm list packages` runs `list`, and what that query answered.
+async fn described_without_a_table(list: &str) -> (Launcher, String) {
+    let found = lookup(&[
         (RESOLVE, NO_ACTIVITY),
         (USER, UNLOCKED),
         (PACKAGE, DESCRIBED_WITHOUT_A_TABLE),
+        (LISTED, list),
     ])
-    .await;
+    .await
+    .unwrap();
+    let readings = match &found {
+        Launcher::TableAbsent(r) | Launcher::NotInstalled(r) => r.clone(),
+        other => panic!("{other:?}"),
+    };
     assert_eq!(
-        result.unwrap(),
-        Launcher::TableAbsent(vec![
+        readings[..3],
+        [
             reading(RESOLVE, "exit 0 with \"No activity found\""),
             reading(
                 USER,
@@ -230,7 +236,55 @@ async fn a_package_described_without_an_activity_table_is_not_said_to_have_no_la
                 "exit 0 with 3 lines on stdout, among them \"Package [example.app] (fb0956):\"; \
                  no \"Activity Resolver Table:\" section; on stderr nothing"
             ),
-        ])
+        ]
+    );
+    assert_eq!((readings.len(), readings[3].query.as_str()), (4, LISTED));
+    (found, readings[3].answer.clone())
+}
+
+/// A dump cut short describes the package without the table, as one with
+/// no activities may: neither says the app has no launcher, and a list that
+/// was not read does not say it is gone.
+#[tokio::test]
+async fn a_package_described_without_an_activity_table_is_not_said_to_have_no_launcher() {
+    let rows = [
+        (
+            "echo package:android; echo package:example.app",
+            "exit 0 with 2 packages, \"example.app\" among them",
+        ),
+        ("true", "exit 0 with nothing"),
+        (
+            "echo package:example.apple",
+            "exit 0 with \"package:example.apple\"",
+        ),
+        (
+            "echo \"cmd: Can't find service: package\" >&2; exit 20",
+            "exit 20 with \"cmd: Can't find service: package\"",
+        ),
+    ];
+    let mut judged = 0;
+    for (list, said) in rows {
+        let (found, answer) = described_without_a_table(list).await;
+        assert!(
+            matches!(found, Launcher::TableAbsent(_)),
+            "{list}: {found:?}"
+        );
+        assert_eq!(answer, said);
+        judged += 1;
+    }
+    assert_eq!(judged, 4);
+}
+
+/// Measured 2026-12-25 on Android 16: a package lost in a restart was still
+/// described, without the table, and was in no list of packages.
+#[tokio::test]
+async fn a_package_described_and_not_listed_is_not_installed() {
+    let (found, answer) =
+        described_without_a_table("echo package:android; echo package:example.apple").await;
+    assert!(matches!(found, Launcher::NotInstalled(_)), "{found:?}");
+    assert_eq!(
+        answer,
+        "exit 0 with 2 packages, \"example.app\" not among them"
     );
 }
 

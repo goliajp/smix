@@ -85,13 +85,13 @@ pub enum TargetError {
     #[error(transparent)]
     Registry(#[from] RegistryError),
     /// Nothing registered the name and no platform claims it.
-    #[error("{unknown}\nIf {device} is a phone attached here: {refusal}")]
+    #[error("{unknown}\n{refusal}")]
     Unknown {
         /// The name as given.
         device: String,
         /// The registry's answer, listing the names it holds.
         unknown: RegistryError,
-        /// The rule a phone nobody registered meets.
+        /// The rule a name nobody registered meets, and what to do.
         refusal: NotAddressable,
     },
     /// An identifier no platform claims and nothing registered.

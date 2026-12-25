@@ -79,18 +79,49 @@ pub struct NotAddressable {
     pub device: String,
 }
 
+/// Whether `reference` has the shape of a UDID: hexadecimal digits in groups
+/// joined by dashes, or forty of them in a row.
+fn is_udid_shaped(reference: &str) -> bool {
+    let hex = reference.chars().filter(char::is_ascii_hexdigit).count();
+    let dashes = reference.chars().filter(|c| *c == '-').count();
+    hex + dashes == reference.len() && matches!((hex, dashes), (32, 4) | (24, 1) | (40, 0))
+}
+
 impl std::fmt::Display for NotAddressable {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if is_udid_shaped(&self.device) {
+            return write!(
+                f,
+                "{0} is not a device smix may address: nothing here has registered it, and \
+                 it was not found among the simulators of this Mac.\n\
+                 A phone or tablet has to be registered before it is addressed: being \
+                 plugged in is not registration, because the phone that happens to be \
+                 attached is somebody's own.\n  \
+                 smix sim register <name> --device {0} --kind physical-ios",
+                self.device
+            );
+        }
+        // a name with a space is one word to a shell only in quotes
+        let word = if self.device.contains(char::is_whitespace) {
+            format!("\"{}\"", self.device)
+        } else {
+            self.device.clone()
+        };
         write!(
             f,
-            "{} is not a device smix may address: nothing here has registered it.\n\
-             A simulator or emulator needs no registration; anything else does, \
-             and being plugged in is not registration — that is the whole point \
-             of the rule, because the phone that happens to be attached is \
+            "{0} is not a device smix may address: nothing here has registered it.\n\
+             Without registration a simulator is addressed by its UDID and a running \
+             emulator by its serial, emulator-<port>. The name of an AVD or of a \
+             simulator works once it is registered, and so does a phone: being plugged \
+             in is not registration, because the phone that happens to be attached is \
              somebody's own.\n\
-             Say so once and it becomes addressable:\n  \
-             smix sim register <name> --device {} --kind physical-ios|physical-android",
-            self.device, self.device
+             If {0} is an AVD:\n  \
+             smix sim register {1} --device emulator-<port> --kind emulator --avd {1}\n\
+             If it is a simulator's name:\n  \
+             smix sim register {1} --device <UDID>\n\
+             If it is a phone or tablet:\n  \
+             smix sim register <name> --device {1} --kind physical-ios|physical-android",
+            self.device, word
         )
     }
 }

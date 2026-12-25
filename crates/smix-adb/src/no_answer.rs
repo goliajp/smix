@@ -92,7 +92,11 @@ impl std::fmt::Display for NoAnswer {
                 command,
                 status,
                 stderr,
-            } => write!(f, "`{command}` exited {status}: {stderr}"),
+            } => write!(
+                f,
+                "`{command}` exited {status}: {stderr}{}",
+                crate::not_up_yet::said_starting(stderr)
+            ),
         }
     }
 }
@@ -119,6 +123,20 @@ mod tests {
             "could not run `adb -s e shell am force-stop a.b`: no such file"
         );
         assert!(!not_run.ran());
+        let starting = NoAnswer::exited(
+            "adb -s e shell am force-stop a.b",
+            &std::process::Output {
+                status: ExitStatus::from_raw(256),
+                stdout: Vec::new(),
+                stderr: b"cmd: Can't find service: activity\n".to_vec(),
+            },
+        );
+        assert!(
+            starting
+                .to_string()
+                .contains("activity. The device has not finished starting"),
+            "{starting}"
+        );
         let out = std::process::Output {
             status: ExitStatus::from_raw(256),
             stdout: Vec::new(),

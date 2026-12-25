@@ -69,6 +69,18 @@ pub enum DeviceControlError {
         /// Which query got which answer.
         readings: String,
     },
+    /// An Android device whose system has not finished starting: a command
+    /// exited for want of a system service every booted device has, and did
+    /// nothing.
+    ///
+    /// Since smix 27.0.0.
+    #[error("{said}")]
+    ServiceNotUp {
+        /// The device that is starting.
+        udid: String,
+        /// The device, the command and what it answered, as a sentence.
+        said: String,
+    },
     /// An Android device whose system has not finished starting: the
     /// services that say how an app is started did not answer about it,
     /// the user is still being unlocked, or is locked with no credential

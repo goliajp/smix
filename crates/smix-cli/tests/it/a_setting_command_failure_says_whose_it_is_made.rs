@@ -153,8 +153,33 @@ fn a_create_this_machine_cannot_do_says_whose_failure_it_is() {
     );
     driven += 1;
 
+    // simctl refuses a model that needs a newer iOS than this Mac has
+    let host = Host::new("create-too-old");
+    host.xcrun(
+        "simctl\\ list\\ runtimes*) echo '{\"runtimes\":[{\"identifier\":\"r.27\",\"name\":\"iOS 27.0\",\"version\":\"27.0\",\"isAvailable\":true}]}'; exit 0;;
+simctl\\ list\\ devicetypes*) echo '{\"devicetypes\":[{\"identifier\":\"t.duo\",\"name\":\"iPhone Duo\",\"minRuntimeVersionString\":\"27.1.0\"}]}'; exit 0;;
+simctl\\ create*) echo 'Incompatible device' >&2; exit 147;;",
+    );
+    refused(
+        &host,
+        &[
+            "sim",
+            "create",
+            "--ios",
+            "--profile",
+            "iPhone Duo",
+            "--name",
+            "made-up",
+        ],
+        "iPhone Duo needs iOS 27.1.0 or newer, and iOS 27.0 is older. iOS runtimes available \
+         here: iOS 27.0; ",
+        "host",
+        &mut wrong,
+    );
+    driven += 1;
+
     assert_eq!(wrong, Vec::<String>::new(), "whose failure each is");
-    assert_eq!(driven, 4);
+    assert_eq!(driven, 5);
 }
 
 /// An avdmanager that exits 0 and writes no AVD file has left this

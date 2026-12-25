@@ -52,6 +52,27 @@ impl SimctlClient {
 
     // ---- inventory ------------------------------------------------------
 
+    /// `xcrun simctl list devicetypes -j`: the models it can make.
+    ///
+    /// Since smix 27.0.0.
+    ///
+    /// # Errors
+    ///
+    /// simctl did not answer, or not with a list of models.
+    pub async fn list_device_types(&self) -> Result<Vec<SimctlDeviceType>, DeviceControlError> {
+        #[derive(Deserialize)]
+        struct Listed {
+            devicetypes: Vec<SimctlDeviceType>,
+        }
+        let raw = simctl_run(&["list", "devicetypes", "-j"]).await?;
+        serde_json::from_str::<Listed>(&raw)
+            .map(|l| l.devicetypes)
+            .map_err(|e| DeviceControlError::Malformed {
+                subcommand: "list devicetypes".into(),
+                detail: e.to_string(),
+            })
+    }
+
     /// `xcrun simctl list runtimes -j` → `Vec<SimctlRuntime>`.
     pub async fn list_runtimes(&self) -> Result<Vec<SimctlRuntime>, DeviceControlError> {
         let raw = simctl_run(&["list", "runtimes", "-j"]).await?;

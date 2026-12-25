@@ -69,6 +69,10 @@ async fn a_dump_cut_short_with_dead_object_is_not_said_to_show_no_launcher() {
         (RESOLVE, NO_ACTIVITY),
         ("dumpsys user", UNLOCKED),
         (PACKAGE, &dump),
+        (
+            "pm list packages",
+            "echo package:android; echo package:example.app",
+        ),
     ])
     .await;
     assert!(
@@ -84,7 +88,8 @@ async fn a_dump_cut_short_with_dead_object_is_not_said_to_show_no_launcher() {
              stays absent, name the activity to start with `activity:` in the flow's apps \
              config. What was read: {}; `{PACKAGE}` answered exit 0 with 2 lines on stdout, among them \
              \"Package [example.app] (fb0956):\"; no \"Activity Resolver Table:\" section; on \
-             stderr 1 line: {DEAD_OBJECT:?}",
+             stderr 1 line: {DEAD_OBJECT:?}; `pm list packages` answered exit 0 with 2 packages, \
+             \"example.app\" among them",
             resolve_and_user("exit 0 with ")
         )
     );
@@ -97,6 +102,30 @@ async fn a_dump_cut_short_with_dead_object_is_not_said_to_show_no_launcher() {
             smix_error::FailureCode::AppNotRunning,
             smix_error::Cause::Unknown
         )
+    );
+}
+
+/// A package a restart lost is still described, and is in no list.
+#[tokio::test]
+async fn a_package_described_and_in_no_list_is_not_installed() {
+    let error = launch(&[
+        (RESOLVE, NO_ACTIVITY),
+        ("dumpsys user", UNLOCKED),
+        (PACKAGE, "echo '  Package [example.app] (fb0956):'"),
+        ("pm list packages", "echo package:android"),
+    ])
+    .await;
+    assert!(
+        matches!(error, DeviceControlError::AppNotInstalled { .. }),
+        "{error:?}"
+    );
+    let said = error.to_string();
+    assert!(
+        said.starts_with("app example.app is not installed on emulator-6554")
+            && said.ends_with(
+                "`pm list packages` answered exit 0 with 1 packages, \"example.app\" not among them"
+            ),
+        "{said}"
     );
 }
 
