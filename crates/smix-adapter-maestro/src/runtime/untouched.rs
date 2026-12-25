@@ -5,7 +5,7 @@
 
 use serde_json::{Value, json};
 use smix_driver::poll::Budget;
-use smix_sdk::{Selector, WhyUntouched, describe_selector};
+use smix_sdk::{FailureCode, Selector, WhyUntouched, describe_selector};
 
 use super::{Adapter, RunError, RunStepReport};
 use crate::AppLike;
@@ -82,6 +82,16 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
             Err(RunError::Sdk(failure)) => failure,
             Err(other) => return Err(other),
         };
+        // words read in several places name none to touch
+        if optional
+            && failure.code == FailureCode::Ambiguous
+            && matches!(selector, Selector::OcrText { .. })
+        {
+            return Ok(RunStepReport::skipped(format!(
+                "optional {verb}: {}; skipped",
+                failure.message
+            )));
+        }
         let Some(mut found) = failure.untouched.clone().filter(|_| optional) else {
             return Err(RunError::Sdk(failure));
         };

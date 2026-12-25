@@ -39,6 +39,9 @@ if args[0] == "hide-keyboard":
     st["hid"] = True
     said = {"": "tried tap_blank, return_key; focus: long_area", "drag-failed": "tried tap_blank, drag; focus: long_area", "nothing-found": "tried tap_blank; focus: nothing reports keyboard focus",
             "no-focus-named": "timed out"}.get(fault, "tried tap_blank; focus: nothing reports keyboard focus")
+    if fault == "text-changed":
+        st["up"] = False
+        end({"ok": False, "error": "keyboard_text_changed", "saw": "after the Return key the text of long_area is another one, and the keyboard is gone; focus: long_area"}, 1)
     if fault == "goes-away" or fault == "differs" and st["rounds"] == 2:
         st["up"] = False
         end({"ok": True, "saw": "dismissed by tap_blank"})
@@ -176,7 +179,7 @@ def fold(fault="", **env):
     return drive("read-back-fold-and-turn.py", FOLD, ("smix", "xcrun"), (), "steps.jsonl", fault, **ENV, **env)
 
 
-CASES = {(hide, f): {} for f in ("", "drag-failed", "nothing-found", "goes-away", "minimized", "focus-unread", "another-focus", "no-focus-named", "differs", "tree-gone")}
+CASES = {(hide, f): {} for f in ("", "drag-failed", "nothing-found", "goes-away", "text-changed", "minimized", "focus-unread", "another-focus", "no-focus-named", "differs", "tree-gone")}
 CASES.update({(covered, f): {} for f in ("", *STEPS, "refused-counts", "refused-otherwise", "silent")})
 CASES.update({(launch, f): {} for f in ("", "at-bound", "not-reached", "no-trees", "launch-fails")})
 CASES.update({(fold, f): {} for f in ("", "wrong-panel", "does-not-turn", "turns-left", "left-moves", "left-otherwise", "unverified", "devicectl-silent")})
@@ -204,14 +207,15 @@ class Measures(unittest.TestCase):
         return r
 
     def test_each_way_hide_keyboard_ends_is_told_apart(self):
-        for fault, verdict in (("", "no-scroller"), ("drag-failed", "drag-failed"), ("nothing-found", "nothing-found"), ("goes-away", "went-away")):
+        for fault, verdict in (("", "no-scroller"), ("drag-failed", "drag-failed"), ("nothing-found", "nothing-found"), ("goes-away", "went-away"),
+                               ("text-changed", "text-changed")):
             self.ended(hide, fault, 0, f"verdict={verdict}", "rounds=2/2")
         self.assertIn("scrollView (not around it)", RAN[hide, ""].out)
 
     def test_after_the_repair_only_a_keyboard_that_went_away_ends_0(self):
         m = module("read-back-measure-hide-textview.py")
         self.assertEqual(0, m.judge(RAN[hide, "goes-away"].rows, "after")[0])
-        for fault in ("", "drag-failed", "nothing-found"):
+        for fault in ("", "drag-failed", "nothing-found", "text-changed"):
             self.assertEqual(3, m.judge(RAN[hide, fault].rows, "after")[0])
         for mode in ("before", "after"):
             self.assertEqual(4, m.judge([], mode)[0])

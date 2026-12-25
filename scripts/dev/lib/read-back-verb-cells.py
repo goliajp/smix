@@ -72,12 +72,12 @@ def fill_in(x):
     return {k: fill_in(v) for k, v in x.items()} if isinstance(x, dict) else x
 
 
-def aimed(route: str, body: dict, ident: str, root: dict) -> dict:
+def aimed(route: str, body: dict, ident: str, root: dict, down: float = 0.5) -> dict:
     body = {k: fill_in(v) for k, v in body.items()}
     node = node_of(root, ident) if ident and root else None
     if node:
         b, whole = node["bounds"], root["bounds"]
-        nx, ny = (b["x"] + b["w"] / 2) / whole["w"], (b["y"] + b["h"] / 2) / whole["h"]
+        nx, ny = (b["x"] + b["w"] / 2) / whole["w"], (b["y"] + b["h"] * down) / whole["h"]
         body.update({"fromNx": nx, "fromNy": ny} if route.startswith("/drag") else {"nx": nx, "ny": ny})
     return body
 
@@ -112,9 +112,9 @@ def sent(tag: str, act_, via: str, what, unprepared: str) -> dict:
     row = {"verb": act_.verb, "via": via, "at_ms": now_ms(), "unprepared": unprepared}
     if via == "raw":
         route, body = what
-        body = aimed(route, body, act_.at, root)
+        body = aimed(route, body, act_.at, root, act_.down)
         status, said = asked(tag, route, body)
-        row.update(route=route, body=body, status=status, answer=said, ok=status == 200 and said.get("ok") is not False and said.get("found") is not False)
+        row.update(route=route, body=body, status=status, answer=said, ok=status == 200 and said.get("ok") is not False and said.get("found") is not False and len(said.get("places") or [0]) == act_.times)
     else:
         if via == "flow":
             path = out_path(f"{tag}.yaml")
@@ -148,6 +148,15 @@ def ocr_control(system: str) -> None:
     status, said = asked("ocr-control", "/find-text-by-ocr", {"text": NOT_THERE, "locales": ["en"], "recognition_level": "accurate"})
     keep(CELLS, {"verb": "find_text_by_ocr", "via": "control", "status": status, "answer": said, "found": said.get("found")})
     reading(f"verb-cells system={system} verb=find_text_by_ocr via=control status={status} found={said.get('found')}")
+
+
+def refused_tap(system: str, act_) -> None:
+    """a tap on a text that is on the screen more than once touches none of them and says how many there are"""
+    a = act("ocr-tap", 60, "tap", *act_.cli[1:], "--timeout-ms", "1000")
+    words = (json.dumps(a.said, ensure_ascii=False) if a.said else a.out)[:4000] + a.err[-1500:]
+    named = a.rc == 1 and "AMBIGUOUS" in words and f"in {act_.times} places" in words
+    keep(CELLS, {"verb": act_.verb, "via": "refused-tap", "exit": a.rc, "words": words, "named": named})
+    reading(f"verb-cells system={system} verb={act_.verb} via=refused-tap exit={a.rc} named={named} said={words[:300]!r}")
 
 
 def run(system: str) -> int:
@@ -186,12 +195,15 @@ def every_act(system: str) -> None:
             reading(f"verb-cells system={system} verb={act_.verb} via={via} ok={row['ok']} {'status=' + str(row['status']) if via == 'raw' else 'exit=' + str(row['exit'])} "
                     f"shows={act_.shows or '-'} saw={row['saw']} before={shown(row['before'], act_)!r} after={shown(row['after'], act_)!r} said={said[:300]!r}")
         if act_.verb == "find_text_by_ocr" and act_.shows == "" and row["ok"]:
-            ocr_control(system)
+            if act_.times == 1:
+                ocr_control(system)
+            else:
+                refused_tap(system, act_)
 
 
 def cell_of(cell: str, why: str, rows: list) -> tuple:
     """(what the cell came to, the words that say why): holds, only_ok, wrong, needs, unread, unmeasured"""
-    asks = [r for r in rows if r["via"] != "control"]
+    asks = [r for r in rows if r["via"] not in ("control", "refused-tap")]
     if not asks:
         return "unmeasured", "nothing was sent"
     unprepared = [r for r in asks if r.get("unprepared")]
@@ -220,6 +232,11 @@ def cell_of(cell: str, why: str, rows: list) -> tuple:
         return "unread", "whether a text on no screen is found was not read"
     if any(r["found"] for r in controls):
         return "wrong", "a text on no screen was found as well"
+    taps = [r for r in rows if r["via"] == "refused-tap"]
+    if any(r["exit"] == "timeout" for r in taps):
+        return "unread", "a tap on a text that is there twice did not end"
+    if any(not r["named"] for r in taps):
+        return "wrong", f"a tap on a text that is there twice did not refuse and name the places: {taps[0]['words'][:300]!r}"
     blind = [r for r in asks if r["shows"] and not r["saw"]]
     if blind:
         r = blind[0]

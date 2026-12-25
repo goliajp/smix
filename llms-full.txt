@@ -2180,6 +2180,7 @@ being moved to the edge.
 - iOS: Apple Vision VNRecognizeTextRequest.
 - Android: ML Kit Latin TextRecognition.
 - Slow (~150-300ms per call) — use only when target has no testid AND text-based selectors miss (e.g., text rendered as image, PDF viewer, video frame label).
+- Lines that read exactly the text count before lines that only contain it, letter case aside: "Allow" is not "Don't Allow". Text read in two or more places is on the screen, so `assertVisible`, `when: { visible: … }`, a wait and `smix find` see it. A step that needs one place (`tapOn`, `longPressOn`, `drag`, `inputText` into it) looks until its bound ends and then fails with [`AMBIGUOUS`](07-errors.md#ambiguous), naming how many places and the middle of each; it touches none of them. Write more of the line, or name the element by `id`, `text` or `label`. In a `fallback:` chain such a layer is passed over, and the chain fails with `AMBIGUOUS` when no other layer is there. `scrollUntilVisible` ends at the topmost.
 - On iOS the recogniser corrects what it reads toward real words, so a code, an order number or a made-up word can be read as something else (`keep-me-zq` as `keep-me-zą`) and not be found although it is on screen. For such text prefer `id` or `text` over `ocrText`.
 - Text an app keeps from accessibility is in no tree, and only `ocrText` sees it. On iOS two common ways: a view at alpha 0 is not accessible, and `UIView.animate(withDuration:delay:)` sets the end values the moment it is called — a toast that schedules its fade-out as it appears is at alpha 0 for as long as it shows, so it is on screen and missing from `smix tree`; start the fade-out when the delay is over (`DispatchQueue.main.asyncAfter`) instead. And a view that sets its own `accessibilityElements` leaves out every subview added to it later. Until the app changes, wait for such text with `ocrText`.
 
@@ -2960,10 +2961,13 @@ clear's 2 s read bound, the clear fails.
 
 - iOS: the keyboard's Return or Done key, an iPad keyboard's Hide keyboard
   key (the keyboard goes and the field keeps its focus), a drag of the
-  field's scroll view into the keyboard, then a touch on an empty spot
-  above the keyboard — until the keyboard is gone and no field holds focus.
+  field's scroll view into the keyboard, then one from inside a text view,
+  then a touch on an empty spot above the keyboard — until the keyboard is gone and no field holds focus.
   An iPad popover's dismiss region counts as something that acts, so the
-  touch never lands outside a card and closes it. `smix hide-keyboard`
+  touch never lands outside a card and closes it. In a multi-line text view
+  Return and Done come last, since they write a new line there unless the
+  app takes them; a text view whose text changed answers
+  `keyboard_text_changed`. `smix hide-keyboard`
   says which of these put the keyboard away; over MCP it is
   `smix_hide_keyboard`. A
   return key named for an action (Go, Search, Continue, Next) is never
@@ -5444,17 +5448,19 @@ order as `{step, cause, message}`: `step` is `ledgers` or `registry`, `cause`
 that half's own and `message` its line. `smix sim list --registered` shows
 every recorded device and which of the two it came from.
 
-A raw identifier works without a registry **only if the platform itself claims
+A name (an alias, an AVD's name, a simulator's name) works only once it is
+registered. A raw identifier works without a registry **only if the platform itself claims
 it**: a UDID `simctl` lists, or an adb serial of the form `emulator-NNNN`.
 Anything else — an unregistered phone's UDID, an unregistered adb serial — is
 refused before the command runs:
 
 ```
 $ smix sim erase --device D51116A4-B2AD-5432-8A75-6FBB13F17B58
-error: D51116A4-… is not a device smix may address: it is not registered here,
-and neither simctl nor adb calls it one of theirs.
-If it is a phone or tablet, say so once and it becomes addressable:
-  smix sim register <name> --device D51116A4-… --kind physical-ios|physical-android
+error: D51116A4-… is not a device smix may address: nothing here has registered it, and
+it was not found among the simulators of this Mac.
+A phone or tablet has to be registered before it is addressed: being plugged in is not
+registration, because the phone that happens to be attached is somebody's own.
+  smix sim register <name> --device D51116A4-… --kind physical-ios
 ```
 
 This is the enforcement of "registered before it can be addressed". It is a
@@ -6783,7 +6789,9 @@ Kit on Android) instead of the accessibility tree — for a canvas, an image of 
 costs a vision pass, so reach for it after the others. `tap`, `find` and
 `wait-for`, `long-press`, `drag` and `scroll` take one. `fill` refuses
 it because an OCR hit describes pixels on screen and has no input field
-to read back.
+to read back. Text read in more than one place answers `find` and
+`wait-for` with yes; `tap`, `long-press` and `drag` need one place and
+fail with `AMBIGUOUS`, naming each.
 
 `point:` is the last resort — `point:50%,80%`, or the same point written
 `point:0.5,0.8`. A fraction of the viewport, never pixels, because a flow
@@ -10150,9 +10158,16 @@ suggestion and answered `verified: true`; now nothing is touched.
 
 ### AMBIGUOUS
 
-**Trigger**: a selector requiring uniqueness (e.g., `tapOn: { text: "Edit" }`) matched multiple elements.
+**Trigger**: a selector requiring uniqueness (e.g., `tapOn: { text: "Edit" }`) matched multiple elements. An `ocrText:` read in more than one place when a step needs one:
+
+```
+OCR read "Continue" in 2 places on screen, centred at (0.200, 0.075), (0.500, 0.725), and this needs one
+```
+
+The places are fractions of the screen, top first. Nothing was touched.
 
 **Fix**:
+- For `ocrText:`, write more of the line, name the element by `id`, `text` or `label`, or tap one of the places as a `point:`.
 - Use a more specific selector: add `id:`, `nth:`, or spatial modifier (`inside:`, `near:`).
 - Example: `tapOn: { text: "Edit", inside: "modal" }`.
 
@@ -10832,6 +10847,19 @@ without acting on the form: submit with `pressKey: enter`, or tap the
 button directly. Do not guard the call — `hideKeyboard` is already a
 no-op when no keyboard is present, which is a *different* answer from
 this one.
+
+### "runner … refused: keyboard_text_changed"
+
+On iOS `hideKeyboard` drags from the field's scroll view, or from inside a
+text view, into the keyboard, and in a text view presses Return last. Here
+the text of the field was another one afterwards: the drag lifted on a key,
+Return wrote a new line, or the keyboard corrected the last word as it left.
+The `saw` field says what was done last, names the field, and says whether
+the keyboard is gone. Only the text is compared; XCUITest does not tell
+where the caret or the selection is.
+
+**Fix**: read the field and type it again where the change matters, and take
+the keyboard down by tapping a control of the app instead.
 
 ### "runner … refused: keyboard_state_unknown"
 
@@ -13578,7 +13606,9 @@ host sends 20000 and waits that long plus a margin. Without it the
 dismissal is not bounded. `ok:false` carries `error`:
 `keyboard_did_not_close` (the keyboard was there and is still there —
 `saw` lists the strategies tried, and says so when the budget ran out
-first) or `keyboard_state_unknown` (looking failed; not evidence the
+first), `keyboard_text_changed` (what was done to take it down changed the
+text of the field that had the focus; `saw` says what, and whether the
+keyboard is gone) or `keyboard_state_unknown` (looking failed; not evidence the
 keyboard is up). On iOS an `ok:true` that took a keyboard down carries
 `saw: "dismissed by <strategy>"` naming the strategy.
 
@@ -14375,6 +14405,18 @@ With no capsule recorded for the device, by 27 or in an old file,
 a typed port has nothing to be checked against: nothing on it is asked
 or stopped, the command exits 0, and a `note:` line on stderr says the
 port was not used.
+
+### Words OCR reads in two places are refused by a tap
+
+On Android a tap on an `ocrText:` touched the first line that contained the
+words, so `ocrText: "Allow"` could touch "Don't Allow". On iOS words read in
+two places were answered as not on the screen. On both, lines that read
+exactly the words now count before lines that contain them, words read in
+several places are on the screen, and an act that needs one place fails with
+`AMBIGUOUS` and names each. A flow whose tap relied on the first of several
+writes more of the line, or names the element by `id`, `text` or `label`.
+This is the runner's reading: a device that still runs an older runner answers
+as before until `smix runner up` puts the new one there.
 
 ### Notification tap on iOS requires an app delivery record
 
@@ -16919,6 +16961,23 @@ broadcast), `Stopped(String)` (the app was force-stopped), `NoRoot(String)`
 call, with `smix_adb::AdbError`) and `Simctl(DeviceControlError)` (a
 failed simctl call). `error.to_string()` gives the sentence the `String`
 held. `PushRefused` no longer derives `Clone`, `PartialEq` or `Eq`.
+
+## Rust: where OCR read a text
+
+`find_text_by_ocr` of `HttpRunnerClient` and of `Driver`, and
+`App::find_by_text_ocr`, return `OcrRead` in place of `Option<OcrFrame>`:
+`Absent`, `At(frame)` or `Several(frames)`. `is_seen()` answers what
+`is_some()` did; `smix_driver::ocr::one_place` gives the one place or the
+`AMBIGUOUS` failure. A type that implements `Driver` returns
+`option.into()`.
+
+## Rust: a device that has not finished starting
+
+`AdbError::Starting` and `DeviceControlError::ServiceNotUp` are new: a shell
+command that exited because a system service every booted device has was not
+found. In 26 both were a `NonZeroExit` with the shell's words. The command
+did nothing (of several joined with `&&`, those before the one that failed
+were carried out), and its failure's cause is `device`.
 
 ## Rust access to simctl
 

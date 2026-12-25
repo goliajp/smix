@@ -139,8 +139,8 @@ pub use smix_driver::looked;
 pub use smix_driver::port_owner;
 pub use smix_driver::{
     ActOutcome, ActVerdict, AfterKey, AndroidDriver, BackPressed, HitElement, HttpRunnerClient,
-    IncludeScope, KeyAsks, KeyPressed, KeyRead, OcrFrame, RunnerTransportError, ScrollUntil,
-    SimctlDriver, SystemPopup, TapMode, TargetLook, tv_swipe,
+    IncludeScope, KeyAsks, KeyPressed, KeyRead, OcrFrame, OcrRead, RunnerTransportError,
+    ScrollUntil, SimctlDriver, SystemPopup, TapMode, TargetLook, tv_swipe,
 };
 pub use smix_driver::{
     ClearRead, Cleared, ClearedBy, FocusJudged, Held, IdentifiedBy, PlaceTap, ReadOutcome,

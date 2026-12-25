@@ -126,12 +126,14 @@ pub(crate) fn shell_said(serial: &str, args: &[&str]) -> Result<(String, String)
             String::from_utf8_lossy(&out.stderr).into_owned(),
         ))
     } else {
-        Err(crate::AdbError::NonZeroExit {
-            subcommand: format!("shell {}", args.join(" ")),
-            serial: Some(serial.to_owned()),
-            code: out.status.code().unwrap_or(-1),
-            stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
-        })
+        Err(crate::not_up_yet::or_starting(
+            crate::AdbError::NonZeroExit {
+                subcommand: format!("shell {}", args.join(" ")),
+                serial: Some(serial.to_owned()),
+                code: out.status.code().unwrap_or(-1),
+                stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
+            },
+        ))
     }
 }
 

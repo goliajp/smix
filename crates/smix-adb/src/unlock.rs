@@ -368,7 +368,7 @@ impl AdbClient {
             .map_err(|e| UnlockError::Typing {
                 serial: serial_s(),
                 code: match e {
-                    AdbError::NonZeroExit { code, .. } => code,
+                    AdbError::NonZeroExit { code, .. } | AdbError::Starting { code, .. } => code,
                     _ => -1,
                 },
             })?;

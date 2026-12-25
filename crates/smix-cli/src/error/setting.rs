@@ -141,6 +141,15 @@ mod tests {
                 Cause::Device,
             ),
             (
+                AdbError::Starting {
+                    subcommand: "shell input keyevent KEYCODE_SLEEP".into(),
+                    serial: "emulator-5998".into(),
+                    code: 20,
+                    stderr: "cmd: Can't find service: input".into(),
+                },
+                Cause::Device,
+            ),
+            (
                 AdbError::Malformed {
                     subcommand: "shell".into(),
                     detail: "no line".into(),
@@ -165,7 +174,7 @@ mod tests {
             assert_eq!(error.to_string(), words);
             judged += 1;
         }
-        assert_eq!(judged, 8);
+        assert_eq!(judged, 9);
     }
 
     /// One keyboard error of each kind, and whose failure it is.

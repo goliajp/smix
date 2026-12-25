@@ -4,7 +4,8 @@
 # "has no MAIN activity" can be judged: a package manager that had not
 # answered yet, or answered DEAD_OBJECT, from an app that has no launcher.
 # smix asks them in this order, the lock settings only of a user that is
-# locked, and stops at a verdict; here all are asked every time.
+# locked and the list only of a package described without its activities,
+# and stops at a verdict; here all are asked every time.
 #
 # Sourced by read-back-measure-boot.sh, which sets SERIAL, OUT and
 # FIXTURE_PKG and sources read-back-measure-adb.sh and
@@ -19,7 +20,8 @@ launch_queries_of() {
     "shell dumpsys user" \
     "shell getprop sys.boot_completed" \
     "shell dumpsys lock_settings" \
-    "shell dumpsys package $1"
+    "shell dumpsys package $1" \
+    "shell pm list packages"
 }
 
 # launch_queries <tag>: the answers into $OUT/<tag>.queries, one section per

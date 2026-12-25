@@ -18,14 +18,14 @@ impl IosDriver {
     }
 
     /// `POST /find-text-by-ocr` passthru — Apple Vision OCR over the
-    /// current XCUIScreen screenshot. Returns the matching text
-    /// observation's bounding box (UIKit normalized) or `None`.
+    /// current XCUIScreen screenshot. Returns where the text
+    /// was read (UIKit normalized).
     pub async fn find_text_by_ocr(
         &self,
         text: &str,
         locales: &[String],
         recognition_level: &str,
-    ) -> Result<Option<OcrFrame>, ExpectationFailure> {
+    ) -> Result<OcrRead, ExpectationFailure> {
         let e = match self
             .runner
             .find_text_by_ocr(text, locales, recognition_level)

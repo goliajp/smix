@@ -338,6 +338,7 @@ impl Eyes for DriverEyes<'_> {
                 .driver
                 .find_text_by_ocr(text, &ocr_locales(locales), OCR_RECOGNITION_LEVEL)
                 .await?
+                .topmost()
             {
                 let seen = NormBox {
                     x: f.nx,

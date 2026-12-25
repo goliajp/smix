@@ -51,21 +51,37 @@ func smixHideKeyboard(app: XCUIApplication, deadline: Date?) -> HideKeyboardRout
         if budget.spent(by: began) { return false }
       }
     }
+    let area = keyboard.focusedTextView()
+    let areaText = area?.value as? String
+    func textChanged(by what: String, gone: Bool) -> HideKeyboardRoute.Outcome? {
+      guard let area, area.exists,
+        KeyboardDismissDrag.typed(before: areaText, after: area.value as? String)
+      else { return nil }
+      return .textChanged(by: what, field: keyboard.name(of: area), keyboardGone: gone)
+    }
     // First: the keyboard's own Return or Done key, the two that mean
     // "finished typing". A return key named for an action — Go, Search,
     // Continue, Next — is the field's submit: on a sign-in form Go signs in
     // and Continue sends the address, so putting the keyboard away must not
     // press it. Looked up by identifier, measured on iOS 27: a plain return
     // key is "Return", Go is "Go", Next is "Next:".
-    for keyName in ["Return", "Done"] {
-      if spent() { return stopped() }
-      let key = app.keyboards.buttons[keyName]
-      if key.exists {
-        tried.append("key:\(keyName)")
-        smixActivate(key)
-        if keyboardGone() { return .dismissed(by: "key:\(keyName)") }
+    // In a text view both write a new line unless the app takes them, so
+    // there they are the last thing tried.
+    func pressReturnOrDone() -> HideKeyboardRoute.Outcome? {
+      for keyName in ["Return", "Done"] {
+        if spent() { return stopped() }
+        let key = app.keyboards.buttons[keyName]
+        if key.exists {
+          tried.append("key:\(keyName)")
+          smixActivate(key)
+          let gone = keyboardGone()
+          if let changed = textChanged(by: "the \(keyName) key", gone: gone) { return changed }
+          if gone { return .dismissed(by: "key:\(keyName)") }
+        }
       }
+      return nil
     }
+    if area == nil, let ended = pressReturnOrDone() { return ended }
     // Then: an iPad keyboard's own key for going away, bottom right. It
     // puts the keyboard down and nothing else; a touch outside the keyboard
     // on an iPad can land outside a popover card and close the card.
@@ -91,30 +107,42 @@ func smixHideKeyboard(app: XCUIApplication, deadline: Date?) -> HideKeyboardRout
     // (SwiftUI `.scrollDismissesKeyboard(.interactively)`) ignores a
     // touch outside the keyboard, and on a form a touch can land on the
     // other field; a drag only scrolls the content, so it comes before
-    // the touches. Only where a scroll view holds the field — anywhere
-    // else a drag has nothing to dismiss and could move something.
+    // the touches. Only where something that scrolls holds the field, a
+    // text view being its own scroller — anywhere else a drag has
+    // nothing to dismiss and could move something.
     if spent() { return stopped() }
     #if os(tvOS)
     // a television takes no touch at a point, so neither the drag nor the
     // touch above the keyboard below can be made
     tried.append("drag and touch skipped: tvOS has no touch at a point")
     #else
-    if let focusedField = keyboard.focusedElement() {
-      let scrollers = KeyboardDismissDrag.scrollerKinds
-        .flatMap(keyboard.elements(of:)).map(\.frame)
-      if let plan = KeyboardDismissDrag.plan(
-        focused: focusedField.frame, scrollers: scrollers,
+    for kinds in KeyboardDismissDrag.scrollerOrder {
+      if spent() { return stopped() }
+      // read again for each: the drag before may have scrolled the form
+      guard let field = keyboard.focusedElement() else { break }
+      guard let plan = KeyboardDismissDrag.plan(
+        focused: field.frame, scrollers: kinds.flatMap(keyboard.elements(of:)).map(\.frame),
         keyboard: app.keyboards.firstMatch.frame, app: smixAppFrame(app))
+      else { continue }
+      tried.append("drag-into-keyboard")
+      let (before, name) = (field.value as? String, keyboard.name(of: field))
+      let from = app.coordinate(withNormalizedOffset:
+        CGVector(dx: plan.start.x, dy: plan.start.y))
+      let to = app.coordinate(withNormalizedOffset:
+        CGVector(dx: plan.end.x, dy: plan.end.y))
+      // Fast: a slow drag lets the keyboard spring back.
+      from.press(forDuration: 0.05, thenDragTo: to,
+                 withVelocity: .fast, thenHoldForDuration: 0)
+      let gone = keyboardGone()
+      if let changed = textChanged(by: "the drag into the keyboard", gone: gone) {
+        return changed
+      }
+      if gone { return .dismissed(by: "drag-into-keyboard") }
+      if let still = keyboard.focusedElement(), keyboard.name(of: still) == name,
+        KeyboardDismissDrag.typed(before: before, after: still.value as? String)
       {
-        tried.append("drag-into-keyboard")
-        let from = app.coordinate(withNormalizedOffset:
-          CGVector(dx: plan.start.x, dy: plan.start.y))
-        let to = app.coordinate(withNormalizedOffset:
-          CGVector(dx: plan.end.x, dy: plan.end.y))
-        // Fast: a slow drag lets the keyboard spring back.
-        from.press(forDuration: 0.05, thenDragTo: to,
-                   withVelocity: .fast, thenHoldForDuration: 0)
-        if keyboardGone() { return .dismissed(by: "drag-into-keyboard") }
+        return .textChanged(
+          by: "the drag into the keyboard", field: name, keyboardGone: false)
       }
     }
     // Then: touch outside the keyboard, just above its own top
@@ -126,47 +154,16 @@ func smixHideKeyboard(app: XCUIApplication, deadline: Date?) -> HideKeyboardRout
     // and touch the nearest spot above it that nothing acts on
     // (KeyboardOutsideTouch).
     if spent() { return stopped() }
-    let kbFrame = app.keyboards.firstMatch.frame
-    let appFrame = smixAppFrame(app)
-    do {
-      let snap = try app.snapshot()
-      func all(_ s: XCUIElementSnapshot) -> [XCUIElementSnapshot] {
-        [s] + s.children.flatMap(all)
-      }
-      let nodes = all(snap)
-      let kbWindow = snap.children.first { w in
-        w.elementType == .window && all(w).contains { $0.elementType == .keyboard }
-      }
-      // a control under the touch acts on it; text and plain views do not
-      let acts: Set<XCUIElement.ElementType> = [
-        .button, .link, .cell, .textField, .secureTextField, .textView, .searchField,
-        .switch, .toggle, .slider, .stepper, .segmentedControl, .picker, .pickerWheel,
-        .datePicker, .tab, .menuItem, .menuButton, .popUpButton, .checkBox,
-        .radioButton, .comboBox, .incrementArrow, .decrementArrow, .key,
-      ]
-      if let kbWindow, kbFrame.height > 0 {
-        let kbTop = KeyboardExtent.top(
-          keyboard: kbFrame, window: kbWindow.frame, frames: all(kbWindow).map(\.frame))
-        // a popover's dismiss region acts too: a touch on it closes the card
-        let actionable = nodes.filter {
-          acts.contains($0.elementType) || $0.identifier == "PopoverDismissRegion"
-        }.map(\.frame)
-        if kbTop > appFrame.minY,
-           let at = KeyboardOutsideTouch.point(
-             keyboardTop: kbTop, app: appFrame, actionable: actionable) {
-          tried.append("tap-above-keyboard")
-          app.coordinate(withNormalizedOffset: CGVector(dx: at.x, dy: at.y)).tap()
-          if keyboardGone() { return .dismissed(by: "tap-above-keyboard") }
-        } else {
-          tried.append("tap-above-keyboard skipped: no free spot above the keyboard")
-        }
-      } else {
-        tried.append("tap-above-keyboard skipped: no window in the tree holds the keyboard")
-      }
-    } catch {
-      tried.append("tap-above-keyboard skipped: the screen could not be read (\(error))")
+    switch keyboard.freeSpotAbove() {
+    case .success(let at):
+      tried.append("tap-above-keyboard")
+      app.coordinate(withNormalizedOffset: CGVector(dx: at.x, dy: at.y)).tap()
+      if keyboardGone() { return .dismissed(by: "tap-above-keyboard") }
+    case .failure(let why):
+      tried.append("tap-above-keyboard skipped: \(why.said)")
     }
     #endif
+    if area != nil, let ended = pressReturnOrDone() { return ended }
     // No swipe on the keyboard itself: a drag that starts on the keys
     // is slide typing. Measured 2026-09-28, one put "gu" into an empty
     // field and left the keyboard up.
@@ -207,16 +204,71 @@ private struct KeyboardObservation {
     return KeyboardFocusChoice.pick(
       byPredicate: found.exists ? found : nil, textViewsHoldingFocus: [])
   }
+  /// The text view that holds the focus, by its place among the text views,
+  /// so that it can still be read once it has let the focus go.
+  func focusedTextView() -> XCUIElement? {
+    guard let focused = focusedElement(), focused.elementType == .textView else { return nil }
+    let frame = focused.frame
+    let areas = app.textViews
+    let at = areas.allElementsBoundByIndex.firstIndex { $0.frame == frame }
+    return at.map { areas.element(boundBy: $0) }
+  }
+  func name(of element: XCUIElement) -> String {
+    element.identifier.isEmpty ? element.label : element.identifier
+  }
   func focusHeld() -> Bool { focusedElement() != nil }
   func focusName() -> String {
     guard let focused = focusedElement() else { return "nothing reports keyboard focus" }
-    return focused.identifier.isEmpty ? focused.label : focused.identifier
+    return name(of: focused)
   }
   func elements(of kind: KeyboardDismissDrag.ScrollerKind) -> [XCUIElement] {
     switch kind {
     case .scrollView: return app.scrollViews.allElementsBoundByIndex
     case .table: return app.tables.allElementsBoundByIndex
     case .collectionView: return app.collectionViews.allElementsBoundByIndex
+    case .textView: return app.textViews.allElementsBoundByIndex
+    }
+  }
+
+  struct NoSpot: Error { let said: String }
+
+  /// The nearest spot above the keyboard that nothing acts on.
+  func freeSpotAbove() -> Result<CGPoint, NoSpot> {
+    let kbFrame = app.keyboards.firstMatch.frame
+    let appFrame = smixAppFrame(app)
+    do {
+      let snap = try app.snapshot()
+      func all(_ s: XCUIElementSnapshot) -> [XCUIElementSnapshot] {
+        [s] + s.children.flatMap(all)
+      }
+      let nodes = all(snap)
+      let kbWindow = snap.children.first { w in
+        w.elementType == .window && all(w).contains { $0.elementType == .keyboard }
+      }
+      // a control under the touch acts on it; text and plain views do not
+      let acts: Set<XCUIElement.ElementType> = [
+        .button, .link, .cell, .textField, .secureTextField, .textView, .searchField,
+        .switch, .toggle, .slider, .stepper, .segmentedControl, .picker, .pickerWheel,
+        .datePicker, .tab, .menuItem, .menuButton, .popUpButton, .checkBox,
+        .radioButton, .comboBox, .incrementArrow, .decrementArrow, .key,
+      ]
+      if let kbWindow, kbFrame.height > 0 {
+        let kbTop = KeyboardExtent.top(
+          keyboard: kbFrame, window: kbWindow.frame, frames: all(kbWindow).map(\.frame))
+        // a popover's dismiss region acts too: a touch on it closes the card
+        let actionable = nodes.filter {
+          acts.contains($0.elementType) || $0.identifier == "PopoverDismissRegion"
+        }.map(\.frame)
+        if kbTop > appFrame.minY,
+           let at = KeyboardOutsideTouch.point(
+             keyboardTop: kbTop, app: appFrame, actionable: actionable) {
+          return .success(at)
+        }
+        return .failure(NoSpot(said: "no free spot above the keyboard"))
+      }
+      return .failure(NoSpot(said: "no window in the tree holds the keyboard"))
+    } catch {
+      return .failure(NoSpot(said: "the screen could not be read (\(error))"))
     }
   }
 

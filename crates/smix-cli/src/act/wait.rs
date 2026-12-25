@@ -52,7 +52,7 @@ pub async fn cmd_wait_for(
         let budget = smix_driver::poll::Budget::new(timeout);
         loop {
             let look = budget.look();
-            let seen = ocr_frame(d.as_ref(), needle, &ocr_locales).await?.is_some();
+            let seen = ocr_frame(d.as_ref(), needle, &ocr_locales).await?.is_seen();
             // pixels are a reading, of no window, and every look reads them
             let read = [
                 ("applicationWindows", serde_json::Value::Null),

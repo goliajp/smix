@@ -8,7 +8,7 @@ use async_trait::async_trait;
 use std::time::Duration;
 
 use smix_input::{Drag, KeyCombo, KeyName, Mouse, Pinch, SwipeDirection, WindowBounds, WindowSize};
-use smix_runner_client::{IncludeScope, OcrFrame, SystemPopup, TapMode};
+use smix_runner_client::{IncludeScope, OcrRead, SystemPopup, TapMode};
 use smix_screen::A11yNode;
 use smix_selector::Selector;
 use smix_selector_resolver::failure::ExpectationFailure;
@@ -131,7 +131,7 @@ pub trait Driver: Send + Sync {
         text: &str,
         locales: &[String],
         recognition_level: &str,
-    ) -> Result<Option<OcrFrame>, ExpectationFailure>;
+    ) -> Result<OcrRead, ExpectationFailure>;
 
     /// List visible system-level popups (alerts, permission dialogs).
     async fn system_popups(

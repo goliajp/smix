@@ -32,11 +32,11 @@ extension SmixRunnerServer {
           return FindTextByOcrRoute.badRequest(reason: "\(error)")
         }
         return await Self.contextGuardedResponse(request: request,
-          fallback: FindTextByOcrRoute.success(found: false, frame: nil)
+          fallback: FindTextByOcrRoute.answer(places: [])
         ) {
           if let why = FindTextByOcrRoute.unavailableHere { return FindTextByOcrRoute.unavailable(why) }
-          let frame = await findTextByOcrHandler(req.text, req.locales, req.recognitionLevel)
-          return FindTextByOcrRoute.success(found: frame != nil, frame: frame)
+          let places = await findTextByOcrHandler(req.text, req.locales, req.recognitionLevel)
+          return FindTextByOcrRoute.answer(places: places)
         }
       }
     }

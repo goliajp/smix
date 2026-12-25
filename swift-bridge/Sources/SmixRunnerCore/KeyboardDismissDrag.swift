@@ -21,11 +21,24 @@ public enum KeyboardDismissDrag {
   }
 
   public enum ScrollerKind: Equatable, Sendable {
-    case scrollView, table, collectionView
+    case scrollView, table, collectionView, textView
   }
 
-  /// The kinds of element whose frames `plan` is given as `scrollers`.
-  public static let scrollerKinds: [ScrollerKind] = [.scrollView, .table, .collectionView]
+  /// The kinds of element that scroll, in the order they are dragged. A text
+  /// view scrolls its own text and can take the keyboard down the same way,
+  /// but one that does not would take the drag away from the form around it,
+  /// so the form goes first.
+  public static let scrollerOrder: [[ScrollerKind]] = [
+    [.scrollView, .table, .collectionView], [.textView],
+  ]
+
+  /// Whether what was done to take the keyboard down typed into the field: a
+  /// drag can lift on a key, and Return writes a line. A field whose text was
+  /// not read both times says nothing.
+  public static func typed(before: String?, after: String?) -> Bool {
+    guard let before, let after else { return false }
+    return before != after
+  }
 
   // Clear of the suggestion bar drawn above the keys: the keyboard frame
   // XCUITest reports leaves it out (keys at 590, bar from 544 on iOS 27), and

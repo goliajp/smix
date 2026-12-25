@@ -192,7 +192,7 @@ struct MockApp {
     clipboard: Mutex<String>,
     /// Canned return for `find_by_text_ocr`. None = OCR miss
     /// (default). Tests set via `set_ocr_result(Some(OcrFrame{...}))`.
-    ocr_result: Mutex<Option<smix_sdk::OcrFrame>>,
+    ocr_result: Mutex<smix_sdk::OcrRead>,
     /// How many `find_by_text_ocr` calls read nothing before `ocr_result`.
     ocr_misses: Mutex<usize>,
     /// When set, what `find_by_text_ocr` answers once a place was tapped:
@@ -284,7 +284,7 @@ impl MockApp {
             wait_for_misses: Mutex::new(HashMap::new()),
             find_visible_n_times: Mutex::new(HashMap::new()),
             clipboard: Mutex::new(String::new()),
-            ocr_result: Mutex::new(None),
+            ocr_result: Mutex::new(smix_sdk::OcrRead::Absent),
             ocr_misses: Mutex::new(0),
             ocr_after_tap: Mutex::new(None),
             ocr_moves_for: Mutex::new(std::time::Duration::ZERO),
@@ -371,7 +371,13 @@ impl MockApp {
     /// `None` (default) = OCR miss; `Some(frame)` = OCR hit at given frame.
     #[allow(dead_code)]
     fn with_ocr_result(self, frame: Option<smix_sdk::OcrFrame>) -> Self {
-        *self.ocr_result.lock().unwrap() = frame;
+        *self.ocr_result.lock().unwrap() = frame.into();
+        self
+    }
+
+    /// Preset the OCR result to the same text in every one of `places`.
+    fn with_ocr_places(self, places: Vec<smix_sdk::OcrFrame>) -> Self {
+        *self.ocr_result.lock().unwrap() = places.into();
         self
     }
 
@@ -592,7 +598,7 @@ impl AppLike for MockApp {
         &self,
         text: &str,
         locales: &[String],
-    ) -> Result<Option<smix_sdk::OcrFrame>, ExpectationFailure> {
+    ) -> Result<smix_sdk::OcrRead, ExpectationFailure> {
         self.calls
             .lock()
             .unwrap()
@@ -608,14 +614,14 @@ impl AppLike for MockApp {
         if let Some(after) = *self.ocr_after_tap.lock().unwrap()
             && tapped.is_some_and(|at| at.elapsed() >= *self.ocr_moves_for.lock().unwrap())
         {
-            return Ok(after);
+            return Ok(after.into());
         }
         let mut misses = self.ocr_misses.lock().unwrap();
         if *misses > 0 {
             *misses -= 1;
-            return Ok(None);
+            return Ok(smix_sdk::OcrRead::Absent);
         }
-        Ok(*self.ocr_result.lock().unwrap())
+        Ok(self.ocr_result.lock().unwrap().clone())
     }
     async fn webview_eval(&self, js: &str) -> Result<serde_json::Value, ExpectationFailure> {
         self.calls
@@ -4740,6 +4746,109 @@ async fn waiting_for_text_that_could_not_be_read_fails_at_once() {
             );
         }
         other => panic!("expected a DriverError, got {other:?}"),
+    }
+}
+
+/// Runs `steps` on a screen where recognition reads the words twice.
+async fn on_words_read_twice(steps: &str) -> (Result<(), RunError>, usize) {
+    let at = |ny| smix_sdk::OcrFrame {
+        nx: 0.4,
+        ny,
+        w: 0.1,
+        h: 0.05,
+    };
+    let nowhere = smix_sdk::describe_selector(&smix_sdk::id("nowhere"));
+    let app = MockApp::new()
+        .with_ocr_places(vec![at(0.4), at(0.8)])
+        .with_tap_failure(&nowhere, FailureCode::ElementNotFound);
+    let flow = parse_inline(&format!("appId: x\n---\n{steps}"));
+    let result = Adapter::new(&app, fixtures_dir()).run(&flow).await;
+    let taps = app
+        .calls
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|c| {
+            matches!(
+                c,
+                MockCall::TapAtCoord(..) | MockCall::LongPressAtCoord(..) | MockCall::DoubleTap(_)
+            )
+        })
+        .count();
+    (result.map(drop), taps)
+}
+
+/// Words read twice are there: an assertion passes and a condition holds.
+#[tokio::test]
+async fn words_read_twice_are_on_the_screen() {
+    let (result, _) = on_words_read_twice("- assertVisible: { ocrText: Home }\n").await;
+    result.expect("visible");
+    let (result, taps) = on_words_read_twice(
+        "- runFlow:\n    when: { visible: { ocrText: Home } }\n    commands:\n      - tapOn: { point: \"50%,50%\" }\n",
+    )
+    .await;
+    result.expect("ran");
+    assert_eq!(taps, 1, "the condition held, so its step ran");
+}
+
+/// A tap has no way to say which: it refuses, and an optional one is
+/// skipped.
+#[tokio::test]
+async fn words_read_twice_are_not_tapped() {
+    match on_words_read_twice("- tapOn: { ocrText: Home }\n").await {
+        (Err(RunError::Sdk(f)), 0) => {
+            assert_eq!(f.code, FailureCode::Ambiguous, "{}", f.message);
+            assert!(f.message.contains("in 2 places"), "{}", f.message);
+        }
+        other => panic!("expected Ambiguous and no tap, got {other:?}"),
+    }
+    let (result, taps) = on_words_read_twice("- tapOn: { ocrText: Home, optional: true }\n").await;
+    result.expect("an optional tap is skipped");
+    assert_eq!(taps, 0);
+}
+
+/// A chain whose only layer on the screen is there twice says so; a point
+/// at its end is still touched.
+#[tokio::test]
+async fn words_read_twice_in_a_chain_are_not_said_to_be_missing() {
+    let chain = "- tapOn:\n    fallback:\n      - id: nowhere\n      - ocrText: Home\n";
+    match on_words_read_twice(chain).await {
+        (Err(RunError::Sdk(f)), 0) => {
+            assert_eq!(f.code, FailureCode::Ambiguous, "{}", f.message);
+            assert!(f.message.contains("in 2 places"), "{}", f.message);
+        }
+        other => panic!("expected Ambiguous and no tap, got {other:?}"),
+    }
+    let (result, taps) = on_words_read_twice(&format!("{chain}      - point: \"50%,50%\"\n")).await;
+    result.expect("the point is the last resort");
+    assert_eq!(taps, 1);
+}
+
+/// The other touches follow the same rule: refused, skipped when optional.
+#[tokio::test]
+async fn words_read_twice_are_not_double_tapped_or_pressed() {
+    for verb in ["doubleTapOn", "longPressOn"] {
+        for target in [
+            "{ ocrText: Home }",
+            "{ fallback: [ { ocrText: Home }, { ocrText: Home } ] }",
+        ] {
+            match on_words_read_twice(&format!("- {verb}: {target}\n")).await {
+                (Err(RunError::Sdk(f)), 0) => {
+                    assert_eq!(
+                        f.code,
+                        FailureCode::Ambiguous,
+                        "{verb} {target}: {}",
+                        f.message
+                    );
+                }
+                other => panic!("{verb} {target}: expected Ambiguous, got {other:?}"),
+            }
+            let inside = target.strip_suffix(" }").expect("a flow mapping");
+            let step = format!("- {verb}: {inside}, optional: true }}\n");
+            let (result, taps) = on_words_read_twice(&step).await;
+            result.unwrap_or_else(|e| panic!("{step}: {e:?}"));
+            assert_eq!(taps, 0, "{step}");
+        }
     }
 }
 

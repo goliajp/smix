@@ -40,6 +40,7 @@ pub mod listing;
 mod live;
 pub mod logcat;
 mod no_answer;
+mod not_up_yet;
 mod one_shot;
 mod package_answer;
 pub mod packages;
@@ -147,6 +148,30 @@ pub enum AdbError {
         /// Captured stderr, with stdout also reported for uninstall failures.
         stderr: String,
     },
+    /// A shell command exited because a system service every booted device
+    /// has was not there: the device has not finished starting. The command
+    /// did nothing; of several joined into one, those before the one that
+    /// failed were carried out.
+    ///
+    /// Since smix 27.0.0.
+    #[error(
+        "{serial} has not finished starting, so `{}` {}: it exited {code} \
+         with {stderr:?}. This answer comes from a device still booting or from one whose \
+         system is restarting; which of the two was not read. Run the command again once it \
+         has booted; `smix sim boot --device {serial}` waits for an emulator adb lists",
+        subcommand.strip_prefix("shell ").unwrap_or(subcommand),
+        not_up_yet::undone(subcommand)
+    )]
+    Starting {
+        /// The command as run, e.g. `"shell input keyevent KEYCODE_SLEEP"`.
+        subcommand: String,
+        /// The device.
+        serial: String,
+        /// Exit code from `adb`.
+        code: i32,
+        /// What it said: which service was not found.
+        stderr: String,
+    },
     /// `adb <sub>` exited 0 but stdout didn't match the expected shape.
     #[error("adb {subcommand} returned malformed output: {detail}")]
     Malformed {
@@ -195,6 +220,7 @@ impl AdbError {
             | AdbError::Refused(_)
             | AdbError::TimedOut { .. }
             | AdbError::NonZeroExit { .. }
+            | AdbError::Starting { .. }
             | AdbError::Malformed { .. }
             | AdbError::ProcessesUnread(_)
             | AdbError::StillListed { .. } => false,

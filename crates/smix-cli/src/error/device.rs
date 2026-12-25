@@ -78,6 +78,8 @@ pub(crate) fn adb_whose(e: &AdbError) -> Option<Cause> {
         AdbError::Malformed { .. } => Some(Cause::Smix),
         // the emulator was told to quit and is still there
         AdbError::StillListed { .. } => Some(Cause::Device),
+        // the system of the device is not up yet
+        AdbError::Starting { .. } => Some(Cause::Device),
         // `AdbError` is `#[non_exhaustive]` in another crate: a variant
         // added later gets `None`, unjudged with its words, as an exit in
         // failure does, until it is named here

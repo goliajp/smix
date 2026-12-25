@@ -162,7 +162,7 @@ pub async fn cmd_find(
     }
     let d = driver_for(platform, port);
     if let Some(needle) = ocr_needle(&selector) {
-        let exists = ocr_frame(d.as_ref(), needle, &ocr_locales).await?.is_some();
+        let exists = ocr_frame(d.as_ref(), needle, &ocr_locales).await?.is_seen();
         said_whether_it_exists(&selector_str, exists, None);
         return Ok(());
     }

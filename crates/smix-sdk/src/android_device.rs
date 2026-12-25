@@ -174,6 +174,10 @@ pub(crate) fn adb_to_simctl_err(e: AdbError, subcommand: &str) -> DeviceControlE
             code,
             stderr,
         ),
+        AdbError::Starting { ref serial, .. } => DeviceControlError::ServiceNotUp {
+            udid: serial.clone(),
+            said: e.to_string(),
+        },
         AdbError::Malformed {
             subcommand: sub,
             detail,

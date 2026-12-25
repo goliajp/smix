@@ -9,6 +9,7 @@ import sys
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from unittest.mock import patch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "lib"))
@@ -20,7 +21,7 @@ SPEC.loader.exec_module(cells)
 
 # FAULT is `<what>:<verb>`: works (a refused verb answers ok), refuses (a verb that works fails), blind (ok and
 # nothing on the screen), moves (refused, and the screen changes), words (refused in other words), found (a text on
-# no screen), silent (no tree); keyboard-left (the presses leave the keyboard setting on)
+# no screen), once (a text that is there twice is answered as one place), taps (and a tap on it goes in), silent (no tree); keyboard-left (the presses leave the keyboard setting on)
 WORLD = r'''
 sys.path.insert(0, os.environ["LIB"])
 from read_back_verb_table import verb_table
@@ -72,6 +73,8 @@ def carry(verb, raw):
         st["down"] = down
     elif verb in SHOWS and not (what == "blind" and of == verb):
         st["n"] += 1
+    if verb == "find_text_by_ocr" and raw and body["text"] == "smix fixture" and what != "once":
+        http({"found": True, "frame": None, "places": [[0.1, 0.1, 0.2, 0.02], [0.1, 0.2, 0.2, 0.02]]})
     http({"ok": True, "found": True}) if raw else end({"ok": True, **({"exists": not (what == "blind" and of == verb)} if verb == "find_text_by_ocr" else {})})
 if me == "curl":
     r, body = route(), json.loads(after("--data") or "{}")
@@ -87,6 +90,8 @@ if args[0] == "tree":
     tree()
 if verb == "sim screenshot":
     carry("window_bounds", False)
+if verb == "tap" and args[1] == "ocrText:smix fixture" and what != "taps":
+    end({"ok": False, "code": "AMBIGUOUS", "message": "OCR read it in 2 places on screen"}, 1)
 if verb == "press-key" and args[1] == "delete":
     st["field"] = "" if st.pop("selected", False) else st.get("field", "")[:-1]
     end({"ok": True})
@@ -111,6 +116,7 @@ FAULTS = [("tvos", "works:swipe_at_norm_coord"), ("ios", "works:mouse"), ("watch
           ("android", "refuses:window_bounds:no-window"), ("ios", "blind:find_text_by_ocr"), ("ios", "control-unread"), ("ios", "fill-fails"), ("ios", "keyboard-unread"),
           ("android", "gone:press_cdouble"),
           ("ios", "blind:drag"), ("ios", "blind:press_key_combo"), ("android", "blind:double_tap_at_norm_coord"), ("tvos", "moves:drag"), ("watchos", "words:mouse"), ("ios", "found:x"),
+          ("ios", "once:find_text_by_ocr"), ("ios", "taps:find_text_by_ocr"),
           ("ios", "silent:x"), ("ios", "keyboard-left")]
 CASES = [(s, "") for s in SYSTEMS] + FAULTS
 RAN = {}
@@ -145,7 +151,18 @@ class Cells(unittest.TestCase):
             said = next(x for x in r.out.splitlines() if x.startswith("MEASURE-CELL wrong "))
             self.assertIn(f"verb={fault.split(':')[1]} ", said)
             self.assertIn(why, said)
+        self.assertIn("the table says it works and raw", self.ended("ios", "once:find_text_by_ocr", 3).out)
+        self.assertIn("did not refuse and name the places", self.ended("ios", "taps:find_text_by_ocr", 3).out)
         self.assertIn("a text on no screen was found", self.ended("ios", "found:x", 3).out)
+
+    def test_a_mouse_is_aimed_below_the_status_bar_that_lies_over_its_row(self):
+        # measured on Android 16: the row is 189 px high from the top, and the status bar covers 132 of them
+        act_ = next(a for a in cells.ACTS["android"]() if a.verb == "mouse")
+        row = {"identifier": act_.at, "bounds": {"x": 0, "y": 0, "w": 1080, "h": 189}}
+        root = {"bounds": {"x": 0, "y": 0, "w": 1080, "h": 2400}, "children": [row]}
+        with patch.dict(os.environ, APP="example.fixture", OUT="/nowhere"):
+            body = cells.aimed(*act_.raw[0], act_.at, root, act_.down)
+        self.assertTrue(132 < body["ny"] * 2400 < 189, body)
 
     def test_a_table_that_says_works_everywhere_is_red_on_a_television(self):
         with open(cells.PAGE) as f:

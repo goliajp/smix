@@ -275,14 +275,14 @@ extension SmixRunnerServer {
 
   /// POST /find-text-by-ocr handler. Apple Vision OCR (VNRecognize
   /// TextRequest) over the current XCUIScreen screenshot. Returns the
-  /// matching text observation's bounding box in UIKit-normalized
-  /// `(nx, ny, w, h)` (top-left origin, y-down, [0,1]). nil when no match.
+  /// bounding box of every text observation that matches, UIKit-normalized
+  /// `(nx, ny, w, h)` (top-left origin, y-down, [0,1]); none when no match.
   /// Sense-layer fallback for a11y-less and i18n cases — covers roughly
   /// 40-50% of "third-party lib without testID but with visible text"
   /// scenarios.
   public typealias FindTextByOcrHandler = @Sendable (
     _ text: String, _ locales: [String], _ recognitionLevel: String
-  ) async -> (Double, Double, Double, Double)?
+  ) async -> [(Double, Double, Double, Double)]
 
   /// GET /screenshot handler. PNG bytes of the whole screen, from
   /// `XCUIScreen.main.screenshot()` — the same call the OCR handler

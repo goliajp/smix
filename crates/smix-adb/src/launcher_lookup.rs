@@ -33,11 +33,13 @@ pub enum Launcher {
     Missing(Vec<Reading>),
     /// The package manager described the package in a dump with no
     /// activity resolver table, so whether it has a launcher was not read:
-    /// a dump cut short describes the package without the table too. Each
-    /// query asked, with its exit and what it answered.
+    /// a dump cut short describes the package without the table too, and so
+    /// does the dump of a package that is gone, which the list of installed
+    /// packages tells apart. Each query asked, with its exit and what it
+    /// answered.
     TableAbsent(Vec<Reading>),
-    /// The package manager answered that it has no such package. Each
-    /// query asked, with its exit and what it answered.
+    /// The package manager answered that it has no such package, or keeps a
+    /// record of it and does not list it as installed. Each query asked, with its exit and what it answered.
     NotInstalled(Vec<Reading>),
     /// Nothing answered about the package, or the user is still being
     /// unlocked, or is locked with no credential to enter: the system has
@@ -74,6 +76,7 @@ enum Query {
     BootCompleted,
     LockSettings,
     Package,
+    Listed,
 }
 
 impl Query {
@@ -92,6 +95,7 @@ impl Query {
             Self::BootCompleted => vec!["getprop", "sys.boot_completed"],
             Self::LockSettings => vec!["dumpsys", "lock_settings"],
             Self::Package => vec!["dumpsys", "package", package],
+            Self::Listed => vec!["pm", "list", "packages"],
         }
     }
 }
@@ -147,6 +151,14 @@ impl Lookup<'_> {
     ) -> ControlFlow<Launcher, Query> {
         let answer = package_answer(stdout, stderr, key);
         self.noted(Query::Package, answer, false);
+        self.exits_said(verdict)
+    }
+
+    /// A verdict read with every query's exit said.
+    fn exits_said(
+        &mut self,
+        verdict: fn(Vec<Reading>) -> Launcher,
+    ) -> ControlFlow<Launcher, Query> {
         let readings = std::mem::take(&mut self.readings);
         ControlFlow::Break(verdict(
             readings
@@ -167,8 +179,9 @@ impl Lookup<'_> {
     ///
     /// A non-zero exit is an answer for the resolver and the user service
     /// (the package table can still say), for the lock settings (whether a
-    /// credential is set was then not read), and for the package table when
-    /// it is the service saying it is not there. Any other failure of the
+    /// credential is set was then not read), for the list of packages (the
+    /// table stays unread), and for the package table when it is the service
+    /// saying it is not there. Any other failure of the
     /// last query, and every failure to run adb at all, is the caller's.
     fn take(
         &mut self,
@@ -176,9 +189,24 @@ impl Lookup<'_> {
         answer: Result<(String, String), AdbError>,
     ) -> Result<ControlFlow<Launcher, Query>, AdbError> {
         use ControlFlow::{Break, Continue};
+        let answer = answer.map_err(|e| match e {
+            // a service not up yet is an answer here, as any exit is
+            AdbError::Starting {
+                subcommand,
+                serial,
+                code,
+                stderr,
+            } => AdbError::NonZeroExit {
+                subcommand,
+                serial: Some(serial),
+                code,
+                stderr,
+            },
+            other => other,
+        });
         let (stdout, stderr) = match (query, answer) {
             (
-                Query::Resolve | Query::User | Query::LockSettings,
+                Query::Resolve | Query::User | Query::LockSettings | Query::Listed,
                 Err(AdbError::NonZeroExit { code, stderr, .. }),
             ) => {
                 self.noted(
@@ -189,6 +217,7 @@ impl Lookup<'_> {
                 return Ok(match query {
                     Query::Resolve => Continue(Query::User),
                     Query::LockSettings => self.unsettled(Launcher::LockUnread),
+                    Query::Listed => self.exits_said(Launcher::TableAbsent),
                     Query::User | Query::BootCompleted | Query::Package => Continue(Query::Package),
                 });
             }
@@ -207,7 +236,8 @@ impl Lookup<'_> {
                 | Query::User
                 | Query::BootCompleted
                 | Query::LockSettings
-                | Query::Package,
+                | Query::Package
+                | Query::Listed,
                 answer,
             ) => answer?,
         };
@@ -251,17 +281,24 @@ impl Lookup<'_> {
                 if let Some(activity) = launcher_from_dumpsys(&stdout, self.package) {
                     Break(Launcher::Activity(activity))
                 } else if let Some(entry) = describes(&stdout, self.package) {
-                    let verdict: fn(Vec<Reading>) -> Launcher = match resolver_table(&stdout) {
-                        Some(_) => Launcher::Missing,
-                        None => Launcher::TableAbsent,
-                    };
-                    self.settled(&stdout, &stderr, entry, verdict)
+                    if resolver_table(&stdout).is_some() {
+                        self.settled(&stdout, &stderr, entry, Launcher::Missing)
+                    } else {
+                        let answer = package_answer(&stdout, &stderr, entry);
+                        self.noted(query, answer, false);
+                        Continue(Query::Listed)
+                    }
                 } else if let Some(line) = lacks(&stdout, self.package) {
                     self.settled(&stdout, &stderr, line, Launcher::NotInstalled)
                 } else {
                     self.note(query, first_line(&stdout, &stderr));
                     self.not_started()
                 }
+            }
+            Query::Listed => {
+                let (said, verdict) = listed(&stdout, &stderr, self.package);
+                self.noted(query, said, false);
+                self.exits_said(verdict)
             }
         })
     }
@@ -274,6 +311,25 @@ fn describes<'a>(dumpsys_package: &'a str, package: &str) -> Option<&'a str> {
     dumpsys_package
         .lines()
         .find(|line| line.trim_start().starts_with(&entry))
+}
+
+/// What `pm list packages` says of `package`, and the verdict on a package
+/// described without an activity table. Only a list that names `android`,
+/// the package every device has, says that another is not installed.
+fn listed(stdout: &str, stderr: &str, package: &str) -> (String, fn(Vec<Reading>) -> Launcher) {
+    let names: Vec<&str> = stdout
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("package:"))
+        .collect();
+    let among = |is: &str| format!("exit 0 with {} packages, {package:?} {is}", names.len());
+    if names.contains(&package) {
+        (among("among them"), Launcher::TableAbsent)
+    } else if names.contains(&"android") {
+        (among("not among them"), Launcher::NotInstalled)
+    } else {
+        let said = format!("exit 0 with {}", first_line(stdout, stderr));
+        (said, Launcher::TableAbsent)
+    }
 }
 
 /// Whether `dumpsys package <pkg>` said it has no such package, the line

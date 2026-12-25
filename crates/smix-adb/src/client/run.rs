@@ -1,3 +1,4 @@
+use crate::not_up_yet::or_starting;
 use crate::*;
 
 /// The command as an error names it: `emu kill`, not `emu`.
@@ -29,12 +30,12 @@ fn captured(
         } else {
             stderr
         };
-        return Err(AdbError::NonZeroExit {
+        return Err(or_starting(AdbError::NonZeroExit {
             subcommand: as_run(subcommand, args),
             serial: serial.map(str::to_owned),
             code: output.status.code().unwrap_or(-1),
             stderr,
-        });
+        }));
     }
     Ok((stdout, stderr))
 }

@@ -3,11 +3,13 @@
 use crate::*;
 
 impl App {
+    /// Where text recognition reads `text` on the screen now: nowhere, in
+    /// one place, or in several.
     pub async fn find_by_text_ocr(
         &self,
         text: &str,
         locales: &[String],
-    ) -> Result<Option<OcrFrame>, ExpectationFailure> {
+    ) -> Result<OcrRead, ExpectationFailure> {
         let locales_slice = smix_driver::ocr_locales(locales);
         self.driving()?
             .find_text_by_ocr(text, &locales_slice, smix_driver::OCR_RECOGNITION_LEVEL)
@@ -17,7 +19,8 @@ impl App {
     /// Find by OCR + tap at frame center via IOHID synthesize.
     /// Convenience for the common OCR fallback path (OCR keyword → tap).
     /// The text is looked for for `look_for`, zero being one read of the
-    /// screen; `ElementNotFound` when no read finds it.
+    /// screen; `ElementNotFound` when no read finds it,
+    /// `Ambiguous` when the last read finds it in more than one place.
     pub async fn tap_by_text_ocr(
         &self,
         text: &str,

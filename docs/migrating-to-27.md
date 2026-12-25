@@ -180,6 +180,18 @@ a typed port has nothing to be checked against: nothing on it is asked
 or stopped, the command exits 0, and a `note:` line on stderr says the
 port was not used.
 
+### Words OCR reads in two places are refused by a tap
+
+On Android a tap on an `ocrText:` touched the first line that contained the
+words, so `ocrText: "Allow"` could touch "Don't Allow". On iOS words read in
+two places were answered as not on the screen. On both, lines that read
+exactly the words now count before lines that contain them, words read in
+several places are on the screen, and an act that needs one place fails with
+`AMBIGUOUS` and names each. A flow whose tap relied on the first of several
+writes more of the line, or names the element by `id`, `text` or `label`.
+This is the runner's reading: a device that still runs an older runner answers
+as before until `smix runner up` puts the new one there.
+
 ### Notification tap on iOS requires an app delivery record
 
 `smix sim notification tap --app <bundle> --title <title>` now waits for the
@@ -2723,6 +2735,23 @@ broadcast), `Stopped(String)` (the app was force-stopped), `NoRoot(String)`
 call, with `smix_adb::AdbError`) and `Simctl(DeviceControlError)` (a
 failed simctl call). `error.to_string()` gives the sentence the `String`
 held. `PushRefused` no longer derives `Clone`, `PartialEq` or `Eq`.
+
+## Rust: where OCR read a text
+
+`find_text_by_ocr` of `HttpRunnerClient` and of `Driver`, and
+`App::find_by_text_ocr`, return `OcrRead` in place of `Option<OcrFrame>`:
+`Absent`, `At(frame)` or `Several(frames)`. `is_seen()` answers what
+`is_some()` did; `smix_driver::ocr::one_place` gives the one place or the
+`AMBIGUOUS` failure. A type that implements `Driver` returns
+`option.into()`.
+
+## Rust: a device that has not finished starting
+
+`AdbError::Starting` and `DeviceControlError::ServiceNotUp` are new: a shell
+command that exited because a system service every booted device has was not
+found. In 26 both were a `NonZeroExit` with the shell's words. The command
+did nothing (of several joined with `&&`, those before the one that failed
+were carried out), and its failure's cause is `device`.
 
 ## Rust access to simctl
 

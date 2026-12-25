@@ -137,7 +137,11 @@ impl std::fmt::Display for LaunchError {
                 after.as_secs()
             ),
             LaunchError::Refused { component, detail } => {
-                write!(f, "am start {component} was refused: {detail}")
+                write!(
+                    f,
+                    "am start {component} was refused: {detail}{}",
+                    crate::not_up_yet::said_starting(detail)
+                )
             }
         }
     }

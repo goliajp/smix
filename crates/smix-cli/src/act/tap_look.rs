@@ -2,7 +2,8 @@
 //! was not there when the looking ended says about the looking.
 
 use super::ActError;
-use smix_driver::TargetLook;
+use smix_driver::ocr::one_place;
+use smix_driver::{OcrRead, TargetLook};
 use smix_selector::Selector;
 use std::time::Duration;
 
@@ -76,7 +77,9 @@ pub(crate) async fn tap_ocr(
     let began = std::time::Instant::now();
     let ms = u64::try_from(bound.as_millis()).unwrap_or(u64::MAX);
     let look = || super::ocr_frame(d, needle, locales);
-    let Some(f) = super::target_wait::target(ms, look, Option::is_some).await? else {
+    let one = |read: &OcrRead| matches!(read, OcrRead::At(_));
+    let read = super::target_wait::target(ms, look, one).await?;
+    let Some(f) = one_place(read, needle).map_err(ActError::prompt)? else {
         return Err(ActError::Timeout {
             selector: format!("ocrText:{needle}"),
             timeout_ms: ms,

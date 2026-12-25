@@ -37,20 +37,13 @@ internal fun SmixHttpServer.serveFindTextByOcr(session: IHTTPSession): Response 
 
     // ML Kit is callback-based; block this thread until result lands.
     val latch = JCountDownLatch(1)
-    var matchedRect: Rect? = null
+    var matched: List<Rect> = emptyList()
     var error: Throwable? = null
     recognizer.process(image)
         .addOnSuccessListener { result ->
             try {
-                val lowerTarget = target.lowercase()
-                for (block in result.textBlocks) {
-                    for (line in block.lines) {
-                        if (line.text.lowercase().contains(lowerTarget)) {
-                            matchedRect = line.boundingBox
-                            return@addOnSuccessListener
-                        }
-                    }
-                }
+                val lines = result.textBlocks.flatMap { it.lines }.filter { it.boundingBox != null }
+                matched = OcrPick.matches(target, lines.map { it.text }).map { lines[it].boundingBox!! }
             } finally {
                 latch.countDown()
             }
@@ -74,11 +67,7 @@ internal fun SmixHttpServer.serveFindTextByOcr(session: IHTTPSession): Response 
         )
     }
 
-    val rect = matchedRect
-    val body = if (rect != null && width > 0 && height > 0) {
-        RunnerWire.ocrFoundBody(rect.left, rect.top, rect.right, rect.bottom, width, height)
-    } else {
-        RunnerWire.ocrNotFoundBody()
-    }
+    val places = matched.map { intArrayOf(it.left, it.top, it.right, it.bottom) }
+    val body = RunnerWire.ocrBody(places, width, height)
     return newFixedLengthResponse(Response.Status.OK, "application/json", body)
 }

@@ -82,3 +82,46 @@ fn the_refusal_names_the_device_and_the_way_out() {
         "the refusal should say why, got: {msg}"
     );
 }
+
+/// An AVD's name was told that an emulator needs no registration, while it
+/// was refused for not being registered.
+#[test]
+fn the_addressability_refusal_says_what_a_name_of_a_virtual_device_needs() {
+    let msg = may_address("my-avd", Known::Unknown)
+        .expect_err("a name nothing registered must refuse")
+        .to_string();
+    assert!(!msg.contains("needs no registration"), "got: {msg}");
+    for remedy in [
+        "smix sim register my-avd --device emulator-<port> --kind emulator --avd my-avd",
+        "smix sim register my-avd --device <UDID>",
+        "smix sim register <name> --device my-avd --kind physical-ios|physical-android",
+    ] {
+        assert!(msg.contains(remedy), "no {remedy:?} in: {msg}");
+    }
+}
+
+/// A name with a space is quoted in the command to copy; a UDID is no AVD.
+#[test]
+fn the_registration_to_copy_fits_what_was_named() {
+    let refusal = |device| {
+        may_address(device, Known::Unknown)
+            .expect_err("nothing registered it")
+            .to_string()
+    };
+    let name = refusal("iPhone 17 Pro");
+    assert!(
+        name.contains("smix sim register \"iPhone 17 Pro\" --device <UDID>"),
+        "{name}"
+    );
+    for udid in [
+        "D51116A4-B2AD-5432-8A75-6FBB13F17B58",
+        "00008150-000A1B2C3D4E5F60",
+    ] {
+        let said = refusal(udid);
+        assert!(!said.contains("AVD"), "{said}");
+        assert!(
+            said.contains(&format!("--device {udid} --kind physical-ios")),
+            "{said}"
+        );
+    }
+}

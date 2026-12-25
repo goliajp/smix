@@ -250,9 +250,16 @@ suggestion and answered `verified: true`; now nothing is touched.
 
 ### AMBIGUOUS
 
-**Trigger**: a selector requiring uniqueness (e.g., `tapOn: { text: "Edit" }`) matched multiple elements.
+**Trigger**: a selector requiring uniqueness (e.g., `tapOn: { text: "Edit" }`) matched multiple elements. An `ocrText:` read in more than one place when a step needs one:
+
+```
+OCR read "Continue" in 2 places on screen, centred at (0.200, 0.075), (0.500, 0.725), and this needs one
+```
+
+The places are fractions of the screen, top first. Nothing was touched.
 
 **Fix**:
+- For `ocrText:`, write more of the line, name the element by `id`, `text` or `label`, or tap one of the places as a `point:`.
 - Use a more specific selector: add `id:`, `nth:`, or spatial modifier (`inside:`, `near:`).
 - Example: `tapOn: { text: "Edit", inside: "modal" }`.
 
@@ -932,6 +939,19 @@ without acting on the form: submit with `pressKey: enter`, or tap the
 button directly. Do not guard the call — `hideKeyboard` is already a
 no-op when no keyboard is present, which is a *different* answer from
 this one.
+
+### "runner … refused: keyboard_text_changed"
+
+On iOS `hideKeyboard` drags from the field's scroll view, or from inside a
+text view, into the keyboard, and in a text view presses Return last. Here
+the text of the field was another one afterwards: the drag lifted on a key,
+Return wrote a new line, or the keyboard corrected the last word as it left.
+The `saw` field says what was done last, names the field, and says whether
+the keyboard is gone. Only the text is compared; XCUITest does not tell
+where the caret or the selection is.
+
+**Fix**: read the field and type it again where the change matters, and take
+the keyboard down by tapping a control of the app instead.
 
 ### "runner … refused: keyboard_state_unknown"
 

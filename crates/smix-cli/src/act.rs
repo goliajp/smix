@@ -171,7 +171,7 @@ pub fn parse_selector(s: &str) -> Result<Selector, String> {
     }
 }
 
-/// Where an OCR needle is on screen, or nothing.
+/// Where an OCR needle is read on screen: nowhere, once or several times.
 ///
 /// `OcrText` never matches in the tree — the resolver returns false for
 /// it by design, since OCR is a live look and not a predicate over a
@@ -182,7 +182,7 @@ async fn ocr_frame(
     d: &dyn Driver,
     needle: &str,
     locales: &[String],
-) -> Result<Option<smix_driver::OcrFrame>, ActError> {
+) -> Result<smix_driver::OcrRead, ActError> {
     d.find_text_by_ocr(needle, locales, smix_driver::OCR_RECOGNITION_LEVEL)
         .await
         .map_err(ActError::prompt)

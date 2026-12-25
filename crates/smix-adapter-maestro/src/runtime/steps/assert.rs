@@ -81,12 +81,11 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             Step::AssertVisible(crate::AssertVisibleArgs { selector }) => {
                 // Desugar LocalizedText by current locale.
                 let desugared = self.desugar_localized_text(selector);
-                if matches!(&*desugared, Selector::OcrText { .. }) {
+                if let Selector::OcrText { ocr_text, .. } = &*desugared {
                     // OCR answers "are these words on screen"; the tree cannot
-                    if self
-                        .point_for_unreadable(&desugared, smix_driver::TargetLook::usual())
+                    if !self
+                        .text_is_seen(&desugared, ocr_text, smix_driver::TargetLook::usual())
                         .await?
-                        .is_none()
                     {
                         return Err(RunError::Sdk(ExpectationFailure::new(FailureInit {
                             code: Some(FailureCode::NotVisible),

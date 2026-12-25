@@ -55,7 +55,7 @@ pub trait AppLike: Send + Sync {
         &self,
         text: &str,
         locales: &[String],
-    ) -> Result<Option<smix_sdk::OcrFrame>, ExpectationFailure>;
+    ) -> Result<smix_sdk::OcrRead, ExpectationFailure>;
 
     /// Eval JS via fixture-side WKWebView bridge.
     async fn webview_eval(&self, js: &str) -> Result<serde_json::Value, ExpectationFailure>;

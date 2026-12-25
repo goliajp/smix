@@ -34,7 +34,7 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
                 self.app
                     .find_by_text_ocr(ocr_text, locales)
                     .await
-                    .map(|f| Look::from_found(f.is_some())),
+                    .map(|f| Look::from_found(f.is_seen())),
             ),
             Selector::Fallback { fallback } => {
                 let mut looks = Vec::new();
@@ -54,7 +54,7 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
                     } = sub
                     {
                         let found = self.app.find_by_text_ocr(ocr_text, &ocr(locales)).await;
-                        let l = read_miss(found.map(|f| Look::from_found(f.is_some())))?;
+                        let l = read_miss(found.map(|f| Look::from_found(f.is_seen())))?;
                         if l == Look::Seen {
                             return Ok(l);
                         }

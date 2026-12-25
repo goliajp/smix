@@ -76,7 +76,15 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             ocr_text, locales, ..
         } = selector
         {
-            return match self.point_for_unreadable(selector, look_for).await? {
+            let place = match self.point_for_unreadable(selector, look_for).await {
+                Err(several) => {
+                    return self
+                        .touched_or_skipped("tapOn ocrText", selector, optional, Err(several))
+                        .await;
+                }
+                Ok(place) => place,
+            };
+            return match place {
                 Some((nx, ny)) => {
                     self.app.tap_at_coord(nx, ny).await?;
                     Ok(RunStepReport::Ok)
@@ -202,6 +210,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             trace: Vec::new(),
             untouched: Vec::new(),
             unread: None,
+            several: None,
         };
         // a chain that is one point has nothing to look for: it is touched at once
         let walk = if layers.is_empty() {
@@ -214,6 +223,8 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             chain::walked(bound, &mut pass).await
         };
         let (trace, untouched, unread) = (pass.trace, pass.untouched, pass.unread);
+        // an optional chain is skipped however its layers were missed
+        let several = pass.several.filter(|_| !optional);
         let said = |i: usize| smix_sdk::describe_selector(&chain[i]);
         let (ended, outcome): (Ended, Result<RunStepReport, RunError>) = match walk {
             // a layer failed in a way that is not "not there": the chain ended on it
@@ -245,14 +256,28 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                         Err(RunError::Sdk(e)),
                     ),
                 },
-                (None, None) => (
-                    Ended::Missed {
-                        passes: walked.passes,
-                    },
-                    match unread {
-                        // not there in what was read, and not all was read
-                        Some(unread) => Err(RunError::Sdk(unread)),
-                        None => chain_missed(
+                (None, None) => match (unread, several) {
+                    // not there in what was read, and not all was read
+                    (Some(unread), _) => (
+                        Ended::Missed {
+                            passes: walked.passes,
+                        },
+                        Err(RunError::Sdk(unread)),
+                    ),
+                    // a layer that is there twice was not missed
+                    (None, Some((layer, failure))) => (
+                        Ended::Failed {
+                            layer,
+                            selector: said(layer),
+                            pass: walked.passes,
+                        },
+                        Err(RunError::Sdk(failure)),
+                    ),
+                    (None, None) => (
+                        Ended::Missed {
+                            passes: walked.passes,
+                        },
+                        chain_missed(
                             act.verb(),
                             selector,
                             optional,
@@ -261,8 +286,8 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                             &trace,
                             untouched,
                         ),
-                    },
-                ),
+                    ),
+                },
             },
         };
         eprintln!("{}", ended.line());
@@ -290,18 +315,28 @@ impl LayerAct<'_> {
 }
 
 impl<A: AppLike + ?Sized> Adapter<'_, A> {
-    /// `act` on one layer, looked for once; skipped when nothing was touched.
+    /// `act` on one layer, looked for once; skipped when nothing was touched,
+    /// but for words read in several places, which fail.
     async fn act_on(
         &mut self,
         act: LayerAct<'_>,
         layer: &Selector,
     ) -> Result<RunStepReport, RunError> {
         let once = Duration::ZERO;
+        let ocr = matches!(layer, Selector::OcrText { .. });
         let done = match act {
-            LayerAct::Tap => return self.run_tap(layer, true, Some(once)).await,
+            LayerAct::Tap if !ocr => return self.run_tap(layer, true, Some(once)).await,
+            LayerAct::Tap => self.run_tap(layer, false, Some(once)).await.map(drop),
             LayerAct::DoubleTap => self.double_tap_on(layer, once).await,
             LayerAct::LongPress(args) => self.long_press_on(args, layer, once).await,
         };
+        // a skipped layer has no code, and "in two places" is told by its code
+        if let Err(RunError::Sdk(e)) = done.as_ref()
+            && ocr
+            && e.code == FailureCode::Ambiguous
+        {
+            return done.map(|()| RunStepReport::Ok);
+        }
         self.touched_or_skipped(act.verb(), layer, true, done).await
     }
 
@@ -329,6 +364,9 @@ struct TapPass<'r, 'a, A: AppLike + ?Sized> {
     untouched: Vec<crate::UntouchedTarget>,
     /// a layer this pass looked for on a screen that did not hold the app
     unread: Option<ExpectationFailure>,
+    /// The first `ocrText` layer the pass read in more than one place: it
+    /// names no place to touch, and a later layer may.
+    several: Option<(usize, ExpectationFailure)>,
 }
 
 #[async_trait]
@@ -343,9 +381,22 @@ impl<A: AppLike + ?Sized> chain::Pass for TapPass<'_, '_, A> {
         self.trace.clear();
         self.untouched.clear();
         self.unread = None;
+        self.several = None;
         for (i, layer) in self.layers.iter().enumerate() {
             let said = smix_sdk::describe_selector(layer);
-            match Box::pin(self.runner.act_on(self.act, layer)).await {
+            let ocr = matches!(layer, Selector::OcrText { .. });
+            let done = match Box::pin(self.runner.act_on(self.act, layer)).await {
+                Err(RunError::Sdk(e)) if ocr && e.code == FailureCode::Ambiguous => {
+                    self.trace.push(format!(
+                        "fallback[{i}] {said} MISS: {}",
+                        fallback_report::layer_miss(&e.message)
+                    ));
+                    self.several.get_or_insert((i, e));
+                    continue;
+                }
+                done => done,
+            };
+            match done {
                 Ok(RunStepReport::Ok) => {
                     return Ok(Some(chain::Hit {
                         layer: i,

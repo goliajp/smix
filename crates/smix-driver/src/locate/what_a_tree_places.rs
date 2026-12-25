@@ -35,7 +35,7 @@ impl Places for Fixed {
         &self,
         _text: &str,
         _locales: &[String],
-    ) -> Result<Option<OcrFrame>, ExpectationFailure> {
+    ) -> Result<OcrRead, ExpectationFailure> {
         unreachable!("no target here is read by text recognition")
     }
 }

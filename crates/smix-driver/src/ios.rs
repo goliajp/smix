@@ -9,7 +9,7 @@ use smix_input::platform_refusal::{
 };
 use smix_input::tv_swipe::ARROWS_MOVE_THE_FOCUS;
 use smix_input::{Drag, KeyCombo, KeyName, Mouse, Pinch, SwipeDirection, WindowBounds, WindowSize};
-use smix_runner_client::{IncludeScope, InputDispatchMode, OcrFrame, SystemPopup, TapMode};
+use smix_runner_client::{IncludeScope, InputDispatchMode, OcrRead, SystemPopup, TapMode};
 use smix_screen::A11yNode;
 use smix_selector::Selector;
 use smix_selector_resolver::failure::ExpectationFailure;
@@ -118,7 +118,7 @@ impl Driver for IosDriver {
         text: &str,
         locales: &[String],
         recognition_level: &str,
-    ) -> Result<Option<OcrFrame>, ExpectationFailure> {
+    ) -> Result<OcrRead, ExpectationFailure> {
         IosDriver::find_text_by_ocr(self, text, locales, recognition_level).await
     }
 

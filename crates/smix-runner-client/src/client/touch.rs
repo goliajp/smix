@@ -123,10 +123,10 @@ impl HttpRunnerClient {
     }
 
     /// `POST /find-text-by-ocr` — Apple Vision OCR over the
-    /// current XCUIScreen screenshot. Returns the matching text
+    /// current XCUIScreen screenshot. Returns every matching text
     /// observation's bounding box normalized to `[0, 1]` in UIKit coord
-    /// space (top-left origin, y-down). `Ok(None)` when no observation
-    /// matches the keyword. Sense layer covering "lib without testID
+    /// space (top-left origin, y-down). A reading that is the text beats
+    /// one that only contains it. Sense layer covering "lib without testID
     /// but with visible text" scenarios.
     ///
     /// `locales` are BCP-47 language subtags (e.g. `["en"]` / `["ja"]`);
@@ -137,7 +137,7 @@ impl HttpRunnerClient {
         text: &str,
         locales: &[String],
         recognition_level: &str,
-    ) -> Result<Option<OcrFrame>, RunnerTransportError> {
+    ) -> Result<OcrRead, RunnerTransportError> {
         #[derive(Serialize)]
         struct Req<'a> {
             text: &'a str,
@@ -148,6 +148,9 @@ impl HttpRunnerClient {
         struct Resp {
             found: bool,
             frame: Option<[f64; 4]>,
+            // set when the text was read in more than one place
+            #[serde(default)]
+            places: Vec<[f64; 4]>,
             // a platform with no text recognition refuses by name
             #[serde(flatten)]
             refusal: OkEnvelope,
@@ -165,12 +168,15 @@ impl HttpRunnerClient {
             .await?;
         resp.refusal.require_ok("/find-text-by-ocr")?;
         if !resp.found {
-            return Ok(None);
+            return Ok(OcrRead::Absent);
         }
-        match resp.frame {
-            Some([nx, ny, w, h]) => Ok(Some(OcrFrame { nx, ny, w, h })),
-            None => Ok(None),
-        }
+        let places = if resp.places.is_empty() {
+            resp.frame.into_iter().collect()
+        } else {
+            resp.places
+        };
+        let frame = |[nx, ny, w, h]: [f64; 4]| OcrFrame { nx, ny, w, h };
+        Ok(places.into_iter().map(frame).collect::<Vec<_>>().into())
     }
 
     /// Eval JS against app-side WKWebView bridge. Does NOT use the

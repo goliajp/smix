@@ -2004,17 +2004,19 @@ order as `{step, cause, message}`: `step` is `ledgers` or `registry`, `cause`
 that half's own and `message` its line. `smix sim list --registered` shows
 every recorded device and which of the two it came from.
 
-A raw identifier works without a registry **only if the platform itself claims
+A name (an alias, an AVD's name, a simulator's name) works only once it is
+registered. A raw identifier works without a registry **only if the platform itself claims
 it**: a UDID `simctl` lists, or an adb serial of the form `emulator-NNNN`.
 Anything else — an unregistered phone's UDID, an unregistered adb serial — is
 refused before the command runs:
 
 ```
 $ smix sim erase --device D51116A4-B2AD-5432-8A75-6FBB13F17B58
-error: D51116A4-… is not a device smix may address: it is not registered here,
-and neither simctl nor adb calls it one of theirs.
-If it is a phone or tablet, say so once and it becomes addressable:
-  smix sim register <name> --device D51116A4-… --kind physical-ios|physical-android
+error: D51116A4-… is not a device smix may address: nothing here has registered it, and
+it was not found among the simulators of this Mac.
+A phone or tablet has to be registered before it is addressed: being plugged in is not
+registration, because the phone that happens to be attached is somebody's own.
+  smix sim register <name> --device D51116A4-… --kind physical-ios
 ```
 
 This is the enforcement of "registered before it can be addressed". It is a
@@ -3343,7 +3345,9 @@ Kit on Android) instead of the accessibility tree — for a canvas, an image of 
 costs a vision pass, so reach for it after the others. `tap`, `find` and
 `wait-for`, `long-press`, `drag` and `scroll` take one. `fill` refuses
 it because an OCR hit describes pixels on screen and has no input field
-to read back.
+to read back. Text read in more than one place answers `find` and
+`wait-for` with yes; `tap`, `long-press` and `drag` need one place and
+fail with `AMBIGUOUS`, naming each.
 
 `point:` is the last resort — `point:50%,80%`, or the same point written
 `point:0.5,0.8`. A fraction of the viewport, never pixels, because a flow

@@ -102,7 +102,7 @@ impl<A: AppLike + ?Sized> Places for Through<'_, A> {
         &self,
         text: &str,
         locales: &[String],
-    ) -> Result<Option<smix_sdk::OcrFrame>, ExpectationFailure> {
+    ) -> Result<smix_sdk::OcrRead, ExpectationFailure> {
         self.0.find_by_text_ocr(text, locales).await
     }
 }

@@ -6,7 +6,7 @@ impl AndroidDriver {
         text: &str,
         locales: &[String],
         recognition_level: &str,
-    ) -> Result<Option<OcrFrame>, ExpectationFailure> {
+    ) -> Result<OcrRead, ExpectationFailure> {
         // Google ML Kit Text Recognition, Latin script package. The
         // Kotlin route reads `locales` and ignores it, which is fine
         // while every caller sends none and wrong the moment one can

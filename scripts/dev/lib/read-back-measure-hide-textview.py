@@ -10,10 +10,12 @@ the control: the keyboard is on the screen and the runner's snapshot says
 way it tried and what its own query found holding the focus, and the screen
 again. Which of these the round came to:
   nothing-found   the query `hasKeyboardFocus == true` found no element
-  no-scroller     it found one, and no scroll view, table or collection
-                  view on the screen contains it, so no drag was tried
+  no-scroller     it found one, and nothing that scrolls was found around
+                  it, so no drag was tried
   drag-failed     it found one, a drag was tried, the keyboard is still up
-  went-away       the keyboard left the screen
+  text-changed    the command says the text is another one, or the trees
+                  before and after differ in it, wherever the keyboard is
+  went-away       the keyboard left the screen and the text is as it was
 
 `before` records which; `after` also asks that it went away every time.
 Exits: 0 measured (and for `after` gone every time); 3 `after` and it did
@@ -40,9 +42,9 @@ def screen(root: dict) -> dict:
     """the parts of a tree this is about; None: the tree was not read"""
     area = node_of(root, AREA) if root else None
     if not root:
-        return {"keyboard": None, "area": None, "scrollers": None}
+        return {"keyboard": None, "area": None, "text": None, "scrollers": None}
     inside = [f"{SCROLLERS[n['elementTypeRaw']]}{'' if holds(n, area) else ' (not around it)'}" for n in shown_kinds(root, *SCROLLERS)]
-    return {"keyboard": bool(shown_kinds(root, KEYBOARD)), "area": bool(area), "scrollers": inside}
+    return {"keyboard": bool(shown_kinds(root, KEYBOARD)), "area": bool(area), "text": area.get("value") if area else None, "scrollers": inside}
 
 
 def holds(n: dict, area) -> bool:
@@ -82,11 +84,16 @@ def one_round(n: int) -> dict:
 
 
 def came_to(row: dict) -> tuple:
-    """(one of the four, or `unjudged`; the words that say why)"""
+    """(one of the five, or `unjudged`; the words that say why)"""
     if row["before"]["keyboard"] is not True:
         return "unjudged", f"the keyboard was not on the screen before (keyboard setting {row['minimized_before']})"
     if row["focused"] != AREA:
         return "unjudged", f"the runner's snapshot says the focus is on {row['focused']}"
+    if "keyboard_text_changed" in row["said"]:
+        return "text-changed", row["said"][:300]
+    texts = [row[at].get("text") for at in ("before", "after")]
+    if None not in texts and texts[0] != texts[1]:
+        return "text-changed", f"and the command did not say so: {row['said'][:300]!r}"
     if row["after"]["keyboard"] is None:
         return "unjudged", "the screen after was not read"
     if row["after"]["keyboard"] is False:

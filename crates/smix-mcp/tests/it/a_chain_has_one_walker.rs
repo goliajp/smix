@@ -129,8 +129,9 @@ fn the_flow_and_the_tools_walk_a_chain_through_one_walker() {
     assert_eq!(code.matches("absence::wait_with(").count(), 1);
     assert_eq!(code.matches("Failed::chain_missed(").count(), 3);
     // a layer that failed, in each; a last point that did; and, where a touch
-    // is sent, a layer whose screen did not hold the app at the last pass
-    assert_eq!(code.matches("Failed::chain_failed(").count(), 6);
+    // is sent, a layer whose screen did not hold the app at the last pass; and
+    // a tap whose only layer on the screen was read in two places
+    assert_eq!(code.matches("Failed::chain_failed(").count(), 7);
 }
 
 #[test]

@@ -26,7 +26,7 @@ impl AppLike for App {
         &self,
         text: &str,
         locales: &[String],
-    ) -> Result<Option<smix_sdk::OcrFrame>, ExpectationFailure> {
+    ) -> Result<smix_sdk::OcrRead, ExpectationFailure> {
         App::find_by_text_ocr(self, text, locales).await
     }
     async fn webview_eval(&self, js: &str) -> Result<serde_json::Value, ExpectationFailure> {

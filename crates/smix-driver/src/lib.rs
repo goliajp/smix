@@ -40,7 +40,7 @@ pub mod tv_swipe;
 pub use orientation::{Orientation, Turn, turn_read};
 
 pub use smix_runner_client::{
-    Earlier, HttpRunnerClient, IncludeScope, NEVER_ANSWERED, OcrFrame, Resized,
+    Earlier, HttpRunnerClient, IncludeScope, NEVER_ANSWERED, OcrFrame, OcrRead, Resized,
     RunnerTransportError, SystemPopup, TapMode, TurnAnswer,
 };
 /// Which device a runner port actually reaches. Lives with the client
@@ -160,6 +160,7 @@ mod landing;
 mod locate;
 pub mod looked;
 mod miss_target;
+pub mod ocr;
 pub mod phases;
 mod point_settle;
 mod point_tap;

@@ -96,14 +96,24 @@ final class FindTextByOcrRouteTests: XCTestCase {
 
   func test_success_foundWithFrame_200ExactBody() async throws {
     // Exactly-representable doubles so string interpolation is stable.
-    let resp = FindTextByOcrRoute.success(found: true, frame: (0.25, 0.5, 0.125, 0.0625))
+    let resp = FindTextByOcrRoute.answer(places: [(0.25, 0.5, 0.125, 0.0625)])
     XCTAssertEqual(resp.statusCode, .ok)
     let body = try await String(decoding: resp.bodyData, as: UTF8.self)
     XCTAssertEqual(body, #"{"found":true,"frame":[0.25,0.5,0.125,0.0625]}"#)
   }
 
+  func test_success_twoPlaces_200ExactBody() async throws {
+    let resp = FindTextByOcrRoute.answer(
+      places: [(0.25, 0.5, 0.125, 0.0625), (0.25, 0.75, 0.125, 0.0625)])
+    XCTAssertEqual(resp.statusCode, .ok)
+    let body = try await String(decoding: resp.bodyData, as: UTF8.self)
+    XCTAssertEqual(
+      body,
+      #"{"found":true,"frame":null,"places":[[0.25,0.5,0.125,0.0625],[0.25,0.75,0.125,0.0625]]}"#)
+  }
+
   func test_success_notFound_frameNull_200ExactBody() async throws {
-    let resp = FindTextByOcrRoute.success(found: false, frame: nil)
+    let resp = FindTextByOcrRoute.answer(places: [])
     XCTAssertEqual(resp.statusCode, .ok)
     let body = try await String(decoding: resp.bodyData, as: UTF8.self)
     XCTAssertEqual(body, #"{"found":false,"frame":null}"#)
