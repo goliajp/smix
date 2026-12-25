@@ -58,7 +58,7 @@ SLOT_HELPERS = {
     "DoubleTapTarget": ("double_tap_on", "point_for_unreadable"),
     "LongPressTarget": ("long_press_on", "point_for_unreadable"),
     "FillTarget": ("run_plain_input", "input_text", "place_then_target", "point_for_unreadable"),
-    "AssertVisibleTarget": ("point_for_unreadable",),
+    "AssertVisibleTarget": ("text_is_seen",),
     "DragEnd": ("ends_at",),
     "ShownTarget": ("run_stays", "wait_until_shown"),
     "StaysNotVisibleTarget": ("run_stays",),
@@ -207,7 +207,7 @@ def read_runtime(root: str):
 
 def why_cell_cannot_read(root, text, form):
     entry = next(
-        (e for e in (_shared_lookup.ENTRY, _shared_lookup.PASS) if _shared_lookup.calls(text, e)),
+        (e for e in (_shared_lookup.ENTRY, _shared_lookup.PASS, _shared_lookup.SEEN) if _shared_lookup.calls(text, e)),
         None,
     )
     if form == "OcrText" and _shared_lookup.calls(text, "find_by_text_ocr"):

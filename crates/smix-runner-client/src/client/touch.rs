@@ -1,3 +1,4 @@
+use crate::ocr_read::OcrAnswer;
 use crate::*;
 
 fn in_ms(bound: Duration) -> u64 {
@@ -144,18 +145,7 @@ impl HttpRunnerClient {
             locales: &'a [String],
             recognition_level: &'a str,
         }
-        #[derive(Deserialize)]
-        struct Resp {
-            found: bool,
-            frame: Option<[f64; 4]>,
-            // set when the text was read in more than one place
-            #[serde(default)]
-            places: Vec<[f64; 4]>,
-            // a platform with no text recognition refuses by name
-            #[serde(flatten)]
-            refusal: OkEnvelope,
-        }
-        let resp: Resp = self
+        let answer: OcrAnswer = self
             .json_post(
                 "/find-text-by-ocr",
                 &Req {
@@ -166,17 +156,7 @@ impl HttpRunnerClient {
                 None,
             )
             .await?;
-        resp.refusal.require_ok("/find-text-by-ocr")?;
-        if !resp.found {
-            return Ok(OcrRead::Absent);
-        }
-        let places = if resp.places.is_empty() {
-            resp.frame.into_iter().collect()
-        } else {
-            resp.places
-        };
-        let frame = |[nx, ny, w, h]: [f64; 4]| OcrFrame { nx, ny, w, h };
-        Ok(places.into_iter().map(frame).collect::<Vec<_>>().into())
+        answer.read("/find-text-by-ocr")
     }
 
     /// Eval JS against app-side WKWebView bridge. Does NOT use the

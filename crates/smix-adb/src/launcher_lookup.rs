@@ -296,7 +296,7 @@ impl Lookup<'_> {
                 }
             }
             Query::Listed => {
-                let (said, verdict) = listed(&stdout, &stderr, self.package);
+                let (said, verdict) = installed_by_the_list(&stdout, &stderr, self.package);
                 self.noted(query, said, false);
                 self.exits_said(verdict)
             }
@@ -316,7 +316,11 @@ fn describes<'a>(dumpsys_package: &'a str, package: &str) -> Option<&'a str> {
 /// What `pm list packages` says of `package`, and the verdict on a package
 /// described without an activity table. Only a list that names `android`,
 /// the package every device has, says that another is not installed.
-fn listed(stdout: &str, stderr: &str, package: &str) -> (String, fn(Vec<Reading>) -> Launcher) {
+fn installed_by_the_list(
+    stdout: &str,
+    stderr: &str,
+    package: &str,
+) -> (String, fn(Vec<Reading>) -> Launcher) {
     let names: Vec<&str> = stdout
         .lines()
         .filter_map(|line| line.trim().strip_prefix("package:"))

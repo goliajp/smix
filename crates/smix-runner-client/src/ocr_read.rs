@@ -2,6 +2,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::{OkEnvelope, RunnerTransportError};
+
 /// Normalized OCR bounding box returned by
 /// [`crate::HttpRunnerClient::find_text_by_ocr`]. Coordinates are normalized to
 /// `[0, 1]` in UIKit coord space (top-left origin, y-down). Apple Vision's
@@ -86,5 +88,70 @@ impl From<Vec<OcrFrame>> for OcrRead {
 impl From<Option<OcrFrame>> for OcrRead {
     fn from(place: Option<OcrFrame>) -> Self {
         place.map_or(OcrRead::Absent, OcrRead::At)
+    }
+}
+
+/// What a runner answers to `POST /find-text-by-ocr`.
+#[derive(Deserialize)]
+pub(crate) struct OcrAnswer {
+    found: bool,
+    frame: Option<[f64; 4]>,
+    // set when the text was read in more than one place
+    #[serde(default)]
+    places: Vec<[f64; 4]>,
+    // a platform with no text recognition refuses by name
+    #[serde(flatten)]
+    refusal: OkEnvelope,
+}
+
+impl OcrAnswer {
+    /// Where the text was read, unless the runner refused to read.
+    pub(crate) fn read(self, route: &str) -> Result<OcrRead, RunnerTransportError> {
+        self.refusal.require_ok(route)?;
+        if !self.found {
+            return Ok(OcrRead::Absent);
+        }
+        let places = if self.places.is_empty() {
+            self.frame.into_iter().collect()
+        } else {
+            self.places
+        };
+        let frame = |[nx, ny, w, h]: [f64; 4]| OcrFrame { nx, ny, w, h };
+        Ok(places.into_iter().map(frame).collect::<Vec<_>>().into())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Nowhere, one place, or every place, read top down.
+    #[test]
+    fn where_words_were_read_keeps_every_place() {
+        let at = |ny| OcrFrame {
+            nx: 0.25,
+            ny,
+            w: 0.5,
+            h: 0.125,
+        };
+        let rows = [
+            (r#"{"found":false,"frame":null}"#, OcrRead::Absent),
+            (
+                r#"{"found":true,"frame":[0.25,0.5,0.5,0.125]}"#,
+                OcrRead::At(at(0.5)),
+            ),
+            (
+                r#"{"found":true,"frame":null,"places":[[0.25,0.5,0.5,0.125],[0.25,0.0,0.5,0.125]]}"#,
+                OcrRead::Several(vec![at(0.0), at(0.5)]),
+            ),
+        ];
+        for (body, expected) in rows {
+            let answer: OcrAnswer = serde_json::from_str(body).unwrap();
+            assert_eq!(
+                answer.read("/find-text-by-ocr").unwrap(),
+                expected,
+                "{body}"
+            );
+        }
     }
 }

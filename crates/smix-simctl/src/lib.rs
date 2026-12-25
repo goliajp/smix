@@ -59,8 +59,6 @@ pub mod registry;
 /// [`screenshot_pacer::ScreenshotPacer`].
 pub mod screenshot_pacer;
 pub mod settings;
-/// Persistent CoreSimulator framebuffer capture via a resident
-/// `smix-capture-host`. See [`surface_capture::SurfaceCaptureHost`].
 pub mod surface_capture;
 pub mod tcc;
 pub mod unified_log;

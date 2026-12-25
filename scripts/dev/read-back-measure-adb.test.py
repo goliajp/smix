@@ -82,7 +82,8 @@ READS = ["shell dumpsys power", "shell dumpsys activity activities", "shell dump
          "shell settings get global stay_on_while_plugged_in", "shell uiautomator dump /dev/tty",
          "shell wm size", "shell am stack list", "exec-out screencap -p", "forward --list",
          "logcat -d", "logcat -d -t 200", "shell su 0 id -u", "shell dumpsys package dev.smix.fixture",
-         "shell cmd package resolve-activity --brief -c android.intent.category.LAUNCHER dev.smix.fixture"]
+         "shell cmd package resolve-activity --brief -c android.intent.category.LAUNCHER dev.smix.fixture",
+         "shell pm list packages"]
 # a call one word past or beside a read form, or a write spelled as one argument
 NOT_READS = {
     'madb_read "$S" shell "dumpsys power; reboot"': "an argument with a space or a shell character: 'dumpsys power; reboot'",
@@ -115,7 +116,7 @@ def reads_and_refusals(name: str) -> None:
         out, calls = drive(f'madb_read "$S" {form}', OURS)
         assert out.returncode == 0, (form, out.stderr)
         assert calls == [name, f"-s {SERIAL} {form}"], (form, calls)
-    assert len(READS) == 19, len(READS)
+    assert len(READS) == 20, len(READS)
     out, calls = drive('madb_do "$S" forward --remove tcp:40001', OURS)
     assert out.returncode == 0 and calls == [name, f"-s {SERIAL} forward --remove tcp:40001"], calls
     seen = 0

@@ -369,6 +369,15 @@ struct TapPass<'r, 'a, A: AppLike + ?Sized> {
     several: Option<(usize, ExpectationFailure)>,
 }
 
+impl<A: AppLike + ?Sized> TapPass<'_, '_, A> {
+    fn missed(&mut self, layer: usize, said: &str, why: &str) {
+        self.trace.push(format!(
+            "fallback[{layer}] {said} MISS: {}",
+            fallback_report::layer_miss(why)
+        ));
+    }
+}
+
 #[async_trait]
 impl<A: AppLike + ?Sized> chain::Pass for TapPass<'_, '_, A> {
     type Hit = chain::Hit;
@@ -385,18 +394,7 @@ impl<A: AppLike + ?Sized> chain::Pass for TapPass<'_, '_, A> {
         for (i, layer) in self.layers.iter().enumerate() {
             let said = smix_sdk::describe_selector(layer);
             let ocr = matches!(layer, Selector::OcrText { .. });
-            let done = match Box::pin(self.runner.act_on(self.act, layer)).await {
-                Err(RunError::Sdk(e)) if ocr && e.code == FailureCode::Ambiguous => {
-                    self.trace.push(format!(
-                        "fallback[{i}] {said} MISS: {}",
-                        fallback_report::layer_miss(&e.message)
-                    ));
-                    self.several.get_or_insert((i, e));
-                    continue;
-                }
-                done => done,
-            };
-            match done {
+            match Box::pin(self.runner.act_on(self.act, layer)).await {
                 Ok(RunStepReport::Ok) => {
                     return Ok(Some(chain::Hit {
                         layer: i,
@@ -407,10 +405,7 @@ impl<A: AppLike + ?Sized> chain::Pass for TapPass<'_, '_, A> {
                 Ok(RunStepReport::Skipped {
                     reason, untouched, ..
                 }) => {
-                    self.trace.push(format!(
-                        "fallback[{i}] {said} MISS: {}",
-                        fallback_report::layer_miss(&reason)
-                    ));
+                    self.missed(i, &said, &reason);
                     self.untouched.extend(untouched);
                 }
                 // nothing is known of this layer, and another may be there
@@ -418,6 +413,17 @@ impl<A: AppLike + ?Sized> chain::Pass for TapPass<'_, '_, A> {
                     self.trace
                         .push(format!("fallback[{i}] {said} not read: {}", e.message));
                     self.unread.get_or_insert(e);
+                }
+                // a layer under something is not there for this pass
+                Err(RunError::Sdk(e)) if e.code == FailureCode::NotVisible => {
+                    self.trace.push(format!(
+                        "fallback[{i}] {said} MISS: covered ({})",
+                        fallback_report::layer_miss(&e.message)
+                    ))
+                }
+                Err(RunError::Sdk(e)) if ocr && e.code == FailureCode::Ambiguous => {
+                    self.missed(i, &said, &e.message);
+                    self.several.get_or_insert((i, e));
                 }
                 Err(failure) => return Err(chain::LayerFailed { layer: i, failure }),
                 Ok(
