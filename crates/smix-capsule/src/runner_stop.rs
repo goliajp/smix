@@ -156,11 +156,19 @@ mod tests {
     #[test]
     fn a_process_that_ignores_the_interrupt_is_gone_when_stop_returns() {
         let mut child = std::process::Command::new("/bin/sh")
-            .args(["-c", "trap '' INT; exec sleep 30"])
+            .args(["-c", "trap '' INT; echo deaf; exec sleep 30"])
+            .stdout(std::process::Stdio::piped())
             .spawn()
             .unwrap();
         let pid = child.id();
-        std::thread::sleep(Duration::from_millis(200));
+        // an interrupt sent before the trap is set would end it
+        let mut said = String::new();
+        std::io::BufRead::read_line(
+            &mut std::io::BufReader::new(child.stdout.take().unwrap()),
+            &mut said,
+        )
+        .unwrap();
+        assert_eq!(said, "deaf\n");
         assert_eq!(
             running(pid),
             Ok(true),
@@ -174,7 +182,8 @@ mod tests {
             Ok(false),
             "pid {pid} still running after stop returned Ok"
         );
-        child.wait().unwrap();
+        let ended = std::os::unix::process::ExitStatusExt::signal(&child.wait().unwrap());
+        assert_eq!(ended, Some(9), "the interrupt was not ignored");
     }
 
     #[test]
