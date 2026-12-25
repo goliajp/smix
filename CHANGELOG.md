@@ -6,6 +6,13 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Breaking
 
+- **Words OCR reads in two places are on the screen, and a tap on them is
+  refused.** On iOS they were answered as not there; on Android a tap
+  touched the first line that contained them, "Don't Allow" for "Allow". On
+  both, lines that read exactly the words now count first, an assertion, a
+  condition, a wait and `smix find` see words read several times, and an act
+  that needs one place fails with `AMBIGUOUS`, naming how many and where. In
+  Rust, `find_text_by_ocr` and `App::find_by_text_ocr` return `OcrRead`.
 - **`smix-maestro test` runs nothing.** The binary was a second name for `smix
   run`. It exits 2 and names the `smix run` spelling of each option and
   variable it was given, and 28 drops it. `smix run` takes everything it took,
@@ -2469,6 +2476,31 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Fixed
 
+- **iOS `hideKeyboard` works on a text view.** A `UITextView` that takes
+  the keyboard down when it is dragged was not counted among what scrolls,
+  so with nothing scrolling around it no drag was tried and the keyboard
+  stayed. The form around a text view is dragged first, as before, then the
+  text view. In a text view Return and Done, which write a new line there
+  unless the app takes them, are now the last thing tried, not the first. A
+  text view whose text is another one afterwards is a failure that says so,
+  `keyboard_text_changed`, whether or not the keyboard went.
+- **An Android command asked of a device still starting says so.** `sim
+  lock`, `sim wake` and every other command that sends a key, a touch or a
+  setting failed with `cmd: Can't find service: input` and no cause. It now
+  says that the device has not finished starting and what to do, cause
+  `device`. Nothing is sent again.
+- **Android `sim launch` of an app that is not installed says that.** After
+  a restart that lost the app, the package manager still described it, and
+  smix said the description had no activity table. It now asks the list of
+  installed packages too.
+- **An unregistered AVD or simulator name is told what it needs.** It was
+  refused with "a simulator or emulator needs no registration"; the refusal
+  now says that a UDID and `emulator-<port>` need none, that a name does,
+  and gives the command for each.
+- **`sim create --ios` says when a model needs a newer iOS.** simctl's
+  refusal came through alone, cause `unknown`. smix now names the version
+  the model needs and the runtimes this Mac has; the cause is `host` when
+  none of them will do and `flow` when `--runtime` named an older one.
 - **`smix sim clear-data`, `clearState`, `clearAppData` and
   `clearUserDefaults` take an iOS app's old preferences away.** They asked
   the simulator to delete the preferences under the bundle's name, and it

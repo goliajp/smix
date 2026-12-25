@@ -525,10 +525,13 @@ clear's 2 s read bound, the clear fails.
 
 - iOS: the keyboard's Return or Done key, an iPad keyboard's Hide keyboard
   key (the keyboard goes and the field keeps its focus), a drag of the
-  field's scroll view into the keyboard, then a touch on an empty spot
-  above the keyboard — until the keyboard is gone and no field holds focus.
+  field's scroll view into the keyboard, then one from inside a text view,
+  then a touch on an empty spot above the keyboard — until the keyboard is gone and no field holds focus.
   An iPad popover's dismiss region counts as something that acts, so the
-  touch never lands outside a card and closes it. `smix hide-keyboard`
+  touch never lands outside a card and closes it. In a multi-line text view
+  Return and Done come last, since they write a new line there unless the
+  app takes them; a text view whose text changed answers
+  `keyboard_text_changed`. `smix hide-keyboard`
   says which of these put the keyboard away. A
   return key named for an action (Go, Search, Continue, Next) is never
   pressed: it is the field's submit. The touch lands above the bar drawn over the keys (suggestions,
