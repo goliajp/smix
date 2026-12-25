@@ -91,7 +91,7 @@ impl smix_driver::Places for App {
         &self,
         text: &str,
         locales: &[String],
-    ) -> Result<Option<smix_runner_client::OcrFrame>, ExpectationFailure> {
+    ) -> Result<smix_runner_client::OcrRead, ExpectationFailure> {
         self.find_by_text_ocr(text, locales).await
     }
 }

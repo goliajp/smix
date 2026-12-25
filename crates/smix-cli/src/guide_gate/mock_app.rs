@@ -124,8 +124,8 @@ impl AppLike for MockApp {
         &self,
         _text: &str,
         _locales: &[String],
-    ) -> Result<Option<smix_sdk::OcrFrame>, ExpectationFailure> {
-        Ok(Some(smix_sdk::OcrFrame {
+    ) -> Result<smix_sdk::OcrRead, ExpectationFailure> {
+        Ok(smix_sdk::OcrRead::At(smix_sdk::OcrFrame {
             nx: 0.5,
             ny: 0.5,
             w: 0.1,

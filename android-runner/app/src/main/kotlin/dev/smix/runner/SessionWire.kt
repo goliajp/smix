@@ -106,20 +106,25 @@ internal object SessionWire {
         .toString()
 
     // Wire shape matches iOS swift /find-text-by-ocr response:
-    // {found: bool, frame: [nx, ny, w, h]} per HttpRunnerClient
-    // deserialization.
-    fun ocrFoundBody(left: Int, top: Int, right: Int, bottom: Int, imageWidth: Int, imageHeight: Int): String {
-        val nx = left.toDouble() / imageWidth
-        val ny = top.toDouble() / imageHeight
-        val w = (right - left).toDouble() / imageWidth
-        val h = (bottom - top).toDouble() / imageHeight
-        return JSONObject()
-            .put("found", true)
-            .put("frame", JSONArray().put(nx).put(ny).put(w).put(h))
-            .toString()
+    // {found: false}, {found: true, frame: [nx, ny, w, h]}, or
+    // {found: true, places: [[…], …]} for a text read in several places.
+    // Each place is [left, top, right, bottom] in the image's pixels.
+    fun ocrBody(places: List<IntArray>, imageWidth: Int, imageHeight: Int): String {
+        val frames = places.map { (left, top, right, bottom) ->
+            JSONArray()
+                .put(left.toDouble() / imageWidth)
+                .put(top.toDouble() / imageHeight)
+                .put((right - left).toDouble() / imageWidth)
+                .put((bottom - top).toDouble() / imageHeight)
+        }
+        val body = JSONObject().put("found", frames.isNotEmpty())
+        when (frames.size) {
+            0 -> {}
+            1 -> body.put("frame", frames[0])
+            else -> body.put("places", JSONArray(frames))
+        }
+        return body.toString()
     }
-
-    fun ocrNotFoundBody(): String = JSONObject().put("found", false).toString()
 
     fun popupsBody(popups: JSONArray): String =
         JSONObject().put("popups", popups).toString()

@@ -23,7 +23,7 @@ pub async fn first_visible_layer(
             Some(needle) => app
                 .find_by_text_ocr(needle, ocr_locales_of(layer))
                 .await
-                .map(|frame| frame.is_some()),
+                .map(|read| read.is_seen()),
             // one look a pass: the caller's own wait looks again
             None => app.look(layer).await.map(|l| l == Look::Seen),
         }
@@ -56,7 +56,7 @@ async fn seen_in_pass(
             Some(needle) => app
                 .find_by_text_ocr(needle, ocr_locales_of(layer))
                 .await
-                .map(|frame| Look::from_found(frame.is_some()))?,
+                .map(|read| Look::from_found(read.is_seen()))?,
             None => app.look(layer).await?,
         };
         if look == Look::Seen {

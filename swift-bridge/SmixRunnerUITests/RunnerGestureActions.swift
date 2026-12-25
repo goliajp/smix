@@ -141,15 +141,15 @@ extension RunnerActions {
   }
 
     // POST /find-text-by-ocr handler. Apple Vision OCR over the
-    // current XCUIScreen screenshot. Returns the first matching observation's
+    // current XCUIScreen screenshot. Returns every matching observation's
     // bounding box normalized to [0,1] in UIKit coord space (top-left
     // origin, y-down). Vision's native bbox is bottom-left origin + y-up,
     // so the handler converts to UIKit. This is the sense-layer
     // fallback for a11y-less and i18n cases.
     //
-    // Matching lives in `FindTextByOcrRoute.pick`: an exact reading
-    // wins outright, a lone containing one is taken, and two or more
-    // return nothing. It did read "the first containing hit in Vision's
+    // Matching lives in `FindTextByOcrRoute.matches`: exact readings
+    // win outright, else every containing one is given, and the host
+    // refuses to touch one of several. It did read "the first containing hit in Vision's
     // order", and that tapped Don't Allow when asked for Allow.
   var findTextByOcrHandler: SmixRunnerServer.FindTextByOcrHandler {
     { text, locales, recognitionLevel in

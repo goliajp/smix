@@ -391,10 +391,8 @@ fn was_seen(look: Result<bool, ExpectationFailure>) -> Result<bool, RunError> {
 }
 
 /// [`was_seen`] for a read of the screen's text.
-fn text_was_seen(
-    look: Result<Option<smix_sdk::OcrFrame>, ExpectationFailure>,
-) -> Result<bool, RunError> {
-    was_seen(look.map(|frame| frame.is_some()))
+fn text_was_seen(look: Result<smix_sdk::OcrRead, ExpectationFailure>) -> Result<bool, RunError> {
+    was_seen(look.map(|read| read.is_seen()))
 }
 
 /// Inside a wait, "not now" is one more look that saw nothing.

@@ -84,20 +84,23 @@ impl App {
         selector: &Selector,
         look_for: Duration,
     ) -> Result<(), ExpectationFailure> {
-        if let Selector::OcrText { .. } = selector {
-            return match smix_driver::locate_for(self.driving()?, selector, look_for).await {
-                Err(e) if e.code == FailureCode::ElementNotFound => {
-                    Err(ExpectationFailure::new(FailureInit {
-                        code: Some(FailureCode::NotVisible),
-                        message: format!(
-                            "expect.toBeVisible: not visible — {}",
-                            describe_selector(selector)
-                        ),
-                        selector: Some(selector.clone()),
-                        ..FailureInit::caused_by(FailureCode::NotVisible.usual_cause())
-                    }))
-                }
-                read => read.map(|_| ()),
+        if let Selector::OcrText {
+            ocr_text, locales, ..
+        } = selector
+        {
+            let seen =
+                smix_driver::ocr::text_seen_for(self.driving()?, ocr_text, locales, look_for);
+            return match seen.await? {
+                false => Err(ExpectationFailure::new(FailureInit {
+                    code: Some(FailureCode::NotVisible),
+                    message: format!(
+                        "expect.toBeVisible: not visible — {}",
+                        describe_selector(selector)
+                    ),
+                    selector: Some(selector.clone()),
+                    ..FailureInit::caused_by(FailureCode::NotVisible.usual_cause())
+                })),
+                true => Ok(()),
             };
         }
         match self.driving()?.wait_for(selector, look_for, None).await {

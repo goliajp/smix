@@ -364,11 +364,8 @@ object RunnerWire {
     fun foregroundBody(ok: Boolean, bundleId: String, saw: String, error: String? = null): String =
         SessionWire.foregroundBody(ok, bundleId, saw, error)
 
-    fun ocrFoundBody(left: Int, top: Int, right: Int, bottom: Int, imageWidth: Int, imageHeight: Int): String =
-        SessionWire.ocrFoundBody(left, top, right, bottom, imageWidth, imageHeight)
-
-    fun ocrNotFoundBody(): String =
-        SessionWire.ocrNotFoundBody()
+    fun ocrBody(places: List<IntArray>, imageWidth: Int, imageHeight: Int): String =
+        SessionWire.ocrBody(places, imageWidth, imageHeight)
 
     fun popupsBody(popups: JSONArray): String =
         SessionWire.popupsBody(popups)

@@ -5,6 +5,7 @@ use crate::{chain_look, ocr_locales_of, ocr_text_of, point_of};
 use async_trait::async_trait;
 use smix_driver::absence;
 use smix_driver::chain::{self, Hit, LayerFailed};
+use smix_driver::ocr::one_place;
 use smix_sdk::{
     ActOutcome, ActVerdict, App, CapturedAfterTap, ExpectationFailure, Selector, target_looked,
 };
@@ -15,6 +16,9 @@ use std::time::Duration;
 struct TapPass<'a> {
     app: &'a App,
     layers: &'a [Selector],
+    /// The first `ocrText` layer the pass read in more than one place: it
+    /// names no place to touch, and a later layer may.
+    several: Option<LayerFailed<ExpectationFailure>>,
 }
 
 #[async_trait]
@@ -23,24 +27,29 @@ impl chain::Pass for TapPass<'_> {
     type Failure = ExpectationFailure;
 
     async fn look(&mut self, pass: u32) -> Result<Option<Self::Hit>, LayerFailed<Self::Failure>> {
+        self.several = None;
         for (i, layer) in self.layers.iter().enumerate() {
             let failed = |failure| LayerFailed { layer: i, failure };
             let tapped = match ocr_text_of(layer) {
                 Some(needle) => {
-                    match self
+                    let read = self
                         .app
                         .find_by_text_ocr(needle, ocr_locales_of(layer))
                         .await
-                        .map_err(failed)?
-                    {
-                        Some(frame) => {
+                        .map_err(failed)?;
+                    match one_place(read, needle) {
+                        Ok(Some(frame)) => {
                             self.app
                                 .tap_at_coord(frame.mid_x(), frame.mid_y())
                                 .await
                                 .map_err(failed)?;
                             Some(None)
                         }
-                        None => None,
+                        Ok(None) => None,
+                        Err(several) => {
+                            self.several.get_or_insert(failed(several));
+                            None
+                        }
                     }
                 }
                 None => match self.app.tap(layer, Duration::ZERO).await {
@@ -71,6 +80,11 @@ pub async fn tap_chain(
     bound: Duration,
 ) -> Result<ChainTapped, Failed> {
     let (layers, last) = chain::layers_and_last_resort(chain);
+    let mut tap = TapPass {
+        app,
+        layers,
+        several: None,
+    };
     let walked = if layers.is_empty() {
         chain::Walked {
             hit: None,
@@ -78,7 +92,7 @@ pub async fn tap_chain(
             spent: Duration::ZERO,
         }
     } else {
-        chain::walked(bound, &mut TapPass { app, layers })
+        chain::walked(bound, &mut tap)
             .await
             .map_err(|s| Failed::chain_failed(s.failure, chain, s.layer, s.pass))?
     };
@@ -100,12 +114,11 @@ pub async fn tap_chain(
             }),
             Err(e) => Err(Failed::chain_failed(e, chain, i, walked.passes)),
         },
-        (None, None) => Err(Failed::chain_missed(
-            chain.len(),
-            bound,
-            walked.passes,
-            walked.spent,
-        )),
+        // a layer that is there twice was not missed
+        (None, None) => Err(match tap.several {
+            Some(s) => Failed::chain_failed(s.failure, chain, s.layer, walked.passes),
+            None => Failed::chain_missed(chain.len(), bound, walked.passes, walked.spent),
+        }),
     }
 }
 
@@ -229,8 +242,10 @@ impl chain::Pass for ThenCapture<'_> {
                     .find_by_text_ocr(needle, ocr_locales_of(layer))
                     .await
                 {
-                    Ok(Some(_)) => return Err(halt(Halt::Refused(not_resolvable()))),
-                    Ok(None) => continue,
+                    Ok(read) if read.is_seen() => {
+                        return Err(halt(Halt::Refused(not_resolvable())));
+                    }
+                    Ok(_) => continue,
                     Err(e) => return Err(halt(Halt::Sdk(Box::new(e)))),
                 }
             }

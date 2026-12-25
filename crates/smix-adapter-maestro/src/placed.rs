@@ -20,11 +20,11 @@ pub(crate) async fn in_tree<A: AppLike + ?Sized, T>(
     look_until_placed(|| async { Ok(place(&Through(app).tree().await?)) }).await
 }
 
-async fn look_until_placed<T, F>(
+async fn look_until_placed<T, E, F>(
     mut read: impl FnMut() -> F,
-) -> Result<Result<T, HostResolveError>, ExpectationFailure>
+) -> Result<Result<T, E>, ExpectationFailure>
 where
-    F: Future<Output = Result<Result<T, HostResolveError>, ExpectationFailure>>,
+    F: Future<Output = Result<Result<T, E>, ExpectationFailure>>,
 {
     let budget = smix_driver::poll::Budget::new(smix_driver::TargetLook::usual());
     loop {
@@ -52,10 +52,11 @@ pub(crate) async fn swipe_ends<A: AppLike + ?Sized>(
     } = over
     {
         look_until_placed(|| async {
-            let frame = app
-                .find_by_text_ocr(ocr_text, locales)
-                .await?
-                .ok_or(HostResolveError::NotFound);
+            let read = app.find_by_text_ocr(ocr_text, locales).await?;
+            let frame = match smix_driver::ocr::one_place(read, ocr_text) {
+                Ok(frame) => frame.ok_or(None),
+                Err(several) => Err(Some(several)),
+            };
             Ok(frame.map(|frame| {
                 let at = |share: (f64, f64)| {
                     (frame.nx + frame.w * share.0, frame.ny + frame.h * share.1)
@@ -64,6 +65,8 @@ pub(crate) async fn swipe_ends<A: AppLike + ?Sized>(
             }))
         })
         .await?
+        .map(Ok)
+        .or_else(|several| several.map_or(Ok(Err(HostResolveError::NotFound)), Err))?
     } else {
         in_tree(app, |tree| {
             Ok((

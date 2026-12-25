@@ -79,7 +79,16 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             } else {
                 locales.clone()
             };
-            return match self.point_for_unreadable(selector, look_for).await? {
+            let place = match self.point_for_unreadable(selector, look_for).await {
+                Err(RunError::Sdk(e)) if optional && e.code == FailureCode::Ambiguous => {
+                    return Ok(RunStepReport::skipped(format!(
+                        "optional tapOn ocrText: {}",
+                        e.message
+                    )));
+                }
+                place => place?,
+            };
+            return match place {
                 Some((nx, ny)) => {
                     self.app.tap_at_coord(nx, ny).await?;
                     Ok(RunStepReport::Ok)
@@ -197,6 +206,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             runner: self,
             layers,
             trace: Vec::new(),
+            several: None,
         };
         // a chain that is one point has nothing to look for: it is touched at once
         let walk = if layers.is_empty() {
@@ -208,7 +218,8 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         } else {
             chain::walked(bound, &mut pass).await
         };
-        let trace = pass.trace;
+        // an optional chain is skipped however its layers were missed
+        let (trace, several) = (pass.trace, pass.several.filter(|_| !optional));
         let said = |i: usize| smix_sdk::describe_selector(&chain[i]);
         let (ended, outcome): (Ended, Result<RunStepReport, RunError>) = match walk {
             // a layer failed in a way that is not "not there": the chain ended on it
@@ -220,9 +231,9 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 },
                 Err(stopped.failure),
             ),
-            Ok(walked) => match (walked.hit, last) {
-                (Some(hit), _) => (Ended::Hit(hit), Ok(RunStepReport::Ok)),
-                (None, Some((i, (nx, ny)))) => match self.app.tap_at_coord(nx, ny).await {
+            Ok(walked) => match (walked.hit, last, several) {
+                (Some(hit), ..) => (Ended::Hit(hit), Ok(RunStepReport::Ok)),
+                (None, Some((i, (nx, ny))), _) => match self.app.tap_at_coord(nx, ny).await {
                     Ok(_) => (
                         Ended::Hit(chain::Hit {
                             layer: i,
@@ -240,7 +251,16 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                         Err(RunError::Sdk(e)),
                     ),
                 },
-                (None, None) => (
+                // a layer that is there twice was not missed
+                (None, None, Some((layer, failure))) => (
+                    Ended::Failed {
+                        layer,
+                        selector: said(layer),
+                        pass: walked.passes,
+                    },
+                    Err(RunError::Sdk(failure)),
+                ),
+                (None, None, None) => (
                     Ended::Missed {
                         passes: walked.passes,
                     },
@@ -267,6 +287,9 @@ struct TapPass<'r, 'a, A: AppLike + ?Sized> {
     runner: &'r mut Adapter<'a, A>,
     layers: &'r [Selector],
     trace: Vec<String>,
+    /// The first `ocrText` layer the pass read in more than one place: it
+    /// names no place to touch, and a later layer may.
+    several: Option<(usize, ExpectationFailure)>,
 }
 
 #[async_trait]
@@ -279,9 +302,12 @@ impl<A: AppLike + ?Sized> chain::Pass for TapPass<'_, '_, A> {
         pass: u32,
     ) -> Result<Option<chain::Hit>, chain::LayerFailed<RunError>> {
         self.trace.clear();
+        self.several = None;
         for (i, layer) in self.layers.iter().enumerate() {
             let said = smix_sdk::describe_selector(layer);
-            match Box::pin(self.runner.run_tap(layer, true, Duration::ZERO)).await {
+            // a skipped step has no code, and "in two places" is told by its code
+            let skips = !matches!(layer, Selector::OcrText { .. });
+            match Box::pin(self.runner.run_tap(layer, skips, Duration::ZERO)).await {
                 Ok(RunStepReport::Ok) => {
                     return Ok(Some(chain::Hit {
                         layer: i,
@@ -299,6 +325,21 @@ impl<A: AppLike + ?Sized> chain::Pass for TapPass<'_, '_, A> {
                         "fallback[{i}] {said} MISS: covered ({})",
                         fallback_report::layer_miss(&e.message)
                     ))
+                }
+                Err(RunError::Sdk(e))
+                    if !skips
+                        && matches!(
+                            e.code,
+                            FailureCode::ElementNotFound | FailureCode::Ambiguous
+                        ) =>
+                {
+                    self.trace.push(format!(
+                        "fallback[{i}] {said} MISS: {}",
+                        fallback_report::layer_miss(&e.message)
+                    ));
+                    if e.code == FailureCode::Ambiguous {
+                        self.several.get_or_insert((i, e));
+                    }
                 }
                 Err(failure) => return Err(chain::LayerFailed { layer: i, failure }),
                 Ok(

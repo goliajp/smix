@@ -20,7 +20,7 @@ use std::time::Duration;
 use smix_error::FailureCode;
 use smix_host_coord_resolver::{HostResolveError, resolve_to_norm_coord};
 use smix_input::{Drag, KeyCombo, KeyName, Mouse, Pinch, SwipeDirection, WindowBounds, WindowSize};
-use smix_runner_client::{HttpRunnerClient, IncludeScope, OcrFrame, SystemPopup, TapMode};
+use smix_runner_client::{HttpRunnerClient, IncludeScope, OcrRead, SystemPopup, TapMode};
 use smix_screen::{A11yNode, DEFAULT_VISIBLE_LIMIT, collect_visible_summaries, screen_facts};
 use smix_selector::{Selector, describe_selector};
 use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};

@@ -148,8 +148,8 @@ impl AppLike for SilentMockApp {
         &self,
         _: &str,
         _: &[String],
-    ) -> Result<Option<smix_sdk::OcrFrame>, ExpectationFailure> {
-        Ok(None)
+    ) -> Result<smix_sdk::OcrRead, ExpectationFailure> {
+        Ok(smix_sdk::OcrRead::Absent)
     }
     async fn webview_eval(&self, _: &str) -> Result<serde_json::Value, ExpectationFailure> {
         // SilentMockApp: webview_eval not used in corpus_full yaml coverage.

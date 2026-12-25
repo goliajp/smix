@@ -397,6 +397,45 @@ async fn tap_posts_selector_and_mode_resolve_camel_case() {
     assert_eq!(result.matched_label.as_deref(), Some("OK"));
 }
 
+// ---- find_text_by_ocr ---------------------------------------------------
+
+/// Nowhere, one place, or every place, read top down.
+#[tokio::test]
+async fn where_words_were_read_keeps_every_place() {
+    use smix_runner_client::{OcrFrame, OcrRead};
+    let at = |ny| OcrFrame {
+        nx: 0.25,
+        ny,
+        w: 0.5,
+        h: 0.125,
+    };
+    let rows = [
+        (r#"{"found":false,"frame":null}"#, OcrRead::Absent),
+        (
+            r#"{"found":true,"frame":[0.25,0.5,0.5,0.125]}"#,
+            OcrRead::At(at(0.5)),
+        ),
+        (
+            r#"{"found":true,"frame":null,"places":[[0.25,0.5,0.5,0.125],[0.25,0.0,0.5,0.125]]}"#,
+            OcrRead::Several(vec![at(0.0), at(0.5)]),
+        ),
+    ];
+    let mut read = 0;
+    for (body, expected) in rows {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/find-text-by-ocr"))
+            .respond_with(ResponseTemplate::new(200).set_body_string(body))
+            .mount(&server)
+            .await;
+        let client = HttpRunnerClient::with_base(server.uri());
+        let said = client.find_text_by_ocr("Go", &[], "accurate").await;
+        assert_eq!(said.expect("an answer"), expected, "{body}");
+        read += 1;
+    }
+    assert_eq!(read, 3);
+}
+
 // ---- press_key ----------------------------------------------------------
 
 #[tokio::test]

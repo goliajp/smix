@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use smix_error::FailureCode;
-use smix_runner_client::OcrFrame;
+use smix_runner_client::OcrRead;
 use smix_screen::A11yNode;
 use smix_selector::{Selector, describe_selector};
 use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
@@ -18,6 +18,7 @@ mod tree;
 use tree::{centre, tree_centre};
 pub use tree::{locate_pinch_for, locate_tree_centre_for};
 
+use crate::ocr::one_place;
 use crate::poll::Budget;
 use crate::{Driver, OCR_RECOGNITION_LEVEL, anchored, element_not_found, ocr_locales};
 
@@ -33,7 +34,7 @@ pub trait Places: Send + Sync {
         &self,
         text: &str,
         locales: &[String],
-    ) -> Result<Option<OcrFrame>, ExpectationFailure>;
+    ) -> Result<OcrRead, ExpectationFailure>;
 }
 
 #[async_trait]
@@ -48,7 +49,7 @@ impl<D: Driver + ?Sized> Places for D {
         &self,
         text: &str,
         locales: &[String],
-    ) -> Result<Option<OcrFrame>, ExpectationFailure> {
+    ) -> Result<OcrRead, ExpectationFailure> {
         self.find_text_by_ocr(text, &ocr_locales(locales), OCR_RECOGNITION_LEVEL)
             .await
     }
@@ -89,7 +90,8 @@ impl NotThere {
 /// # Errors
 ///
 /// `ElementNotFound` when nothing matches by the end — with what was on
-/// screen at the last look; a fallback chain is refused, because one
+/// screen at the last look; `Ambiguous` when an `ocrText` is then read in
+/// more than one place; a fallback chain is refused, because one
 /// place is wanted and a chain names several.
 pub async fn locate_for<P: Places + ?Sized>(
     p: &P,
@@ -219,9 +221,11 @@ async fn one<P: Places + ?Sized>(
         Selector::Point { nx, ny } => Pass::At((*nx, *ny)),
         Selector::OcrText {
             ocr_text, locales, ..
-        } => match p.text_by_ocr(ocr_text, locales).await? {
-            Some(frame) => Pass::At((frame.mid_x(), frame.mid_y())),
-            None => missed(last, || {
+        } => match one_place(p.text_by_ocr(ocr_text, locales).await?, ocr_text) {
+            Ok(Some(frame)) => Pass::At((frame.mid_x(), frame.mid_y())),
+            // one of them may be on its way off the screen
+            Err(several) => missed(last, || several),
+            Ok(None) => missed(last, || {
                 ExpectationFailure::new(FailureInit {
                     code: Some(FailureCode::ElementNotFound),
                     message: format!("OCR found no text matching \"{ocr_text}\" on screen"),

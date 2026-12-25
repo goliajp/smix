@@ -98,7 +98,7 @@ impl Driver for AndroidDriver {
         text: &str,
         locales: &[String],
         recognition_level: &str,
-    ) -> Result<Option<OcrFrame>, ExpectationFailure> {
+    ) -> Result<OcrRead, ExpectationFailure> {
         self.ocr_find(text, locales, recognition_level).await
     }
 

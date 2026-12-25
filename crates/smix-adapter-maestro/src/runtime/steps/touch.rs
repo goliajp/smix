@@ -10,7 +10,8 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
     /// tree: there is nothing here to wait for, and waiting the whole
     /// budget first held a long press by id 5 s before it began to look.
     /// `None` after the budget: the form was read and nothing was there.
-    /// An anchored point off the screen is an error at once.
+    /// Words read in more than one place by then are `Ambiguous`. An
+    /// anchored point off the screen is an error at once.
     pub(crate) async fn point_for_unreadable(
         &mut self,
         sel: &Selector,
@@ -25,6 +26,25 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             Err(e) if e.code == FailureCode::ElementNotFound => Ok(None),
             Err(e) => Err(RunError::Sdk(e)),
         }
+    }
+
+    /// Whether the words of `sel`, an `ocrText:`, are read on the screen
+    /// before `budget` is spent, in one place or in several.
+    pub(crate) async fn text_is_seen(
+        &self,
+        sel: &Selector,
+        text: &str,
+        budget: Duration,
+    ) -> Result<bool, RunError> {
+        let sel = self.with_session_locale(sel);
+        let locales = match &sel {
+            Selector::OcrText { locales, .. } => locales.as_slice(),
+            _ => &[],
+        };
+        let through = crate::drag::Through(self.app);
+        smix_driver::ocr::text_seen_for(&through, text, locales, budget)
+            .await
+            .map_err(RunError::Sdk)
     }
 
     pub(crate) async fn run_tap_step(

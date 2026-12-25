@@ -7,6 +7,7 @@
 //! 1500 ms adds 1300 and 1600 ms to those (13 looks).
 
 use super::*;
+use smix_runner_client::OcrFrame;
 use smix_selector::Modifiers;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use tokio::time::Instant;
@@ -20,6 +21,9 @@ struct Screen {
     a_from: usize,
     b_from: usize,
     ocr_from: usize,
+    /// From its call `ocr_twice.0` up to `ocr_twice.1` the text is there
+    /// in two places.
+    ocr_twice: (usize, usize),
     reads: AtomicUsize,
     ocr_calls: AtomicUsize,
 }
@@ -30,6 +34,7 @@ impl Screen {
             a_from,
             b_from,
             ocr_from,
+            ocr_twice: (NEVER, NEVER),
             reads: AtomicUsize::new(0),
             ocr_calls: AtomicUsize::new(0),
         }
@@ -73,14 +78,19 @@ impl Places for Screen {
         &self,
         _text: &str,
         _locales: &[String],
-    ) -> Result<Option<OcrFrame>, ExpectationFailure> {
+    ) -> Result<OcrRead, ExpectationFailure> {
         let n = self.ocr_calls.fetch_add(1, Ordering::SeqCst) + 1;
-        Ok((n >= self.ocr_from).then_some(OcrFrame {
+        let at = |ny| OcrFrame {
             nx: 0.2,
-            ny: 0.3,
+            ny,
             w: 0.2,
             h: 0.1,
-        }))
+        };
+        Ok(if (self.ocr_twice.0..self.ocr_twice.1).contains(&n) {
+            vec![at(0.7), at(0.3)].into()
+        } else {
+            (n >= self.ocr_from).then(|| at(0.3)).into()
+        })
     }
 }
 
@@ -249,4 +259,51 @@ async fn an_anchor_never_there_names_the_anchor() {
         .unwrap_err();
     assert_eq!(e.code, FailureCode::ElementNotFound);
     assert_eq!(e.message, "anchor not found ({ id=\"a\" })");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_text_in_two_places_is_refused_with_both_named() {
+    let mut s = Screen::new(NEVER, NEVER, NEVER);
+    s.ocr_twice = (1, NEVER);
+    let e = locate_for(&s, &ocr("Save"), ms(0)).await.unwrap_err();
+    assert_eq!(e.code, FailureCode::Ambiguous);
+    assert_eq!(
+        e.message,
+        "OCR read \"Save\" in 2 places on screen, centred at (0.300, 0.350), (0.300, 0.750), \
+         and this needs one"
+    );
+}
+
+/// One of the two can be on its way off the screen, so the looking goes on.
+#[tokio::test(start_paused = true)]
+async fn a_text_in_two_places_that_becomes_one_is_that_one() {
+    let mut s = Screen::new(NEVER, NEVER, 3);
+    s.ocr_twice = (1, 3);
+    let at = locate_for(&s, &ocr("Save"), ms(1000)).await.expect("one");
+    assert!(
+        (at.0 - 0.3).abs() < 1e-9 && (at.1 - 0.35).abs() < 1e-9,
+        "{at:?}"
+    );
+    assert_eq!(s.ocr_calls(), 3);
+}
+
+/// Whether a text is there is answered by the first look that reads it,
+/// twice as well as once.
+#[tokio::test(start_paused = true)]
+async fn a_text_in_two_places_is_seen_at_the_first_look() {
+    let mut s = Screen::new(NEVER, NEVER, NEVER);
+    s.ocr_twice = (1, NEVER);
+    assert!(
+        crate::ocr::text_seen_for(&s, "Save", &[], ms(1000))
+            .await
+            .expect("read")
+    );
+    assert_eq!(s.ocr_calls(), 1);
+    let none = Screen::new(NEVER, NEVER, NEVER);
+    assert!(
+        !crate::ocr::text_seen_for(&none, "Save", &[], ms(1000))
+            .await
+            .expect("read")
+    );
+    assert_eq!(none.ocr_calls(), 11);
 }

@@ -58,6 +58,8 @@ pub use input_text::input_text_fits;
 mod keyboard_state;
 pub use keyboard_state::{Focus, FocusedElement, HardwareKeyboard, KeyboardDevice, KeyboardState};
 mod mouse;
+mod ocr_read;
+pub use ocr_read::{OcrFrame, OcrRead};
 mod paced_fill;
 pub mod typed_answer;
 mod window;
@@ -159,36 +161,6 @@ pub struct RunnerScrollNotMatched {
 #[error("swipeOnce failed: {detail}")]
 pub struct RunnerSwipeOnceFailure {
     pub detail: String,
-}
-
-/// Normalized OCR bounding box returned by
-/// [`HttpRunnerClient::find_text_by_ocr`]. Coordinates are normalized to
-/// `[0, 1]` in UIKit coord space (top-left origin, y-down). Apple Vision's
-/// native bbox is bottom-left origin + y-up — the swift handler converts
-/// before returning so all consumers see UIKit coords.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub struct OcrFrame {
-    /// Top-left x in `[0, 1]`.
-    pub nx: f64,
-    /// Top-left y in `[0, 1]`.
-    pub ny: f64,
-    /// Width in `[0, 1]`.
-    pub w: f64,
-    /// Height in `[0, 1]`.
-    pub h: f64,
-}
-
-impl OcrFrame {
-    /// Center x in `[0, 1]`.
-    #[must_use]
-    pub fn mid_x(&self) -> f64 {
-        self.nx + self.w * 0.5
-    }
-    /// Center y in `[0, 1]`.
-    #[must_use]
-    pub fn mid_y(&self) -> f64 {
-        self.ny + self.h * 0.5
-    }
 }
 
 // -------------------- Wire types ----------------------------------------

@@ -251,7 +251,7 @@ class RunnerWireEncodeTest {
 
     @Test
     fun ocrFoundNormalizesFrameToUnitSpace() {
-        val obj = JSONObject(RunnerWire.ocrFoundBody(100, 400, 300, 500, 1000, 2000))
+        val obj = JSONObject(RunnerWire.ocrBody(listOf(intArrayOf(100, 400, 300, 500)), 1000, 2000))
         assertTrue(obj.getBoolean("found"))
         val frame = obj.getJSONArray("frame")
         assertEquals(4, frame.length())
@@ -259,11 +259,24 @@ class RunnerWireEncodeTest {
         assertEquals(0.2, frame.getDouble(1), 1e-9)
         assertEquals(0.2, frame.getDouble(2), 1e-9)
         assertEquals(0.05, frame.getDouble(3), 1e-9)
+        assertFalse(obj.has("places"))
+    }
+
+    @Test
+    fun ocrReadTwiceGivesEveryPlaceAndNoFrame() {
+        val places = listOf(intArrayOf(100, 400, 300, 500), intArrayOf(100, 800, 300, 900))
+        val obj = JSONObject(RunnerWire.ocrBody(places, 1000, 2000))
+        assertTrue(obj.getBoolean("found"))
+        assertFalse(obj.has("frame"))
+        val read = obj.getJSONArray("places")
+        assertEquals(2, read.length())
+        assertEquals(0.2, read.getJSONArray(0).getDouble(1), 1e-9)
+        assertEquals(0.4, read.getJSONArray(1).getDouble(1), 1e-9)
     }
 
     @Test
     fun ocrNotFoundOmitsFrame() {
-        val obj = JSONObject(RunnerWire.ocrNotFoundBody())
+        val obj = JSONObject(RunnerWire.ocrBody(emptyList(), 1000, 2000))
         assertFalse(obj.getBoolean("found"))
         assertFalse(obj.has("frame"))
     }

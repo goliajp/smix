@@ -128,7 +128,8 @@ fn the_flow_and_the_tools_walk_a_chain_through_one_walker() {
     assert_eq!(code.matches("chain::walked(").count(), 3);
     assert_eq!(code.matches("absence::wait_with(").count(), 1);
     assert_eq!(code.matches("Failed::chain_missed(").count(), 3);
-    assert_eq!(code.matches("Failed::chain_failed(").count(), 4);
+    // the fifth: a tap whose only layer on the screen was read in two places
+    assert_eq!(code.matches("Failed::chain_failed(").count(), 5);
 }
 
 #[test]
